@@ -121,6 +121,31 @@ function fakeOllama() {
     expect(ollama.calls[ollama.calls.length - 1].body.think).toBe(false);
   });
 
+  test('Gemma đang chạy thì không giới hạn lượt hỏi; câu Gemma đã trả lời không tính lượt khi máy giáo viên tắt (28/11/2026)', async () => {
+    const root = (method: string, path: string, body?: unknown) => call(s.base, method, path, body, f.root);
+    ollama.state.down = false;
+    expect((await root('PUT', '/api/ai/admin/settings', { daily_per_user: 1 })).status).toBe(200);
+    try {
+      // em S1 đã hỏi 2 câu bằng Gemma ở bài trên: không bị tính
+      expect((await as(f.S1)('GET', '/api/ai/status')).body.quota).toMatchObject({ unlimited: true, remaining: null, gemma: true, used: 0 });
+      for (const question of ['Trận Bạch Đằng năm 1288 diễn ra thế nào?', 'Vì sao quân Trần thắng ở Bạch Đằng?']) {
+        const r = await as(f.S1)('POST', '/api/ai/ask', { question });
+        expect(r.status).toBe(200);
+        expect(r.body.message).toMatchObject({ model: 'gemma4:e4b', refused: false });
+      }
+      // máy giáo viên tắt: quay về giới hạn 1 câu / ngày, các câu Gemma đã trả lời không tính
+      ollama.state.down = true;
+      expect((await as(f.S1)('GET', '/api/ai/status')).body.quota).toMatchObject({ unlimited: false, gemma: false, used: 0, remaining: 1 });
+      const old = await as(f.S1)('POST', '/api/ai/ask', { question: 'Trận Bạch Đằng diễn ra như thế nào?' });
+      expect(old.status).toBe(200);
+      expect(old.body.message.answer_mode).toBe('extractive');
+      expect((await as(f.S1)('POST', '/api/ai/ask', { question: 'Trận Bạch Đằng diễn ra như thế nào?' })).status).toBe(429);
+    } finally {
+      await root('PUT', '/api/ai/admin/settings', { daily_per_user: 50 });
+      ollama.state.down = false;
+    }
+  });
+
   test('máy giáo viên tắt Ollama và không có người nhận việc: dùng phương án cũ (trích tư liệu), không có phần suy luận', async () => {
     ollama.state.down = true;
     const res = await as(f.S2)('POST', '/api/ai/ask', { question: 'Trận Bạch Đằng diễn ra như thế nào?' });

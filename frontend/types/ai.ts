@@ -25,7 +25,8 @@ export interface AiMessage {
 }
 export interface AiConversation { id: number; title: string; mode: AiMode; figure_id: number | null; created_at: string; updated_at: string; questions?: number }
 export interface AiReply { conversation: { id: number; mode: AiMode; figure_id: number | null }; user_message: AiMessage; message: AiMessage }
-export interface AiQuota { limit: number; used: number; school_limit: number; school_used: number; remaining: number | null; unlimited: boolean }
+/** `used` chỉ đếm câu không do Gemma trả lời; `gemma` = Gemma đang chạy nên không giới hạn lượt (28/11/2026) */
+export interface AiQuota { limit: number; used: number; school_limit: number; school_used: number; remaining: number | null; unlimited: boolean; gemma?: boolean }
 /** Gemma 4 trên GPU máy giáo viên có đang nhận câu hỏi không (27/11/2026) */
 export interface GemmaStatus { enabled: boolean; online: boolean; via: 'local' | 'worker' | null; model: string | null; last_seen: string | null }
 export interface AiStatus { mode: 'llm' | 'extractive' | 'grounded'; ready: boolean; chunks: number; quota: AiQuota; roleplay: boolean; modes: AiMode[]; gemma?: GemmaStatus }

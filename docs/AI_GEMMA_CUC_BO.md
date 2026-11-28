@@ -119,9 +119,31 @@ Người dùng yêu cầu Gemma tự chạy khi bật máy, không phải gõ l�
   - ghi nhật ký vào `D:\ollama\gemma-worker.log`, quá 5 MB thì đổi tên thành `.old`.
 - Tắt tự chạy: `Disable-ScheduledTask -TaskName 'DongA Gemma 4'`. Bật lại: `Enable-ScheduledTask` rồi `Start-ScheduledTask` với cùng tên.
 
-Giới hạn: Gemma chỉ trả lời khi máy **đang bật và đã đăng nhập Windows**. Máy tắt, ngủ, ngủ đông hoặc gập nắp (mặc định là ngủ) thì website dùng phương án cũ. Máy đang để tự ngủ sau 5 phút khi cắm sạc. Muốn Gemma trả lời cả lúc không dùng máy thì đặt "không tự ngủ khi cắm sạc" (`powercfg /change standby-timeout-ac 0`, trả lại bằng `powercfg /change standby-timeout-ac 5`) và không gập nắp, hoặc đặt "khi gập nắp: không làm gì" lúc cắm sạc.
+Giới hạn: Gemma chỉ trả lời khi máy **đang bật và đã đăng nhập Windows**. Máy tắt thì website dùng phương án cũ.
 
-**Giới hạn lượt hỏi mỗi ngày** ("Còn N lượt hôm nay") là `daily_per_user` trong cài đặt AI (mặc định 50 câu cho học sinh, giáo viên gấp 3), áp dụng cho mọi cách trả lời, kể cả Gemma. Đây không phải dấu hiệu website đang dùng API cũ.
+Để Gemma trả lời được cả lúc không dùng máy, ngày 28/11/2026 (người dùng yêu cầu) đã đặt trên máy giáo viên, áp dụng cả khi cắm sạc lẫn khi dùng pin:
+
+- không tự ngủ: `powercfg /change standby-timeout-ac 0` và `standby-timeout-dc 0`;
+- không tự ngủ đông (vốn đã đặt sẵn);
+- gập nắp thì không làm gì (`LIDACTION` = 0).
+
+Mức xử lý khi pin cực yếu giữ nguyên. Gập nắp mà máy vẫn chạy thì không nên cho vào túi kín.
+
+Trả lại như trước:
+
+```
+powercfg /change standby-timeout-ac 5
+powercfg /change standby-timeout-dc 3
+powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 1
+powercfg /setdcvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 1
+powercfg /setactive SCHEME_CURRENT
+```
+
+**Giới hạn lượt hỏi mỗi ngày** ("Còn N lượt hôm nay") là `daily_per_user` trong cài đặt AI (mặc định 50 câu cho học sinh, giáo viên gấp 3). Đây không phải dấu hiệu website đang dùng API cũ. Từ 28/11/2026 (người dùng: "bỏ giới hạn lượt hỏi khi trả lời bằng Gemma"):
+
+- Khi Gemma đang chạy, `quota()` trả `unlimited: true`, `gemma: true`: không giới hạn và giao diện không hiện dòng "Còn N lượt".
+- Câu do Gemma trả lời (`model` bắt đầu bằng `gemma`) không tính vào lượt đã dùng, nên máy giáo viên tắt giữa ngày thì em vẫn còn đủ lượt cho phương án cũ.
+- Lỗ hổng chấp nhận được: Gemma bận hoặc lỗi lúc đang không giới hạn thì câu đó rơi về phương án cũ mà không bị chặn lượt, nhưng vẫn được tính.
 
 Kiểm tra trạng thái: `GET https://dong-a-api.onrender.com/api/health` → phần `gemma`:
 

@@ -272,12 +272,17 @@ export class AiTutorService implements OnModuleDestroy {
     const factor = user.role === 'student' ? 1 : 3;
     const perUser = (over?.daily_per_user ?? s.daily_per_user) * factor;
     const perSchool = over?.daily_per_school ?? s.daily_per_school;
+    // 28/11/2026 (người dùng: "bỏ giới hạn lượt hỏi khi trả lời bằng Gemma"): câu Gemma trả lời (GPU máy giáo viên, không tốn tiền API) không tính lượt –
+    // đếm câu trả lời của trợ lý không phải Gemma (mỗi câu hỏi lưu đúng một câu trả lời), nên máy giáo viên tắt giữa ngày thì em vẫn còn đủ lượt cho phương án cũ
+    const notGemma = `m.role = 'assistant' AND COALESCE(m.model, '') NOT ILIKE 'gemma%'`;
     const used = Number((await this.db.query<{ n: string }>(
-      `SELECT count(*) AS n FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id WHERE c.user_id = $1 AND m.role = 'user' AND m.created_at >= ${VN_DAY_START}`, [user.id]))[0].n);
+      `SELECT count(*) AS n FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id WHERE c.user_id = $1 AND ${notGemma} AND m.created_at >= ${VN_DAY_START}`, [user.id]))[0].n);
     const schoolUsed = user.school_id ? Number((await this.db.query<{ n: string }>(
-      `SELECT count(*) AS n FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id JOIN app_users u ON u.id = c.user_id WHERE u.school_id = $1 AND m.role = 'user' AND m.created_at >= ${VN_DAY_START}`, [user.school_id]))[0].n) : 0;
-    const unlimited = user.role === 'root_admin';
-    return { limit: perUser, used, school_limit: perSchool, school_used: schoolUsed, remaining: unlimited ? null : Math.max(0, Math.min(perUser - used, perSchool - schoolUsed)), unlimited };
+      `SELECT count(*) AS n FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id JOIN app_users u ON u.id = c.user_id WHERE u.school_id = $1 AND ${notGemma} AND m.created_at >= ${VN_DAY_START}`, [user.school_id]))[0].n) : 0;
+    // Gemma đang chạy trên máy giáo viên thì không giới hạn lượt hỏi
+    const gemma = await this.gemma.available();
+    const unlimited = user.role === 'root_admin' || gemma;
+    return { limit: perUser, used, school_limit: perSchool, school_used: schoolUsed, remaining: unlimited ? null : Math.max(0, Math.min(perUser - used, perSchool - schoolUsed)), unlimited, gemma };
   }
 
   async assertQuota(user: UserRow): Promise<void> {
