@@ -1,7 +1,7 @@
 /**
  * Gọi mô hình ngôn ngữ và mô hình nhúng (Sprint 9, HK.SYS.009, HK.AD.057). Hai kiểu API:
  *  - anthropic: POST {base}/v1/messages (khóa trong x-api-key); không có API nhúng nên truy xuất dùng từ khóa;
- *  - openai: POST {base}/chat/completions và {base}/embeddings (Bearer) – dùng được cho mọi dịch vụ tương thích (Gemini, Ollama, vLLM…).
+ *  - openai: POST {base}/chat/completions và {base}/embeddings (Bearer) – dùng được cho mọi dịch vụ tương thích (Gemini, vLLM…).
  * Lỗi mạng hoặc phản hồi sai trả LlmError với thông báo tiếng Việt, không lộ khóa; mọi lệnh gọi có thời hạn 30 giây.
  */
 import { Injectable } from '@nestjs/common';

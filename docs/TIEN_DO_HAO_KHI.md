@@ -381,7 +381,7 @@ Dữ liệu: migration 028 (độ hiếm Sử thi, thẻ tướng / chiến thu�
 
 Học sinh hỏi đáp bằng lời tự nhiên; Tiểu Tướng chỉ trả lời dựa trên **nội dung đã công bố** (kho lịch sử, bài học) và tài liệu quản trị tải lên, kèm trích dẫn mở được và gợi ý câu hỏi tiếp theo; câu ngoài phạm vi hoặc không phù hợp bị từ chối. Máy chủ làm toàn bộ: truy xuất, kiểm soát phạm vi, hạn mức, gọi mô hình, lưu nhật ký (`backend/src/ai/*`, `/api/ai`).
 
-**Hai chế độ (quyết định quan trọng):** (1) **Chế độ trích tư liệu** – mặc định, không cần khóa API: câu trả lời là các câu khớp nhất trong tư liệu, ghi rõ "Trích nguyên văn tư liệu"; (2) **Trợ lý AI** – quản trị chọn nhà cung cấp (Anthropic hoặc API tương thích OpenAI như Gemini, Ollama, vLLM) và nhập khóa thì mô hình viết lời giải thích, nhập vai, soạn câu hỏi. Mô hình lỗi giữa chừng thì câu hỏi vẫn được trả lời bằng chế độ trích tư liệu. **Hệ thống chưa được thử với một mô hình thật** (kiểm thử dùng máy chủ AI giả tương thích OpenAI), và trên Render chưa có khóa nên đang ở chế độ trích tư liệu cho tới khi quản trị cấu hình.
+**Hai chế độ (quyết định quan trọng):** (1) **Chế độ trích tư liệu** – mặc định, không cần khóa API: câu trả lời là các câu khớp nhất trong tư liệu, ghi rõ "Trích nguyên văn tư liệu"; (2) **Trợ lý AI** – quản trị chọn nhà cung cấp (Anthropic hoặc API tương thích OpenAI như Gemini, vLLM) và nhập khóa thì mô hình viết lời giải thích, nhập vai, soạn câu hỏi. Mô hình lỗi giữa chừng thì câu hỏi vẫn được trả lời bằng chế độ trích tư liệu. **Hệ thống chưa được thử với một mô hình thật** (kiểm thử dùng máy chủ AI giả tương thích OpenAI), và trên Render chưa có khóa nên đang ở chế độ trích tư liệu cho tới khi quản trị cấu hình.
 
 | Mã | Trạng thái | Ghi chú |
 | --- | --- | --- |
@@ -1610,4 +1610,5 @@ Người dùng: "lấy nhánh feat/giao_dien_hs_than_thien bỏ vô nhánh fucti
   - API học sinh trả 3 phần với 3 + 6 + 4 chặng, giữ tiến độ cũ;
   - 6 nhiệm vụ ngày và 5 nhiệm vụ tuần;
   - trang học sinh mở bình thường, không lỗi console.
-- Gemma trên máy giáo viên: đã tắt tác vụ tự chạy "DongA Gemma 4". Ollama, mô hình và biến `GEMMA_WORKER_KEY` trên Render còn đó; mã mới không dùng tới.
+- Gemma / Ollama đã gỡ hẳn khỏi máy giáo viên (29/11/2026, người dùng: "không sử dụng AI Ollama Gemma E4B, kiểm tra nếu còn thì xóa"): tác vụ "DongA Gemma 4", Ollama, mô hình, biến `OLLAMA_MODELS`. Mã không còn chỗ nào gọi Gemma / Ollama; chỉ còn hai migration đã chạy trên Supabase (085, 090) nhắc tên trong chú thích – không sửa được. Biến `GEMMA_WORKER_KEY` trên Render không còn tác dụng, người dùng tự xóa.
+- **AI dùng theo nhánh `feat/ai-hub-roadmap-flashcards`** (Yujin, c9c3536 – đã gộp từ 17/11): mô hình NLP Python `dong_a_nlp_v2` + Trung tâm AI (Lộ trình cá nhân hóa, Flash Cards, Chẩn đoán BKT) và Tiểu Tướng (Hỏi đáp, Nhập vai), cùng các sửa người dùng yêu cầu sau đó (bỏ mục Đánh giá năng lực trong Tiểu Tướng, bỏ thẻ AI Tutor và biểu tượng 👋 ở trang đầu Trung tâm AI, tự nạp lại mô hình khi thiếu bộ nhớ).

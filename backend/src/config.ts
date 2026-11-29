@@ -43,7 +43,7 @@ export const config = {
   mailWorker: env('MAIL_WORKER', 'on') !== 'off',
   /**
    * AI Tutor (Sprint 9): mô hình và khóa API có thể đặt bằng biến môi trường (ưu tiên hơn trang quản trị) để khóa không nằm trong CSDL; không bao giờ ghi vào Git.
-   * AI_PROVIDER = anthropic | openai (openai gồm mọi API tương thích: Gemini, Ollama, vLLM…); AI_BASE_URL tùy chọn.
+   * AI_PROVIDER = anthropic | openai (openai gồm mọi API tương thích: Gemini, vLLM…); AI_BASE_URL tùy chọn.
    */
   aiProvider: env('AI_PROVIDER').toLowerCase(),
   aiApiKey: process.env.AI_API_KEY ?? '',
