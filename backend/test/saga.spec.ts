@@ -742,7 +742,10 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect(opened.body).toMatchObject({ key: 'streak1', kind: 'streak', first: true });
     expect(opened.body.gold).toBeGreaterThanOrEqual(20);
     const goldAfter = Number((await sql<{ gold: number }>(s.url, 'SELECT gold FROM hk_players WHERE user_id = $1', [f.S2.id]))[0].gold);
-    expect(goldAfter).toBe(goldBefore + opened.body.gold);
+    // mở rương còn cộng KN có thể kích hoạt thưởng đạt mục tiêu ngày / lên cấp / nhiệm vụ tùy ngày chạy; kiểm tra sổ cái rương khớp tuyệt đối
+    expect(goldAfter).toBeGreaterThanOrEqual(goldBefore + opened.body.gold);
+    const chestGold = Number((await sql<{ delta: number }>(s.url, "SELECT delta FROM hk_gold_ledger WHERE user_id = $1 AND ref_key = 'hq:chest:streak1'", [f.S2.id]))[0]?.delta ?? 0);
+    expect(chestGold).toBe(opened.body.gold);
 
     const dup = await api('POST', '/api/saga/chests/streak1/open', {}, f.S2.token);
     expect(dup.status).toBe(200);
