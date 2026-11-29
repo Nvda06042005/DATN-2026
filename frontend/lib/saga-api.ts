@@ -3,7 +3,7 @@
  * thư mục đó đã đủ 12 tệp nên thêm tệp thứ 13 làm bước triển khai thất bại (16/11/2026) dù bản dựng vẫn xong. */
 import { apiRequest } from '@/api/client';
 import type {
-  ActResult, Archive, BattleSession, BoosterBuyResult, CampaignView, CardAlbum, ChestOpen, CosmeticBuyResult, ExploreSession, LessonView, LoreCollect, PracticeSession, ReviewInfo, SagaHome, StageDetail, StageSummary, StudyBoosterCode, StudyBoostersView, TopDownCompleteResult, TopDownProgress, Wardrobe, WorldBookPage, WorldLook, WorldSession,
+  ActResult, Archive, BattleSession, BoosterBuyResult, CampaignView, CardAlbum, ChestOpen, CosmeticBuyResult, ExploreSession, FishResult, LessonView, LoreCollect, PracticeSession, ReviewInfo, SagaHome, StageDetail, StageSummary, StudyBoosterCode, StudyBoostersView, TopDownCompleteResult, TopDownProgress, Wardrobe, WorldBookPage, WorldLook, WorldSession,
 } from '@/types/saga';
 
 // ---------------------------------------------------------------------- học sinh
@@ -24,6 +24,8 @@ export const lesson = (token: string, id: number) => apiRequest<LessonView>(`/ap
 /** Nhặt một thẻ Binh thư trong bước Thám sử; nhặt đủ thẻ của chặng sẽ mở Hội đồng quân sự */
 export const collectLore = (token: string, id: number, card: string) => apiRequest<LoreCollect>(`/api/saga/stages/${id}/lore/${encodeURIComponent(card)}`, { token, body: {} });
 export const completeLesson = (token: string, id: number) => apiRequest<{ done: boolean; first: boolean; xp: number }>(`/api/saga/stages/${id}/lesson/complete`, { token, body: {} });
+/** Bước 1 · Quân lệnh: câu cá một lượt (máy chủ chọn gợi ý); `fresh` = lượt đầu của một lần nhận lệnh mới */
+export const fish = (token: string, id: number, fresh = false) => apiRequest<FishResult>(`/api/saga/stages/${id}/fish`, { token, body: { fresh } });
 export const startPractice = (token: string, id: number, restart = false) => apiRequest<PracticeSession>(`/api/saga/stages/${id}/practice`, { token, body: { restart } });
 /** Bắt đầu / tiếp tục bước nhập vai; chặng có nhiệm vụ thế giới khối thì vào phòng chung của lớp `classId` (máy chủ kiểm tra em thuộc lớp) */
 export const startExplore = (token: string, id: number, restart = false, classId?: number | null) =>

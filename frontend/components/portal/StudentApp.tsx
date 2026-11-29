@@ -35,6 +35,7 @@ import { CampaignScreen, HomeScreen } from '@/components/portal/SagaHome';
 import { SagaHeader, SagaPage, num, type SagaNav, type SagaRoute, type SagaStep, type SagaTab } from '@/components/portal/SagaKit';
 import { LessonScreen, PracticeScreen, SummaryScreen } from '@/components/portal/SagaLearn';
 import { BattleScreen, ExploreScreen } from '@/components/portal/SagaPlay';
+import { QuanLenhScreen } from '@/components/portal/SagaOrder';
 import { StudentAiHub } from '@/components/ai/StudentAiHub';
 import { HallLandingScreen } from '@/components/portal/StudentHall';
 import { StudentWorkspace, type PrimarySection } from '@/components/portal/StudentWorkspace';
@@ -52,7 +53,7 @@ const TABS: readonly SagaTab[] = ['trang-chu', 'bang-dieu-khien', 'chien-dich', 
 const HEADER_TABS: readonly SagaTab[] = ['bang-dieu-khien', 'hoi', 'ho-so', 'tro-giup'];
 /** Chưa vào lớp nào: chỉ có Học (danh sách lớp, đăng ký bằng mã), Tin nhắn (mã lớp thầy cô gửi), Trợ giúp (16/11/2026) */
 const BEFORE_CLASS: readonly SagaTab[] = ['chien-dich', 'tin-nhan', 'tro-giup'];
-const STEPS: readonly SagaStep[] = ['hoc', 'luyen', 'kham-pha', 'tran', 'tong-ket'];
+const STEPS: readonly SagaStep[] = ['lenh', 'hoc', 'luyen', 'kham-pha', 'tran', 'tong-ket'];
 /** Menu bên trái bên trong Khóa học của tôi (Hỏi Tiểu Tướng, Hồ sơ của em, Trợ giúp nằm trên thanh đầu trang) */
 const NAV: ReadonlyArray<NavLeaf<SagaTab>> = [
   { id: 'chien-dich', label: 'Học', icon: BookOpen },
@@ -255,6 +256,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
     : route.tab === 'tin-nhan' ? <StudentInbox session={session} onRead={() => setInboxTick((n) => n + 1)} onJoinCode={(classId, code) => { setPrefill({ classId, code }); enter(null); pick('lop-hoc'); }} />
     : route.tab === 'chien-dich'
     ? gated ? catalog
+      : stage && route.v === 'lenh' ? <QuanLenhScreen key={`lenh${stage.stageId}`} {...stage} />
       : stage && route.v === 'hoc' ? <LessonScreen key={`hoc${stage.stageId}`} {...stage} />
       : stage && route.v === 'luyen' ? <PracticeScreen key={`luyen${stage.stageId}`} {...stage} />
       : stage && route.v === 'kham-pha' ? <ExploreScreen key={`kp${stage.stageId}`} {...stage} />

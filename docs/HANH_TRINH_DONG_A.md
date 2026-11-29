@@ -180,3 +180,34 @@ set EXPO_PUBLIC_API_URL=http://localhost:8000 && npm run web
 - Không còn trang chỉnh nội dung / bản đồ cho quản trị tổng và báo cáo Hành trình Đông A cho giáo viên (xóa theo yêu cầu 16/11/2026): nội dung chỉ đổi bằng migration số mới.
 - Giao diện học sinh dùng giao diện sáng như các cổng quản trị; lựa chọn sáng / tối trong Cài đặt đã bỏ (giá trị cũ vẫn lưu nhưng không dùng).
 - Các bảng và API của hành trình học, bản đồ nhiệm vụ, thẻ tướng cũ vẫn giữ nguyên trong cơ sở dữ liệu (không xóa), trang học sinh mới không dùng tới.
+
+## 15. Vòng chặng mới: Sửu Nhi, Quân lệnh – câu cá, học thẻ lật, Hội đồng 10 giây (30/11/2026)
+
+Người dùng gửi ảnh bản đồ chiến dịch, bảng "Năm bước của chặng", màn Sử quan tổng kết mẫu và đoạn tài liệu nguồn gốc nhà Trần; chọn qua câu hỏi: Sửu Nhi **tự điều khiển**, dùng **ảnh chibi có sẵn** (`HALL_ART.chibiHocTroNam`), Hội đồng **đúng đủ 6 câu**, câu cá **nối tiếp Quân lệnh, 3 lượt lần nào cũng dính 3 gợi ý khác nhau cho Hội đồng**.
+
+- **Bản đồ** (`PathPart` trong `SagaHome.tsx`, cả Doanh trại lẫn Lộ trình):
+  - Sửu Nhi đi dọc vạch trắng bằng phím mũi tên (máy tính) hoặc giữ 4 nút dưới bản đồ.
+  - Bấm một hướng thì Sửu Nhi đi theo chiều của vạch gần với hướng đó nhất. Không đi quá chặng cuối đã mở.
+  - Chỉ khi đứng đúng ô chặng mới bấm ô (hoặc Enter / "Vào chặng") để mở bảng chặng.
+  - Trang có ba phần bản đồ: chỉ phần em vừa bấm nhận phím.
+  - Vị trí của Sửu Nhi nhớ trong phiên của trang.
+- **Bước 1 · Quân lệnh** (`SagaOrder.tsx`, `v=lenh`), các bước nối liền nhau:
+  - Sửu Nhi chào, rồi kể câu chuyện nguồn gốc từng trang kèm tranh của website (`content.story`, migration 091 cho chặng Bình Lệ Nguyên).
+  - Em bấm nhận quân lệnh, chuyển ngay sang câu cá.
+  - Câu cá gọi `POST /api/saga/stages/:id/fish` 3 lần; máy chủ chọn ngẫu nhiên 3 gợi ý khác nhau trong 4 loại: Gợi ý 50/50, Khiên Cơ Hội Thứ Hai, Cuộn Sử Gợi Mở, Đồng Hồ Cát +10 giây.
+  - Gợi ý vào túi riêng của chặng (`hk_players.appearance.saga_fish`). Túi chỉ dùng trong Hội đồng của chặng đó, dùng trước vật phẩm trong kho, xong lượt Hội đồng thì bỏ phần còn thừa.
+  - Chặng chưa có tài liệu nguồn gốc thì Sửu Nhi kể tóm tắt chặng (`storyView`).
+  - Câu cá đủ 3 lượt mới học được bước 2 (chặng đã học trước đó coi như đã nhận lệnh).
+- **Bước 2 · Học thẻ Binh thư** (`LessonScreen`):
+  - Thẻ lật kiểu flashcard, bấm "Đã nhớ" hoặc "Xem lại sau".
+  - Bỏ cảnh nhặt thẻ trên bản đồ; vẫn dùng API nhặt thẻ cũ.
+- **Bước 3 · Hội đồng quân sự** (state `v: 2` trong `hk_saga_sessions`):
+  - Mỗi câu 10 giây do máy chủ giữ giờ (lệnh `ready`, `timeout`).
+  - Sai hoặc hết giờ thì bổ sung câu mới, theo thứ tự: câu chưa hỏi của chặng → câu tự sinh "Dữ kiện … nằm trong thẻ Binh thư nào?" từ thẻ đã học (`cardQuizzes`) → hỏi lại câu đã sai, đổi thứ tự phương án.
+  - Đúng đủ 6 câu là xong, không còn ngưỡng 70%. Câu lật thẻ ghép cặp không dùng ở Hội đồng.
+  - Điểm mỗi câu đúng: 100 + 10 × số giây còn lại.
+  - Sao chặng theo độ chính xác (`councilStars`): không sai câu nào 3 sao, ≥ 75% 2 sao, còn lại 1 sao.
+- **Bước 5 · Sử quan tổng kết**: dải đầu đỏ có sao, tổng điểm (Hội đồng + Xuất trận), bảng Quyết định – Của em – Lịch sử, nhận xét của Tiểu Tướng, phần thưởng.
+- **Dữ kiện:** đoạn tài liệu ghi nhà Lý "kéo dài 126 năm"; đã sửa thành 216 năm (1009–1225) theo Wikipedia tiếng Việt, các dữ kiện khác giữ nguyên văn.
+- **Tranh:** trang 1 dùng tranh hành quân, không dùng tranh Hoàng thành vì tranh đó có cờ đỏ sao vàng, sai thời đại.
+- **Còn chờ:** người dùng gửi bản PDF nguồn gốc đầy đủ để viết câu chuyện cho các chặng còn lại (migration mới, số 092 trở đi).

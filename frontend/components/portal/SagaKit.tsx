@@ -322,7 +322,7 @@ export const num = (n: number): string => Math.round(n).toLocaleString('vi-VN');
 // ---------------------------------------------------------------------- điều hướng trong trang học sinh
 export type SagaTab = 'trang-chu' | 'bang-dieu-khien' | 'chien-dich' | 'nhiem-vu' | 'cua-hang' | 'cau-hoi' | 'ky-thi' | 'tu-lieu' | 'bo-the' | 'ho-so' | 'hoi' | 'lop-hoc' | 'tin-nhan' | 'tro-giup';
 /** Bước đang mở của một chặng: học thẻ kiến thức, luyện tập, nhập vai khám phá, trận đánh, tổng kết */
-export type SagaStep = 'hoc' | 'luyen' | 'kham-pha' | 'tran' | 'tong-ket';
+export type SagaStep = 'lenh' | 'hoc' | 'luyen' | 'kham-pha' | 'tran' | 'tong-ket';
 export interface SagaRoute { tab: SagaTab; c: number | null; s: number | null; v: SagaStep | null }
 export type SagaTarget = { c?: number | null; s?: number | null; v?: SagaStep | null };
 /** `push`: thêm một bước vào lịch sử trình duyệt; `replace`: thay bước hiện tại (một bước chơi vừa kết thúc); `params`: đổi ngay trên màn đang mở (mở / đóng bảng chặng, đổi bản đồ) */

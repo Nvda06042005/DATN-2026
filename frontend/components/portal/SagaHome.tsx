@@ -8,7 +8,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, ScrollView, View, useWindowDimensions, type ImageSourcePropType, type ScrollViewInstance } from 'react-native';
 import Svg, { Path as SvgPath } from 'react-native-svg';
-import { Award, BookOpen, Box, Check, ChevronRight, Lock, Map as MapIcon, Play, RotateCcw, ScrollText, Swords, Target, Users } from 'lucide-react-native';
+import { Award, BookOpen, Box, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Lock, Map as MapIcon, Play, RotateCcw, ScrollText, Swords, Target, Users } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import * as authApi from '@/api/authApi';
 import type { Session } from '@/components/auth';
@@ -22,6 +22,8 @@ import { DrumSun } from '@/components/portal/StudentArt';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { HALL, HallTitle } from '@/components/portal/StudentHall';
 import { chapterForStageCode } from '@/lib/topdown-chapters';
+import { SUU_NHI_ART } from '@/components/portal/SagaOrder';
+import { useReduceMotion } from '@/hooks/use-motion';
 import { Btn, Chip, Inset, Segmented, Sheet, Txt, useToast } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import type { IconType } from '@/types/game';
@@ -43,11 +45,6 @@ type MyClass = Awaited<ReturnType<typeof authApi.myClasses>>[number];
  */
 const PART_EDGE: Record<number, string> = { 1: '#0f5e2c', 2: '#8f300a', 3: '#7f1d1d' };
 /** Nhân vật chibi khoa bảng mới (tách nền từ bộ 5 bậc danh hiệu Học trò → Trạng nguyên) đứng trên 3 bản đồ chiến dịch */
-const PART_GUIDE_ART: Record<number, { src: ImageSourcePropType; label: string }> = {
-  1: { src: HALL_ART.chibiHocTroNam, label: 'Học trò dẫn đường Phần 1' },
-  2: { src: HALL_ART.chibiThaiHocNam, label: 'Thái học sinh dẫn đường Phần 2' },
-  3: { src: HALL_ART.chibiBangNhanNam, label: 'Bảng nhãn dẫn đường Phần 3' },
-};
 const PART_GUEST_ART: Record<number, { src: ImageSourcePropType; label: string }> = {
   1: { src: HALL_ART.chibiThaiHocNu, label: 'Nữ Thái học sinh đồng hành Phần 1' },
   2: { src: HALL_ART.chibiThamHoaNu, label: 'Nữ Thám hoa đồng hành Phần 2' },
@@ -91,6 +88,8 @@ const PART_GUEST_SPOT: Record<number, { primary: [number, number]; alt: [number,
   3: { primary: [0.28, 0.71], alt: [0.74, 0.29] },
 };
 const clamp01 = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+/** Vị trí Sửu Nhi trên vạch của từng phần (tỉ lệ 0..1 độ dài vạch) – nhớ trong phiên của trang */
+const SUU_POS: Record<number, number> = {};
 type PathStage = { st: StageBrief; x: number; y: number; chibi: [number, number] };
 type PathChest = { box: SagaChest; x: number; y: number };
 
@@ -105,7 +104,11 @@ const nodeLook = (st: StageBrief, no: number): { face: string; edge: string; fg:
 const PathPart: React.FC<{
   no: number; camp: SagaCampaign | null; view: CampaignView | null; loading: boolean; error: string | null; onRetry: () => void; currentId: number | null; selectedId?: number | null;
   onPick: (st: StageBrief) => void; onChest: (box: SagaChest) => void; onLayoutPart?: (y: number, h: number) => void;
-}> = ({ no, camp: given, view, loading, error, onRetry, currentId, selectedId = null, onPick, onChest, onLayoutPart }) => {
+  /** Phần bản đồ đang nhận phím mũi tên (trang có ba phần) và báo khi em bấm vào phần này */
+  active?: boolean; onActivate?: () => void;
+}> = ({ no, camp: given, view, loading, error, onRetry, currentId, selectedId = null, onPick, onChest, onLayoutPart, active = false, onActivate }) => {
+  const toast = useToast();
+  const still = useReduceMotion();
   const tone = TONE[no];
   const art = PATH_MAP[no] ?? PATH_MAP[1];
   const [boxW, setBoxW] = useState(0);
@@ -123,11 +126,13 @@ const PathPart: React.FC<{
   const chibiW = Math.round(chibiH * 0.58);
 
   // tọa độ pixel các chặng, hòm báu và đường nối cong đi qua từng hòm báu
-  const { stages, chests, trails } = useMemo(() => {
+  const { stages, chests, trails, route } = useMemo(() => {
     const stList: PathStage[] = [];
     const chList: PathChest[] = [];
     const paths: string[] = [];
-    if (!view || !mapW) return { stages: stList, chests: chList, trails: paths };
+    const pts: Array<[number, number]> = [];
+    const stageAt: number[] = [];
+    if (!view || !mapW) return { stages: stList, chests: chList, trails: paths, route: { pts, cum: [] as number[], stageS: [] as number[] } };
     view.stages.forEach((st) => {
       const sp = STAGE_SPOT[st.code];
       const nx = sp ? sp.x : clamp01(st.map_x, 0.14, 0.86);
@@ -158,20 +163,27 @@ const PathPart: React.FC<{
     for (let i = 0; i < stList.length - 1; i += 1) {
       const a = stList[i], b = stList[i + 1];
       const mid = chestByAfter.get(i + 1);
+      // điểm mẫu dọc vạch (Sửu Nhi đi theo): đường cong qua hòm báu hoặc đoạn thẳng
+      const qx = mid ? 2 * mid.x - 0.5 * (a.x + b.x) : (a.x + b.x) / 2;
+      const qy = mid ? 2 * mid.y - 0.5 * (a.y + b.y) : (a.y + b.y) / 2;
+      if (i === 0) { pts.push([a.x, a.y]); stageAt.push(0); }
+      for (let k = 1; k <= 28; k += 1) { const t = k / 28, u = 1 - t; pts.push([u * u * a.x + 2 * u * t * qx + t * t * b.x, u * u * a.y + 2 * u * t * qy + t * t * b.y]); }
+      stageAt.push(pts.length - 1);
       if (mid) {
-        const qx = 2 * mid.x - 0.5 * (a.x + b.x);
-        const qy = 2 * mid.y - 0.5 * (a.y + b.y);
         paths.push(`M ${a.x.toFixed(1)} ${a.y.toFixed(1)} Q ${qx.toFixed(1)} ${qy.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`);
       } else {
         paths.push(`M ${a.x.toFixed(1)} ${a.y.toFixed(1)} L ${b.x.toFixed(1)} ${b.y.toFixed(1)}`);
       }
     }
+    if (stList.length === 1) { pts.push([stList[0].x, stList[0].y]); stageAt.push(0); }
     const lastStage = stList[stList.length - 1];
     const endChest = chestByAfter.get(stList.length);
     if (lastStage && endChest) {
       paths.push(`M ${lastStage.x.toFixed(1)} ${lastStage.y.toFixed(1)} L ${endChest.x.toFixed(1)} ${endChest.y.toFixed(1)}`);
     }
-    return { stages: stList, chests: chList, trails: paths };
+    const cum: number[] = pts.map(() => 0);
+    for (let i = 1; i < pts.length; i += 1) cum[i] = cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    return { stages: stList, chests: chList, trails: paths, route: { pts, cum, stageS: stageAt.map((k) => cum[k] ?? 0) } };
   }, [view, mapW, mapH, no]);
 
   const curIdx = stages.findIndex((it) => it.st.id === currentId);
@@ -187,12 +199,143 @@ const PathPart: React.FC<{
     return { x: gx, y: gy };
   }, [mapW, mapH, stages.length, guestCfg, guidePos, chibiW]);
 
+
+  // ---------------------------------------------------------------- Sửu Nhi đi theo vạch trắng (30/11/2026, người dùng chọn "tự điều khiển")
+  // phím mũi tên (máy tính) hoặc 4 nút dưới bản đồ: đi dọc vạch theo hướng gần với hướng bấm nhất; không đi quá chặng cuối đã mở;
+  // chỉ khi đứng đúng ô chặng mới bấm vào ô (hoặc Enter) để mở bảng chặng
+  const total = route.cum.length ? route.cum[route.cum.length - 1] : 0;
+  const lastOpen = (() => { let k = -1; stages.forEach((it, i) => { if (it.st.state !== 'locked') k = i; }); return k; })();
+  const maxS = lastOpen >= 0 ? route.stageS[lastOpen] ?? 0 : 0;
+  const pointAt = useCallback((d: number): [number, number] => {
+    const { pts, cum } = route;
+    if (!pts.length) return [0, 0];
+    if (d <= 0) return pts[0];
+    for (let i = 1; i < pts.length; i += 1) {
+      if (cum[i] >= d) {
+        const seg = cum[i] - cum[i - 1] || 1, t = (d - cum[i - 1]) / seg;
+        return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t];
+      }
+    }
+    return pts[pts.length - 1];
+  }, [route]);
+  const kidH = Math.round(chibiH * 0.82), kidW = Math.round(kidH * 0.58);
+  const kidXY = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const posRef = useRef<number | null>(null);
+  const facingRef = useRef<1 | -1>(1);
+  const [facing, setFacing] = useState<1 | -1>(1);
+  const [moving, setMoving] = useState(false);
+  const [atId, setAtId] = useState<number | null>(null);
+  const atRef = useRef<number | null>(null);
+  const dirRef = useRef<[number, number] | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const scrollRef = useRef<ScrollViewInstance | null>(null);
+  const scrollX = useRef(0);
+  const place = useCallback((d: number): void => {
+    const s0 = Math.max(0, Math.min(maxS, d));
+    posRef.current = s0;
+    if (total > 0) SUU_POS[no] = s0 / total;
+    const [x, y] = pointAt(s0);
+    kidXY.setValue({ x: x - kidW / 2, y: y - kidH + 10 });
+    let near: number | null = null;
+    stages.forEach((it, i) => { if (it.st.state !== 'locked' && Math.abs((route.stageS[i] ?? -999) - s0) <= 16) near = it.st.id; });
+    if (near !== atRef.current) { atRef.current = near; setAtId(near); }
+    if (scrolls && scrollRef.current) {
+      if (x < scrollX.current + 70) scrollRef.current.scrollTo({ x: Math.max(0, x - 120), animated: false });
+      else if (x > scrollX.current + boxW - 70) scrollRef.current.scrollTo({ x: Math.max(0, x - boxW + 120), animated: false });
+    }
+  }, [maxS, total, pointAt, kidXY, kidW, kidH, stages, route, scrolls, boxW, no]);
+  // giá trị mới nhất cho vòng lặp chuyển động và phím: hàm bắt đầu / dừng đi cố định, không đăng ký lại phím mỗi lần trang vẽ lại
+  const live = useRef({ place, pointAt, mapW, onActivate, onPick, stages });
+  live.current = { place, pointAt, mapW, onActivate, onPick, stages };
+  // vị trí ban đầu: chặng đang mở bảng / vị trí cũ trong phiên / chặng đang học
+  const startIdx = stages.findIndex((it) => it.st.id === (selectedId ?? -1));
+  useEffect(() => {
+    if (!route.pts.length) return;
+    if (startIdx >= 0) { place(route.stageS[startIdx] ?? 0); return; }
+    if (posRef.current === null && SUU_POS[no] !== undefined) { place(SUU_POS[no] * total); return; }
+    // chưa có vị trí: đứng ở chặng đang học của phần này (chặng máy chủ gợi ý, hoặc chặng đầu tiên chưa xong), không có thì chặng cuối đã mở
+    const todo = curIdx >= 0 ? curIdx : stages.findIndex((it) => it.st.state === 'ready' || it.st.state === 'learning');
+    place(posRef.current ?? (todo >= 0 ? route.stageS[todo] ?? 0 : (lastOpen >= 0 ? route.stageS[lastOpen] ?? 0 : 0)));
+  }, [route, place, startIdx, curIdx, lastOpen, total, no, stages]);
+  const stopMove = useCallback((): void => {
+    dirRef.current = null;
+    if (rafRef.current !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafRef.current);
+    rafRef.current = null;
+    setMoving(false);
+  }, []);
+  const startMove = useCallback((dir: [number, number]): void => {
+    live.current.onActivate?.();
+    dirRef.current = dir;
+    if (rafRef.current !== null || typeof requestAnimationFrame !== 'function') return;
+    setMoving(true);
+    let last = 0;
+    const tick = (ts: number): void => {
+      const d = dirRef.current;
+      if (!d || posRef.current === null) { rafRef.current = null; return; }
+      const { place: placeNow, pointAt: at, mapW: mw } = live.current;
+      const speed = Math.max(120, mw * 0.22);
+      const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0.016;
+      last = ts;
+      const cur = posRef.current;
+      const a = at(cur - 5), b = at(cur + 5);
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const tx = (b[0] - a[0]) / len, ty = (b[1] - a[1]) / len;
+      const dot = tx * d[0] + ty * d[1];
+      if (Math.abs(dot) > 0.2) {
+        const sign = dot > 0 ? 1 : -1;
+        placeNow(cur + sign * speed * dt);
+        const fx = tx * sign;
+        if (Math.abs(fx) > 0.15) { const f: 1 | -1 = fx < 0 ? -1 : 1; if (f !== facingRef.current) { facingRef.current = f; setFacing(f); } }
+      }
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+  }, []);
+  useEffect(() => () => stopMove(), [stopMove]);
+  const openHere = useCallback((): void => {
+    const it = live.current.stages.find((x) => x.st.id === atRef.current);
+    if (it) live.current.onPick(it.st);
+  }, []);
+  // phím mũi tên / Enter của phần bản đồ đang điều khiển (trang có ba phần: chỉ phần em vừa bấm nhận phím)
+  useEffect(() => {
+    if (!active || Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
+    const DIRS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const typing = (e: KeyboardEvent): boolean => { const t = e.target as HTMLElement | null; return Boolean(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)); };
+    const down = (e: KeyboardEvent): void => {
+      if (typing(e)) return;
+      const d = DIRS[e.key];
+      if (d) { e.preventDefault(); if (!e.repeat || !dirRef.current) startMove(d); return; }
+      if (e.key === 'Enter' && atRef.current !== null) { e.preventDefault(); openHere(); }
+    };
+    const up = (e: KeyboardEvent): void => { if (DIRS[e.key] && dirRef.current && DIRS[e.key][0] === dirRef.current[0] && DIRS[e.key][1] === dirRef.current[1]) stopMove(); };
+    document.addEventListener('keydown', down);
+    document.addEventListener('keyup', up);
+    window.addEventListener('blur', stopMove);
+    return () => { document.removeEventListener('keydown', down); document.removeEventListener('keyup', up); window.removeEventListener('blur', stopMove); stopMove(); };
+  }, [active, startMove, stopMove, openHere]);
+  const bob = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!moving || still) { bob.setValue(0); return undefined; }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(bob, { toValue: 1, duration: 170, easing: Easing.out(Easing.quad), useNativeDriver: false }),
+      Animated.timing(bob, { toValue: 0, duration: 170, easing: Easing.in(Easing.quad), useNativeDriver: false }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [moving, still, bob]);
+  const atStage = stages.find((it) => it.st.id === atId) ?? null;
+  const tapNode = (st: StageBrief): void => {
+    onActivate?.();
+    if (st.id === atId) { onPick(st); return; }
+    if (st.state === 'locked') { toast(st.lock_reason ?? 'Chặng này còn khóa.'); return; }
+    toast(`Điều khiển Sửu Nhi đi theo vạch trắng tới “${st.title}” rồi bấm vào ô chặng nhé (phím mũi tên hoặc nút bên dưới bản đồ).`);
+  };
+
   const chibiBox = (pt: { x: number; y: number }, wBox: number, hBox: number): { left: number; top: number } => ({
     left: Math.max(4, Math.min(mapW - wBox - 4, pt.x - wBox / 2)),
     top: Math.max(24, Math.min(mapH - hBox - 6, pt.y - hBox / 2)),
   });
 
-  const guideArt = PART_GUIDE_ART[no] ?? PART_GUIDE_ART[1];
   const guestArt = PART_GUEST_ART[no] ?? PART_GUEST_ART[1];
   const mapCanvas = (
     <View style={{ width: mapW, height: mapH, position: 'relative', overflow: 'hidden' }}>
@@ -218,15 +361,6 @@ const PathPart: React.FC<{
           </View>
         );
       })() : null}
-      {guidePos ? (() => {
-        const pos = chibiBox(guidePos, chibiW, chibiH);
-        return (
-          <View pointerEvents="none" testID="path-guide" style={{ position: 'absolute', zIndex: 4, width: chibiW, height: chibiH, alignItems: 'center', justifyContent: 'flex-end', ...pos }}>
-            <View style={{ position: 'absolute', bottom: 2, width: chibiW * 0.74, height: 13, borderRadius: 999, backgroundColor: 'rgba(26,16,6,0.38)' }} />
-            <Image source={guideArt.src} style={{ width: chibiW, height: chibiH }} resizeMode="contain" accessibilityLabel={guideArt.label} />
-          </View>
-        );
-      })() : null}
       {chests.map((it) => {
         const box = it.box;
         const ready = box.state === 'ready';
@@ -245,6 +379,22 @@ const PathPart: React.FC<{
           </Pressable>
         );
       })}
+      {route.pts.length ? (
+        <Animated.View pointerEvents="none" testID="suu-nhi" accessibilityLabel={atStage ? `Sửu Nhi đang đứng ở chặng ${atStage.st.title}` : 'Sửu Nhi trên vạch đường'}
+          style={{ position: 'absolute', left: 0, top: 0, zIndex: 6, width: kidW, height: kidH, alignItems: 'center', justifyContent: 'flex-end', transform: [{ translateX: kidXY.x }, { translateY: kidXY.y }] }}>
+          {atStage && !moving ? (
+            <View style={{ position: 'absolute', top: -34, left: -60, right: -60, alignItems: 'center' }}>
+              <View style={{ backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 2, borderColor: tone.main, paddingHorizontal: 9, paddingVertical: 3, ...(Platform.OS === 'web' ? { boxShadow: '0 4px 12px rgba(24,14,6,0.35)' } as object : {}) }}>
+                <Txt f="heavy" size={11.5} color={tone.text}>BẤM Ô CHẶNG ĐỂ VÀO</Txt>
+              </View>
+            </View>
+          ) : null}
+          <View style={{ position: 'absolute', bottom: 2, width: kidW * 0.74, height: 12, borderRadius: 999, backgroundColor: 'rgba(26,16,6,0.38)' }} />
+          <Animated.View style={{ transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -6] }) }, { scaleX: facing }] }}>
+            <Image source={SUU_NHI_ART} style={{ width: kidW, height: kidH }} resizeMode="contain" accessibilityLabel="Sửu Nhi" />
+          </Animated.View>
+        </Animated.View>
+      ) : null}
       {stages.map((it) => {
         const st = it.st;
         const look = nodeLook(st, no);
@@ -268,8 +418,8 @@ const PathPart: React.FC<{
                 </Bounce>
               </View>
             ) : null}
-            <Pressable testID={`path-node-${st.code}`} accessibilityRole="button" onPress={() => onPick(st)}
-              accessibilityLabel={`Chặng ${st.order}: ${st.title}, ${st.date_label}. ${STATE[st.state].label}${st.stars ? `, ${st.stars} sao` : ''}${st.lock_reason ? `. ${st.lock_reason}` : ''}`}
+            <Pressable testID={`path-node-${st.code}`} accessibilityRole="button" onPress={() => tapNode(st)}
+              accessibilityLabel={`Chặng ${st.order}: ${st.title}, ${st.date_label}. ${STATE[st.state].label}${st.stars ? `, ${st.stars} sao` : ''}${st.lock_reason ? `. ${st.lock_reason}` : ''}${st.id === atId ? '. Sửu Nhi đang đứng đây, bấm để vào' : '. Đưa Sửu Nhi tới đây để vào'}`}
               style={{ width: nodeSize, height: nodeSize + 5 }}>
               {({ pressed }) => (
                 <>
@@ -303,8 +453,29 @@ const PathPart: React.FC<{
         </View>
       </View>
       {!view ? <LoadState loading={loading} error={error} onRetry={onRetry} /> : (
-        <View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)} style={{ borderRadius: 24, overflow: 'hidden', borderWidth: 3, borderBottomWidth: 6, borderColor: '#c8a566', backgroundColor: '#2d4a1e' }}>
-          {mapW > 0 ? (scrolls ? <ScrollView horizontal showsHorizontalScrollIndicator>{mapCanvas}</ScrollView> : mapCanvas) : <View style={{ height: 420 }} />}
+        <View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)} onTouchStart={onActivate} style={{ borderRadius: 24, overflow: 'hidden', borderWidth: 3, borderBottomWidth: 6, borderColor: active ? tone.main : '#c8a566', backgroundColor: '#2d4a1e' }}>
+          {mapW > 0 ? (scrolls
+            ? <ScrollView ref={scrollRef} horizontal showsHorizontalScrollIndicator scrollEventThrottle={16} onScroll={(e) => { scrollX.current = e.nativeEvent.contentOffset.x; }}>{mapCanvas}</ScrollView>
+            : mapCanvas) : <View style={{ height: 420 }} />}
+          {mapW > 0 && route.pts.length ? (
+            <View testID={`suu-pad-${no}`} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: 10, backgroundColor: '#f8ecd6', borderTopWidth: 2, borderTopColor: '#c8a566' }}>
+              <Image source={SUU_NHI_ART} style={{ width: 30, height: 50 }} resizeMode="contain" accessibilityLabel="Sửu Nhi" />
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                {([['left', [-1, 0], ChevronLeft, 'Sửu Nhi đi sang trái'], ['up', [0, -1], ChevronUp, 'Sửu Nhi đi lên'], ['down', [0, 1], ChevronDown, 'Sửu Nhi đi xuống'], ['right', [1, 0], ChevronRight, 'Sửu Nhi đi sang phải']] as const).map(([key, dir, Icon, label]) => (
+                  <Pressable key={key} testID={`suu-${key}-${no}`} accessibilityRole="button" accessibilityLabel={label}
+                    onPressIn={() => startMove([dir[0], dir[1]])} onPressOut={stopMove}
+                    style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? tone.main : '#ffffff', borderWidth: 2, borderBottomWidth: 4, borderColor: pressed ? PART_EDGE[no] : '#c8a566' })}>
+                    {({ pressed }) => <Icon size={24} color={pressed ? '#ffffff' : '#5c4b34'} strokeWidth={2.8} />}
+                  </Pressable>
+                ))}
+              </View>
+              <View style={{ flex: 1, minWidth: 150, gap: 2 }} accessibilityLiveRegion="polite">
+                <Txt f="bold" size={13} color={S.ink} numberOfLines={2}>{atStage ? `Đang ở: ${atStage.st.order}. ${atStage.st.title}` : 'Sửu Nhi đang đi trên vạch trắng'}</Txt>
+                <Txt size={11.5} color={S.muted}>{Platform.OS === 'web' ? 'Giữ phím mũi tên hoặc nút để đi; tới ô chặng thì bấm ô (Enter)' : 'Giữ nút để đi; tới ô chặng thì bấm ô để vào'}</Txt>
+              </View>
+              <GameButton title="Vào chặng" icon={Play} size="sm" disabled={!atStage} onPress={openHere} testID={`suu-enter-${no}`} />
+            </View>
+          ) : null}
         </View>
       )}
     </View>
@@ -331,6 +502,7 @@ export const HomeScreen: React.FC<{ session: Session; nav: SagaNav; loading: boo
   const parts = [p1, p2, p3];
   const [sheet, setSheet] = useState<{ id: number; no: number } | null>(null);
   const [opening, setOpening] = useState<{ box: SagaChest; part: number } | null>(null);
+  const [activeNo, setActiveNo] = useState<number>(next?.campaign_no ?? 1);
 
   const onChest = (box: SagaChest, part: number): void => {
     if (box.state === 'opened') { toast('Em đã mở hòm báu này rồi.'); return; }
@@ -347,7 +519,7 @@ export const HomeScreen: React.FC<{ session: Session; nav: SagaNav; loading: boo
         {parts.map((p, i) => (
           <PathPart key={i + 1} no={i + 1} camp={home.campaigns.find((x) => x.campaign_no === i + 1) ?? null} view={p.data} loading={p.loading} error={p.error} onRetry={p.reload}
             currentId={next && next.campaign_no === i + 1 ? next.stage_id : null} selectedId={sheet?.id ?? null}
-            onPick={(st) => setSheet({ id: st.id, no: i + 1 })} onChest={(box) => onChest(box, i + 1)} />
+            onPick={(st) => setSheet({ id: st.id, no: i + 1 })} onChest={(box) => onChest(box, i + 1)} active={activeNo === i + 1} onActivate={() => setActiveNo(i + 1)} />
         ))}
       </View>
       <BlockCard pad={18} color="#cfe6c4" bg={S.greenSoft} style={{ gap: 12 }}>
@@ -419,6 +591,8 @@ export const CampaignScreen: React.FC<{ session: Session; nav: SagaNav; no: numb
   };
   const parts = [p1, p2, p3];
   const next = nav.home?.next ?? null;
+  const [activeNo, setActiveNo] = useState<number>(no);
+  useEffect(() => { setActiveNo(no); }, [no]);
   const open = nav.route.s !== null && nav.route.v === null ? nav.route.s : null;
   const openNo = open === null ? no : (parts.findIndex((p) => p.data?.stages.some((st) => st.id === open)) + 1 || no);
   const pick = (st: StageBrief): void => nav.go('chien-dich', { c: no, s: st.id, v: null }, 'params');
@@ -463,7 +637,7 @@ export const CampaignScreen: React.FC<{ session: Session; nav: SagaNav; no: numb
       {parts.map((p, i) => (
         <PathPart key={i + 1} no={i + 1} camp={nav.home?.campaigns.find((x) => x.campaign_no === i + 1) ?? null} view={p.data} loading={p.loading} error={p.error} onRetry={p.reload}
           currentId={next && next.campaign_no === i + 1 ? next.stage_id : null} selectedId={open} onPick={pick} onChest={(box) => onChest(box, i + 1)}
-          onLayoutPart={(y, h) => onLayoutPart(i + 1, y, h)} />
+          onLayoutPart={(y, h) => onLayoutPart(i + 1, y, h)} active={activeNo === i + 1} onActivate={() => setActiveNo(i + 1)} />
       ))}
       {open !== null ? <StageSheet session={session} nav={nav} stageId={open} campaignNo={openNo} /> : null}
       {opening ? (
@@ -476,8 +650,8 @@ export const CampaignScreen: React.FC<{ session: Session; nav: SagaNav; no: numb
 
 // ---------------------------------------------------------------------- 3. bảng thông tin chặng (Quân lệnh · 5 bước)
 const STAGE_STEPS: ReadonlyArray<{ key: 'order' | 'lesson' | 'practice' | 'battle' | 'summary'; n: number; title: string; icon: IconType; v: SagaStep | null }> = [
-  { key: 'order', n: 1, title: 'Quân lệnh', icon: ScrollText, v: null },
-  { key: 'lesson', n: 2, title: 'Thám sử', icon: MapIcon, v: 'hoc' },
+  { key: 'order', n: 1, title: 'Quân lệnh', icon: ScrollText, v: 'lenh' },
+  { key: 'lesson', n: 2, title: 'Học thẻ Binh thư', icon: MapIcon, v: 'hoc' },
   { key: 'practice', n: 3, title: 'Hội đồng quân sự', icon: Users, v: 'luyen' },
   { key: 'battle', n: 4, title: 'Xuất trận', icon: Swords, v: 'tran' },
   { key: 'summary', n: 5, title: 'Sử quan tổng kết', icon: BookOpen, v: 'tong-ket' },
@@ -499,7 +673,7 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
 
   const stepState = (k: (typeof STAGE_STEPS)[number]['key']): StepState => {
     if (!d) return 'locked';
-    if (k === 'order') return d.steps.order ?? (locked ? 'locked' : 'done');
+    if (k === 'order') return d.steps.order ?? (locked ? 'locked' : 'ready');
     if (k === 'summary') return d.steps.summary ?? (d.completed_at ? 'done' : 'locked');
     // Chặng không có trận bắt buộc cũ vẫn mở khóa Chiến dịch 2D Top-Down tương ứng sau khi mở chặng
     if (k === 'battle' && d.steps.battle === 'none') return locked ? 'locked' : 'ready';
@@ -509,9 +683,9 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
   const stepNote = (k: (typeof STAGE_STEPS)[number]['key']): string => {
     if (!d) return '';
     switch (k) {
-      case 'order': return 'Nhận nhiệm vụ, xem mục tiêu của chặng';
-      case 'lesson': return `Nhặt ${loreTotal} thẻ Binh thư trên bản đồ (đã có ${loreHave})`;
-      case 'practice': return `${d.practice.items} câu · cần đạt ${d.pass_percent}%${d.practice.tries ? ` · tốt nhất ${d.practice.best}%` : ''}`;
+      case 'order': return `Sửu Nhi kể nguồn gốc · nhận lệnh · câu ${Math.min(d.quan_lenh?.casts.length ?? 0, d.quan_lenh?.total ?? 3)}/${d.quan_lenh?.total ?? 3} gợi ý cho Hội đồng`;
+      case 'lesson': return `Lật ${loreTotal} thẻ ghi nhớ (đã nhớ ${loreHave})`;
+      case 'practice': return `Đúng đủ ${d.council?.target ?? 6} câu · mỗi câu ${d.council?.limit_s ?? 10} giây · sai thì có câu mới${d.practice.tries ? ` · chính xác tốt nhất ${d.practice.best}%` : ''}`;
       case 'battle': {
         const chText = topDownChapter ? `${topDownChapter.title} · Game 2D Top-Down & Sổ Tay Sử Việt` : 'Chiến dịch 2D Top-Down';
         return d.battle ? `${chText}${d.battle.won ? ` · ${d.battle.stars} sao` : ''}` : `${chText} (tự chọn)`;
@@ -521,7 +695,8 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
   };
 
   const ctaInfo: { title: string; v: SagaStep } | null = !d || locked ? null
-    : next === 'lesson' ? { title: 'Nhận lệnh, vào Thám sử', v: 'hoc' }
+    : next === 'order' ? { title: 'Nhận quân lệnh', v: 'lenh' }
+    : next === 'lesson' ? { title: 'Vào bước 2: Học thẻ', v: 'hoc' }
     : next === 'practice' ? { title: 'Vào bước 3: Hội đồng quân sự', v: 'luyen' }
     : next === 'battle' ? { title: 'Vào bước 4: Xuất trận', v: 'tran' }
     : { title: 'Xem Sử quan tổng kết', v: 'tong-ket' };
@@ -558,7 +733,7 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
             {STAGE_STEPS.map((r) => {
               const s = stepState(r.key);
               if (s === 'none') return null;
-              const isNow = !locked && ((next === 'lesson' && r.key === 'lesson') || (next === 'practice' && r.key === 'practice') || (next === 'battle' && r.key === 'battle') || ((next === 'summary' || next === 'replay') && r.key === 'summary'));
+              const isNow = !locked && ((next === 'order' && r.key === 'order') || (next === 'lesson' && r.key === 'lesson') || (next === 'practice' && r.key === 'practice') || (next === 'battle' && r.key === 'battle') || ((next === 'summary' || next === 'replay') && r.key === 'summary'));
               const can = !locked && s !== 'locked' && r.v !== null && (r.key !== 'summary' || s === 'done');
               const Icon = r.icon;
               return (

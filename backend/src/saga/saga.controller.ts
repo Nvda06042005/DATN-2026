@@ -10,6 +10,8 @@ class StartDto {
   /** Lớp em đang học (thế giới khối: vào phòng chung của lớp này); máy chủ kiểm tra em có thuộc lớp không */
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) class_id?: number;
 }
+/** Câu cá ở bước Quân lệnh: `fresh` = lượt câu đầu của một lần nhận lệnh mới */
+class FishDto { @IsOptional() @IsBoolean() fresh?: boolean; }
 /** Thứ tự sự kiện em xếp cho trang Sổ sử Đông A */
 class BookDto { @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) @Matches(/^[a-z0-9_]{1,24}$/, { each: true }) order: string[]; }
 /** Tự tạo nhân vật trong thế giới khối (21/11/2026) */
@@ -84,6 +86,9 @@ export class SagaController {
     return this.saga.collectLore(user, id, card);
   }
   @Post('stages/:id/lesson/complete') @Roles('student') @HttpCode(200) lessonDone(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.saga.completeLesson(user, id); }
+  /** Bước 1 · Quân lệnh: câu cá 3 lượt, mỗi lượt máy chủ trao một gợi ý khác nhau dùng trong Hội đồng quân sự của chặng (30/11/2026) */
+  @Post('stages/:id/fish') @Roles('student') @HttpCode(200)
+  fish(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Body() body: FishDto) { return this.saga.fish(user, id, Boolean(body.fresh)); }
   @Post('stages/:id/practice') @Roles('student') @HttpCode(200)
   practice(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Body() body: StartDto) { return this.saga.start(user, id, 'practice', Boolean(body.restart)); }
   @Post('stages/:id/explore') @Roles('student') @HttpCode(200)

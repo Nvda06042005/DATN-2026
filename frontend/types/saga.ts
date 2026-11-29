@@ -42,7 +42,7 @@ export interface StageBrief {
   map_x: number; map_y: number; anchor_x: number | null; anchor_y: number | null; has_battle: boolean; battle_mode: 'tactics' | 'bachdang' | null; has_world?: boolean;
   state: StageState; lock_reason: string | null; stars: number; knowledge_percent: number; battle_stars: number; review_due: number;
   lore?: { have: number; total: number };
-  steps: { order?: StepState; lesson: StepState; practice: StepState; explore: StepState; world?: StepState; battle: StepState; summary?: StepState; next: 'lesson' | 'practice' | 'explore' | 'battle' | 'summary' | 'replay' | null };
+  steps: { order?: StepState; lesson: StepState; practice: StepState; explore: StepState; world?: StepState; battle: StepState; summary?: StepState; next: 'order' | 'lesson' | 'practice' | 'explore' | 'battle' | 'summary' | 'replay' | null };
 }
 export interface SagaMapInfo {
   campaign_no: number; title: string; short_title: string; years: string; enemy?: string; places?: string; summary?: string;
@@ -99,7 +99,16 @@ export interface StageDetail extends StageBrief {
   battle: { title: string; mode: 'tactics' | 'bachdang'; best: number; stars: number; tries: number; won: boolean } | null;
   rewards: { xp: number; gold: number; card: CardBrief | null; has_badge: boolean };
   completed_at: string | null; unlocks_next: { id: number; title: string } | null;
+  /** Bước 1 · Quân lệnh (30/11/2026): câu chuyện nguồn gốc do Sửu Nhi kể và 3 lượt câu cá gợi ý cho Hội đồng quân sự */
+  quan_lenh?: { story: StageStory; casts: FishItem[]; total: number; done: boolean; bag: Partial<Record<FishCode, number>> };
+  /** Hội đồng quân sự kiểu mới: phải trả lời đúng `target` câu, mỗi câu `limit_s` giây */
+  council?: { target: number; limit_s: number };
 }
+export interface StoryPage { title: string; text: string; art: string | null }
+export interface StageStory { greeting: string; pages: StoryPage[]; source: string; fiction: string; fallback: boolean }
+export type FishCode = 'goi-y-50-50' | 'luot-thu-lai' | 'cuon-su-goi-mo' | 'dong-bang-gio';
+export interface FishItem { code: FishCode; name: string; badge: string; description: string; color: string }
+export interface FishResult { cast: number; total: number; item: FishItem; caught: FishItem[]; bag: Partial<Record<FishCode, number>>; done: boolean }
 
 export interface SourceRef { key: string; title: string; publisher: string; url: string | null; note: string | null }
 export interface LessonCard { id: string; kind: 'who' | 'where' | 'when' | 'why' | 'how'; kind_label: string; tag?: string; title: string; body: string; facts: Array<{ label: string; value: string }>; objective: string; objective_text: string | null; source: SourceRef | null; art: string | null }
@@ -109,7 +118,7 @@ export interface StageRef { id: number; title: string; place: string; date_label
 
 // ---------------------------------------------------------------------- luyện tập và ôn tập
 export type ItemKind = 'quiz' | 'pairs' | 'sequence' | 'locate' | 'tactic';
-interface ItemBase { id: number; kind: ItemKind; kind_label: string; prompt: string; objective: string; done: boolean; score: number | null; stage_title: string | null; eliminated?: string[]; second_chance?: boolean; cue?: StudyCue | null }
+interface ItemBase { id: number; kind: ItemKind; kind_label: string; prompt: string; objective: string; done: boolean; score: number | null; stage_title: string | null; eliminated?: string[]; second_chance?: boolean; cue?: StudyCue | null; points?: number | null; timeout?: boolean; generated?: boolean }
 export interface Choice { id: string; text: string }
 export type PracticeItem =
   | (ItemBase & { kind: 'quiz'; options: Choice[] })
@@ -120,8 +129,13 @@ export type PracticeItem =
 export interface AnswerOutcome {
   item_id: number; done: boolean; correct: boolean; score: number; detail: Record<string, any>;
   explanation?: string; source?: SourceRef | null; objective_text?: string | null; stage_title?: string | null; timeout?: boolean; streak?: number; streak_saved?: boolean; xp?: number; booster?: string;
+  /** Hội đồng quân sự kiểu mới: điểm câu này, số câu đúng / cần, có bổ sung câu mới không */
+  points?: number; right?: number; target?: number; added?: boolean;
 }
-export interface PracticeFinished { percent: number; passed: boolean; stars: number; right: number; total: number; pass_percent: number; best: number; first_pass: boolean; xp: number }
+export interface PracticeFinished {
+  percent: number; passed: boolean; stars: number; right: number; total: number; pass_percent: number | null; best: number; first_pass: boolean; xp: number;
+  mode?: 'council'; accuracy?: number; answered?: number; wrong?: number; points?: number; target?: number;
+}
 export interface ReviewFinished { right: number; total: number; percent: number; best_streak: number }
 
 // ---------------------------------------------------------------------- nhập vai khám phá
@@ -204,7 +218,11 @@ export interface BattleFinished { won: boolean; stars: number; score: number; fi
 
 // ---------------------------------------------------------------------- phiên chơi
 interface SessionHead { session_id: number; seq: number; status: 'active' | 'done' | 'abandoned'; result: Record<string, any> | null; stage: StageRef | null; resumed?: boolean }
-export type PracticeSession = SessionHead & { kind: 'practice' | 'review'; pass_percent: number | null; index: number; total: number; items: PracticeItem[]; timer?: { limit_s: number; left_ms: number } | null; streak?: number; streak_shield?: boolean };
+export type PracticeSession = SessionHead & {
+  kind: 'practice' | 'review'; pass_percent: number | null; index: number; total: number; items: PracticeItem[]; timer?: { limit_s: number; left_ms: number } | null; streak?: number; streak_shield?: boolean;
+  /** Hội đồng quân sự kiểu mới (30/11/2026) */
+  mode?: 'council'; target?: number; right?: number; answered?: number; wrong?: number; points?: number; bag?: Partial<Record<FishCode, number>>;
+};
 export type ExploreSession = SessionHead & { kind: 'explore' } & ExploreView;
 export type BattleSession = SessionHead & { kind: 'battle'; knowledge: number; events?: Array<TacticsEvent | BdEvent> } & (TacticsView | BdView);
 
@@ -218,7 +236,10 @@ export interface ActResult<V, O, F> { seq: number; outcome: O; finished: F | nul
 export interface SummaryCompare { label: string; mine: string; history: string; ok: boolean }
 export interface StageSummary {
   stage: StageRef;
-  result: { stars: number; knowledge_percent: number; practice_tries: number; explore_hints: number; explore_mistakes: number; battle: { stars: number; score: number; tries: number; mode?: 'tactics' | 'bachdang'; title?: string } | null };
+  result: {
+    stars: number; knowledge_percent: number; practice_tries: number; explore_hints: number; explore_mistakes: number; battle: { stars: number; score: number; tries: number; mode?: 'tactics' | 'bachdang'; title?: string } | null;
+    council?: { points: number; right: number; answered: number; target: number } | null; total_points?: number;
+  };
   compare?: SummaryCompare[]; comment?: string; comment_source?: string | null; battle_text?: string | null;
   rewards?: { xp: number; gold: number; card: CardBrief | null };
   debrief: { title: string; paragraphs: string[]; sources: SourceRef[]; fiction: string };

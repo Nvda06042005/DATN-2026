@@ -31,7 +31,8 @@ test('trang học sinh: khung game riêng giữ các mục học tập, điều 
   assert.match(app, /<StudentWorkspace session=\{session\} nav=\{navItems\} active=\{route\.tab === 'lop-hoc' \? 'chien-dich' : route\.tab\} onSelect=\{pick\} onHome=\{\(\) => pick\('trang-chu'\)\}/);
   for (const gone of ['RoundIcon', 'student-hud', 'ask-tieu-tuong', 'account-menu', 'PALETTES.dark']) assert.ok(!app.includes(gone), gone);
   // bước của chặng: học, luyện tập, nhập vai, trận đánh, tổng kết
-  assert.match(app, /const STEPS: readonly SagaStep\[\] = \['hoc', 'luyen', 'kham-pha', 'tran', 'tong-ket'\];/);
+  // 30/11/2026: thêm bước 1 Quân lệnh (v=lenh: Sửu Nhi kể nguồn gốc, nhận lệnh, câu cá gợi ý)
+  assert.match(app, /const STEPS: readonly SagaStep\[\] = \['lenh', 'hoc', 'luyen', 'kham-pha', 'tran', 'tong-ket'\];/);
   for (const screen of ['HomeScreen', 'CampaignScreen', 'LessonScreen', 'PracticeScreen', 'ExploreScreen', 'BattleScreen', 'SummaryScreen', 'ReviewScreen', 'CollectionScreen', 'ArchiveScreen', 'QuestsScreen', 'ShopScreen']) assert.ok(app.includes(`<${screen} `), screen);
   assert.match(app, /saga\.home\(session\.token\)/);
   // mỗi lần điều hướng là một màn mới chồng lên màn cũ: màn không còn được xem phải gỡ hết nội dung (game Phaser, đồng hồ, phím tắt, hộp thoại)
@@ -151,7 +152,8 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   // đợt 7: trang bản đồ = ba phần nối nhau khi cuộn, mỗi phần một bản đồ gốc kiểu sa bàn; Rồng Con đi trên bản đồ tới chặng đang học;
   // bỏ lộ trình uốn lượn, thẻ phần có ảnh thu nhỏ "Bản đồ bên dưới" và dòng ghi nguồn dưới bản đồ (ghi công ở trang Thông tin hình ảnh)
   const home = read('components', 'portal', 'SagaHome.tsx');
-  for (const id of ['home-units', 'duo-path', 'path-guide', 'unit-continue']) assert.ok(home.includes(`testID="${id}"`), id);
+  // 30/11/2026: nhân vật dẫn đường đứng yên đổi thành Sửu Nhi đi được trên vạch trắng (testID suu-nhi)
+  for (const id of ['home-units', 'duo-path', 'suu-nhi', 'unit-continue']) assert.ok(home.includes(`testID="${id}"`), id);
   assert.ok(!home.includes('testID="my-class"'));
   // 17/11/2026: hòm báu trên lộ trình (máy chủ mở, thưởng một lần) và cột bên phải (chỉ số, cấp độ, giải đấu tuần, nhiệm vụ hằng ngày có hòm báu)
   assert.match(home, /testID=\{`path-chest-\$\{box\.key\}`\}/);
@@ -305,7 +307,7 @@ test('23/11/2026 "Sắc Việt": trang học sinh kiểu trò chơi học tập 
   for (const id of ['student-bottom-tabs', 'student-nav-more', 'student-more']) assert.ok(shell.includes(`testID="${id}"`), id);
   assert.match(shell, /const bottom = nav\.length <= 5 \? nav : nav\.slice\(0, 4\);/);
   // lộ trình: nút chặng theo trạng thái máy chủ, hòm báu giữa các chặng, nhân vật dẫn đường ở chặng đang chờ; bấm chặng mở bảng chặng ngay trên trang chủ; đã bỏ nút và chế độ "Xem bản đồ" ở cả 3 phần
-  for (const id of ['duo-path', 'path-guide']) assert.ok(home.includes(`testID="${id}"`), id);
+  for (const id of ['duo-path', 'suu-nhi']) assert.ok(home.includes(`testID="${id}"`), id);
   assert.match(home, /testID=\{`path-node-\$\{st\.code\}`\}/);
   assert.match(home, /testID=\{`path-chest-\$\{box\.key\}`\}/);
   assert.match(home, /onPick=\{\(st\) => setSheet\(\{ id: st\.id, no: i \+ 1 \}\)\}/);
@@ -488,6 +490,41 @@ test('Bộ 155 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   assert.doesNotMatch(pubHome, /ban-do-khang-chien-[123]\.webp/);
   assert.match(pubHome, /HALL_ART\.map1/);
   assert.match(learn, /mapSpotPos\(/);
-  assert.match(learn, /const bgMap = mapSource\(/);
+  // 30/11/2026: bước 2 không còn nhặt thẻ trên bản đồ mà lật thẻ kiểu flashcard
+  assert.match(learn, /const FlipCard: React\.FC/);
   assert.match(quizPlayer, /DongAInteractiveMap/);
+});
+
+test('30/11/2026: vòng chặng mới – Sửu Nhi tự điều khiển trên vạch trắng, Quân lệnh kể nguồn gốc + câu cá 3 gợi ý, học thẻ lật, Hội đồng 10 giây đúng đủ 6 câu, tổng kết có điểm', () => {
+  const home = read('components', 'portal', 'SagaHome.tsx');
+  const order = read('components', 'portal', 'SagaOrder.tsx');
+  const learn = read('components', 'portal', 'SagaLearn.tsx');
+  const app = read('components', 'portal', 'StudentApp.tsx');
+  const api = read('lib', 'saga-api.ts');
+  // bản đồ: Sửu Nhi dùng ảnh chibi có sẵn, đi theo phím mũi tên / 4 nút giữ; chỉ đứng đúng ô chặng mới mở được bảng chặng
+  assert.match(order, /export const SUU_NHI_ART: ImageSourcePropType = HALL_ART\.chibiHocTroNam;/);
+  for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) assert.ok(home.includes(k), k);
+  assert.match(home, /onPressIn=\{\(\) => startMove\(\[dir\[0\], dir\[1\]\]\)\} onPressOut=\{stopMove\}/);
+  assert.match(home, /if \(st\.id === atId\) \{ onPick\(st\); return; \}/);
+  assert.match(home, /onPress=\{\(\) => tapNode\(st\)\}/);
+  assert.match(home, /testID=\{`suu-pad-\$\{no\}`\}/);
+  assert.match(home, /const maxS = /); // không đi quá chặng cuối đã mở
+  // bảng chặng: bước 1 mở màn Quân lệnh, nút chính "Nhận quân lệnh"
+  assert.match(home, /\{ key: 'order', n: 1, title: 'Quân lệnh', icon: ScrollText, v: 'lenh' \}/);
+  assert.match(home, /next === 'order' \? \{ title: 'Nhận quân lệnh', v: 'lenh' \}/);
+  // Quân lệnh: chào, kể chuyện có tranh, nhận lệnh rồi câu cá liền mạch; kết quả lượt câu do máy chủ chọn
+  assert.match(app, /route\.v === 'lenh' \? <QuanLenhScreen /);
+  for (const id of ['order-hello', 'order-story', 'order-accept', 'order-fish', 'fish-cast', 'fish-pull', 'order-bag', 'order-to-lesson']) assert.ok(order.includes(`testID="${id}"`), id);
+  assert.match(order, /saga\.fish\(session\.token, stageId,/);
+  assert.match(api, /export const fish = \(token: string, id: number, fresh = false\) => apiRequest<FishResult>\(`\/api\/saga\/stages\/\$\{id\}\/fish`/);
+  // học thẻ lật: Đã nhớ / Xem lại sau, chưa nhận lệnh thì quay về bước 1
+  for (const id of ['flash-card', 'flash-flip', 'flash-remember', 'flash-later', 'lesson-need-order']) assert.ok(learn.includes(`testID="${id}"`), id);
+  // Hội đồng: đếm ngược 10 giây, báo "ready" khi câu hiện lên, hết giờ tự nộp câu trả lời rỗng, túi gợi ý câu cá
+  assert.match(learn, /type: 'ready', item_id: item\.id/);
+  assert.match(learn, /void answer\(\{\}\);/);
+  assert.match(learn, /<StudyAidBar mode="council" item=\{item\} boosters=\{boosters\.data\} bag=\{sess\.bag\}/);
+  assert.ok(learn.includes('testID="council-timer"'));
+  // tổng kết: dải đầu có sao, tổng điểm, bảng Quyết định – Của em – Lịch sử
+  for (const id of ['summary-banner', 'summary-points', 'summary-compare']) assert.ok(learn.includes(`testID="${id}"`), id);
+  assert.match(learn, /BƯỚC 5\/5 · SỬ QUAN TỔNG KẾT/);
 });

@@ -16,11 +16,19 @@ export const CARD_KIND_LABEL: Record<CardKind, string> = { who: 'Nhân vật', w
 export interface StageCard { id: string; kind: CardKind; title: string; body: string; facts: Array<{ label: string; value: string }>; objective: string; source: string; art: string | null }
 export interface StageDebrief { title: string; paragraphs: string[]; sources: string[]; fiction: string }
 export type BattleScenario = TacticsScenario | BdScenario;
+/**
+ * Bước 1 · Quân lệnh (30/11/2026): Sửu Nhi chào rồi kể "nguồn gốc" của chặng theo từng trang có tranh minh họa của website.
+ * `art` là mã tranh phía giao diện (citadel, tran-thu-do, vua-tran…); `source` ghi tài liệu gốc, `fiction` ghi phần lời thoại sáng tạo.
+ */
+export interface StoryPage { title: string; text: string; art: string | null }
+export interface StageStory { greeting: string; pages: StoryPage[]; source: string; fiction: string }
 export interface StageContent {
   objectives: StageObjective[]; cards: StageCard[]; sources: StageSource[];
   explore: ExploreScript; battle: BattleScenario | null; debrief: StageDebrief;
   /** Nhiệm vụ thế giới khối thay cảnh nhập vai 2D (21/11/2026); kiểm tra cùng bản đồ khối bằng normalizeWorldQuest (world.ts) */
   world?: unknown;
+  /** Câu chuyện "nguồn gốc" của bước Quân lệnh (30/11/2026); chặng chưa có thì dùng tóm tắt + lời dẫn của chặng (storyView) */
+  story?: StageStory;
 }
 
 const bad = (m: string): never => { throw new BadRequestException(m); };
@@ -65,7 +73,33 @@ export function normalizeStage(raw: unknown): StageContent {
     title: text(d.title, 'Tổng kết: tiêu đề', 100), paragraphs: list(d.paragraphs, 'Tổng kết', 2, 6).map((p, i) => text(p, `Tổng kết: đoạn ${i + 1}`, 700)),
     sources: list(d.sources, 'Tổng kết: nguồn', 1, 6).map((k) => hasSource(k, 'Tổng kết')), fiction: text(d.fiction, 'Tổng kết: ghi chú phần sáng tạo', 400),
   };
-  return { objectives, cards, sources, explore, battle, debrief, ...(isObj(raw.world) ? { world: raw.world } : {}) };
+  let story: StageStory | null = null;
+  if (raw.story !== undefined && raw.story !== null) {
+    const s = isObj(raw.story) ? raw.story : bad('Câu chuyện Quân lệnh không hợp lệ');
+    story = {
+      greeting: text(s.greeting, 'Câu chuyện: lời chào', 300),
+      pages: list(s.pages, 'Câu chuyện: trang', 1, 8).map((p, i) => ({
+        title: text(p?.title, `Câu chuyện: tiêu đề trang ${i + 1}`, 80), text: text(p?.text, `Câu chuyện: nội dung trang ${i + 1}`, 900),
+        art: p?.art ? (KEY.test(String(p.art)) ? String(p.art) : bad(`Câu chuyện: mã tranh trang ${i + 1} không hợp lệ`)) : null,
+      })),
+      source: text(s.source, 'Câu chuyện: nguồn', 300), fiction: text(s.fiction, 'Câu chuyện: ghi chú phần sáng tạo', 300),
+    };
+  }
+  return { objectives, cards, sources, explore, battle, debrief, ...(isObj(raw.world) ? { world: raw.world } : {}), ...(story ? { story } : {}) };
+}
+
+/**
+ * Câu chuyện gửi cho bước Quân lệnh: chặng có `story` (nguồn gốc do giáo viên cung cấp) thì dùng nguyên văn,
+ * chặng chưa có thì Sửu Nhi kể tóm tắt chặng và lời dẫn của cảnh khám phá (đã có nguồn trong thẻ Binh thư / tổng kết).
+ */
+export function storyView(c: StageContent, stage: { title: string; summary: string; date_label: string }): StageStory & { fallback: boolean } {
+  if (c.story) return { ...c.story, fallback: false };
+  const pages: StoryPage[] = [{ title: `${stage.title} · ${stage.date_label}`, text: stage.summary, art: null }];
+  if (c.explore?.intro && c.explore.intro !== stage.summary) pages.push({ title: 'Tình thế lúc ấy', text: c.explore.intro, art: null });
+  return {
+    greeting: `Xin chào! Tớ là Sửu Nhi. Chặng “${stage.title}” sắp bắt đầu – nghe tớ kể bối cảnh rồi nhận quân lệnh nhé!`,
+    pages, source: 'Tóm tắt của chặng (dữ kiện và nguồn ghi ở thẻ Binh thư, phần tổng kết)', fiction: 'Sửu Nhi và lời chào là nhân vật, lời thoại sáng tạo của trò chơi.', fallback: true,
+  };
 }
 
 /** Loại thẻ Binh thư ở bước Thám sử */
@@ -90,4 +124,40 @@ export function debriefView(c: StageContent): Record<string, unknown> {
 export function knowledgeStars(percent: number, passPercent: number): number {
   if (percent < passPercent) return 0;
   return percent >= 95 ? 3 : percent >= 85 ? 2 : 1;
+}
+
+/**
+ * Sao của Hội đồng quân sự kiểu mới (30/11/2026: phải trả lời đúng đủ 6 câu, sai thì bổ sung câu mới, không còn ngưỡng 70%):
+ * tính theo độ chính xác = số câu đúng / số câu đã trả lời. Không sai câu nào: 3 sao; sai 1–2 câu (≥ 75%): 2 sao; còn lại 1 sao.
+ */
+export function councilStars(accuracy: number): number {
+  if (accuracy <= 0) return 0;
+  return accuracy >= 95 ? 3 : accuracy >= 75 ? 2 : 1;
+}
+
+/** Một câu trắc nghiệm tự sinh từ thẻ Binh thư của chặng (Hội đồng quân sự bổ sung khi em trả lời sai) */
+export interface CardQuiz { key: string; card: string; prompt: string; options: Array<{ id: string; text: string }>; correct: string; explanation: string; objective: string; source: string }
+
+/**
+ * Câu hỏi tự sinh từ thẻ Binh thư em vừa học ở bước 2: "Dữ kiện X nằm trong thẻ nào?", phương án là tiêu đề các thẻ của chặng.
+ * Chỉ dùng dữ kiện mà giá trị không trùng với thẻ khác (đúng một đáp án) và tiêu đề thẻ không trùng nhau; dữ kiện lấy nguyên văn từ thẻ đã có nguồn.
+ */
+export function cardQuizzes(c: StageContent): CardQuiz[] {
+  const titles = c.cards.map((x) => x.title);
+  if (c.cards.length < 3 || new Set(titles).size !== titles.length) return [];
+  const out: CardQuiz[] = [];
+  c.cards.forEach((card) => {
+    card.facts.forEach((f, j) => {
+      const clash = c.cards.some((other) => other.id !== card.id && other.facts.some((g) => g.value === f.value));
+      if (clash) return;
+      out.push({
+        key: `${card.id}:${j}`, card: card.id,
+        prompt: `Dữ kiện “${f.label}: ${f.value}” nằm trong thẻ Binh thư nào?`,
+        options: c.cards.map((x) => ({ id: x.id, text: x.title })), correct: card.id,
+        explanation: `Thẻ “${card.title}”: ${card.body.length > 260 ? `${card.body.slice(0, 259)}…` : card.body}`,
+        objective: card.objective, source: card.source,
+      });
+    });
+  });
+  return out;
 }
