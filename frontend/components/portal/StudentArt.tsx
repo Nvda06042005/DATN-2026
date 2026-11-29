@@ -110,17 +110,21 @@ export function scholarG(key: string, rank: number, gender: Gender, x: number, y
 
 /** Một nhân vật đứng riêng (trang trí; nhãn trợ năng nằm ở thẻ chứa) */
 export const Scholar: React.FC<{ rank: number; gender?: Gender; size?: number; flip?: boolean }> = ({ rank, gender = 'nam', size = 120, flip = false }) => (
-  <Svg width={size} height={(size * 4) / 3} viewBox="0 0 120 160" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    {scholarG('s', rank, gender, 60, 160, 1, flip)}
-  </Svg>
+  <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <Svg width={size} height={(size * 4) / 3} viewBox="0 0 120 160">
+      {scholarG('s', rank, gender, 60, 160, 1, flip)}
+    </Svg>
+  </View>
 );
 
 /** Cặp nhân vật nam – nữ cùng một bậc (thẻ thang danh hiệu, bục bảng vàng) */
 export const ScholarPair: React.FC<{ rank: number; size?: number }> = ({ rank, size = 150 }) => (
-  <Svg width={size} height={(size * 160) / 224} viewBox="0 0 224 160" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    {scholarG('a', rank, 'nam', 62, 160, 1)}
-    {scholarG('b', rank, 'nu', 162, 160, 1, true)}
-  </Svg>
+  <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <Svg width={size} height={(size * 160) / 224} viewBox="0 0 224 160">
+      {scholarG('a', rank, 'nam', 62, 160, 1)}
+      {scholarG('b', rank, 'nu', 162, 160, 1, true)}
+    </Svg>
+  </View>
 );
 
 // ---------------------------------------------------------------------- chi tiết dùng lại trong các cảnh
@@ -508,9 +512,11 @@ export function chibiG(key: string, kind: ChibiKind, x: number, y: number, s = 1
 
 /** Một nhân vật Sắc Việt đứng riêng (trang trí; nhãn trợ năng nằm ở thẻ chứa) */
 export const Chibi: React.FC<{ kind: ChibiKind; size?: number; flip?: boolean }> = ({ kind, size = 110, flip = false }) => (
-  <Svg width={size} height={(size * 168) / 120} viewBox="0 -8 120 168" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    {chibiG('c', kind, 60, 160, 1, flip)}
-  </Svg>
+  <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <Svg width={size} height={(size * 168) / 120} viewBox="0 -8 120 168">
+      {chibiG('c', kind, 60, 160, 1, flip)}
+    </Svg>
+  </View>
 );
 
 /** Hoa văn mặt trống đồng (mặt trời nhiều cánh + các vòng): trang trí chìm trên nền, không phục dựng một chiếc trống cụ thể */

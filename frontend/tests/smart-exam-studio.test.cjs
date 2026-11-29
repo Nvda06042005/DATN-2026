@@ -35,10 +35,10 @@ test('SmartExamStudio.tsx implements clean 2048.vn-style Upload, Editor, 9-Type 
   assert.match(content, /editor-save-draft-btn/);
   assert.match(content, /editor-publish-btn/);
   // Thư viện học liệu chỉ cho giáo viên; trang "Bộ đề" của quản trị trường / quản trị tổng giữ quy trình cũ
-  // (xuất bản thẳng lên máy chủ, báo lỗi, có Thẻ ghi nhớ và Làm thử & Chấm điểm)
+  // (xuất bản thẳng lên máy chủ, báo lỗi, có Làm thử & Chấm điểm; đã bỏ Thẻ ghi nhớ / Flashcards)
   assert.match(content, /const libraryMode = !studentMode && session\.user\.role === 'teacher'/);
   assert.match(content, /if \(!libraryMode\) \{[\s\S]*?Lỗi xuất bản/);
-  assert.match(content, /admin-tab-flashcards/);
+  assert.doesNotMatch(content, /admin-tab-flashcards|mode === 'flashcards'|Thẻ ghi nhớ/);
   assert.match(content, /admin-tab-preview/);
   assert.match(content, /open-qtype-picker-btn/);
   assert.match(content, /save-purple-question/);

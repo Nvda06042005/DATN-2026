@@ -179,8 +179,19 @@ export const RADIUS = { sm: 12, md: 16, lg: 22, pill: 999 } as const;
 /** Chữ, biểu tượng đặt trên nền xanh lục bảo / cam / vàng (chữ trắng không đủ tương phản trên các màu tươi này) */
 export const ON_BRIGHT = '#102b00';
 
+const isLightHex = (hex: string): boolean => {
+  const m = /^#?([0-9a-f]{6})$/i.exec((hex || '').trim());
+  if (!m) return false;
+  const n = parseInt(m[1], 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.34;
+};
+
 /** Màu chữ/biểu tượng trên một nền màu của bảng màu: tối trên nền tươi, trắng trên nền đậm */
-export const onFill = (c: Palette, bg: string): string => ([c.ngoc, c.dong, c.vang].includes(bg) ? ON_BRIGHT : '#ffffff');
+export const onFill = (_c: Palette, bg: string): string => (isLightHex(bg) ? ON_BRIGHT : '#ffffff');
 
 /** Màu nút: nền, viền đáy (tạo khối 3D) và chữ */
 export type Tone = 'son' | 'ngoc' | 'dong' | 'vang' | 'thuy' | 'thong' | 'giay' | 'ghost' | 'dark';
@@ -188,11 +199,11 @@ export type Tone = 'son' | 'ngoc' | 'dong' | 'vang' | 'thuy' | 'thong' | 'giay' 
 export const toneColors = (c: Palette, tone: Tone): { bg: string; edge: string; fg: string; border?: string } => {
   switch (tone) {
     case 'ngoc':
-      return { bg: c.ngoc, edge: c.ngocDam, fg: ON_BRIGHT };
+      return { bg: c.ngoc, edge: c.ngocDam, fg: isLightHex(c.ngoc) ? ON_BRIGHT : '#ffffff' };
     case 'dong':
-      return { bg: c.dong, edge: c.dongDam, fg: '#1c1917' };
+      return { bg: c.dong, edge: c.dongDam, fg: isLightHex(c.dong) ? '#1c1917' : '#ffffff' };
     case 'vang':
-      return { bg: c.vang, edge: c.vangDam, fg: '#1c1917' };
+      return { bg: c.vang, edge: c.vangDam, fg: isLightHex(c.vang) ? '#1c1917' : '#ffffff' };
     case 'thuy':
       return { bg: c.thuy, edge: '#075985', fg: '#ffffff' };
     case 'thong':

@@ -9,7 +9,7 @@
 import { type ReactNode } from 'react';
 import { Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Coins, Flag, Flame, House, Layers, LogOut, MessageSquareText, Trophy } from 'lucide-react-native';
+import { Coins, Flag, Flame, House, Layers, LogOut, MessageSquareText, Store, Trophy } from 'lucide-react-native';
 import { BrandLogo } from '@/components/art';
 import type { Session } from '@/components/auth';
 import { Txt } from '@/components/ui';
@@ -21,7 +21,7 @@ import type { SagaHome } from '@/types/saga';
 const WEB = Platform.OS === 'web';
 /** Một mục điều hướng của học sinh (tên kiểu giữ như trước) */
 export interface StudentLink<T extends string> { id: T; label: string; count?: number }
-const ICONS: Record<string, IconType> = { 'doanh-trai': House, 'chien-dich': Flag, 'binh-thu': Layers, 'tieu-tuong': MessageSquareText, 'bang-vang': Trophy };
+const ICONS: Record<string, IconType> = { 'doanh-trai': House, 'chien-dich': Flag, 'binh-thu': Layers, 'tieu-tuong': MessageSquareText, 'bang-vang': Trophy, 'cua-hang': Store };
 
 export function StudentWorkspace<T extends string>({ session, nav, active, onSelect, home, extra, avatar, onProfile, tabBar = true, phoneBar = false, schoolName, children }: {
   session: Session; nav: ReadonlyArray<StudentLink<T>>; active: T | null; onSelect: (tab: T) => void; home: SagaHome | null;

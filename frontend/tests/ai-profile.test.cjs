@@ -19,14 +19,16 @@ test('analyticsApi & types expose student AI profile and actionable BKT metadata
   assert.match(aiTypes, /profile_summary\?:/);
 });
 
-test('AiHubDashboard renders AI profile diagnostic strip and actionable Luyện ngay / Học ngay controls', () => {
+test('AiHubDashboard uses Binh thư Sát Thát theme, 4-pillar mastery overview, and actionable Luyện ngay / Học ngay controls', () => {
   const hub = read('components/ai/AiHubDashboard.tsx');
   assert.match(hub, /onStartPractice\?:/);
   assert.match(hub, /onGoLearn\?:/);
-  assert.match(hub, /Hồ sơ AI đang đọc từ tiến độ của em/);
-  assert.match(hub, /Chưa có lượt làm quiz\/bài học/);
+  assert.match(hub, /useBT\(\)/);
+  assert.match(hub, /Em đang chắc và yếu phần nào\?/);
+  assert.match(hub, /Chưa đánh giá/);
   assert.match(hub, /title="Luyện ngay"/);
   assert.match(hub, /title="Học ngay"/);
+  assert.doesNotMatch(hub, /Bài 15/);
 });
 
 // 15/11/2026: trang học sinh xóa giao diện cũ để xây lại nên StudentApp không còn mở AI Hub; AiHubDashboard và lộ trình cá nhân hóa của nhóm AI vẫn giữ
@@ -117,8 +119,10 @@ test('PersonalizedRoadmapView and personalized-roadmap engine implement 4-step w
   assert.match(viewSrc, /Bắt đầu lập lộ trình/);
   assert.match(viewSrc, /roadmap-recreate-btn/);
   assert.match(viewSrc, /setStage\('landing'\)/);
-  assert.match(viewSrc, /Cập nhật bằng AI/);
+  assert.match(viewSrc, /Cập nhật theo tiến độ/);
   assert.match(viewSrc, /Phân bổ luyện tập/);
+  assert.match(viewSrc, /useBT\(\)/);
+  assert.doesNotMatch(viewSrc, /thẻ nhớ|Bài 15/);
 });
 
 test('TeacherApp removes Mở Sa bàn 3D and AiTeacher synchronizes with AI Hub design', () => {
@@ -139,40 +143,49 @@ test('TeacherApp removes Mở Sa bàn 3D and AiTeacher synchronizes with AI Hub 
   const tt = read('components/portal/TieuTuong.tsx');
   assert.match(tt, /Nội dung tra cứu của thầy cô/);
   assert.match(tt, /export const ConversationSidebar: React\.FC</);
+  assert.match(tt, /export const HistorySheet: React\.FC</);
   assert.match(tt, /testID="ai-sidebar-new"/);
-  assert.match(tt, /\{ value: 'roleplay', label: 'Nhập vai danh tướng' \}/);
-  assert.match(tt, /const FIGURE_INFO: Record<string, \{ role: string; quote: string \}>/);
+  assert.doesNotMatch(tt, /Nhập vai danh tướng|RoleplayPart|TieuTuongTab|FIGURE_INFO/);
   assert.doesNotMatch(read('components/admin/ClassManager.tsx'), /title="Sửa thông tin"/);
 });
 
-test('17/11/2026: chế độ Tiểu Tướng bỏ mục Đánh giá năng lực (chẩn đoán BKT chỉ còn ở Trung tâm AI); tiêu đề Trung tâm AI không có biểu tượng 👋', () => {
+test('29/11/2026: bỏ Flashcards, bỏ Tiểu Tướng trùng & Nhập vai trong Trung tâm AI; giữ Lịch sử chat trên Hỏi Tiểu Tướng (SagaAsk)', () => {
   const tt = read('components/portal/TieuTuong.tsx');
-  assert.match(tt, /options=\{\[\{ value: 'chat', label: 'Hỏi đáp' \}, \{ value: 'roleplay', label: 'Nhập vai danh tướng' \}\]\} \/>/);
-  assert.doesNotMatch(tt, /nang-luc|BktAssessment|Đánh giá năng lực/);
+  assert.doesNotMatch(tt, /nang-luc|BktAssessment|Đánh giá năng lực|Nhập vai danh tướng/);
   assert.ok(!fs.existsSync(path.join(__dirname, '..', 'components', 'ai', 'BktAssessment.tsx')));
   const hub = read('components/ai/AiHubDashboard.tsx');
   assert.ok(!hub.includes('👋'));
-  assert.ok(hub.includes('Chẩn đoán Năng lực BKT & Chủ điểm cần ôn'));
-  // 17/11/2026: trang đầu Trung tâm AI bỏ thẻ AI Tutor (còn Lộ trình cá nhân hóa, Flash Cards)
+  assert.ok(hub.includes('Năng lực & Lộ trình ôn tập'));
+  assert.ok(!hub.includes('Chẩn đoán Năng lực BKT & Chủ điểm cần ôn'));
   assert.ok(!hub.includes('AI Tutor — Thầy Đông A'));
   assert.ok(!hub.includes('{/* Card 1: AI Tutor'));
+  assert.doesNotMatch(hub, /Flash Cards|HISTORICAL_FLASHCARDS|activeView === 'flashcards'|activeView === 'tutor'/);
 });
 
-test('StudentAiHub wires AiHubDashboard (Lộ trình Cá nhân hóa, Flash Cards, AI Tutor, Chẩn đoán BKT) into cổng Học sinh', () => {
+test('StudentAiHub chỉ giữ Trung tâm AI đồng bộ web và SagaAsk tích hợp Lịch sử chat duy nhất', () => {
   const entry = read('components/ai/StudentAiHub.tsx');
   assert.match(entry, /<AiHubDashboard/);
-  assert.match(entry, /<TieuTuongTab/);
-  assert.match(entry, /Trung tâm AI \(Lộ trình & Flash Cards\)/);
-  assert.match(entry, /Tiểu Tướng & Lịch sử chat/);
+  assert.doesNotMatch(entry, /<TieuTuongTab|Segmented|Flash Cards/);
 
-  // 25/11/2026 "Binh thư Sát Thát": mục Tiểu Tướng (SagaAsk.tsx) hỏi đáp kèm nguồn, nút "Trung tâm AI" mở StudentAiHub
   const ask = read('components/portal/SagaAsk.tsx');
   assert.match(ask, /import \{ StudentAiHub \} from '@\/components\/ai\/StudentAiHub'/);
   assert.match(ask, /<StudentAiHub session=\{session\}/);
+  assert.match(ask, /<ConversationSidebar/);
+  assert.match(ask, /<HistorySheet/);
+  assert.match(ask, /onAskTutor=/);
+  assert.doesNotMatch(ask, /Flash Cards/);
   assert.match(read('components/portal/StudentApp.tsx'), /<AskScreen session=\{session\} nav=\{nav\}/);
 
   const hub = read('components/ai/AiHubDashboard.tsx');
   assert.match(hub, /embedded\?: boolean/);
-  assert.match(hub, /Lộ trình Cá nhân hóa/);
-  assert.match(hub, /Flash Cards — Thẻ nhớ Sử liệu/);
+  assert.match(hub, /Lộ trình/);
+  assert.doesNotMatch(hub, /Flash Cards/);
+
+  const roadmapSrc = read('lib/personalized-roadmap.ts');
+  assert.doesNotMatch(roadmapSrc, /flashcard|thẻ nhớ|Bài 15/i);
+  const roadmapView = read('components/ai/PersonalizedRoadmapView.tsx');
+  assert.doesNotMatch(roadmapView, /flashcard|thẻ nhớ|Bài 15/i);
+
+  const themeSrc = read('constants/theme.ts');
+  assert.match(themeSrc, /isLightHex/);
 });

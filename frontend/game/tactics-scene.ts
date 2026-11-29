@@ -11,13 +11,17 @@ import { ART_SCALE, makeMapUnits, makeTacticalMap, mapUnitTop } from './cartogra
 
 export const TACTICS_SIZE = { width: 960, height: 540 };
 /** Tâm đội hình theo chiều dọc và khoảng cách tối đa giữa hai đơn vị cùng cột */
-const MID_Y = 334;
-const GAP = 118;
+const MID_Y = 316;
+const GAP = 136;
 const COL = { ally: { front: 345, back: 175 }, enemy: { front: 615, back: 785 } } as const;
 const FONT = 'Manrope_800ExtraBold, "Segoe UI", sans-serif';
 
 /** `top`: tọa độ y (so với chân đơn vị) của đỉnh hình vẽ, để thanh sinh lực và biểu tượng trạng thái nằm ngay trên đầu đơn vị */
-interface Piece { unit: TacticsUnit; box: Phaser.GameObjects.Container; sprite: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Graphics; ring: Phaser.GameObjects.Ellipse; icons: Phaser.GameObjects.Container; hp: number; x: number; y: number; top: number }
+interface Piece {
+  unit: TacticsUnit; box: Phaser.GameObjects.Container; sprite: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Graphics;
+  hpText: Phaser.GameObjects.Text; nameBg: Phaser.GameObjects.Graphics; nameLabel: Phaser.GameObjects.Text;
+  ring: Phaser.GameObjects.Ellipse; icons: Phaser.GameObjects.Container; hp: number; x: number; y: number; top: number;
+}
 
 export class TacticsScene extends Phaser.Scene {
   private view!: TacticsView;
@@ -59,7 +63,7 @@ export class TacticsScene extends Phaser.Scene {
   private layout(): void {
     const count = (side: string, row: string): number => this.view.units.filter((u) => u.side === side && u.row === row).length;
     const most = Math.max(1, ...(['ally', 'enemy'] as const).flatMap((side) => (['front', 'back'] as const).map((row) => count(side, row))));
-    const gap = Math.min(GAP, 250 / Math.max(1, most - 1));
+    const gap = Math.min(GAP, (most >= 4 ? 304 : 272) / Math.max(1, most - 1));
     this.S = most >= 5 ? 1.75 : most === 4 ? 2 : 2.5;
     const S = this.S;
     const isShip = (u: TacticsUnit): boolean => /thuyen|luong/.test(u.cls + u.sprite);
@@ -68,30 +72,48 @@ export class TacticsScene extends Phaser.Scene {
       const list = this.view.units.filter((u) => u.side === side && u.row === row);
       list.forEach((u, i) => {
         const similar = list.filter(n => isShip(n) === isShip(u)), index = similar.indexOf(u);
-        const x = COL[side][row], y = mixed ? (isShip(u) ? 420 : 218) + (index - (similar.length - 1) / 2) * Math.min(isShip(u) ? 78 : 86, (isShip(u) ? 130 : 160) / Math.max(1, similar.length - 1)) : MID_Y + (i - (list.length - 1) / 2) * gap;
+        const x = COL[side][row], y = mixed ? (isShip(u) ? 430 : 210) + (index - (similar.length - 1) / 2) * Math.min(isShip(u) ? 84 : 90, (isShip(u) ? 136 : 164) / Math.max(1, similar.length - 1)) : MID_Y + (i - (list.length - 1) / 2) * gap;
         const ring = this.add.ellipse(0, 4, 34 * S, 10 * S, 0xffd23f, 0).setStrokeStyle(4, 0xffd23f, 0);
         const shade = this.add.ellipse(0, 4, 28 * S, 7 * S, 0x000000, 0.22);
         const key = this.textures.exists(`map_u_${u.sprite}`) ? `map_u_${u.sprite}` : side === 'ally' ? 'map_u_bo' : 'map_u_e_bo';
         const sprite = this.add.image(0, 6, key).setOrigin(0.5, 1).setScale(S / ART_SCALE).setFlipX(side === 'enemy');
         const bar = this.add.graphics();
         const top = 6 - (UNIT - mapUnitTop()) * S;
-        const icons = this.add.container(0, top - 30);
+        const hpText = this.add.text(0, top - 11, `${u.hp}/${u.max_hp}`, { fontFamily: FONT, fontSize: '12px', color: '#ffffff', stroke: '#10192b', strokeThickness: 3 }).setOrigin(0.5);
+        const nameY = 20;
+        const nameBg = this.add.graphics();
+        const nameLabel = this.add.text(0, nameY, u.name, { fontFamily: FONT, fontSize: most >= 4 ? '11.5px' : '12.5px', color: '#fff8e7' }).setOrigin(0.5);
+        const icons = this.add.container(0, top - 34);
         // không đặt kích thước cho container: vùng bấm bên dưới tính đúng theo gốc của đơn vị (chân hình), không bị Phaser dịch đi nửa kích thước
-        const box = this.add.container(x, y, [ring, shade, sprite, bar, icons]).setDepth(y);
-        box.setInteractive(new Phaser.Geom.Rectangle(-55, -(32 * S + 12), 110, 34 * S + 22), Phaser.Geom.Rectangle.Contains);
+        const box = this.add.container(x, y, [ring, shade, sprite, bar, hpText, nameBg, nameLabel, icons]).setDepth(y);
+        box.setInteractive(new Phaser.Geom.Rectangle(-64, -(32 * S + 20), 128, 34 * S + 56), Phaser.Geom.Rectangle.Contains);
         box.on('pointerdown', () => this.bridge.emit(this.targets.has(u.id) ? 'tactics:pick' : 'tactics:inspect', u.id));
         box.on('pointerover', () => { this.input.setDefaultCursor(this.targets.has(u.id) ? 'crosshair' : 'pointer'); });
         box.on('pointerout', () => { this.input.setDefaultCursor('default'); });
-        this.pieces.set(u.id, { unit: u, box, sprite, bar, ring, icons, hp: u.hp, x, y, top });
+        this.pieces.set(u.id, { unit: u, box, sprite, bar, hpText, nameBg, nameLabel, ring, icons, hp: u.hp, x, y, top });
       });
     }
   }
 
+  private drawName(p: Piece, actorId: string | null): void {
+    const target = this.targets.has(p.unit.id);
+    const active = p.unit.id === actorId;
+    const nw = Math.max(66, Math.min(148, p.nameLabel.width + 16));
+    const nh = Math.max(19, p.nameLabel.height + 5);
+    const fill = p.unit.side === 'ally' ? 0x163226 : 0x451a1d;
+    const border = target ? 0xef4040 : active ? 0xffd23f : p.unit.side === 'ally' ? 0x58b878 : 0xd46a63;
+    p.nameBg.clear();
+    p.nameBg.fillStyle(fill, 0.92).fillRoundedRect(-nw / 2, p.nameLabel.y - nh / 2, nw, nh, 7);
+    p.nameBg.lineStyle(target || active ? 2 : 1.2, border, 0.95).strokeRoundedRect(-nw / 2, p.nameLabel.y - nh / 2, nw, nh, 7);
+    p.nameLabel.setColor(active ? '#ffe792' : '#fff8e7');
+  }
+
   private drawBar(p: Piece): void {
-    const w = 78, ratio = Math.max(0, p.hp / p.unit.max_hp);
+    const w = 84, ratio = Math.max(0, p.hp / Math.max(1, p.unit.max_hp));
     p.bar.clear();
-    p.bar.fillStyle(0x1e2a4a, 0.9).fillRoundedRect(-w / 2 - 2, p.top - 16, w + 4, 12, 5);
-    p.bar.fillStyle(ratio > 0.5 ? 0x34b354 : ratio > 0.25 ? 0xffc93c : 0xef4040, 1).fillRoundedRect(-w / 2, p.top - 14, Math.max(2, w * ratio), 8, 4);
+    p.bar.fillStyle(0x18233d, 0.92).fillRoundedRect(-w / 2 - 2, p.top - 19, w + 4, 16, 6);
+    p.bar.fillStyle(ratio > 0.5 ? 0x34b354 : ratio > 0.25 ? 0xf5a623 : 0xef4040, 1).fillRoundedRect(-w / 2, p.top - 17, Math.max(2, w * ratio), 12, 4);
+    p.hpText.setText(`${p.hp}/${p.unit.max_hp}`).setPosition(0, p.top - 11);
   }
 
   private drawIcons(p: Piece): void {
@@ -112,6 +134,7 @@ export class TacticsScene extends Phaser.Scene {
       this.tweens.killTweensOf(p.ring);
       p.ring.setScale(1);
       if (target) this.tweens.add({ targets: p.ring, scale: 1.14, duration: 420, yoyo: true, repeat: -1 });
+      this.drawName(p, actor);
     }
   }
 

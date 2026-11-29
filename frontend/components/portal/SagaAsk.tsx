@@ -1,19 +1,19 @@
 /**
- * Hỏi Tiểu Tướng (bản vẽ màn 12, "Binh thư Sát Thát" 25/11/2026): khung hỏi đáp với trợ lý AI Sử học, câu trả lời kèm nguồn sử liệu (chạm để mở tư liệu),
- * câu hỏi gợi ý / hỏi tiếp dạng nút, nói thay gõ (trình duyệt có nhận dạng giọng nói tiếng Việt), báo câu trả lời chưa chính xác.
- * Nút "Trung tâm AI" mở các công cụ AI sẵn có của học sinh (Lộ trình cá nhân hóa, Flash Cards, Chẩn đoán BKT – StudentAiHub).
+ * Hỏi Tiểu Tướng (bản vẽ màn 12, "Binh thư Sát Thát" 25/11/2026): khung hỏi đáp duy nhất với trợ lý AI Sử học, câu trả lời kèm nguồn sử liệu (chạm để mở tư liệu),
+ * cột lịch sử trò chuyện theo ngày (ConversationSidebar / HistorySheet), câu hỏi gợi ý / hỏi tiếp dạng nút, nói thay gõ, báo câu trả lời chưa chính xác.
+ * Nút "Trung tâm AI" mở Lộ trình cá nhân hóa và Chẩn đoán BKT (StudentAiHub).
  * Thẻ Binh thư / màn học gọi `askTieuTuong(câu hỏi)` rồi chuyển sang mục này: câu hỏi được gửi ngay khi màn mở.
  * Hội thoại đang dở được nhớ theo phiên đăng nhập để chuyển mục rồi quay lại vẫn còn. Máy chủ đếm lượt hỏi cho nhiệm vụ "Hỏi Tiểu Tướng".
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, TextInput, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
-import { BookOpen, ChevronLeft, Flag, Mic, MicOff, RotateCcw, SendHorizontal, Sparkles } from 'lucide-react-native';
+import { BookOpen, ChevronLeft, Flag, History, Mic, MicOff, RotateCcw, SendHorizontal, Sparkles } from 'lucide-react-native';
 import * as ai from '@/api/aiApi';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
 import { StudentAiHub } from '@/components/ai/StudentAiHub';
 import { useLoad, type SagaNav } from '@/components/portal/SagaKit';
-import { MarkdownText, ReportSheet } from '@/components/portal/TieuTuong';
+import { ConversationSidebar, HistorySheet, MarkdownText, ReportSheet } from '@/components/portal/TieuTuong';
 import { BtButton, BtCard, BtPage, Columns, Eyebrow, Pill, SerifTitle, TtMark, TtSays, useBT } from '@/components/portal/StudentDesign';
 import { Txt, useToast } from '@/components/ui';
 import { FONT } from '@/constants/theme';
@@ -39,6 +39,13 @@ const speechCtor = (): (new () => Recognition) | null => {
   const g = globalThis as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
   return g.SpeechRecognition ?? g.webkitSpeechRecognition ?? null;
 };
+
+/** Làm gọn tên tài liệu hiển thị trên chip trích dẫn, loại bỏ tên tệp .pdf thô nếu còn sót từ dữ liệu cũ */
+const cleanCitationTitle = (title: string): string =>
+  (title || '')
+    .replace(/\s*\(Dai-viet-su-ki-toan-thu\.pdf\)/gi, '')
+    .replace(/Dai-viet-su-ki-toan-thu\.pdf/gi, 'Đại Việt Sử Ký Toàn Thư')
+    .trim();
 
 /** Một tin nhắn: em (bên phải, màu nhấn) hoặc Tiểu Tướng (bên trái, có nguồn và câu hỏi tiếp) */
 const Bubble: React.FC<{ msg: AiMessage; onOpen: (kind: string, id: number) => void; onAsk: (q: string) => void; onReport: (m: AiMessage) => void; busy: boolean }> = ({ msg, onOpen, onAsk, onReport, busy }) => {
@@ -66,12 +73,15 @@ const Bubble: React.FC<{ msg: AiMessage; onOpen: (kind: string, id: number) => v
             <View style={{ gap: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: t.line }}>
               <Eyebrow text="Nguồn sử liệu" color={t.muted} />
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                {msg.citations.map((ct) => (ct.openable ? (
-                  <Pressable key={`${ct.kind}${ct.id}`} onPress={() => onOpen(ct.kind, ct.id)} accessibilityRole="button" accessibilityLabel={`Mở ${ct.kind_label}: ${ct.title}`}
-                    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36, paddingHorizontal: 10, borderRadius: 999, backgroundColor: t.tealSoft, opacity: pressed ? 0.8 : 1 })}>
-                    <BookOpen size={13} color={t.teal} /><Txt f="heavy" size={12} color={t.teal} numberOfLines={1}>[{ct.n}] {ct.title}</Txt>
-                  </Pressable>
-                ) : <Pill key={`${ct.kind}${ct.id}`} text={`[${ct.n}] ${ct.title}`} />))}
+                {msg.citations.map((ct) => {
+                  const title = cleanCitationTitle(ct.title);
+                  return ct.openable ? (
+                    <Pressable key={`${ct.kind}${ct.id}`} onPress={() => onOpen(ct.kind, ct.id)} accessibilityRole="button" accessibilityLabel={`Mở ${ct.kind_label}: ${title}`}
+                      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36, maxWidth: '100%', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14, backgroundColor: t.tealSoft, opacity: pressed ? 0.8 : 1 })}>
+                      <BookOpen size={13} color={t.teal} /><Txt f="heavy" size={12} color={t.teal} style={{ flexShrink: 1 }}>[{ct.n}] {title}</Txt>
+                    </Pressable>
+                  ) : <Pill key={`${ct.kind}${ct.id}`} text={`[${ct.n}] ${title}`} />;
+                })}
               </View>
             </View>
           ) : null}
@@ -110,6 +120,8 @@ export const AskScreen: React.FC<{ session: Session; nav: SagaNav; onOpen: (kind
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [hub, setHub] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [listKey, setListKey] = useState(0);
   const [report, setReport] = useState<AiMessage | null>(null);
   const [listening, setListening] = useState(false);
   const rec = useRef<Recognition | null>(null);
@@ -133,6 +145,7 @@ export const AskScreen: React.FC<{ session: Session; nav: SagaNav; onOpen: (kind
       const res = await ai.aiAsk(session.token, { question, conversation_id: conversation ?? undefined, mode: 'tutor' });
       setConversation(res.conversation.id);
       setMessages((list) => [...list.filter((m) => m.id !== temp.id), res.user_message, res.message]);
+      setListKey((k) => k + 1);
       status.reload();
       nav.refresh();
     } catch (e) {
@@ -142,6 +155,17 @@ export const AskScreen: React.FC<{ session: Session; nav: SagaNav; onOpen: (kind
       toast(errorMessage(e, 'Tiểu Tướng chưa trả lời được. Thử lại sau ít phút.'));
     } finally { setBusy(false); }
   }, [busy, conversation, nav, session, status, toast]);
+  const openConversation = useCallback(async (id: number): Promise<void> => {
+    try {
+      const cv = await ai.aiConversation(session.token, id);
+      setConversation(cv.id);
+      setMessages(cv.messages);
+      setText('');
+    } catch (e) {
+      if ((e as { status?: number }).status === 401) session.expired();
+      else toast(errorMessage(e, 'Chưa tải được cuộc trò chuyện này.'));
+    }
+  }, [session, toast]);
   // câu hỏi đặt từ màn khác (thẻ Binh thư…): gửi ngay khi mở
   useEffect(() => {
     const q = pendingAsk;
@@ -166,9 +190,10 @@ export const AskScreen: React.FC<{ session: Session; nav: SagaNav; onOpen: (kind
   };
   const reset = (): void => {
     if (conversation) ai.aiResetSession(session.token, conversation).catch(() => undefined);
-    setConversation(null); setMessages([]); setText('');
+    setConversation(null); setMessages([]); setText(''); setListKey((k) => k + 1);
   };
   const quota = status.data?.quota;
+  const wideHistory = width >= 1120;
   if (hub) {
     return (
       <BtPage testID="saga-ai-hub" max={1180}>
@@ -176,7 +201,7 @@ export const AskScreen: React.FC<{ session: Session; nav: SagaNav; onOpen: (kind
           <BtButton icon={ChevronLeft} tone="ghost" size="sm" label="Quay lại hỏi đáp" onPress={() => setHub(false)} testID="ai-hub-back" />
           <View style={{ flex: 1 }}><Eyebrow text="Tiểu Tướng" /><SerifTitle size={20}>Trung tâm AI</SerifTitle></View>
         </View>
-        <StudentAiHub session={session} onOpen={onOpen} onPractice={() => nav.go('luyen-binh')} onLearn={() => nav.go('chien-dich')} />
+        <StudentAiHub session={session} onOpen={onOpen} onPractice={() => nav.go('luyen-binh')} onLearn={() => nav.go('chien-dich')} onAskTutor={(q) => { setHub(false); void send(q); }} />
       </BtPage>
     );
   }
@@ -221,8 +246,22 @@ export const AskScreen: React.FC<{ session: Session; nav: SagaNav; onOpen: (kind
       <BtButton icon={SendHorizontal} label="Gửi câu hỏi" onPress={() => { void send(text); }} disabled={!text.trim()} loading={busy} testID="ask-send" />
     </View>
   );
+  const mainColumns = (
+    <Columns split={1.65} left={<>{chat}{input}</>} right={(
+      <>
+        <BtCard tone="night" testID="ask-hub-card">
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Sparkles size={18} color={t.gold} /><Txt f="heavy" size={15} color={t.onNight}>Trung tâm AI</Txt></View>
+          <Txt size={13} color={t.onNightMuted} style={{ lineHeight: 19 }}>Lộ trình học riêng cho em và đánh giá năng lực theo từng chủ đề.</Txt>
+          <BtButton title="Mở Trung tâm AI" tone="gold" size="sm" onPress={() => setHub(true)} testID="ask-open-hub" />
+        </BtCard>
+        {!wideHistory ? <BtButton title="Lịch sử chat" icon={History} tone="ghost" onPress={() => setHistoryOpen(true)} testID="ask-history" /> : null}
+        {messages.length ? <BtButton title="Cuộc hỏi đáp mới" icon={RotateCcw} tone="ghost" onPress={reset} testID="ask-reset" /> : null}
+        <TtSays tone="light"><Txt size={12.5} color={t.soft} style={{ lineHeight: 18 }}>Tiểu Tướng chỉ trả lời trong phạm vi Lịch sử Việt Nam thời Ngô – Trần và luôn ghi nguồn. Câu trả lời có thể chưa đúng hết: hãy đối chiếu với nguồn và báo lại nếu thấy sai.</Txt></TtSays>
+      </>
+    )} />
+  );
   return (
-    <BtPage testID="saga-ask" max={1180}>
+    <BtPage testID="saga-ask" max={wideHistory ? 1300 : 1180}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <TtMark size={46} />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -232,17 +271,15 @@ export const AskScreen: React.FC<{ session: Session; nav: SagaNav; onOpen: (kind
         </View>
         {quota && !quota.unlimited && quota.remaining !== null && width >= 640 ? <Pill text={`Còn ${quota.remaining} lượt hôm nay`} bg={t.goldSoft} fg={t.goldInk} strong testID="ask-quota" /> : null}
       </View>
-      <Columns split={1.7} left={<>{chat}{input}</>} right={(
-        <>
-          <BtCard tone="night" testID="ask-hub-card">
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Sparkles size={18} color={t.gold} /><Txt f="heavy" size={15} color={t.onNight}>Trung tâm AI</Txt></View>
-            <Txt size={13} color={t.onNightMuted} style={{ lineHeight: 19 }}>Lộ trình học riêng cho em, thẻ ghi nhớ (Flash Cards) và đánh giá năng lực theo từng chủ đề.</Txt>
-            <BtButton title="Mở Trung tâm AI" tone="gold" size="sm" onPress={() => setHub(true)} testID="ask-open-hub" />
-          </BtCard>
-          {messages.length ? <BtButton title="Cuộc hỏi đáp mới" icon={RotateCcw} tone="ghost" onPress={reset} testID="ask-reset" /> : null}
-          <TtSays tone="light"><Txt size={12.5} color={t.soft} style={{ lineHeight: 18 }}>Tiểu Tướng chỉ trả lời trong phạm vi Lịch sử Việt Nam thời Ngô – Trần và luôn ghi nguồn. Câu trả lời có thể chưa đúng hết: hãy đối chiếu với nguồn và báo lại nếu thấy sai.</Txt></TtSays>
-        </>
-      )} />
+      {wideHistory ? (
+        <View style={{ flexDirection: 'row', gap: 16, alignItems: 'flex-start' }}>
+          <View style={{ width: 252, flexShrink: 0 }}>
+            <ConversationSidebar session={session} activeId={conversation} reloadKey={listKey} onPick={(id) => { void openConversation(id); }} onNew={reset} filter={(cv) => cv.mode !== 'roleplay'} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>{mainColumns}</View>
+        </View>
+      ) : mainColumns}
+      {historyOpen ? <HistorySheet session={session} onClose={() => setHistoryOpen(false)} onPick={(id) => { void openConversation(id); }} reloadKey={listKey} filter={(cv) => cv.mode !== 'roleplay'} /> : null}
       {report ? <ReportSheet session={session} message={report} onClose={() => setReport(null)} onDone={() => { setMessages((list) => list.map((m) => (m.id === report.id ? { ...m, reported: true } : m))); setReport(null); }} /> : null}
     </BtPage>
   );

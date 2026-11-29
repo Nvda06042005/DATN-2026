@@ -19,7 +19,7 @@ const cy = (y: number): number => OY + y * CELL + CELL / 2;
 const key = (x: number, y: number): string => `${x},${y}`;
 
 export type BdMode = { kind: 'none' } | { kind: 'stake' } | { kind: 'lure' } | { kind: 'ally'; unit: string };
-interface Boat { unit: BdUnit; box: Phaser.GameObjects.Container; sprite: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Graphics; icon: Phaser.GameObjects.Image; hp: number }
+interface Boat { unit: BdUnit; box: Phaser.GameObjects.Container; sprite: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Graphics; hpText: Phaser.GameObjects.Text; nameBg: Phaser.GameObjects.Graphics; nameLabel: Phaser.GameObjects.Text; icon: Phaser.GameObjects.Image; hp: number }
 
 export class BachDangScene extends Phaser.Scene {
   private view!: BdView;
@@ -129,20 +129,30 @@ export class BachDangScene extends Phaser.Scene {
   private boat(u: BdUnit): Boat {
     const sprite = this.add.image(0, 14, this.textures.exists(`map_u_${u.sprite}`) ? `map_u_${u.sprite}` : 'map_u_thuyen').setOrigin(0.5, 0.75).setScale(2.1 / ART_SCALE).setFlipX(u.side === 'ally');
     const bar = this.add.graphics();
-    const icon = this.add.image(18, -30, 'fx_alert').setScale(2).setVisible(false);
+    const hpText = this.add.text(0, -30, `${u.hp}/${u.max_hp}`, { fontFamily: FONT, fontSize: '10.5px', color: '#ffffff', stroke: '#10192b', strokeThickness: 3 }).setOrigin(0.5);
+    const nameBg = this.add.graphics();
+    const shortName = u.name.replace(/^Thuyền chỉ huy của /, '').replace(/^Thủy quân mai phục của /, '').replace(/^Thủy quân của /, '').replace(/^Đoàn thuyền của /, '').replace(/^Đoàn thuyền /, '').replace(/^Thuyền nhẹ quân /, '');
+    const nameLabel = this.add.text(0, 27, shortName, { fontFamily: FONT, fontSize: '10.5px', color: '#fff8e7' }).setOrigin(0.5);
+    const icon = this.add.image(26, -30, 'fx_alert').setScale(2).setVisible(false);
     const ring = this.add.ellipse(0, 22, 60, 18, 0x000000, 0.18);
-    const box = this.add.container(cx(u.x), cy(u.y), [ring, sprite, bar, icon]).setDepth(10 + u.y);
-    const b: Boat = { unit: u, box, sprite, bar, icon, hp: u.hp };
+    const box = this.add.container(cx(u.x), cy(u.y), [ring, sprite, bar, hpText, nameBg, nameLabel, icon]).setDepth(10 + u.y);
+    const b: Boat = { unit: u, box, sprite, bar, hpText, nameBg, nameLabel, icon, hp: u.hp };
     this.boats.set(u.id, b);
     return b;
   }
 
   private dress(b: Boat): void {
-    const u = b.unit, w = 46, ratio = Math.max(0, b.hp / u.max_hp);
+    const u = b.unit, w = 52, ratio = Math.max(0, b.hp / Math.max(1, u.max_hp));
     b.bar.clear();
-    b.bar.fillStyle(0x1e2a4a, 0.9).fillRoundedRect(-w / 2 - 2, -34, w + 4, 9, 4);
-    b.bar.fillStyle(u.side === 'ally' ? 0x34b354 : 0xef4040, 1).fillRoundedRect(-w / 2, -32, Math.max(2, w * ratio), 5, 2);
-    if (u.flagship || u.key) b.bar.fillStyle(0xffd23f, 1).fillTriangle(-6, -44, 6, -44, 0, -36);
+    b.bar.fillStyle(0x18233d, 0.92).fillRoundedRect(-w / 2 - 2, -37, w + 4, 14, 5);
+    b.bar.fillStyle(u.side === 'ally' ? 0x34b354 : 0xef4040, 1).fillRoundedRect(-w / 2, -35, Math.max(2, w * ratio), 10, 3);
+    b.hpText.setText(`${b.hp}/${u.max_hp}`).setPosition(0, -30);
+    if (u.flagship || u.key) b.bar.fillStyle(0xffd23f, 1).fillTriangle(-6, -47, 6, -47, 0, -39);
+    const nw = Math.max(54, Math.min(116, b.nameLabel.width + 12));
+    const nh = Math.max(16, b.nameLabel.height + 3);
+    b.nameBg.clear();
+    b.nameBg.fillStyle(u.side === 'ally' ? 0x163226 : 0x451a1d, 0.88).fillRoundedRect(-nw / 2, b.nameLabel.y - nh / 2, nw, nh, 6);
+    b.nameBg.lineStyle(1, u.side === 'ally' ? 0x58b878 : 0xd46a63, 0.9).strokeRoundedRect(-nw / 2, b.nameLabel.y - nh / 2, nw, nh, 6);
     b.sprite.setAngle(u.state === 'stuck' ? (u.side === 'enemy' ? -16 : 0) : 0).setTint(u.state === 'slow' ? 0xd9c58a : u.acted && u.side === 'ally' ? 0xb8c4d6 : 0xffffff);
     b.icon.setTexture(u.burn > 0 ? 'fx_flame' : 'fx_alert').setVisible(u.state === 'stuck' || u.burn > 0 || (u.chasing && this.view.phase === 'lure'));
   }

@@ -7,7 +7,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Check, Coins, Crown, Fence, Flag, Flame, KeyRound, LifeBuoy, Lightbulb, Lock, LogOut, Palette, PenLine, Sailboat, ShieldCheck, Sparkles, Stamp, Store, Swords, Users } from 'lucide-react-native';
+import { Check, Coins, Crown, Fence, Flag, Flame, KeyRound, LifeBuoy, Lightbulb, Lock, LogOut, Palette, PenLine, Sailboat, ShieldCheck, Sparkles, Stamp, Swords } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
@@ -372,11 +372,13 @@ const ShopCard: React.FC<{
   const short = slot.buyable && gold < price;
   const locked = !slot.unlocked && !slot.buyable;
   return (
-    <Pressable onPress={onSelect} accessibilityRole="button" accessibilityState={{ selected }} testID={`shop-${kind}-${slot.code}`}
-      accessibilityLabel={`${slot.name}, ${r.label}${active ? ', đang dùng' : slot.unlocked ? ', em đã có' : slot.buyable ? `, giá ${price} vàng` : `, chỉ mở bằng thành tích: ${slot.need}`}. Bấm để xem thử`}
-      style={({ pressed }) => ({ flexGrow: 1, flexBasis: 150, maxWidth: 260, minHeight: 196, borderRadius: 16, borderWidth: 2, borderColor: selected ? t.accent : active ? t.green : t.line,
-        backgroundColor: t.card, padding: 10, gap: 6, alignItems: 'center', opacity: pressed ? 0.88 : 1 })}>
-      <View style={{ minHeight: 76, alignItems: 'center', justifyContent: 'center', opacity: locked ? 0.55 : 1 }}>
+    <View testID={`shop-${kind}-${slot.code}`}
+      style={{ flexGrow: 1, flexBasis: 150, maxWidth: 260, minHeight: 196, borderRadius: 16, borderWidth: 2, borderColor: selected ? t.accent : active ? t.green : t.line,
+        backgroundColor: t.card, padding: 10, gap: 6, alignItems: 'center' }}>
+      <Pressable onPress={onSelect} accessibilityRole="button" accessibilityState={{ selected }}
+        accessibilityLabel={`${slot.name}, ${r.label}${active ? ', đang dùng' : slot.unlocked ? ', em đã có' : slot.buyable ? `, giá ${price} vàng` : `, chỉ mở bằng thành tích: ${slot.need}`}. Bấm để xem thử`}
+        style={({ pressed }) => ({ alignSelf: 'stretch', alignItems: 'center', gap: 6, opacity: pressed ? 0.85 : 1 })}>
+        <View style={{ minHeight: 76, alignItems: 'center', justifyContent: 'center', opacity: locked ? 0.55 : 1 }}>
         {kind === 'frame' ? <FramedAvatar name={name} uri={uri} preset={preset} size={56} frame={slot} />
           : kind === 'flag' ? <FlagMark flag={slot} size={52} /> : <ThemeSwatch code={slot.code} />}
         {locked ? <View style={{ position: 'absolute', right: -6, top: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: t.card2, borderWidth: 1, borderColor: t.line, alignItems: 'center', justifyContent: 'center' }}><Lock size={14} color={t.muted} /></View> : null}
@@ -384,6 +386,7 @@ const ShopCard: React.FC<{
       <Txt f="heavy" size={14} center numberOfLines={2} color={t.ink}>{slot.name}</Txt>
       <Pill text={r.label} bg={slot.rarity === 'legendary' ? t.goldSoft : t.card2} fg={slot.rarity === 'legendary' ? t.goldInk : t.muted} />
       <View style={{ flex: 1 }} />
+      </Pressable>
       {active ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40 }}><Check size={15} color={t.green} /><Txt f="heavy" size={13} color={t.green}>Đang dùng</Txt></View>
       ) : slot.unlocked ? (
@@ -396,7 +399,7 @@ const ShopCard: React.FC<{
       ) : (
         <Txt size={11.5} color={t.muted} center style={{ lineHeight: 16 }}>Chỉ mở bằng thành tích: {slot.need}</Txt>
       )}
-    </Pressable>
+    </View>
   );
 };
 
@@ -500,7 +503,7 @@ export const ProfileScreen: React.FC<{ session: Session; nav: SagaNav; schoolNam
           </View>
         ))}
       </View>
-      <Txt size={12} color={t.muted} style={{ lineHeight: 17 }}>KN chỉ để lên cấp. Vàng chỉ dùng ở Chợ phiên Thăng Long. Chơi lại một chặng không được thưởng lần hai.</Txt>
+      <Txt size={12} color={t.muted} style={{ lineHeight: 17 }}>KN chỉ để lên cấp. Vàng chỉ dùng ở Cửa hàng. Chơi lại một chặng không được thưởng lần hai.</Txt>
     </BtCard>
   );
   const rankCard = (
@@ -557,10 +560,8 @@ export const ProfileScreen: React.FC<{ session: Session; nav: SagaNav; schoolNam
   );
   const actions = (
     <View style={{ gap: 8 }} testID="profile-actions">
-      <BtButton title="Đổi khung, cờ hiệu ở Chợ phiên" icon={Store} onPress={() => nav.go('cua-hang')} full testID="profile-shop" />
       <BtButton title="Giao diện" icon={Palette} tone="ghost" onPress={() => nav.go('giao-dien')} full testID="profile-theme" />
-      <BtButton title="Tài khoản và mật khẩu" icon={KeyRound} tone="ghost" onPress={() => nav.openAccount?.()} full testID="profile-account" />
-      <BtButton title="Lớp học của em" icon={Users} tone="ghost" onPress={() => nav.go('lop-hoc')} full testID="profile-classes" />
+      <BtButton title="Tài khoản và mật khẩu" icon={KeyRound} tone="ghost" onPress={() => nav.openAccount?.('security')} full testID="profile-account" />
       <BtButton title="Trợ giúp" icon={LifeBuoy} tone="ghost" onPress={() => nav.go('tro-giup')} full testID="profile-help" />
       <BtButton title="Đăng xuất" icon={LogOut} tone="muted" onPress={() => session.logout()} full testID="profile-logout" />
     </View>
@@ -606,8 +607,16 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
       if (it.kind === 'theme') nav.setTheme?.(it.code);
     }).catch((e) => { toast(errorMessage(e)); data.reload(); }).finally(() => { setBusy(false); setConfirm(null); });
   };
-  const head = <ScreenHead eyebrow="Chợ phiên Thăng Long" title="Đổi vàng lấy đồ trang trí" onBack={() => nav.back('ho-so')} backLabel="Quay lại Hồ sơ" right={w ? <GoldPill gold={w.gold} /> : null} />;
-  if (!w) return <BtPage testID="saga-shop" tabBar={false} max={1080}>{head}{data.error ? <TtSays tone="warn"><Txt size={13} color={t.ink}>{data.error}</Txt></TtSays> : <Spinner />}</BtPage>;
+  const head = (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+      <View style={{ gap: 2 }}>
+        <Eyebrow text="Cửa hàng" />
+        <SerifTitle size={24}>Khung, cờ hiệu & vật phẩm</SerifTitle>
+      </View>
+      {w ? <GoldPill gold={w.gold} /> : null}
+    </View>
+  );
+  if (!w) return <BtPage testID="saga-shop" max={1080}>{head}{data.error ? <TtSays tone="warn"><Txt size={13} color={t.ink}>{data.error}</Txt></TtSays> : <Spinner />}</BtPage>;
   const eq = w.equipped;
   const frame = preview.frame !== undefined ? preview.frame : eq.frame;
   const flag = preview.flag !== undefined ? preview.flag : eq.flag ?? null;
@@ -631,7 +640,7 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
     </BtCard>
   );
   return (
-    <BtPage testID="saga-shop" tabBar={false} max={1080}>
+    <BtPage testID="saga-shop" max={1080}>
       {head}
       <Columns split={0.8} left={<>{previewCard}<TtSays tone="light"><Txt size={12.5} color={t.soft} style={{ lineHeight: 18 }}>{ACHIEVEMENT_NOTE}</Txt></TtSays></>} right={(
         <>
@@ -659,7 +668,7 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
                       </View>
                     </View>
                     {canRename ? (
-                      <BtButton title={w.nickname ? 'Đổi biệt danh ngay' : 'Đặt biệt danh (miễn phí)'} icon={PenLine} tone="green" size="sm" onPress={() => nav.openAccount?.()} full testID="shop-rename-open" label="Mở Hồ sơ để đặt hoặc đổi biệt danh" />
+                      <BtButton title={w.nickname ? 'Đổi biệt danh ngay' : 'Đặt biệt danh (miễn phí)'} icon={PenLine} tone="green" size="sm" onPress={() => nav.openAccount?.('info')} full testID="shop-rename-open" label="Mở hộp đặt hoặc đổi biệt danh" />
                     ) : (
                       <BtButton title={full ? 'Đang giữ tối đa' : it.block ? 'Chưa cần mua' : weekDone ? 'Hết lượt tuần này' : short ? `Cần thêm ${it.price - w.gold} vàng` : `Mua · ${it.price} vàng`} icon={Coins} tone="gold" size="sm"
                         disabled={busy || full || Boolean(it.block) || weekDone || short} onPress={() => setConfirm({ kind: 'item', code: it.code, name: it.name, price: it.price })} full testID={`shop-buy-item-${it.code}`} />
@@ -687,7 +696,7 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
             </View>
           )}>
           <Txt size={14} color={t.soft} style={{ lineHeight: 21 }} testID="shop-confirm-text">
-            {confirm.kind === 'item' ? 'Vật phẩm dùng ngay khi cần; mỗi tuần mua có giới hạn.' : 'Mua xong em trang bị luôn; đổi lại món khác bất cứ lúc nào ở Chợ phiên.'} Còn lại {Math.max(0, w.gold - confirm.price).toLocaleString('vi-VN')} vàng sau khi mua.
+            {confirm.kind === 'item' ? 'Vật phẩm dùng ngay khi cần; mỗi tuần mua có giới hạn.' : 'Mua xong em trang bị luôn; đổi lại món khác bất cứ lúc nào ở Cửa hàng.'} Còn lại {Math.max(0, w.gold - confirm.price).toLocaleString('vi-VN')} vàng sau khi mua.
           </Txt>
         </Sheet>
       ) : null}

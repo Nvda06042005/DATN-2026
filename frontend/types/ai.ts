@@ -61,6 +61,20 @@ export interface BktProfileSummary {
   upcoming_assignment?: { title: string; days_left: number; due_at: string } | null;
 }
 
+export interface BktPillarItem {
+  pillar_id: 'KHANG_CHIEN_1' | 'KHANG_CHIEN_2' | 'KHANG_CHIEN_3' | 'NHAN_VAT_HOI_NGHI' | string;
+  label: string;
+  sgk_reference?: string;
+  has_data: boolean;
+  answered: number;
+  correct: number;
+  accuracy_pct: number | null;
+  avg_mastery: number;
+  status: string;
+  topic_type?: string;
+  topic_id?: number;
+}
+
 export interface BktRecommendationsResponse {
   student_id: string;
   bkt_parameters: {
@@ -72,7 +86,15 @@ export interface BktRecommendationsResponse {
   };
   total_recommendations: number;
   recommendations: BktRecommendationItem[];
-  profile?: Record<string, any> | null;
+  profile?: {
+    overall_mastery?: number;
+    mastery_rank?: string;
+    ai_diagnosis?: string;
+    strengths?: string[];
+    weaknesses?: string[];
+    campaign_breakdown?: BktPillarItem[];
+    [key: string]: any;
+  } | null;
   profile_summary?: BktProfileSummary | null;
 }
 

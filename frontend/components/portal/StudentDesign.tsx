@@ -189,8 +189,8 @@ export const StepHeader: React.FC<{ eyebrow: string; title: string; onBack: () =
 export const Pill: React.FC<{ text: string; bg?: string; fg?: string; strong?: boolean; testID?: string }> = ({ text, bg, fg, strong = false, testID }) => {
   const t = useBT();
   return (
-    <View testID={testID} style={{ backgroundColor: bg ?? t.card2, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 }}>
-      <Txt f={strong ? 'heavy' : 'semibold'} size={12} color={fg ?? t.soft}>{text}</Txt>
+    <View testID={testID} style={{ backgroundColor: bg ?? t.card2, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, maxWidth: '100%' }}>
+      <Txt f={strong ? 'heavy' : 'semibold'} size={12} color={fg ?? t.soft} style={{ flexShrink: 1 }}>{text}</Txt>
     </View>
   );
 };

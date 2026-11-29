@@ -1,160 +1,86 @@
 /**
- * AI Hub Dashboard - Trung tâm Điều khiển Trợ lý AI Sử học Đông A (Thiết kế tinh gọn, hiện đại)
- * Kết nối trực tiếp với Hệ thống AI Python của người dùng:
- * 1. AI Tutor: Hỏi đáp đa lượt cùng Thầy Đông A & Nhập vai 8 danh tướng (Model NLP 81 chủ điểm + ĐVSKTT)
- * 2. Quizzes: Số hóa Đề thi từ File Word (.docx), biên tập đề chuẩn 2048.vn & Trộn mã đề 101–104
- * 3. Flash Cards: Bộ thẻ ghi nhớ mốc năm, danh tướng và chiến thuật 2 mặt tương tác
- * 4. Lộ trình BKT Cá nhân hóa (Compact UI): Theo dõi tiến độ nắm vững kiến thức gọn gàng, trực quan
+ * Trung tâm AI cho học sinh — đồng bộ hệ thiết kế "Binh thư Sát Thát":
+ * - Tổng quan năng lực thật theo 4 mảng kiến thức Lịch sử 7 (KNTT Bài 14)
+ * - 1 điểm vào duy nhất cho Lộ trình ôn tập cá nhân hóa 3 bước
+ * - Nối thẳng sang Luyện tập, Chiến dịch và Hỏi Tiểu Tướng
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ScrollView, View } from 'react-native';
 import {
-  ArrowLeft,
   BookOpen,
-  Check,
+  Calendar,
   Info,
-  Layers,
-  ListChecks,
   RefreshCw,
   Sparkles,
-  Target,
 } from 'lucide-react-native';
 import * as aiApi from '@/api/aiApi';
 import { PersonalizedRoadmapView } from '@/components/ai/PersonalizedRoadmapView';
 import type { Session } from '@/components/auth';
-import { ChatPanel } from '@/components/portal/TieuTuong';
-import { Btn, Card, Chip, Sheet, Spinner, Txt } from '@/components/ui';
-import { useTheme } from '@/hooks/use-theme';
-import type { BktRecommendationItem, BktRecommendationsResponse } from '@/types/ai';
+import {
+  BtBar,
+  BtButton,
+  BtCard,
+  Columns,
+  Eyebrow,
+  Pill,
+  SerifTitle,
+  StatTile,
+  TtSays,
+  useBT,
+} from '@/components/portal/StudentDesign';
+import { Btn, Sheet, Spinner, Txt } from '@/components/ui';
+import { getRoadmapStats, loadStoredRoadmapPlan, type PersonalizedRoadmapPlan } from '@/lib/personalized-roadmap';
+import type { BktPillarItem, BktRecommendationItem, BktRecommendationsResponse } from '@/types/ai';
 
-export type AiHubView = 'hub' | 'tutor' | 'roadmap' | 'flashcards';
-
-interface FlashcardItem {
-  id: string;
-  category: string;
-  front: string;
-  back: string;
-  reference: string;
-}
-
-const HISTORICAL_FLASHCARDS: FlashcardItem[] = [
-  {
-    id: 'fc-1',
-    category: 'Mốc năm 1258',
-    front: 'Cuộc kháng chiến chống quân Mông Cổ lần thứ nhất diễn ra vào năm nào và kết thúc bằng trận đánh nào?',
-    back: 'Diễn ra tháng 1/1258. Quân ta rút lui bảo toàn lực lượng rồi phản công sấm sét bằng Đại thắng Đông Bộ Đầu (29/1/1258).',
-    reference: 'DVSKTT Bản Kỷ Quyển V, tờ 22a-23b',
-  },
-  {
-    id: 'fc-2',
-    category: 'Câu nói bất hủ 1258',
-    front: 'Câu nói nổi tiếng của Thái sư Trần Thủ Độ khi vua Trần Thái Tông lo ngại trước thế giặc năm 1258 là gì?',
-    back: '“Đầu thần chưa rơi xuống đất, xin bệ hạ đừng lo!”',
-    reference: 'DVSKTT Bản Kỷ Quyển V, tờ 22b',
-  },
-  {
-    id: 'fc-3',
-    category: 'Hội nghị Bình Than 1282',
-    front: 'Thiếu niên anh hùng nào vì còn nhỏ tuổi không được dự bàn việc quân tại Hội nghị Bình Than đã bóp nát quả cam?',
-    back: 'Hoài Văn hầu Trần Quốc Toản. Sau đó chàng về chiêu mộ hơn 1.000 gia nô thêu cờ “Phá cường địch, báo hoàng ân”.',
-    reference: 'SGK Lịch sử 7 - KNTT, Bài 15',
-  },
-  {
-    id: 'fc-4',
-    category: 'Hội nghị Diên Hồng 1285',
-    front: 'Tại Hội nghị Diên Hồng đầu năm 1285, Thượng hoàng Trần Thánh Tông hỏi ý kiến các bô lão và nhận được câu trả lời đồng thanh là gì?',
-    back: 'Muôn người cùng hô vang một tiếng: “ĐÁNH!” — Biểu tượng sức mạnh đoàn kết toàn dân tộc.',
-    reference: 'DVSKTT Bản Kỷ Quyển V, tờ 44a',
-  },
-  {
-    id: 'fc-5',
-    category: 'Khí tiết anh hùng 1285',
-    front: 'Bảo Nghĩa vương Trần Bình Trọng trước lời dụ dỗ phong vương của giặc Nguyên đã khẳng khái thét lên câu gì?',
-    back: '“Ta thà làm quỷ nước Nam, chứ không thèm làm vương đất Bắc!”',
-    reference: 'DVSKTT Bản Kỷ Quyển V, tờ 45b',
-  },
-  {
-    id: 'fc-6',
-    category: 'Chiến sự 1287 - 1288',
-    front: 'Vị tướng nào đã chỉ huy trận hải chiến Vân Đồn tiêu diệt đoàn thuyền lương 70 vạn thạch của Trương Văn Hổ?',
-    back: 'Nhân Huệ vương Trần Khánh Dư, làm phá sản hoàn toàn kế hoạch tiếp tế của giặc Nguyên.',
-    reference: 'SGK Lịch sử 7 - KNTT, Bài 15',
-  },
-  {
-    id: 'fc-7',
-    category: 'Đại thắng Bạch Đằng 1288',
-    front: 'Chiến thuật quyết định nào được Quốc công Tiết chế Trần Hưng Đạo áp dụng trên sông Bạch Đằng năm 1288?',
-    back: 'Bố trí trận địa cọc ngầm bịt sắt, nhử địch vào bẫy khi thủy triều rút, bắt sống Ô Mã Nhi và Phàn Tiếp.',
-    reference: 'DVSKTT Bản Kỷ Quyển V, tờ 54a-56a',
-  },
-  {
-    id: 'fc-8',
-    category: 'Kế sách toàn cuộc',
-    front: 'Kế sách xuyên suốt cả 3 lần kháng chiến khiến quân Mông - Nguyên lâm vào cảnh thiếu lương thảo kiệt quệ là gì?',
-    back: 'Kế sách “Vườn không nhà trống” — chủ động rút lui, sơ tán toàn bộ nhân dân và lương thực khỏi Thăng Long.',
-    reference: 'Toàn bộ 3 cuộc kháng chiến chống Mông - Nguyên',
-  },
-];
-
-const HISTORICAL_FIGURES = [
-  { id: 1, name: 'Trần Hưng Đạo', role: 'Quốc Công Tiết Chế', quote: 'Nếu bệ hạ muốn hàng, xin hãy chém đầu thần trước đã!' },
-  { id: 2, name: 'Trần Quốc Toản', role: 'Hoài Văn Hầu', quote: 'Phá cường địch, báo hoàng ân!' },
-  { id: 3, name: 'Trần Thủ Độ', role: 'Thái Sư', quote: 'Đầu thần chưa rơi xuống đất, xin bệ hạ đừng lo!' },
-  { id: 4, name: 'Trần Bình Trọng', role: 'Bảo Nghĩa Vương', quote: 'Ta thà làm quỷ nước Nam, chứ không thèm làm vương đất Bắc!' },
-  { id: 5, name: 'Trần Nhân Tông', role: 'Phật Hoàng Trúc Lâm', quote: 'Xã tắc hai phen chồn ngựa đá / Non sông nghìn thuở vững âu vàng.' },
-  { id: 6, name: 'Trần Khánh Dư', role: 'Nhân Huệ Vương', quote: 'Đánh đắm đoàn thuyền lương Vân Đồn, bẻ gãy dạ dày giặc Nguyên!' },
-  { id: 7, name: 'Phạm Ngũ Lão', role: 'Điện Súy', quote: 'Múa giáo non sông trải mấy thu / Ba quân khí mạnh nuốt trôi trâu.' },
-  { id: 8, name: 'Yết Kiêu', role: 'Danh Tướng Thủy Chiến', quote: 'Dưới làn nước sâu sông Bạch Đằng, một lòng đục thuyền giặc giữ non sông!' },
-];
+export type AiHubView = 'hub' | 'roadmap';
 
 export interface AiHubDashboardProps {
   session: Session;
   onOpenSource?: (kind: string, id: number) => void;
   onStartPractice?: (rec: BktRecommendationItem) => void;
   onGoLearn?: (nodeId?: number) => void;
+  onAskTutor?: (question: string) => void;
   onClose?: () => void;
   embedded?: boolean;
 }
 
-const HubFrame: React.FC<{
-  embedded: boolean;
-  maxWidth: number;
-  gap: number;
-  padding?: number;
-  paddingBottom?: number;
-  scrollRef?: React.RefObject<ScrollViewInstance | null>;
-  children: React.ReactNode;
-}> = ({ embedded, maxWidth, gap, padding = 20, paddingBottom = 60, scrollRef, children }) => {
+const DEFAULT_PILLARS: BktPillarItem[] = [
+  { pillar_id: 'KHANG_CHIEN_1', label: 'Kháng chiến chống Mông Cổ lần 1 (1258)', sgk_reference: 'Bài 14 · Mục 1', has_data: false, answered: 0, correct: 0, accuracy_pct: null, avg_mastery: 0.3, status: 'Chưa đánh giá' },
+  { pillar_id: 'KHANG_CHIEN_2', label: 'Kháng chiến chống quân Nguyên lần 2 (1285)', sgk_reference: 'Bài 14 · Mục 2', has_data: false, answered: 0, correct: 0, accuracy_pct: null, avg_mastery: 0.3, status: 'Chưa đánh giá' },
+  { pillar_id: 'KHANG_CHIEN_3', label: 'Kháng chiến chống quân Nguyên lần 3 (1287–1288)', sgk_reference: 'Bài 14 · Mục 3', has_data: false, answered: 0, correct: 0, accuracy_pct: null, avg_mastery: 0.3, status: 'Chưa đánh giá' },
+  { pillar_id: 'NHAN_VAT_HOI_NGHI', label: 'Nhân vật, Hội nghị & Nghệ thuật quân sự', sgk_reference: 'Bài 14 · Mục 4', has_data: false, answered: 0, correct: 0, accuracy_pct: null, avg_mastery: 0.3, status: 'Chưa đánh giá' },
+];
+
+const HubFrame: React.FC<{ embedded: boolean; children: React.ReactNode }> = ({ embedded, children }) => {
+  const t = useBT();
   if (embedded) {
-    return <View style={{ gap, maxWidth, alignSelf: 'center', width: '100%', paddingBottom: 24 }}>{children}</View>;
+    return <View style={{ gap: 14, width: '100%', paddingBottom: 24 }}>{children}</View>;
   }
   return (
-    <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ padding, paddingBottom, gap, maxWidth, alignSelf: 'center', width: '100%' }} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      style={{ flex: 1, backgroundColor: t.bg }}
+      contentContainerStyle={{ padding: 20, paddingBottom: 60, gap: 16, maxWidth: 1120, alignSelf: 'center', width: '100%' }}
+      keyboardShouldPersistTaps="handled"
+    >
       {children}
     </ScrollView>
   );
 };
 
-export const AiHubDashboard: React.FC<AiHubDashboardProps> = ({ session, onOpenSource, onStartPractice, onGoLearn, onClose, embedded = false }) => {
-  const { c } = useTheme();
-
+export const AiHubDashboard: React.FC<AiHubDashboardProps> = ({
+  session,
+  onStartPractice,
+  onGoLearn,
+  onAskTutor,
+  onClose,
+  embedded = false,
+}) => {
+  const t = useBT();
   const [activeView, setActiveView] = useState<AiHubView>('hub');
-
-  // State cho Flashcards
-  const [fcIndex, setFcIndex] = useState<number>(0);
-  const [fcFlipped, setFcFlipped] = useState<boolean>(false);
-  const [masteredIds, setMasteredIds] = useState<Set<string>>(new Set());
-
-  // State cho AI Tutor / Roleplay
-  const [tutorTab, setTutorTab] = useState<'chat' | 'roleplay'>('chat');
-  const [selectedFigure, setSelectedFigure] = useState<typeof HISTORICAL_FIGURES[0] | null>(null);
-  const [pendingTutorQuestion, setPendingTutorQuestion] = useState<string | null>(null);
-  const tutorScrollRef = useRef<ScrollViewInstance>(null);
-
-  // State cho Lộ trình BKT Cá nhân hóa
   const [bktData, setBktData] = useState<BktRecommendationsResponse | null>(null);
   const [bktLoading, setBktLoading] = useState<boolean>(false);
   const [bktExplainerOpen, setBktExplainerOpen] = useState<boolean>(false);
+  const [storedPlan, setStoredPlan] = useState<PersonalizedRoadmapPlan | null>(() => loadStoredRoadmapPlan(session.user.id));
 
   const loadBktRecommendations = useCallback(async () => {
     setBktLoading(true);
@@ -162,7 +88,7 @@ export const AiHubDashboard: React.FC<AiHubDashboardProps> = ({ session, onOpenS
       const res = await aiApi.aiBktRecommendations(session.token, 6);
       setBktData(res);
     } catch {
-      // Bỏ qua nếu chưa có dữ liệu
+      // Giữ trạng thái mặc định an toàn nếu chưa có dữ liệu từ máy chủ
     } finally {
       setBktLoading(false);
     }
@@ -172,568 +98,388 @@ export const AiHubDashboard: React.FC<AiHubDashboardProps> = ({ session, onOpenS
     loadBktRecommendations();
   }, [loadBktRecommendations]);
 
-  const scrollToBottom = () => {
-    setTimeout(() => {
-      tutorScrollRef.current?.scrollToEnd({ animated: true });
-    }, 100);
+  useEffect(() => {
+    if (activeView === 'hub') {
+      setStoredPlan(loadStoredRoadmapPlan(session.user.id));
+    }
+  }, [activeView, session.user.id]);
+
+  const handleAskFromBkt = (topicTitle: string) => {
+    onAskTutor?.(`Giải thích ngắn gọn giúp em những ý cần nhớ nhất về: ${topicTitle}`);
   };
 
-  // ---------------------------------------------------------------------- Xử lý Flashcards
-  const currentCard = HISTORICAL_FLASHCARDS[fcIndex];
-  const isMastered = masteredIds.has(currentCard.id);
-
-  const handleNextCard = () => {
-    setFcFlipped(false);
-    setFcIndex((prev) => (prev + 1) % HISTORICAL_FLASHCARDS.length);
-  };
-
-  const handlePrevCard = () => {
-    setFcFlipped(false);
-    setFcIndex((prev) => (prev - 1 + HISTORICAL_FLASHCARDS.length) % HISTORICAL_FLASHCARDS.length);
-  };
-
-  const handleToggleMastered = () => {
-    setMasteredIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(currentCard.id)) next.delete(currentCard.id);
-      else next.add(currentCard.id);
-      return next;
-    });
-    handleNextCard();
-  };
-
-  const handleAskFromBkt = (rec: BktRecommendationItem) => {
-    setSelectedFigure(null);
-    setTutorTab('chat');
-    setPendingTutorQuestion(`Giải thích chi tiết giúp em về chủ đề: ${rec.topic}`);
-    setActiveView('tutor');
-  };
-
-  // ======================================================================
-  // GIAO DIỆN TRANG CHỦ AI HUB (3 THẺ CHÍNH + BANNER WORD + LỘ TRÌNH GỌN NHẸ)
-  // ======================================================================
-  if (activeView === 'hub') {
-    const recs = bktData?.recommendations ?? [];
-    const params = bktData?.bkt_parameters ?? { p_l0: 0.3, p_t: 0.15, p_g: 0.25, p_s: 0.1, mastery_threshold: 0.6 };
-    const summary = bktData?.profile_summary;
-
-    return (
-      <HubFrame embedded={embedded} maxWidth={960} gap={22} padding={24} paddingBottom={60}>
-        {/* Header chào mừng */}
-        <View style={{ alignItems: 'center', gap: 8, paddingTop: 6 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Txt f="displayHeavy" size={24} color={c.muc}>
-              Trợ lý AI Sử học Đông A — Hào Khí Đông A
-            </Txt>
-          </View>
-          <Txt f="bold" size={22} center color={c.muc}>
-            Hỏi đáp Sử liệu • Lộ trình Cá nhân hóa • Thẻ nhớ Thông minh
-          </Txt>
-          <Txt size={14} center color={c.muc2} style={{ maxWidth: 680 }}>
-            Trợ lý đồng hành học Lịch sử 7: Hỏi đáp đa lượt cùng Thầy Đông A, lập lộ trình ôn tập cá nhân hóa theo ngày và ôn luyện thẻ nhớ sử liệu.
-          </Txt>
-          {onClose ? (
-            <Btn title="Đóng bảng điều khiển" tone="giay" size="sm" onPress={onClose} />
-          ) : null}
-        </View>
-
-        {/* Lưới 3 thẻ tính năng chính (Đã bỏ chức năng Summarizer theo Note 3) */}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, justifyContent: 'center' }}>
-          {/* 17/11/2026: bỏ thẻ AI Tutor ở trang đầu theo yêu cầu (hỏi đáp dùng chế độ Tiểu Tướng; nút "Hỏi Thầy" của chẩn đoán BKT vẫn mở AI Tutor) */}
-          {/* Card 2: Lộ trình Cá nhân hóa (4 bước) */}
-          <Pressable
-            onPress={() => setActiveView('roadmap')}
-            testID="aihub-roadmap-btn"
-            style={({ pressed }) => ({
-              flexGrow: 1,
-              flexBasis: 270,
-              maxWidth: 310,
-              minHeight: 168,
-              padding: 20,
-              borderRadius: 18,
-              backgroundColor: pressed ? c.the2 : c.the,
-              borderWidth: 1.5,
-              borderColor: c.vien,
-              gap: 10,
-              justifyContent: 'space-between',
-            })}
-          >
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#D1FAE5', alignItems: 'center', justifyContent: 'center' }}>
-                <ListChecks size={22} color="#059669" />
-              </View>
-              <Chip text="4 bước • Lịch từng ngày" bg={c.ngocNhat} fg={c.ngocChu} />
-            </View>
-            <View style={{ gap: 4 }}>
-              <Txt f="bold" size={17} color={c.muc}>Lộ trình Cá nhân hóa</Txt>
-              <Txt size={13} color={c.muc2} numberOfLines={3}>
-                Thiết lập mục tiêu, lịch rảnh, tự đánh giá 4 mảng kiến thức để nhận lịch học từng ngày và điều chỉnh tự động bằng AI & BKT.
-              </Txt>
-            </View>
-          </Pressable>
-
-          {/* Card 3: Flash Cards (Thẻ ghi nhớ mốc năm & sự kiện) */}
-          <Pressable
-            onPress={() => setActiveView('flashcards')}
-            style={({ pressed }) => ({
-              flexGrow: 1,
-              flexBasis: 270,
-              maxWidth: 310,
-              minHeight: 168,
-              padding: 20,
-              borderRadius: 18,
-              backgroundColor: pressed ? c.the2 : c.the,
-              borderWidth: 1.5,
-              borderColor: c.vien,
-              gap: 10,
-              justifyContent: 'space-between',
-            })}
-          >
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFEDD5', alignItems: 'center', justifyContent: 'center' }}>
-                <Layers size={22} color="#EA580C" />
-              </View>
-              <Chip text={`${masteredIds.size}/${HISTORICAL_FLASHCARDS.length} đã thuộc`} bg={c.dongNhat} fg={c.dongChu} />
-            </View>
-            <View style={{ gap: 4 }}>
-              <Txt f="bold" size={17} color={c.muc}>Flash Cards — Thẻ nhớ Sử liệu</Txt>
-              <Txt size={13} color={c.muc2} numberOfLines={3}>
-                Bộ thẻ ghi nhớ 2 mặt tương tác, ôn luyện nhanh mốc thời gian (1258, 1285, 1288), danh tướng và kế sách.
-              </Txt>
-            </View>
-          </Pressable>
-        </View>
-
-        {/* CHẨN ĐOÁN NĂNG LỰC BKT & CHỦ ĐIỂM GỢI Ý */}
-        <Card style={{ padding: 18, gap: 14, borderRadius: 18 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 240 }}>
-              <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: c.dongNhat, alignItems: 'center', justifyContent: 'center' }}>
-                <Target size={19} color={c.dongChu} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <Txt f="bold" size={16} color={c.muc}>
-                    Chẩn đoán Năng lực BKT & Chủ điểm cần ôn
-                  </Txt>
-                  {bktData?.profile?.mastery_rank ? (
-                    <Chip text={bktData.profile.mastery_rank} bg={c.thuyNhat} fg={c.thuyChu} />
-                  ) : null}
-                </View>
-                <Txt size={12} color={c.muc2}>
-                  Đọc trực tiếp từ tiến độ làm bài và gợi ý các chủ điểm lịch sử cần củng cố
-                </Txt>
-              </View>
-            </View>
-            <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-              <Btn
-                icon={Sparkles}
-                title="Mở Lộ trình theo ngày"
-                tone="ngoc"
-                size="sm"
-                onPress={() => setActiveView('roadmap')}
-              />
-              <Btn
-                icon={Info}
-                title="Cơ chế BKT"
-                tone="giay"
-                size="sm"
-                onPress={() => setBktExplainerOpen(true)}
-              />
-              <Btn
-                icon={RefreshCw}
-                title="Làm mới"
-                tone="giay"
-                size="sm"
-                loading={bktLoading}
-                onPress={loadBktRecommendations}
-              />
-            </View>
-          </View>
-
-          {summary ? (
-            <View
-              style={{
-                padding: 10,
-                borderRadius: 12,
-                backgroundColor: summary.has_activity ? c.giay2 : c.vangNhat,
-                borderWidth: 1,
-                borderColor: c.vien,
-                gap: 6,
-              }}
-            >
-              <Txt size={12} f="semibold" color={c.muc2}>
-                {summary.has_activity
-                  ? `Hồ sơ AI đang đọc từ tiến độ của em${summary.grade ? ` (Lớp ${summary.grade})` : ''}:`
-                  : 'Chưa có lượt làm quiz/bài học — đang hiển thị lộ trình khởi động để AI đo năng lực thật:'}
-              </Txt>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-                {summary.has_activity ? (
-                  <>
-                    <Chip
-                      text={`Chính xác: ${summary.accuracy ?? 0}% (${summary.answered ?? 0} câu)`}
-                      bg={c.thuyNhat}
-                      fg={c.thuyChu}
-                    />
-                    <Chip
-                      text={`Chuỗi ${summary.streak_current ?? 0} ngày`}
-                      bg={c.ngocNhat}
-                      fg={c.ngocChu}
-                    />
-                    {(summary.weak_topics_count ?? 0) > 0 ? (
-                      <Chip text={`${summary.weak_topics_count} chủ đề cần ôn`} bg={c.dongNhat} fg={c.dongChu} />
-                    ) : null}
-                    {(summary.wrong_questions_count ?? 0) > 0 ? (
-                      <Chip text={`${summary.wrong_questions_count} câu sai chưa gỡ`} bg={c.sonNhat} fg={c.sonChu} />
-                    ) : null}
-                  </>
-                ) : null}
-                {summary.upcoming_assignment ? (
-                  <Chip
-                    text={`Sắp thi: ${summary.upcoming_assignment.title} (còn ${summary.upcoming_assignment.days_left} ngày)`}
-                    bg={c.sonNhat}
-                    fg={c.sonChu}
-                  />
-                ) : null}
-                {summary.next_node && onGoLearn ? (
-                  <Btn
-                    title={`Học tiếp: ${summary.next_node.title}`}
-                    tone="giay"
-                    size="sm"
-                    onPress={() => onGoLearn(summary.next_node?.node_id)}
-                  />
-                ) : null}
-              </View>
-            </View>
-          ) : null}
-
-          {bktLoading && !recs.length ? (
-            <Spinner label="Đang tải lộ trình ôn tập…" />
-          ) : recs.length > 0 ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              {recs.slice(0, 4).map((rec) => {
-                const masteryVal = rec.current_mastery ?? rec.current_p_l ?? 0.3;
-                const pct = Math.round(masteryVal * 100);
-                const progressFill = pct >= 80 ? c.ngoc : pct >= 60 ? c.thuy : c.dong;
-                const canPractice = Boolean(onStartPractice) && (
-                  (rec.action_kind === 'practice_topic' && rec.topic_type && rec.topic_id)
-                  || rec.action_kind === 'practice_wrong'
-                );
-                const canJumpLearn = Boolean(onGoLearn) && rec.action_kind === 'journey_node';
-
-                return (
-                  <View
-                    key={rec.unit_id}
-                    style={{
-                      width: '48%',
-                      flexGrow: 1,
-                      minWidth: 280,
-                      padding: 12,
-                      borderRadius: 12,
-                      borderWidth: 1,
-                      borderColor: rec.due_urgent ? c.son : c.vien,
-                      backgroundColor: c.the,
-                      gap: 8,
-                      justifyContent: 'space-between',
-                    }}
-                  >
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                      <Txt f="bold" size={14} color={c.muc} style={{ flex: 1 }} numberOfLines={2}>
-                        {rec.topic}
-                      </Txt>
-                      <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}>
-                        {rec.due_urgent ? <Chip text="Ưu tiên" bg={c.sonNhat} fg={c.sonChu} /> : null}
-                        <Chip
-                          text={`${pct}%`}
-                          bg={pct >= 60 ? c.thuyNhat : c.dongNhat}
-                          fg={pct >= 60 ? c.thuyChu : c.dongChu}
-                        />
-                      </View>
-                    </View>
-
-                    {/* Thanh tiến độ mảnh gọn */}
-                    <View style={{ height: 5, borderRadius: 3, backgroundColor: c.vien, overflow: 'hidden' }}>
-                      <View
-                        style={{
-                          width: `${Math.min(100, Math.max(8, pct))}%`,
-                          height: '100%',
-                          backgroundColor: progressFill,
-                        }}
-                      />
-                    </View>
-
-                    {rec.reason || rec.recommendation_reason ? (
-                      <Txt size={11.5} color={c.muc2} numberOfLines={2}>
-                        {rec.reason || rec.recommendation_reason}
-                      </Txt>
-                    ) : null}
-
-                    {/* Dòng dưới gọn gàng: SGK tham chiếu + nút hành động */}
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1, minWidth: 120 }}>
-                        <BookOpen size={12} color={c.muc3} />
-                        <Txt size={11} color={c.muc3} numberOfLines={1} style={{ flex: 1 }}>
-                          {rec.sgk_reference || 'SGK Lịch sử 7 - Bài 15'}
-                        </Txt>
-                      </View>
-                      <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-                        {canPractice ? (
-                          <Btn
-                            title="Luyện ngay"
-                            tone="ngoc"
-                            size="sm"
-                            onPress={() => onStartPractice?.(rec)}
-                          />
-                        ) : canJumpLearn ? (
-                          <Btn
-                            title="Học ngay"
-                            tone="ngoc"
-                            size="sm"
-                            onPress={() => onGoLearn?.(rec.node_id)}
-                          />
-                        ) : null}
-                        <Btn
-                          icon={Sparkles}
-                          title="Hỏi Thầy"
-                          tone="thuy"
-                          size="sm"
-                          onPress={() => handleAskFromBkt(rec)}
-                        />
-                      </View>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          ) : bktData?.profile_summary?.has_activity ? (
-            <Txt size={13} color={c.muc2}>
-              🎉 Tuyệt vời! Em đã nắm vững các chủ điểm trọng tâm.
-            </Txt>
-          ) : (
-            <Txt size={13} color={c.muc2}>
-              Em chưa có dữ liệu phân tích BKT mới nhất. Hãy bấm thẻ “Lộ trình Cá nhân hóa” ở trên để lập lịch học theo ngày hoặc làm một bài quiz trên Bản đồ Học nhé!
-            </Txt>
-          )}
-        </Card>
-
-        {/* Sheet giải thích thuật toán BKT */}
-        {bktExplainerOpen ? (
-          <Sheet
-            open={bktExplainerOpen}
-            onClose={() => setBktExplainerOpen(false)}
-            title="Cơ chế AI Theo dõi Năng lực (BKT)"
-            subtitle="Mô hình Bayesian Knowledge Tracing 4 tham số"
-            footer={
-              <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-                <Btn title="Đã hiểu" tone="thuy" onPress={() => setBktExplainerOpen(false)} />
-              </View>
-            }
-          >
-            <View style={{ gap: 12 }}>
-              <Txt size={14} color={c.muc} style={{ lineHeight: 21 }}>
-                Hệ thống sử dụng mô hình <Txt f="bold" color={c.muc}>Bayesian Knowledge Tracing (BKT)</Txt> để tự động cập nhật xác suất nắm vững kiến thức của học sinh sau mỗi câu hỏi hoặc bài tập:
-              </Txt>
-              <View style={{ gap: 8 }}>
-                <View style={{ padding: 10, borderRadius: 10, backgroundColor: c.the, borderWidth: 1, borderColor: c.vien }}>
-                  <Txt f="bold" size={13} color={c.muc}>1. Xác suất ban đầu P(L₀) = {Math.round(params.p_l0 * 100)}%</Txt>
-                </View>
-                <View style={{ padding: 10, borderRadius: 10, backgroundColor: c.the, borderWidth: 1, borderColor: c.vien }}>
-                  <Txt f="bold" size={13} color={c.muc}>2. Tốc độ tiếp thu P(T) = +{Math.round(params.p_t * 100)}%</Txt>
-                </View>
-                <View style={{ padding: 10, borderRadius: 10, backgroundColor: c.the, borderWidth: 1, borderColor: c.vien }}>
-                  <Txt f="bold" size={13} color={c.muc}>3. Hệ số loại trừ đoán mò P(G) = {Math.round(params.p_g * 100)}%</Txt>
-                </View>
-                <View style={{ padding: 10, borderRadius: 10, backgroundColor: c.the, borderWidth: 1, borderColor: c.vien }}>
-                  <Txt f="bold" size={13} color={c.muc}>4. Hệ số bù trừ sơ suất P(S) = {Math.round(params.p_s * 100)}%</Txt>
-                </View>
-              </View>
-            </View>
-          </Sheet>
-        ) : null}
-      </HubFrame>
-    );
-  }
-
-  // ======================================================================
-  // GIAO DIỆN CON 0: LỘ TRÌNH HỌC TẬP CÁ NHÂN HÓA THEO NGÀY (4 BƯỚC)
-  // ======================================================================
   if (activeView === 'roadmap') {
     return (
-      <HubFrame embedded={embedded} maxWidth={1180} gap={16} padding={20} paddingBottom={60}>
+      <HubFrame embedded={embedded}>
         <PersonalizedRoadmapView
           userId={session.user.id}
           bktData={bktData}
           onBackToHub={() => setActiveView('hub')}
           onStartPractice={onStartPractice}
-          onOpenFlashcards={() => setActiveView('flashcards')}
-          onAskTutor={(q) => {
-            setSelectedFigure(null);
-            setTutorTab('chat');
-            setPendingTutorQuestion(q);
-            setActiveView('tutor');
-          }}
+          onAskTutor={(q) => onAskTutor?.(q)}
           onGoLearn={onGoLearn}
         />
       </HubFrame>
     );
   }
 
-  // ======================================================================
-  // GIAO DIỆN CON 1: FLASHCARDS TƯƠNG TÁC LẬT MẶT
-  // ======================================================================
-  if (activeView === 'flashcards') {
-    return (
-      <HubFrame embedded={embedded} maxWidth={760} gap={18} padding={20} paddingBottom={60}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Btn icon={ArrowLeft} title="Quay lại AI Hub" tone="giay" size="sm" onPress={() => setActiveView('hub')} />
-          <Txt f="bold" size={18} color={c.muc} style={{ flex: 1 }}>Thẻ ghi nhớ Flashcards</Txt>
-          <Chip text={`${masteredIds.size}/${HISTORICAL_FLASHCARDS.length} đã nhớ`} bg={c.ngocNhat} fg={c.ngocChu} />
+  const recs = bktData?.recommendations ?? [];
+  const params = bktData?.bkt_parameters ?? { p_l0: 0.3, p_t: 0.15, p_g: 0.25, p_s: 0.1, mastery_threshold: 0.6 };
+  const summary = bktData?.profile_summary;
+  const pillars = bktData?.profile?.campaign_breakdown?.length ? bktData.profile.campaign_breakdown : DEFAULT_PILLARS;
+  const hasActivity = Boolean(summary?.has_activity);
+  const diagnosisText = bktData?.profile?.ai_diagnosis
+    || (hasActivity
+      ? `Em đã hoàn thành ${summary?.answered ?? 0} câu hỏi (đạt ${summary?.accuracy ?? 0}%). Tiểu Tướng đang ưu tiên những phần em còn dễ nhầm ở cột bên cạnh.`
+      : 'Tiểu Tướng chưa có bài làm nào của em để đo năng lực thật. Hãy làm nhanh vài câu ở mục Luyện tập hoặc lập lịch ôn 3 bước bên cạnh để bắt đầu nhé.');
+
+  const planStats = storedPlan ? getRoadmapStats(storedPlan) : null;
+
+  const statusTone = (item: BktPillarItem) => {
+    if (!item.has_data) return { bg: t.card2, fg: t.muted };
+    if (item.avg_mastery >= 0.75) return { bg: t.greenSoft, fg: t.green };
+    if (item.avg_mastery >= 0.55) return { bg: t.goldSoft, fg: t.goldInk };
+    return { bg: t.dangerSoft, fg: t.danger };
+  };
+
+  const leftColumn = (
+    <BtCard pad={16} style={{ gap: 12 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <View style={{ flex: 1, minWidth: 200 }}>
+          <Eyebrow text="Đánh giá theo 4 mảng kiến thức" />
+          <SerifTitle size={19}>Em đang chắc và yếu phần nào?</SerifTitle>
+        </View>
+        {bktData?.profile?.mastery_rank ? (
+          <Pill text={bktData.profile.mastery_rank} bg={t.tealSoft} fg={t.teal} strong />
+        ) : null}
+      </View>
+
+      {bktLoading && !bktData ? (
+        <Spinner label="Tiểu Tướng đang tổng hợp kết quả làm bài…" />
+      ) : (
+        <View style={{ gap: 10 }}>
+          {pillars.map((p) => {
+            const st = statusTone(p);
+            const pct = p.has_data ? (p.accuracy_pct ?? Math.round((p.avg_mastery ?? 0) * 100)) : 0;
+            return (
+              <View
+                key={p.pillar_id}
+                style={{
+                  padding: 12,
+                  borderRadius: 14,
+                  backgroundColor: t.card2,
+                  borderWidth: 1,
+                  borderColor: t.line,
+                  gap: 7,
+                }}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                    <Txt f="bold" size={14} color={t.ink}>{p.label}</Txt>
+                    <Txt size={11.5} color={t.muted}>
+                      {p.has_data
+                        ? `Đã làm ${p.answered} câu (đúng ${p.correct}/${p.answered} · ${pct}%)`
+                        : `${p.sgk_reference || 'Bài 14'} · Chưa có lượt làm bài`}
+                    </Txt>
+                  </View>
+                  <Pill text={p.status} bg={st.bg} fg={st.fg} strong />
+                </View>
+
+                <BtBar
+                  value={p.has_data ? Math.max(0.06, pct / 100) : 0}
+                  color={!p.has_data ? t.line2 : pct >= 75 ? t.green : pct >= 55 ? t.bronze : t.accent}
+                  height={7}
+                  label={`${p.label}: ${p.has_data ? `${pct}%` : 'Chưa đánh giá'}`}
+                />
+
+                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap' }}>
+                  {onStartPractice && p.topic_type && p.topic_id ? (
+                    <BtButton
+                      title="Ôn phần này"
+                      tone="ghost"
+                      size="sm"
+                      onPress={() => onStartPractice({
+                        unit_id: p.pillar_id,
+                        topic: p.label,
+                        action_kind: 'practice_topic',
+                        topic_type: p.topic_type,
+                        topic_id: p.topic_id,
+                      })}
+                    />
+                  ) : null}
+                  {onAskTutor ? (
+                    <BtButton
+                      icon={Sparkles}
+                      title="Hỏi Tiểu Tướng"
+                      tone="ghost"
+                      size="sm"
+                      onPress={() => handleAskFromBkt(p.label)}
+                    />
+                  ) : null}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </BtCard>
+  );
+
+  const rightColumn = (
+    <View style={{ gap: 14 }}>
+      {/* 1 thẻ duy nhất cho Lộ trình theo ngày */}
+      <BtCard tone="hero" pad={16} style={{ gap: 10 }}>
+        <Eyebrow text={storedPlan ? 'Kế hoạch đang theo' : 'Lộ trình cá nhân'} color={t.gold} />
+        <SerifTitle size={20} color={t.onHero}>
+          {storedPlan ? 'Lịch ôn tập hằng ngày của em' : 'Lập lịch ôn tập gọn theo ngày'}
+        </SerifTitle>
+        <Txt size={13} color={t.onHeroMuted} style={{ lineHeight: 19 }}>
+          {storedPlan && planStats
+            ? `Em đã hoàn thành ${planStats.doneTasks}/${planStats.totalTasks} nhiệm vụ (${planStats.percent}%) trong kế hoạch ${planStats.totalDays} ngày.`
+            : 'Chỉ cần 3 bước (mục tiêu, lịch rảnh và mức độ hiện tại) để xếp việc ôn phù hợp từng ngày.'}
+        </Txt>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 2 }}>
+          <BtButton
+            icon={Calendar}
+            title={storedPlan ? 'Mở lịch học hôm nay' : 'Lập lộ trình 3 bước'}
+            tone="gold"
+            size="md"
+            onPress={() => setActiveView('roadmap')}
+            testID="aihub-roadmap-btn"
+          />
+        </View>
+      </BtCard>
+
+      {/* Danh sách chủ điểm nên ưu tiên */}
+      <BtCard pad={16} style={{ gap: 10 }}>
+        <View>
+          <Eyebrow text="Việc nên ưu tiên" />
+          <SerifTitle size={18}>Chủ điểm cần xem lại</SerifTitle>
         </View>
 
-        <Pressable
-          onPress={() => setFcFlipped(!fcFlipped)}
-          style={{
-            minHeight: 260,
-            padding: 24,
-            borderRadius: 24,
-            backgroundColor: fcFlipped ? c.thuyNhat : c.the,
-            borderWidth: 2,
-            borderColor: fcFlipped ? c.thuy : c.vien,
-            justifyContent: 'space-between',
-            gap: 16,
-          }}
-        >
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Chip text={currentCard.category} bg={c.giay2} fg={c.muc2} />
-            <Txt size={12} color={c.muc3}>
-              Thẻ {fcIndex + 1}/{HISTORICAL_FLASHCARDS.length} (Bấm để lật)
-            </Txt>
-          </View>
+        {bktLoading && !recs.length ? (
+          <Spinner label="Đang tìm chủ điểm phù hợp…" />
+        ) : recs.length > 0 ? (
+          <View style={{ gap: 10 }}>
+            {recs.slice(0, 4).map((rec) => {
+              const hasAttempts = (rec.attempts ?? 0) > 0 || rec.action_kind === 'practice_wrong';
+              const masteryVal = rec.current_mastery ?? rec.current_p_l ?? 0.3;
+              const pct = Math.round(masteryVal * 100);
+              const canPractice = Boolean(onStartPractice) && (
+                (rec.action_kind === 'practice_topic' && rec.topic_type && rec.topic_id)
+                || rec.action_kind === 'practice_wrong'
+              );
+              const canJumpLearn = Boolean(onGoLearn) && rec.action_kind === 'journey_node';
 
-          <View style={{ alignItems: 'center', paddingVertical: 16, gap: 10 }}>
-            <Txt f="bold" size={fcFlipped ? 17 : 20} center color={fcFlipped ? c.thuyChu : c.muc}>
-              {fcFlipped ? currentCard.back : currentCard.front}
+              return (
+                <View
+                  key={rec.unit_id}
+                  style={{
+                    padding: 12,
+                    borderRadius: 14,
+                    backgroundColor: t.card2,
+                    borderWidth: 1,
+                    borderColor: rec.due_urgent ? t.accent : t.line,
+                    gap: 8,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                    <Txt f="bold" size={13.5} color={t.ink} style={{ flex: 1 }} numberOfLines={2}>
+                      {rec.topic}
+                    </Txt>
+                    <View style={{ flexDirection: 'row', gap: 4, flexWrap: 'wrap' }}>
+                      {rec.due_urgent ? <Pill text="Ưu tiên" bg={t.dangerSoft} fg={t.danger} strong /> : null}
+                      <Pill
+                        text={hasAttempts ? `${pct}%` : 'Khởi đầu'}
+                        bg={hasAttempts ? (pct >= 60 ? t.goldSoft : t.dangerSoft) : t.tealSoft}
+                        fg={hasAttempts ? (pct >= 60 ? t.goldInk : t.danger) : t.teal}
+                        strong
+                      />
+                    </View>
+                  </View>
+
+                  {rec.reason || rec.recommendation_reason ? (
+                    <Txt size={12} color={t.soft} style={{ lineHeight: 17 }} numberOfLines={2}>
+                      {rec.reason || rec.recommendation_reason}
+                    </Txt>
+                  ) : null}
+
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <BookOpen size={12} color={t.muted} />
+                    <Txt size={11.5} color={t.muted} numberOfLines={1} style={{ flex: 1 }}>
+                      {rec.sgk_reference || 'SGK Lịch sử 7 - Bài 14'}
+                    </Txt>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                    {canPractice ? (
+                      <BtButton
+                        title="Luyện ngay"
+                        tone="green"
+                        size="sm"
+                        onPress={() => onStartPractice?.(rec)}
+                      />
+                    ) : canJumpLearn ? (
+                      <BtButton
+                        title="Học ngay"
+                        tone="green"
+                        size="sm"
+                        onPress={() => onGoLearn?.(rec.node_id)}
+                      />
+                    ) : null}
+                    <BtButton
+                      icon={Sparkles}
+                      title="Hỏi Tiểu Tướng"
+                      tone="ghost"
+                      size="sm"
+                      onPress={() => handleAskFromBkt(rec.topic)}
+                    />
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ) : hasActivity ? (
+          <Txt size={13} color={t.green} f="semibold">
+            Các chủ điểm em đã làm đều đang ở mức ổn định. Hãy tiếp tục chinh phục chặng tiếp theo nhé!
+          </Txt>
+        ) : (
+          <View style={{ gap: 10 }}>
+            <Txt size={13} color={t.soft} style={{ lineHeight: 19 }}>
+              Chưa có câu sai hay chủ đề yếu nào vì em chưa bắt đầu làm bài.
             </Txt>
-            {fcFlipped ? (
-              <Txt size={12} color={c.muc3} center>
-                Nguồn: {currentCard.reference}
-              </Txt>
+            {onStartPractice ? (
+              <BtButton
+                title="Làm bài kiểm tra ngắn ngay"
+                tone="green"
+                size="sm"
+                onPress={() => onStartPractice({ unit_id: 'START', topic: 'Khởi động kiến thức' })}
+              />
             ) : null}
           </View>
+        )}
+      </BtCard>
+    </View>
+  );
 
-          <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
-            <Sparkles size={14} color={c.muc3} />
-            <Txt size={12} color={c.muc3}>
-              {fcFlipped ? 'Mặt sau (Đáp án & Căn cứ sử liệu)' : 'Mặt trước (Câu hỏi thử thách)'}
+  return (
+    <HubFrame embedded={embedded}>
+      {/* Đầu trang gọn nhẹ đồng bộ với Doanh trại / Hỏi Tiểu Tướng */}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+        <View style={{ flex: 1, minWidth: 240, gap: 2 }}>
+          <Eyebrow text="Hồ sơ học tập · Tiểu Tướng" />
+          <SerifTitle size={24}>Năng lực & Lộ trình ôn tập</SerifTitle>
+          <Txt size={13.5} color={t.muted} style={{ lineHeight: 20 }}>
+            Xem phần kiến thức nào em đã chắc, phần nào hay nhầm và lịch ôn gọn nhẹ mỗi ngày.
+          </Txt>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+          <BtButton
+            icon={RefreshCw}
+            title="Cập nhật"
+            tone="ghost"
+            size="sm"
+            loading={bktLoading}
+            onPress={loadBktRecommendations}
+          />
+          {onClose ? <BtButton title="Đóng" tone="ghost" size="sm" onPress={onClose} /> : null}
+        </View>
+      </View>
+
+      {/* Khối tóm tắt năng lực thực tế */}
+      {hasActivity && summary ? (
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          <StatTile value={`${summary.accuracy ?? 0}%`} label={`Chính xác (${summary.answered ?? 0} câu)`} color={t.teal} />
+          <StatTile value={`${summary.streak_current ?? 0} ngày`} label="Chuỗi học tập" color={t.green} />
+          <StatTile
+            value={`${(summary.wrong_questions_count ?? 0) > 0 ? summary.wrong_questions_count : (summary.weak_topics_count ?? 0)}`}
+            label={(summary.wrong_questions_count ?? 0) > 0 ? 'Câu sai chưa gỡ' : 'Phần cần ôn lại'}
+            color={t.accent}
+          />
+        </View>
+      ) : null}
+
+      <TtSays tone={hasActivity ? 'card' : 'light'}>
+        <Txt f="heavy" size={12.5} color={t.teal}>Nhận xét của Tiểu Tướng</Txt>
+        <Txt size={13.5} color={t.ink} style={{ lineHeight: 20 }}>{diagnosisText}</Txt>
+        {summary?.upcoming_assignment ? (
+          <View style={{ paddingTop: 4, flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            <Pill
+              text={`Sắp tới: ${summary.upcoming_assignment.title} (còn ${summary.upcoming_assignment.days_left} ngày)`}
+              bg={t.dangerSoft}
+              fg={t.danger}
+              strong
+            />
+          </View>
+        ) : null}
+      </TtSays>
+
+      {/* Hai cột đồng bộ màn rộng */}
+      <Columns split={1.15} left={leftColumn} right={rightColumn} />
+
+      {/* Nút giải thích dễ hiểu cách hệ thống tính điểm năng lực */}
+      <View style={{ alignItems: 'flex-start', paddingTop: 4 }}>
+        <BtButton
+          icon={Info}
+          title="Tiểu Tướng tính mức hiểu bài thế nào?"
+          tone="ghost"
+          size="sm"
+          onPress={() => setBktExplainerOpen(true)}
+        />
+      </View>
+
+      {bktExplainerOpen ? (
+        <Sheet
+          open={bktExplainerOpen}
+          onClose={() => setBktExplainerOpen(false)}
+          title="Cách Tiểu Tướng đánh giá năng lực"
+          subtitle="Chấm bài như thầy cô: phân biệt thuộc thật, khoanh may và lỡ tay"
+          footer={
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+              <Btn title="Đã hiểu" tone="thuy" onPress={() => setBktExplainerOpen(false)} />
+            </View>
+          }
+        >
+          <View style={{ gap: 10 }}>
+            <Txt size={13.5} color={t.ink} style={{ lineHeight: 20 }}>
+              Điểm đúng/sai đơn thuần đôi khi chưa phản ánh đúng sức học thật: có câu em khoanh đại vẫn trúng, cũng có câu em thuộc bài nhưng đọc vội nên sai. Vì vậy hệ thống dựa vào 4 nguyên tắc gần gũi sau:
+            </Txt>
+            {[
+              {
+                title: '1. Không đánh giá em từ con số 0',
+                badge: `Mức nền ${Math.round(params.p_l0 * 100)}%`,
+                desc: `Trước khi làm bài, hệ thống tạm ước lượng em đã nhớ sơ khoảng ${Math.round(params.p_l0 * 100)}% kiến thức đã nghe trên lớp, rồi mới điều chỉnh theo bài làm thực tế.`,
+              },
+              {
+                title: '2. Phân biệt “thuộc thật” với “khoanh may”',
+                badge: `Đoán trúng ${Math.round(params.p_g * 100)}%`,
+                desc: `Câu trắc nghiệm 4 đáp án luôn có ${Math.round(params.p_g * 100)}% cơ hội chọn đại mà đúng. Vì thế hệ thống cần em làm đúng ổn định qua vài câu (từ ${Math.round((params.mastery_threshold || 0.6) * 100)}% trở lên) mới công nhận là đã nắm chắc.`,
+              },
+              {
+                title: '3. Cảm thông khi em lỡ tay đọc nhầm',
+                badge: `Sơ suất ${Math.round(params.p_s * 100)}%`,
+                desc: `Nếu em đang làm bài tốt mà bất chợt sai một câu do vội vàng, mức đánh giá không bị tụt mạnh ngay vì luôn trừ hao khoảng ${Math.round(params.p_s * 100)}% khả năng nhầm ngoài ý muốn.`,
+              },
+              {
+                title: '4. Càng ôn càng chắc — bỏ lâu sẽ tự nhắc',
+                badge: `Tiến bộ +${Math.round(params.p_t * 100)}%/lần`,
+                desc: `Mỗi lần luyện tập hoặc gỡ một câu sai, độ hiểu bài tăng thêm (+${Math.round(params.p_t * 100)}% phần còn thiếu). Ngược lại, phần nào bỏ qua nhiều ngày chưa xem lại sẽ giảm dần (~5%/ngày) để hệ thống kịp nhắc em ôn trước kỳ kiểm tra.`,
+              },
+            ].map((item) => (
+              <BtCard key={item.title} tone="sunk" pad={12} style={{ gap: 5 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <Txt f="bold" size={13.5} color={t.ink} style={{ flex: 1 }}>{item.title}</Txt>
+                  <Pill text={item.badge} bg={t.tealSoft} fg={t.teal} strong />
+                </View>
+                <Txt size={12.5} color={t.soft} style={{ lineHeight: 19 }}>{item.desc}</Txt>
+              </BtCard>
+            ))}
+            <Txt size={11.5} color={t.muted} style={{ lineHeight: 17 }}>
+              Ghi chú chuyên môn: Các quy tắc trên được tính tự động bằng mô hình BKT 4 tham số và đường cong quên lãng Ebbinghaus.
             </Txt>
           </View>
-        </Pressable>
-
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-          <Btn title="← Câu trước" tone="giay" size="sm" onPress={handlePrevCard} />
-          <Btn
-            icon={isMastered ? Check : Sparkles}
-            title={isMastered ? 'Đã nhớ vững' : 'Đánh dấu đã thuộc'}
-            tone={isMastered ? 'ngoc' : 'son'}
-            size="md"
-            onPress={handleToggleMastered}
-          />
-          <Btn title="Câu sau →" tone="giay" size="sm" onPress={handleNextCard} />
-        </View>
-      </HubFrame>
-    );
-  }
-
-  // ======================================================================
-  // GIAO DIỆN CON 2: AI TUTOR & NHẬP VAI DANH TƯỚNG
-  // ======================================================================
-  if (activeView === 'tutor') {
-    return (
-      <HubFrame embedded={embedded} scrollRef={tutorScrollRef} maxWidth={920} gap={16} padding={20} paddingBottom={80}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <Btn icon={ArrowLeft} title="Quay lại AI Hub" tone="giay" size="sm" onPress={() => { setSelectedFigure(null); setActiveView('hub'); loadBktRecommendations(); }} />
-          <Txt f="bold" size={18} color={c.muc} style={{ flex: 1 }}>AI Tutor — Trợ lý Sử học Đông A</Txt>
-          <View style={{ flexDirection: 'row', gap: 6 }}>
-            <Btn
-              title="Hỏi đáp Thầy Đông A"
-              tone={tutorTab === 'chat' && !selectedFigure ? 'son' : 'giay'}
-              size="sm"
-              onPress={() => { setSelectedFigure(null); setTutorTab('chat'); }}
-            />
-            <Btn
-              title="Nhập vai Danh tướng"
-              tone={tutorTab === 'roleplay' || selectedFigure ? 'son' : 'giay'}
-              size="sm"
-              onPress={() => setTutorTab('roleplay')}
-            />
-          </View>
-        </View>
-
-        {tutorTab === 'roleplay' ? (
-          selectedFigure ? (
-            <View style={{ gap: 12 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <Chip text={`Đang đàm đạo cùng: ${selectedFigure.role} ${selectedFigure.name}`} bg={c.sonNhat} fg={c.sonChu} />
-                <Btn title="Chọn vị tướng khác" tone="giay" size="sm" onPress={() => setSelectedFigure(null)} />
-              </View>
-              <ChatPanel
-                key={`rp-${selectedFigure.id}`}
-                session={session}
-                mode="roleplay"
-                onScrollToEnd={scrollToBottom}
-                onChanged={loadBktRecommendations}
-                figure={{ id: selectedFigure.id, name: selectedFigure.name }}
-                placeholder={`Em muốn hỏi gì với ${selectedFigure.name}?`}
-                samples={[
-                  `Ngài nghĩ gì về âm mưu xâm lược của giặc Mông - Nguyên?`,
-                  `Kế sách đánh giặc quan trọng nhất của nhà Trần là gì?`,
-                  `Ý nghĩa câu nói nổi tiếng của ngài trong lịch sử là gì?`,
-                ]}
-              />
-            </View>
-          ) : (
-            <View style={{ gap: 14 }}>
-              <Txt size={14} color={c.muc2}>Chọn một nhân vật lịch sử thời Trần để đối thoại trực tiếp (hóa thân dựa trên chính sử):</Txt>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-                {HISTORICAL_FIGURES.map((fig) => (
-                  <Pressable
-                    key={fig.id}
-                    onPress={() => setSelectedFigure(fig)}
-                    style={({ pressed }) => ({
-                      flexGrow: 1,
-                      flexBasis: 260,
-                      padding: 16,
-                      borderRadius: 16,
-                      backgroundColor: pressed ? c.the2 : c.the,
-                      borderWidth: 2,
-                      borderColor: c.vien,
-                      gap: 6,
-                    })}
-                  >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <Txt f="bold" size={16} color={c.muc}>{fig.name}</Txt>
-                      <Chip text={fig.role} bg={c.giay2} fg={c.muc2} />
-                    </View>
-                    <Txt size={12} color={c.muc3} style={{ fontStyle: 'italic' }}>“{fig.quote}”</Txt>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          )
-        ) : (
-          <ChatPanel
-            session={session}
-            mode="tutor"
-            initialQuestion={pendingTutorQuestion}
-            onInitialQuestionConsumed={() => setPendingTutorQuestion(null)}
-            onOpen={onOpenSource}
-            onChanged={loadBktRecommendations}
-            onScrollToEnd={scrollToBottom}
-          />
-        )}
-      </HubFrame>
-    );
-  }
-
-  return null;
+        </Sheet>
+      ) : null}
+    </HubFrame>
+  );
 };

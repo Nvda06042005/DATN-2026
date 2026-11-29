@@ -7,6 +7,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { Anchor, ArrowDown, ArrowUp, BookOpen, Check, Coins, Flag, Flame, Footprints, Lightbulb, Minus, Play, RotateCcw, Shield, SkipForward, Sparkles, Swords, Wheat, X } from 'lucide-react-native';
+import { TacticsCmdCard } from './TacticsCmdCard';
+import type { CmdTone } from './TacticsCmdCard';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
@@ -272,6 +274,7 @@ const TacticsHost: React.FC<HostProps<TacticsView>> = ({ session, nav, stageId, 
     if (key === 'a' && view.actor?.attack_targets.length) choose('attack');
     else if (key === 'd') void send({ type: 'defend' });
     else if (key === 's') castSkill();
+    else if (key === 'm' && view.stratagem?.state === 'ready') setAsk(true);
   }, canAct && !ask);
 
   const shown = inspect ? view.units.find((u) => u.id === inspect) ?? null : null;
@@ -303,15 +306,77 @@ const TacticsHost: React.FC<HostProps<TacticsView>> = ({ session, nav, stageId, 
           </View>
         </View>
       ) : actor && view.actor ? (
-        <View style={{ gap: 8 }}>
+        <View style={{ gap: 10 }}>
           <Txt f="bold" size={16} accessibilityLiveRegion="polite">Lượt của {actor.name} ({actor.cls_label})</Txt>
-          <View style={wide ? { gap: 8 } : { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <Btn title="Tấn công" icon={Swords} tone="son" full={wide} disabled={!canAct || !view.actor.attack_targets.length} onPress={() => choose('attack')} testID="cmd-attack" label="Tấn công (phím A)" />
-            <Btn title="Phòng thủ (+1 lương)" icon={Shield} tone="giay" full={wide} disabled={!canAct} onPress={() => { void send({ type: 'defend' }); }} testID="cmd-defend" label="Phòng thủ, giảm nửa sát thương và thêm 1 quân lương (phím D)" />
-            {actor.skill && skill ? <Btn title={`${actor.skill.name} (−${actor.skill.cost} lương)`} icon={Sparkles} tone="giay" full={wide} disabled={!canAct || !skill.usable} onPress={castSkill} testID="cmd-skill" label={`Kỹ năng ${actor.skill.name} (phím S)${skill.why ? `: ${skill.why}` : ''}`} /> : null}
-            {view.stratagem?.state === 'ready' ? <Btn title={`Mưu kế: ${view.stratagem.name}`} icon={Lightbulb} tone="giay" full={wide} disabled={!canAct} onPress={() => setAsk(true)} testID="cmd-stratagem" /> : null}
+          <View style={wide ? { gap: 9 } : { flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>
+            <TacticsCmdCard
+              title="Tấn công"
+              subtitle={view.actor.attack_targets.length ? 'Đòn đánh chủ lực · Khắc chế binh chủng +30%' : 'Không có mục tiêu nào trong tầm đánh'}
+              icon={Swords}
+              tone="attack"
+              hotkey="A"
+              wide={wide}
+              badges={view.actor.attack_targets.length ? [{ text: `${view.actor.attack_targets.length} mục tiêu` }] : [{ text: 'Ngoài tầm', tone: 'warn' }]}
+              disabled={!canAct || !view.actor.attack_targets.length}
+              onPress={() => choose('attack')}
+              testID="cmd-attack"
+              label="Tấn công (phím A)"
+            />
+            <TacticsCmdCard
+              title="Phòng thủ"
+              subtitle="Giảm nửa sát thương nhận và tiếp viện"
+              icon={Shield}
+              tone="defend"
+              hotkey="D"
+              wide={wide}
+              badges={[{ text: '+1 quân lương', tone: 'good' }]}
+              disabled={!canAct}
+              onPress={() => { void send({ type: 'defend' }); }}
+              testID="cmd-defend"
+              label="Phòng thủ, giảm nửa sát thương và thêm 1 quân lương (phím D)"
+            />
+            {actor.skill && skill ? (() => {
+              const sk = ({ cover: ['cover', Shield], heal: ['cover', Sparkles], rally: ['rally', Flame], strike: ['strike', Swords], volley: ['volley', Sparkles], panic: ['panic', Sparkles] } as Record<string, [CmdTone, typeof Swords]>)[actor.skill.kind] ?? ['strike', Sparkles];
+              const costText = actor.skill.cost > 0 ? `−${actor.skill.cost} lương` : 'Miễn phí';
+              const badges = [
+                { text: costText, tone: (skill.usable ? 'accent' : 'muted') as 'accent' | 'muted' },
+                ...(actor.cd > 0
+                  ? [{ text: `Hồi ${actor.cd} vòng`, tone: 'warn' as const }]
+                  : !skill.usable && skill.why
+                    ? [{ text: skill.why, tone: 'warn' as const }]
+                    : [{ text: 'Sẵn sàng', tone: 'good' as const }]),
+              ];
+              return (
+                <TacticsCmdCard
+                  title={actor.skill.name}
+                  subtitle={actor.skill.text}
+                  icon={sk[1]}
+                  tone={sk[0]}
+                  hotkey="S"
+                  wide={wide}
+                  badges={badges}
+                  disabled={!canAct || !skill.usable}
+                  onPress={castSkill}
+                  testID="cmd-skill"
+                  label={`Kỹ năng ${actor.skill.name} (phím S)${skill.why ? `: ${skill.why}` : ''}`}
+                />
+              );
+            })() : null}
+            {view.stratagem?.state === 'ready' ? (
+              <TacticsCmdCard
+                title={`Mưu kế: ${view.stratagem.name}`}
+                subtitle="Lựa chọn chiến thuật đặc biệt xoay chuyển cục diện"
+                icon={Lightbulb}
+                tone="stratagem"
+                hotkey="M"
+                wide={wide}
+                badges={[{ text: 'Tuyệt chiêu · 1 lần/trận', tone: 'gold' }]}
+                disabled={!canAct}
+                onPress={() => setAsk(true)}
+                testID="cmd-stratagem"
+              />
+            ) : null}
           </View>
-          {skill && !skill.usable && skill.why ? <Txt size={13} color={c.muc2}>Kỹ năng: {skill.why}</Txt> : null}
         </View>
       ) : (
         <Txt f="semibold" size={15} color={c.muc2}>{view.status === 'active' ? 'Đang diễn ra lượt đánh…' : 'Trận đánh đã kết thúc.'}</Txt>

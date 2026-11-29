@@ -424,17 +424,19 @@ const LoreScene: React.FC<{ cards: LessonCard[]; have: Set<string>; onOpen: (i: 
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} testID="lore-scene" style={{ width: '100%', height: w ? h : 220, borderRadius: 18, overflow: 'hidden', borderWidth: 1, borderColor: t.line2, backgroundColor: t.card2 }}>
       {w > 0 ? (
         <>
-          <Svg width={w} height={h} viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" style={{ position: 'absolute', left: 0, top: 0 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Rect x={0} y={0} width={320} height={180} fill={t.card2} />
-            {[40, 80, 120, 160].map((y) => <Path key={`h${y}`} d={`M0 ${y} L320 ${y}`} stroke={t.line} strokeWidth={0.6} strokeDasharray="3 4" />)}
-            {[64, 128, 192, 256].map((x) => <Path key={`v${x}`} d={`M${x} 0 L${x} 180`} stroke={t.line} strokeWidth={0.6} strokeDasharray="3 4" />)}
-            <Path d="M0 64 L34 26 L58 52 L92 16 L128 60 L146 44 L170 70 L0 70 Z" fill={t.line2} opacity={0.75} />
-            <Path d="M180 70 L212 38 L236 58 L262 30 L300 68 Z" fill={t.line2} opacity={0.55} />
-            <Path d="M-10 118 C 50 96, 100 150, 160 126 S 270 88, 330 108 L 330 146 C 270 128, 200 168, 150 158 S 40 132, -10 150 Z" fill={t.tealSoft} stroke={t.teal} strokeWidth={1.2} />
-            {[118, 130, 142, 154].map((x, i) => <Path key={`s${x}`} d={`M${x} ${128 + (i % 2) * 6} L${x + 3} ${118 + (i % 2) * 6}`} stroke={t.ink} strokeWidth={1.6} strokeLinecap="round" opacity={0.55} />)}
-            <Rect x={236} y={86} width={46} height={22} rx={2} fill={t.bronze} opacity={0.85} />
-            <Path d="M230 88 L259 72 L288 88 Z" fill={t.accent} opacity={0.85} />
-          </Svg>
+          <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: 0, top: 0, width: w, height: h }}>
+            <Svg width={w} height={h} viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice">
+              <Rect x={0} y={0} width={320} height={180} fill={t.card2} />
+              {[40, 80, 120, 160].map((y) => <Path key={`h${y}`} d={`M0 ${y} L320 ${y}`} stroke={t.line} strokeWidth={0.6} strokeDasharray="3 4" />)}
+              {[64, 128, 192, 256].map((x) => <Path key={`v${x}`} d={`M${x} 0 L${x} 180`} stroke={t.line} strokeWidth={0.6} strokeDasharray="3 4" />)}
+              <Path d="M0 64 L34 26 L58 52 L92 16 L128 60 L146 44 L170 70 L0 70 Z" fill={t.line2} opacity={0.75} />
+              <Path d="M180 70 L212 38 L236 58 L262 30 L300 68 Z" fill={t.line2} opacity={0.55} />
+              <Path d="M-10 118 C 50 96, 100 150, 160 126 S 270 88, 330 108 L 330 146 C 270 128, 200 168, 150 158 S 40 132, -10 150 Z" fill={t.tealSoft} stroke={t.teal} strokeWidth={1.2} />
+              {[118, 130, 142, 154].map((x, i) => <Path key={`s${x}`} d={`M${x} ${128 + (i % 2) * 6} L${x + 3} ${118 + (i % 2) * 6}`} stroke={t.ink} strokeWidth={1.6} strokeLinecap="round" opacity={0.55} />)}
+              <Rect x={236} y={86} width={46} height={22} rx={2} fill={t.bronze} opacity={0.85} />
+              <Path d="M230 88 L259 72 L288 88 Z" fill={t.accent} opacity={0.85} />
+            </Svg>
+          </View>
           {cards.map((c, i) => {
             const [sx, sy] = SPOTS[i % SPOTS.length];
             const got = have.has(c.id);
@@ -706,7 +708,7 @@ export const HoiDongScreen: React.FC<StageProps> = ({ session, nav, stageId, cam
           {canHint ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }} testID="hint-row">
               <BtButton title={hintsLeft > 0 ? `Gợi ý chiến thuật (còn ${hintsLeft})` : 'Hết Gợi ý chiến thuật'} icon={Lightbulb} tone="ghost" size="sm" disabled={hintsLeft < 1 || busy} onPress={() => { void hint(); }} testID="practice-hint" />
-              {hintsLeft < 1 ? <BtButton title="Mua ở Chợ phiên" icon={Store} tone="muted" size="sm" onPress={() => nav.go('cua-hang')} testID="practice-buy-hint" /> : null}
+              {hintsLeft < 1 ? <BtButton title="Mua ở Cửa hàng" icon={Store} tone="muted" size="sm" onPress={() => nav.go('cua-hang')} testID="practice-buy-hint" /> : null}
             </View>
           ) : null}
           <Flash text={flash} />

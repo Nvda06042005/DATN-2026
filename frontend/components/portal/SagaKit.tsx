@@ -296,8 +296,8 @@ export interface SagaNav {
   /** Giao diện đang dùng và hàm đổi ngay (sau khi máy chủ đã lưu trang bị) */
   theme?: string;
   setTheme?: (code: string) => void;
-  /** Mở hộp Tài khoản (họ tên, ảnh, mật khẩu, đăng xuất) */
-  openAccount?: () => void;
+  /** Mở hộp Tài khoản ('security': Đăng nhập và bảo mật; 'info': Biệt danh / Thông tin) */
+  openAccount?: (mode?: 'info' | 'security') => void;
 }
 
 // ---------------------------------------------------------------------- chặng: biểu tượng và trạng thái

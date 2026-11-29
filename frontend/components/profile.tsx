@@ -88,7 +88,7 @@ export const ProfileForm: React.FC<{ load: () => Promise<ProfileData>; save: (pa
   const rename = data.nickname_change ?? null;
   const nickLocked = Boolean(rename && !rename.free && rename.tokens < 1);
   const nickHint = !rename ? LABEL.nickname.hint
-    : rename.free ? `${LABEL.nickname.hint} Lần đặt đầu tiên miễn phí; đổi lại sau này cần 1 lượt “Đổi tướng hiệu” (${rename.price} vàng ở Chợ phiên).`
+    : rename.free ? `${LABEL.nickname.hint} Lần đặt đầu tiên miễn phí; đổi lại sau này cần 1 lượt “Đổi tướng hiệu” (${rename.price} vàng ở Cửa hàng).`
       : `${LABEL.nickname.hint} Em có ${rename.tokens} lượt “Đổi tướng hiệu”: lưu biệt danh mới sẽ dùng 1 lượt.`;
   const textFields = editable.filter((k) => k !== 'avatar_url' && !(k === 'nickname' && nickLocked));
   const dirty = textFields.some((k) => (form[k] ?? '') !== ((user[k] as string | null) ?? ''));
@@ -147,7 +147,7 @@ export const ProfileForm: React.FC<{ load: () => Promise<ProfileData>; save: (pa
         {nickLocked ? info('Biệt danh', user.nickname) : null}
       </View>
       {nickLocked && rename ? (
-        <Txt size={12} color={c.muc2} testID="profile-nickname-locked">Muốn đổi biệt danh, em mua “Đổi tướng hiệu” ({rename.price} vàng) ở Chợ phiên Thăng Long rồi quay lại đây.</Txt>
+        <Txt size={12} color={c.muc2} testID="profile-nickname-locked">Muốn đổi biệt danh, em mua “Đổi tướng hiệu” ({rename.price} vàng) ở Cửa hàng rồi quay lại đây.</Txt>
       ) : null}
       {error ? <Inset style={{ backgroundColor: c.sonNhat }}><Txt color={c.sonChu} accessibilityRole="alert">{error}</Txt></Inset> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
@@ -174,14 +174,15 @@ export const ProfileForm: React.FC<{ load: () => Promise<ProfileData>; save: (pa
   );
 };
 
-/** Hồ sơ trong một Sheet riêng (giáo viên, quản trị). Có phần bảo mật (quản trị) thì chia hai tab để hộp thấp và gọn; cả hai tab luôn được giữ nguyên nội dung đang gõ */
-export const ProfileSheet: React.FC<{ onClose: () => void; load: () => Promise<ProfileData>; save: (patch: ProfilePatch) => Promise<ProfileData>; upload?: (img: { data: string }) => Promise<ProfileData>; onSaved?: (user: AuthUser) => void; children?: React.ReactNode; avatar?: React.ReactNode; extra?: React.ReactNode }> = ({ onClose, load, save, upload, onSaved, children, avatar, extra }) => {
-  const [tab, setTab] = useState<'info' | 'security'>('info');
+/** Hồ sơ trong một Sheet riêng. Nếu `securityOnly` (mở từ "Tài khoản và mật khẩu" của học sinh) chỉ hiện mục Đăng nhập và bảo mật */
+export const ProfileSheet: React.FC<{ onClose: () => void; load: () => Promise<ProfileData>; save: (patch: ProfilePatch) => Promise<ProfileData>; upload?: (img: { data: string }) => Promise<ProfileData>; onSaved?: (user: AuthUser) => void; children?: React.ReactNode; avatar?: React.ReactNode; extra?: React.ReactNode; securityOnly?: boolean }> = ({ onClose, load, save, upload, onSaved, children, avatar, extra, securityOnly = false }) => {
+  const [tab, setTab] = useState<'info' | 'security'>(securityOnly ? 'security' : 'info');
+  const onlySecurity = Boolean(securityOnly && children);
   return (
-    <Sheet open onClose={onClose} title="Hồ sơ cá nhân" subtitle="Xem và cập nhật thông tin của bạn" panelStyle={{ maxWidth: 520 }}>
+    <Sheet open onClose={onClose} title={onlySecurity ? 'Đăng nhập và bảo mật' : 'Hồ sơ cá nhân'} subtitle={onlySecurity ? 'Đổi mật khẩu và quản lý phiên đăng nhập' : 'Xem và cập nhật thông tin của bạn'} panelStyle={{ maxWidth: 520 }}>
       <View style={{ gap: 14 }}>
-        {children ? <Segmented<'info' | 'security'> label="Mục hồ sơ" value={tab} onChange={setTab} options={[{ value: 'info', label: 'Thông tin' }, { value: 'security', label: 'Đăng nhập và bảo mật' }]} /> : null}
-        <View style={{ display: tab === 'info' ? 'flex' : 'none' }}><ProfileForm load={load} save={save} upload={upload} onSaved={onSaved} avatar={avatar} extra={extra} /></View>
+        {!onlySecurity && children ? <Segmented<'info' | 'security'> label="Mục hồ sơ" value={tab} onChange={setTab} options={[{ value: 'info', label: 'Thông tin' }, { value: 'security', label: 'Đăng nhập và bảo mật' }]} /> : null}
+        {!onlySecurity ? <View style={{ display: tab === 'info' ? 'flex' : 'none' }}><ProfileForm load={load} save={save} upload={upload} onSaved={onSaved} avatar={avatar} extra={extra} /></View> : null}
         {children ? <View style={{ display: tab === 'security' ? 'flex' : 'none' }}>{children}</View> : null}
       </View>
     </Sheet>

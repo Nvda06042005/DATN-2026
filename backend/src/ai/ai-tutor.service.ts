@@ -290,6 +290,13 @@ export class AiTutorService implements OnModuleDestroy {
   }
 
   // ---------------------------------------------------------------------- lõi: truy xuất → trả lời
+  private cleanCitationTitle(title: string): string {
+    return (title || '')
+      .replace(/\s*\(Dai-viet-su-ki-toan-thu\.pdf\)/gi, '')
+      .replace(/Dai-viet-su-ki-toan-thu\.pdf/gi, 'Đại Việt Sử Ký Toàn Thư')
+      .trim() || 'Tư liệu Lịch sử 7';
+  }
+
   private citations(passages: Passage[], used: number[] | null): Citation[] {
     const pick = used?.length ? used : passages.slice(0, 3).map((_, i) => i + 1);
     const seen = new Set<string>();
@@ -300,7 +307,7 @@ export class AiTutorService implements OnModuleDestroy {
       const key = `${p.kind}:${p.sourceId}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ n, kind: p.kind, kind_label: kindLabel(p.kind), id: p.sourceId, title: p.title, snippet: short(p.content, 160), openable: OPENABLE.has(p.kind) });
+      out.push({ n, kind: p.kind, kind_label: kindLabel(p.kind), id: p.sourceId, title: this.cleanCitationTitle(p.title), snippet: short(p.content, 160), openable: OPENABLE.has(p.kind) });
     }
     return out;
   }
@@ -541,7 +548,9 @@ export class AiTutorService implements OnModuleDestroy {
         const shaped = shapePythonAnswer(pyRes, user.role);
         const pyAnswer: Answer = {
           text: shaped.text,
-          citations: Array.isArray(pyRes.citations) ? pyRes.citations : [],
+          citations: Array.isArray(pyRes.citations)
+            ? pyRes.citations.map((c: any) => ({ ...c, title: this.cleanCitationTitle(String(c?.title ?? '')) }))
+            : [],
           followups: Array.isArray(pyRes.followups) ? pyRes.followups : [],
           refused: Boolean(pyRes.is_not_found),
           reason: pyRes.is_not_found ? 'out_of_scope' : null,

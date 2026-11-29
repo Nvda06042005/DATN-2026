@@ -209,12 +209,14 @@ export const Mascot: React.FC<MascotProps> = ({ size = 120, mood = 'happy', acce
 };
 
 export const KahootShape: React.FC<{ shape: AnswerShape; size?: number; color?: string }> = ({ shape, size = 28, color = '#fff' }) => (
-  <Svg width={size} height={size} viewBox="0 0 32 32" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    {shape === 'triangle' && <Path d="M16 4 L29 27 H3 Z" fill={color} />}
-    {shape === 'diamond' && <Path d="M16 2 L30 16 L16 30 L2 16 Z" fill={color} />}
-    {shape === 'circle' && <Circle cx="16" cy="16" r="13" fill={color} />}
-    {shape === 'square' && <Rect x="4" y="4" width="24" height="24" rx="2" fill={color} />}
-  </Svg>
+  <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <Svg width={size} height={size} viewBox="0 0 32 32">
+      {shape === 'triangle' && <Path d="M16 4 L29 27 H3 Z" fill={color} />}
+      {shape === 'diamond' && <Path d="M16 2 L30 16 L16 30 L2 16 Z" fill={color} />}
+      {shape === 'circle' && <Circle cx="16" cy="16" r="13" fill={color} />}
+      {shape === 'square' && <Rect x="4" y="4" width="24" height="24" rx="2" fill={color} />}
+    </Svg>
+  </View>
 );
 
 /** Huy hiệu tướng: vòng màu theo hệ + vật biểu trưng; không vẽ chân dung người thật */

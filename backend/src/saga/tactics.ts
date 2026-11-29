@@ -145,7 +145,15 @@ const mk = (d: UnitDef, side: Side): TUnit => ({
 
 const sideOf = (s: TState, side: Side): TUnit[] => s.order.map((id) => s.units[id]).filter((u) => u.side === side && u.alive);
 const queueOf = (s: TState): string[] =>
-  s.order.map((id) => s.units[id]).filter((u) => u.alive).sort((a, b) => b.spd - a.spd || (a.side === b.side ? s.order.indexOf(a.id) - s.order.indexOf(b.id) : a.side === 'ally' ? -1 : 1)).map((u) => u.id);
+  s.order
+    .map((id) => s.units[id])
+    .filter((u) => u.alive)
+    .sort((a, b) => {
+      // Vòng 1 luôn để quân ta mở màn trước: mọi nhân vật bước vào trận đều đầy 100% máu, không bị trừ sẵn trước khi kịp ra lệnh.
+      if (s.round === 1 && a.side !== b.side) return a.side === 'ally' ? -1 : 1;
+      return b.spd - a.spd || (a.side === b.side ? s.order.indexOf(a.id) - s.order.indexOf(b.id) : a.side === 'ally' ? -1 : 1);
+    })
+    .map((u) => u.id);
 
 /**
  * `knowledge` là phần trăm tốt nhất của phần luyện tập ở chặng này: từ 90% được thêm 2 quân lương và +10% sát thương, từ 70% được thêm 1 quân lương.

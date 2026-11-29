@@ -13,7 +13,7 @@ export type FoundationLevel = 'mat_goc' | 'co_ban' | 'kha' | 'tot';
 export type AssessmentMode = 'existing_data' | 'quick_check' | 'full_mock' | 'skip';
 export type GenerationMode = 'ai_bkt' | 'rule_basic';
 export type PillarKey = 'KC1' | 'KC2' | 'KC3' | 'NV_NT';
-export type RoadmapTaskKind = 'reading' | 'quiz' | 'flashcard' | 'wrong_review' | 'ai_tutor' | 'checkpoint';
+export type RoadmapTaskKind = 'reading' | 'quiz' | 'wrong_review' | 'ai_tutor' | 'checkpoint';
 
 export interface RoadmapWizardConfig {
   goalTier: GoalTier;
@@ -87,27 +87,60 @@ export const PILLAR_META: Record<PillarKey, { label: string; shortLabel: string;
     label: 'Kháng chiến lần 1 (1258)',
     shortLabel: 'KC lần 1',
     color: '#2563EB',
-    sgkSection: 'SGK Lịch sử 7 - Bài 15, Mục 1',
+    sgkSection: 'SGK Lịch sử 7 - Bài 14, Mục 1',
   },
   KC2: {
     label: 'Kháng chiến lần 2 (1285)',
     shortLabel: 'KC lần 2',
     color: '#059669',
-    sgkSection: 'SGK Lịch sử 7 - Bài 15, Mục 2',
+    sgkSection: 'SGK Lịch sử 7 - Bài 14, Mục 2',
   },
   KC3: {
     label: 'Kháng chiến lần 3 (1287–1288)',
     shortLabel: 'KC lần 3',
     color: '#D97706',
-    sgkSection: 'SGK Lịch sử 7 - Bài 15, Mục 3',
+    sgkSection: 'SGK Lịch sử 7 - Bài 14, Mục 3',
   },
   NV_NT: {
     label: 'Nhân vật & Nghệ thuật Quân sự',
     shortLabel: 'Nhân vật & NTQS',
     color: '#7C3AED',
-    sgkSection: 'SGK Lịch sử 7 - Bài 15, Mục 4',
+    sgkSection: 'SGK Lịch sử 7 - Bài 14, Mục 4',
   },
 };
+
+export const PILLAR_ID_TO_KEY: Record<string, PillarKey> = {
+  KHANG_CHIEN_1: 'KC1',
+  KHANG_CHIEN_2: 'KC2',
+  KHANG_CHIEN_3: 'KC3',
+  NHAN_VAT_HOI_NGHI: 'NV_NT',
+};
+
+export function roadmapStorageKey(userId: number): string {
+  return `dong_a_personalized_roadmap_v1_${userId || 1}`;
+}
+
+export function loadStoredRoadmapPlan(userId: number): PersonalizedRoadmapPlan | null {
+  if (typeof window === 'undefined' || !window.localStorage) return null;
+  try {
+    const raw = window.localStorage.getItem(roadmapStorageKey(userId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PersonalizedRoadmapPlan;
+    return parsed && Array.isArray(parsed.days) && parsed.days.length > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredRoadmapPlan(userId: number, plan: PersonalizedRoadmapPlan | null): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    if (plan) window.localStorage.setItem(roadmapStorageKey(userId), JSON.stringify(plan));
+    else window.localStorage.removeItem(roadmapStorageKey(userId));
+  } catch {
+    // Bỏ qua lỗi hạn mức localStorage
+  }
+}
 
 export const GOAL_TIER_META: Record<GoalTier, { badge: string; title: string; subtitle: string; targetScore: number }> = {
   foundation: { badge: 'Bậc 1', title: 'Nền tảng vững', subtitle: 'Từ 6.5 điểm (Nắm chắc mốc năm & sự kiện)', targetScore: 65 },
@@ -119,7 +152,7 @@ const INTRO_GUIDES: Record<PillarKey, RoadmapReadingGuide> = {
   KC1: {
     title: 'Hướng dẫn ôn tập: Kháng chiến chống Mông Cổ lần 1 (1258)',
     categoryLabel: 'Mục 1 · Kháng chiến 1258',
-    sgkRef: 'SGK Lịch sử 7 (KNTT) - Bài 15, tr. 54–55 & ĐVSKTT Quyển V',
+    sgkRef: 'SGK Lịch sử 7 (KNTT) - Bài 14, Mục 1 & ĐVSKTT Quyển V',
     overview: [
       'Tháng 1/1258, 3 vạn kị binh Mông Cổ do Ngột Lương Hợp Thai chỉ huy tràn vào Đại Việt theo đường sông Thao.',
       'Vua Trần Thái Tông và Thái sư Trần Thủ Độ trực tiếp chỉ huy chặn giặc tại Bình Lệ Nguyên (Vĩnh Phúc), sau đó chủ động rút lui để bảo toàn lực lượng.',
@@ -139,7 +172,7 @@ const INTRO_GUIDES: Record<PillarKey, RoadmapReadingGuide> = {
   KC2: {
     title: 'Hướng dẫn ôn tập: Kháng chiến chống quân Nguyên lần 2 (1285)',
     categoryLabel: 'Mục 2 · Kháng chiến 1285',
-    sgkRef: 'SGK Lịch sử 7 (KNTT) - Bài 15, tr. 55–57 & ĐVSKTT Quyển V',
+    sgkRef: 'SGK Lịch sử 7 (KNTT) - Bài 14, Mục 2 & ĐVSKTT Quyển V',
     overview: [
       'Trước nguy cơ 50 vạn quân Nguyên do Thoát Hoan cầm đầu kết hợp cánh quân Toa Đô từ phía Nam đánh lên, nhà Trần triệu tập Hội nghị Bình Than (1282) và Hội nghị Diên Hồng (đầu 1285).',
       'Quốc công Tiết chế Trần Quốc Tuấn soạn “Hịch tướng sĩ” khích lệ tinh thần “Sát Thát” toàn quân.',
@@ -159,7 +192,7 @@ const INTRO_GUIDES: Record<PillarKey, RoadmapReadingGuide> = {
   KC3: {
     title: 'Hướng dẫn ôn tập: Kháng chiến lần 3 & Đại thắng Bạch Đằng (1287–1288)',
     categoryLabel: 'Mục 3 · Kháng chiến 1287–1288',
-    sgkRef: 'SGK Lịch sử 7 (KNTT) - Bài 15, tr. 57–58 & ĐVSKTT Quyển V',
+    sgkRef: 'SGK Lịch sử 7 (KNTT) - Bài 14, Mục 3 & ĐVSKTT Quyển V',
     overview: [
       'Cuối năm 1287, quân Nguyên xâm lược lần 3 kèm đoàn thuyền lương 70 vạn thạch của Trương Văn Hổ nhằm khắc phục điểm yếu thiếu lương ở 2 lần trước.',
       'Tháng 2/1288, Nhân Huệ vương Trần Khánh Dư phục kích tiêu diệt đoàn thuyền lương giặc tại Vân Đồn (Quảng Ninh), bẻ gãy hoàn toàn hậu cần của Thoát Hoan.',
@@ -178,7 +211,7 @@ const INTRO_GUIDES: Record<PillarKey, RoadmapReadingGuide> = {
   NV_NT: {
     title: 'Chiến lược làm bài: Nhân vật, Nguyên nhân thắng lợi & Ý nghĩa lịch sử',
     categoryLabel: 'Mục 4 · Tổng kết & Vận dụng',
-    sgkRef: 'SGK Lịch sử 7 (KNTT) - Bài 15, tr. 58–59',
+    sgkRef: 'SGK Lịch sử 7 (KNTT) - Bài 14, Mục 4',
     overview: [
       'Ba lần kháng chiến thắng lợi nhờ lòng yêu nước, khối đại đoàn kết toàn dân (vua tôi đồng lòng, anh em hòa thuận, cả nước góp sức).',
       'Đường lối chiến lược, chiến thuật đúng đắn, sáng tạo: “Lấy đoản binh thắng trường trận”, “Vườn không nhà trống”, tránh chỗ mạnh đánh chỗ yếu.',
@@ -195,10 +228,26 @@ const INTRO_GUIDES: Record<PillarKey, RoadmapReadingGuide> = {
   },
 };
 
+function masteryToRating(pct: number): number {
+  if (pct >= 85) return 5;
+  if (pct >= 72) return 4;
+  if (pct >= 55) return 3;
+  if (pct >= 35) return 2;
+  return 1;
+}
+
 export function createDefaultWizardConfig(bktData?: BktRecommendationsResponse | null): RoadmapWizardConfig {
   const summary = bktData?.profile_summary;
   const upcoming = summary?.upcoming_assignment;
   const defaultDays = upcoming && upcoming.days_left >= 3 && upcoming.days_left <= 60 ? upcoming.days_left : 14;
+  const ratings: Record<PillarKey, number> = { KC1: 3, KC2: 3, KC3: 3, NV_NT: 3 };
+  for (const item of bktData?.profile?.campaign_breakdown ?? []) {
+    const k = PILLAR_ID_TO_KEY[item.pillar_id];
+    if (k && item.has_data) {
+      const pct = item.accuracy_pct ?? Math.round((item.avg_mastery ?? 0.3) * 100);
+      ratings[k] = masteryToRating(pct);
+    }
+  }
   return {
     goalTier: 'exam_ready',
     durationMode: upcoming ? 'exam_date' : 'days',
@@ -210,16 +259,11 @@ export function createDefaultWizardConfig(bktData?: BktRecommendationsResponse |
     weekendMinutes: 45,
     studySlots: ['toi'],
     restDays: [0], // Chủ nhật mặc định
-    selfRatings: {
-      KC1: 4,
-      KC2: 3,
-      KC3: 3,
-      NV_NT: 3,
-    },
+    selfRatings: ratings,
     foundationLevel: summary?.has_activity ? 'kha' : 'co_ban',
     includeIntro: true,
     concerns: ['nho_moc_nam', 'kho_hoc_deu'],
-    assessmentMode: summary?.has_activity ? 'existing_data' : 'quick_check',
+    assessmentMode: 'existing_data',
     generationMode: 'ai_bkt',
   };
 }
@@ -329,22 +373,7 @@ export function generatePersonalizedRoadmap(
     const tasks: RoadmapDayTask[] = [];
     let usedMinutes = 0;
 
-    // 1. Nhiệm vụ khởi động Flashcard (5-10 phút) giúp chống suy giảm trí nhớ Ebbinghaus
-    const fcMins = dayBudget >= 45 ? 10 : 5;
-    tasks.push({
-      id: `d${i + 1}-fc`,
-      title: `Ôn thẻ nhớ Sử liệu đến hạn (${pMeta.shortLabel})`,
-      typeLabel: `Ôn thẻ nhớ (${fcMins} phút)`,
-      pillar: focusPillar,
-      kind: 'flashcard',
-      minutes: fcMins,
-      status: 'todo',
-      pinned: false,
-      reason: `Duy trì trí nhớ dài hạn theo đường cong Ebbinghaus cho mảng ${pMeta.label}.`,
-    });
-    usedMinutes += fcMins;
-
-    // 2. Những ngày đầu: Học kỹ thuật & Hướng dẫn ôn SGK trước khi luyện đề (như VSTEP Owl)
+    // 1. Những ngày đầu: Học kỹ thuật & Hướng dẫn ôn SGK trước khi luyện đề (như VSTEP Owl)
     if (activeStudyIndex < introActiveDays) {
       const guide = INTRO_GUIDES[focusPillar];
       const readMins = Math.min(15, Math.max(8, Math.floor(dayBudget * 0.4)));
@@ -470,7 +499,7 @@ export function generatePersonalizedRoadmap(
     (config.includeIntro
       ? 'Những ngày đầu mở đầu bằng tài liệu hướng dẫn SGK & chiến thuật tránh bẫy trắc nghiệm. '
       : '') +
-    'Duy trì ôn thẻ nhớ xen kẽ mỗi ngày và kiểm tra giữa chặng định kỳ.';
+    'Duy trì luyện tập xen kẽ mỗi ngày và kiểm tra giữa chặng định kỳ.';
 
   return {
     version: 1,
@@ -663,45 +692,24 @@ export function rebalanceRoadmapWithAiBkt(
   }
 
   let recCursor = 0;
-  const updatedDays = plan.days.map((d, dIdx) => {
-    if (d.isRestDay || dIdx === 0) {
-      // Giữ nguyên ngày đầu/hôm nay cho các việc đã xong hoặc ghim, nhưng cập nhật bài quiz chưa làm nếu có BKT mới
-      return {
-        ...d,
-        tasks: d.tasks.map((t) => {
-          if (t.status === 'done' || t.pinned || t.kind !== 'quiz' || !recs.length) return t;
-          const r = recs[recCursor % recs.length];
-          recCursor += 1;
-          return {
-            ...t,
-            title: r.topic,
-            pillar: classifyUnitPillar(r),
-            reason: r.reason || `Cập nhật AI/BKT: ưu tiên củng cố chủ điểm (${Math.round((r.current_mastery ?? 0.35) * 100)}%).`,
-            unitId: r.unit_id,
-            topicType: r.topic_type,
-            topicId: r.topic_id,
-          };
-        }),
-      };
-    }
+  const remapTask = (t: RoadmapDayTask): RoadmapDayTask => {
+    if (t.status === 'done' || t.pinned || t.kind !== 'quiz' || !recs.length) return t;
+    const r = recs[recCursor % recs.length];
+    recCursor += 1;
     return {
-      ...d,
-      tasks: d.tasks.map((t) => {
-        if (t.status === 'done' || t.pinned || t.kind !== 'quiz' || !recs.length) return t;
-        const r = recs[recCursor % recs.length];
-        recCursor += 1;
-        return {
-          ...t,
-          title: r.topic,
-          pillar: classifyUnitPillar(r),
-          reason: r.reason || `Cập nhật AI/BKT: ưu tiên củng cố chủ điểm (${Math.round((r.current_mastery ?? 0.35) * 100)}%).`,
-          unitId: r.unit_id,
-          topicType: r.topic_type,
-          topicId: r.topic_id,
-        };
-      }),
+      ...t,
+      title: r.topic,
+      pillar: classifyUnitPillar(r),
+      reason: r.reason || 'Ưu tiên ôn tập phần kiến thức cần củng cố theo kết quả làm bài mới nhất.',
+      unitId: r.unit_id,
+      topicType: r.topic_type,
+      topicId: r.topic_id,
     };
-  });
+  };
+  const updatedDays = plan.days.map((d) => ({
+    ...d,
+    tasks: d.tasks.map(remapTask),
+  }));
 
   return {
     ...plan,

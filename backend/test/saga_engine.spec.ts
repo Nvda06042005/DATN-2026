@@ -220,9 +220,12 @@ describe('Trận đánh theo lượt', () => {
   };
   const battles = stages.filter((s) => s.content.battle?.mode === 'tactics').map((s) => ({ code: s.code as string, scn: s.content.battle as TacticsScenario }));
 
-  it('có 7 trận; trận nào cũng thắng được bằng cách chơi đúng (dùng mưu kế, kỹ năng, nhắm đúng mục tiêu)', () => {
+  it('có 7 trận; mọi nhân vật vào trận đều đầy máu ở vòng 1 và trận nào cũng thắng được bằng cách chơi đúng', () => {
     expect(battles).toHaveLength(7);
     for (const b of battles) {
+      const init = createTactics(b.scn, 70);
+      expect(Object.values(init.state.units).every((u) => u.hp === u.maxHp)).toBe(true);
+      expect(init.state.units[init.state.queue[0]].side).toBe('ally');
       const { state, result } = play(b.scn, (s) => autoTactics(b.scn, s));
       expect([b.code, state.status]).toEqual([b.code, 'won']);
       expect(result.stars).toBeGreaterThanOrEqual(1);

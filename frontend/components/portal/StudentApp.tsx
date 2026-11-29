@@ -47,19 +47,20 @@ const TABS: readonly SagaTab[] = ['doanh-trai', 'chien-dich', 'binh-thu', 'tieu-
 /** Chưa vào lớp nào: ngoài danh sách lớp chỉ có Hồ sơ, Giao diện và Trợ giúp */
 const BEFORE_CLASS: readonly SagaTab[] = ['lop-hoc', 'ho-so', 'giao-dien', 'tro-giup'];
 const STEPS: readonly SagaStep[] = ['quan-lenh', 'tham-su', 'hoi-dong', 'xuat-tran', 'su-quan', 'kham-pha'];
-/** Năm mục chính (thanh dưới đáy trên điện thoại, thanh đầu chữ trên máy tính) */
+/** Sáu mục chính (thanh dưới đáy trên điện thoại, thanh đầu chữ trên máy tính) */
 const NAV: ReadonlyArray<StudentLink<SagaTab>> = [
   { id: 'doanh-trai', label: 'Doanh trại' },
   { id: 'chien-dich', label: 'Chiến dịch' },
   { id: 'binh-thu', label: 'Binh thư' },
   { id: 'tieu-tuong', label: 'Tiểu Tướng' },
-  { id: 'bang-vang', label: 'Bảng vàng' },
+  { id: 'bang-vang', label: 'Bảng xếp hạng' },
+  { id: 'cua-hang', label: 'Cửa hàng' },
 ];
 /** Đường dẫn cũ (trước 25/11/2026) → mục / bước mới */
 const LEGACY_TAB: Record<string, SagaTab> = { 'trang-chu': 'doanh-trai', hoi: 'tieu-tuong', ai: 'tieu-tuong' };
 const LEGACY_STEP: Record<string, SagaStep> = { hoc: 'tham-su', luyen: 'hoi-dong', tran: 'xuat-tran', 'tong-ket': 'su-quan' };
 /** Mục phụ: ẩn thanh dưới đáy (có nút quay lại ở đầu màn) */
-const NO_TABBAR: readonly SagaTab[] = ['ho-so', 'cua-hang', 'giao-dien', 'luyen-binh'];
+const NO_TABBAR: readonly SagaTab[] = ['ho-so', 'giao-dien', 'luyen-binh'];
 const one = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
 const idOf = (v: string | undefined): number | null => (v && /^\d{1,9}$/.test(v) ? Number(v) : null);
 
@@ -160,7 +161,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   useEffect(() => { if (soundEnabled()) setSound(false); }, []);
   const [levelUp, setLevelUp] = useState<{ level: number; title: string } | null>(null);
   const [cite, setCite] = useState<{ type: string; id: number } | null>(null);
-  const [account, setAccount] = useState(false);
+  const [account, setAccount] = useState<'info' | 'security' | null>(null);
   // giao diện màu: lựa chọn vừa đổi (chờ Doanh trại tải lại) → trang bị máy chủ lưu → lần trước trên máy này → Thăng Long
   const [picked, setPicked] = useState<string | null>(null);
   const serverTheme = home.data?.look?.theme ?? null;
@@ -194,7 +195,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
 
   const classId = cls?.id ?? entered;
   const setTheme = useCallback((code: string) => { setPicked(code); writeTheme(code); }, []);
-  const openAccount = useCallback(() => setAccount(true), []);
+  const openAccount = useCallback((mode: 'info' | 'security' = 'security') => setAccount(mode), []);
   const nav: SagaNav = useMemo(() => ({ route, go, back, home: home.data, refresh: home.reload, reward, setReward, classId, theme: bt.code, setTheme, openAccount }),
     [route, go, back, home.data, home.reload, reward, setReward, classId, bt.code, setTheme, openAccount]);
 
@@ -264,7 +265,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   );
   const look = home.data?.look;
   const avatar = <FramedAvatar name={session.user.full_name} uri={session.user.avatar_url} size={34} frame={look?.frame} preset={look?.avatar} flag={look?.flag} testID="top-framed-avatar" />;
-  const active: SagaTab | null = NAV.some((it) => it.id === route.tab) ? route.tab : route.tab === 'luyen-binh' || route.tab === 'ho-so' || route.tab === 'cua-hang' || route.tab === 'giao-dien' ? 'doanh-trai' : route.tab === 'nhap-vai' ? 'chien-dich' : null;
+  const active: SagaTab | null = NAV.some((it) => it.id === route.tab) ? route.tab : route.tab === 'luyen-binh' || route.tab === 'ho-so' || route.tab === 'giao-dien' ? 'doanh-trai' : route.tab === 'nhap-vai' ? 'chien-dich' : null;
   const navItems = needClass || gated ? [] : NAV;
   // trang Lớp học khi đã ở trong lớp (Đổi lớp) vẫn có thanh dưới đáy để quay về; chưa vào lớp thì điện thoại dùng thanh gọn (logo, Hồ sơ, Đăng xuất)
   const tabBar = !needClass && route.v === null && !NO_TABBAR.includes(route.tab) && navItems.length > 0;
@@ -292,10 +293,10 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
           </Sheet>
         ) : null}
         {account ? (
-          <ProfileSheet onClose={() => setAccount(false)} load={() => authApi.getProfile(session.token)} save={(patch: ProfilePatch) => authApi.updateProfile(session.token, patch)}
+          <ProfileSheet securityOnly={account === 'security'} onClose={() => setAccount(null)} load={() => authApi.getProfile(session.token)} save={(patch: ProfilePatch) => authApi.updateProfile(session.token, patch)}
             upload={(img: { data: string }) => authApi.uploadAvatar(session.token, img)} onSaved={session.updateUser}>
-            <BtButton title="Đổi mật khẩu" icon={KeyRound} tone="ghost" onPress={() => { setAccount(false); session.changePassword(); }} testID="account-password" />
-            <BtButton title="Đăng xuất" icon={LogOut} tone="muted" onPress={() => { setAccount(false); session.logout(); }} testID="account-logout" />
+            <BtButton title="Đổi mật khẩu" icon={KeyRound} tone="ghost" onPress={() => { setAccount(null); session.changePassword(); }} testID="account-password" />
+            <BtButton title="Đăng xuất" icon={LogOut} tone="muted" onPress={() => { setAccount(null); session.logout(); }} testID="account-logout" />
           </ProfileSheet>
         ) : null}
         {cite ? <DetailSheet session={session} type={cite.type} id={cite.id} onClose={() => setCite(null)} onOpen={(type, id) => setCite({ type, id })} /> : null}

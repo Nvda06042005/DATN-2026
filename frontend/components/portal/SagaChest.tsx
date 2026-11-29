@@ -21,23 +21,25 @@ export const ChestArt: React.FC<{ size?: number; state: 'locked' | 'ready' | 'op
   const trim = state === 'locked' ? '#c7ccd3' : '#facc15';
   const h = size * 0.86;
   return (
-    <Svg width={size} height={h} viewBox="0 0 40 34" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {state === 'opened' ? (
-        <>
-          <Path d="M4 4 L36 4 L34 13 L6 13 Z" fill={wood} stroke={dark} strokeWidth={1.5} />
-          <Rect x={4} y={14} width={32} height={6} fill="#3f1d0b" />
-          <Circle cx={13} cy={16} r={3.2} fill="#fde047" stroke="#ca8a04" strokeWidth={1} />
-          <Circle cx={20} cy={15} r={3.2} fill="#fde047" stroke="#ca8a04" strokeWidth={1} />
-          <Circle cx={27} cy={16} r={3.2} fill="#fde047" stroke="#ca8a04" strokeWidth={1} />
-        </>
-      ) : (
-        <Path d="M3 15 L3 9 Q3 3 9 3 L31 3 Q37 3 37 9 L37 15 Z" fill={wood} stroke={dark} strokeWidth={1.5} />
-      )}
-      <Rect x={3} y={15} width={34} height={17} rx={3} fill={wood} stroke={dark} strokeWidth={1.5} />
-      <Rect x={9} y={state === 'opened' ? 15 : 3} width={3.5} height={state === 'opened' ? 17 : 29} fill={trim} />
-      <Rect x={27.5} y={state === 'opened' ? 15 : 3} width={3.5} height={state === 'opened' ? 17 : 29} fill={trim} />
-      {state === 'opened' ? null : <Rect x={16.5} y={12} width={7} height={8} rx={1.5} fill={trim} stroke={dark} strokeWidth={1} />}
-    </Svg>
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Svg width={size} height={h} viewBox="0 0 40 34">
+        {state === 'opened' ? (
+          <>
+            <Path d="M4 4 L36 4 L34 13 L6 13 Z" fill={wood} stroke={dark} strokeWidth={1.5} />
+            <Rect x={4} y={14} width={32} height={6} fill="#3f1d0b" />
+            <Circle cx={13} cy={16} r={3.2} fill="#fde047" stroke="#ca8a04" strokeWidth={1} />
+            <Circle cx={20} cy={15} r={3.2} fill="#fde047" stroke="#ca8a04" strokeWidth={1} />
+            <Circle cx={27} cy={16} r={3.2} fill="#fde047" stroke="#ca8a04" strokeWidth={1} />
+          </>
+        ) : (
+          <Path d="M3 15 L3 9 Q3 3 9 3 L31 3 Q37 3 37 9 L37 15 Z" fill={wood} stroke={dark} strokeWidth={1.5} />
+        )}
+        <Rect x={3} y={15} width={34} height={17} rx={3} fill={wood} stroke={dark} strokeWidth={1.5} />
+        <Rect x={9} y={state === 'opened' ? 15 : 3} width={3.5} height={state === 'opened' ? 17 : 29} fill={trim} />
+        <Rect x={27.5} y={state === 'opened' ? 15 : 3} width={3.5} height={state === 'opened' ? 17 : 29} fill={trim} />
+        {state === 'opened' ? null : <Rect x={16.5} y={12} width={7} height={8} rx={1.5} fill={trim} stroke={dark} strokeWidth={1} />}
+      </Svg>
+    </View>
   );
 };
 

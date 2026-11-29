@@ -209,32 +209,18 @@ def handle_ask(rag_engine_inst: RAGEngine, payload: Dict[str, Any]) -> Dict[str,
             confidence=0.1,
             is_not_found=True,
         )
-    elif local_res.get("bkt_chat_update"):
-        chat_bkt = local_res["bkt_chat_update"]
-        weak_recs = bkt_engine.recommend_personalized_review(student_id=student_id, top_k=2)
-        weak_names = ", ".join([r["topic"] for r in weak_recs]) if weak_recs else ""
-        old_pct = int(round(float(chat_bkt.get("old_p_l", 0.3)) * 100))
-        new_pct = int(round(float(chat_bkt.get("new_p_l", 0.3)) * 100))
-        study_hint = (
-            f"📊 Hồ sơ học tập ghi nhận em vừa ôn tập chủ đề **{chat_bkt['topic']}** "
-            f"(Độ hiểu bài: `{old_pct}%` ➔ **`{new_pct}%`** — *{chat_bkt.get('mastery_status', 'Đang củng cố')}*)."
-        )
-        if weak_names:
-            study_hint += f" Gợi ý củng cố tiếp theo: **{weak_names}**."
-        mastery_summary = {
-            "unit_id": unit_id,
-            "topic": chat_bkt["topic"],
-            "old_p_l": chat_bkt["old_p_l"],
-            "new_p_l": chat_bkt["new_p_l"],
-            "mastery_status": chat_bkt["mastery_status"],
-        }
 
     # Build citations compatible with NestJS Citation interface
     citations: List[Dict[str, Any]] = []
     raw_sources = local_res.get("grounding_sources") or []
     for idx, src in enumerate(raw_sources, 1):
-        doc_name = src.get("doc_name") or "SGK Lịch sử 7 (KNTT) & Đại Việt Sử Ký Toàn Thư"
-        curr_match = src.get("curriculum_match") or local_res.get("topic") or "Bài 15: Ba lần kháng chiến chống quân Mông - Nguyên"
+        raw_doc = str(src.get("doc_name") or "SGK Lịch sử 7 (KNTT) & Đại Việt Sử Ký Toàn Thư")
+        doc_name = (
+            raw_doc.replace(" (Dai-viet-su-ki-toan-thu.pdf)", "")
+            .replace("Dai-viet-su-ki-toan-thu.pdf", "Đại Việt Sử Ký Toàn Thư")
+            .strip()
+        )
+        curr_match = src.get("curriculum_match") or local_res.get("topic") or "Bài 14: Ba lần kháng chiến chống quân xâm lược Mông - Nguyên"
         fact_chunk = src.get("fact_chunk") or ""
         page_num = src.get("page_number")
         title_str = f"{doc_name} (Tr. {page_num})" if page_num else doc_name
@@ -294,8 +280,8 @@ def handle_bkt_recommendations(payload: Dict[str, Any]) -> Dict[str, Any]:
     student_profile = payload.get("student_profile")
     if isinstance(student_profile, dict):
         bkt_engine.sync_from_db_profile(student_id, student_profile)
-    elif student_id not in bkt_engine.student_states or not bkt_engine.student_states.get(student_id):
-        bkt_engine._seed_demo_student_profile(student_id)
+    elif student_id not in bkt_engine.student_states:
+        bkt_engine.student_states[student_id] = {}
     recs = bkt_engine.recommend_personalized_review(student_id=student_id, top_k=top_k)
     profile = bkt_engine.analyze_student_profile(student_id=student_id, top_k=top_k)
     return {

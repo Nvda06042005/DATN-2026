@@ -33,7 +33,6 @@ import {
   GripHorizontal,
   HelpCircle,
   Image as ImageIcon,
-  Layers,
   ListChecks,
   ListFilter,
   MinusSquare,
@@ -73,7 +72,7 @@ import {
   type ParsedExamQuestion,
 } from '@/utils/docxQuizParser';
 
-export type SmartStudioMode = 'upload' | 'editor' | 'mix' | 'flashcards' | 'preview';
+export type SmartStudioMode = 'upload' | 'editor' | 'mix' | 'preview';
 
 export interface SmartExamStudioInitialExam {
   id?: string;
@@ -159,7 +158,7 @@ export const SmartExamStudio: React.FC<SmartExamStudioProps> = ({
   const { c } = useTheme();
   const toast = useToast();
   // Thư viện học liệu (lưu cục bộ theo giáo viên) chỉ dành cho giáo viên. Quản trị trường / quản trị tổng (trang "Bộ đề")
-  // giữ quy trình cũ: xuất bản thẳng lên máy chủ, báo lỗi rõ, có Thẻ ghi nhớ và Làm thử & Chấm điểm.
+  // giữ quy trình cũ: xuất bản thẳng lên máy chủ, báo lỗi rõ, có Làm thử & Chấm điểm.
   const libraryMode = !studentMode && session.user.role === 'teacher';
 
   // Không nạp sẵn đề mẫu mặc định — chỉ nạp khi người dùng tải file lên, truyền từ Thư viện hoặc tự tạo mới
@@ -214,10 +213,6 @@ export const SmartExamStudio: React.FC<SmartExamStudioProps> = ({
   // State cho Trộn đề thi (Mix Quiz 101-104)
   const [variantCount, setVariantCount] = useState<number>(4);
   const [activeVariantIdx, setActiveVariantIdx] = useState<number>(0);
-
-  // State cho Flashcards
-  const [fcIdx, setFcIdx] = useState<number>(0);
-  const [fcFlipped, setFcFlipped] = useState<boolean>(false);
 
   // State cho Làm thử & Chấm điểm (Full Interactive Preview)
   const [userMcqAnswers, setUserMcqAnswers] = useState<Record<string, number>>({});
@@ -1671,24 +1666,14 @@ export const SmartExamStudio: React.FC<SmartExamStudioProps> = ({
             testID="smart-tab-mix"
           />
           {!libraryMode ? (
-            <>
-              <Btn
-                icon={Layers}
-                title="Thẻ ghi nhớ"
-                tone={mode === 'flashcards' ? 'son' : 'giay'}
-                size="sm"
-                onPress={() => setMode('flashcards')}
-                testID="admin-tab-flashcards"
-              />
-              <Btn
-                icon={Play}
-                title="Làm thử & Chấm điểm"
-                tone={mode === 'preview' ? 'son' : 'giay'}
-                size="sm"
-                onPress={() => setMode('preview')}
-                testID="admin-tab-preview"
-              />
-            </>
+            <Btn
+              icon={Play}
+              title="Làm thử & Chấm điểm"
+              tone={mode === 'preview' ? 'son' : 'giay'}
+              size="sm"
+              onPress={() => setMode('preview')}
+              testID="admin-tab-preview"
+            />
           ) : null}
         </View>
 
@@ -1780,14 +1765,6 @@ export const SmartExamStudio: React.FC<SmartExamStudioProps> = ({
                   bg: '#D1FAE5',
                   onPress: () => setMode('mix'),
                 },
-                ...(!libraryMode ? [{
-                  icon: Layers,
-                  title: 'Thẻ ghi nhớ',
-                  sub: 'Ôn tập thẻ lật 2 mặt',
-                  color: '#D97706',
-                  bg: '#FEF3C7',
-                  onPress: () => setMode('flashcards'),
-                }] : []),
               ].map((card, i) => {
                 const IconComp = card.icon;
                 return (
@@ -1934,7 +1911,7 @@ export const SmartExamStudio: React.FC<SmartExamStudioProps> = ({
                   <Sparkles size={18} color="#2563EB" />
                   <View>
                     <Txt f="bold" size={15} color="#0F172A">Tạo mới một tài nguyên</Txt>
-                    <Txt size={12} color="#64748B">{libraryMode ? 'Soạn đề thi, trộn mã đề và xuất bản vào Thư viện' : 'Tạo nhanh đề thi, thẻ ghi nhớ và nhiều thứ khác'}</Txt>
+                    <Txt size={12} color="#64748B">{libraryMode ? 'Soạn đề thi, trộn mã đề và xuất bản vào Thư viện' : 'Tạo nhanh đề thi, trộn mã đề và làm thử'}</Txt>
                   </View>
                 </View>
 
@@ -1968,15 +1945,15 @@ export const SmartExamStudio: React.FC<SmartExamStudioProps> = ({
                   </Pressable>
                 ) : (
                   <Pressable
-                    onPress={() => setMode('flashcards')}
+                    onPress={() => setMode('preview')}
                     style={{ padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC', flexDirection: 'row', alignItems: 'center', gap: 12 }}
                   >
                     <View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: '#EDE9FE', alignItems: 'center', justifyContent: 'center' }}>
-                      <Layers size={18} color="#7C3AED" />
+                      <Play size={18} color="#7C3AED" />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Txt f="bold" size={14} color="#0F172A">Tạo thẻ ghi nhớ</Txt>
-                      <Txt size={12} color="#64748B">Tạo bộ thẻ ghi nhớ giúp học sinh ôn tập hiệu quả với phương pháp học qua thẻ hai mặt.</Txt>
+                      <Txt f="bold" size={14} color="#0F172A">Làm thử & Chấm điểm</Txt>
+                      <Txt size={12} color="#64748B">Kiểm tra trực tiếp đề thi với giao diện làm bài và chấm điểm tự động.</Txt>
                     </View>
                   </Pressable>
                 )}
@@ -2051,25 +2028,6 @@ export const SmartExamStudio: React.FC<SmartExamStudioProps> = ({
               </Pressable>
 
               {!libraryMode ? (
-                <>
-                  <Pressable
-                    onPress={() => setMode('flashcards')}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 6,
-                      paddingHorizontal: 12,
-                      paddingVertical: 8,
-                      borderRadius: 8,
-                      backgroundColor: '#FFFBEB',
-                      borderWidth: 1,
-                      borderColor: '#FDE68A',
-                    }}
-                  >
-                    <Layers size={14} color="#D97706" />
-                    <Txt f="semibold" size={13} color="#D97706">Thẻ ghi nhớ</Txt>
-                  </Pressable>
-
                   <Pressable
                     onPress={() => setMode('preview')}
                     style={{
@@ -2087,7 +2045,6 @@ export const SmartExamStudio: React.FC<SmartExamStudioProps> = ({
                     <Play size={14} color="#2563EB" />
                     <Txt f="semibold" size={13} color="#2563EB">Làm thử</Txt>
                   </Pressable>
-                </>
               ) : null}
 
               <Pressable
@@ -3138,99 +3095,7 @@ export const SmartExamStudio: React.FC<SmartExamStudioProps> = ({
       ) : null}
 
       {/* ====================================================================
-          CHẾ ĐỘ 4: THẺ GHI NHỚ (FLASHCARDS 2 MẶT TỪ ĐỀ THI)
-         ==================================================================== */}
-      {mode === 'flashcards' ? (
-        <View style={{ gap: 16, maxWidth: 760, alignSelf: 'center', width: '100%' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Btn icon={ArrowLeft} title="Quay lại" tone="giay" size="sm" onPress={() => setMode('upload')} />
-            <Txt f="bold" size={18} color={c.muc}>Thẻ ghi nhớ 2 mặt từ Đề thi</Txt>
-          </View>
-
-          {questions.length === 0 ? (
-            <Card style={{ padding: 28, alignItems: 'center', gap: 12 }}>
-              <Txt f="bold" size={16}>Chưa có câu hỏi nào để tạo thẻ ghi nhớ</Txt>
-              <Btn icon={Upload} title="Tải File Đề (.docx) lên ngay" tone="thuy" onPress={triggerFilePicker} />
-            </Card>
-          ) : (
-            <Card style={{ padding: 24, borderRadius: 20, gap: 16 }}>
-              {(() => {
-                const cardQ = questions[fcIdx % questions.length];
-                let answerDisplay = '';
-                if (cardQ.qtype === 'mcq' || cardQ.qtype === 'dropdown') {
-                  const idx = cardQ.correctIndex >= 0 ? cardQ.correctIndex : 0;
-                  answerDisplay = `${['A', 'B', 'C', 'D'][idx] || 'A'}. ${cardQ.options[idx] || ''}`;
-                } else if (cardQ.qtype === 'truefalse_4') {
-                  answerDisplay = cardQ.tfStatements
-                    .map((_s, i) => `${['a)', 'b)', 'c)', 'd)'][i]} ${cardQ.tfCorrect[i] ? 'ĐÚNG' : 'SAI'}`)
-                    .join('\n');
-                } else {
-                  answerDisplay = cardQ.shortAnswer || cardQ.explanation;
-                }
-
-                return (
-                  <>
-                    <Pressable
-                      onPress={() => setFcFlipped(!fcFlipped)}
-                      style={{
-                        minHeight: 240,
-                        padding: 28,
-                        borderRadius: 20,
-                        backgroundColor: fcFlipped ? c.ngocNhat : c.giay2,
-                        borderWidth: 2,
-                        borderColor: fcFlipped ? c.ngoc : c.vien,
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: 16,
-                      }}
-                    >
-                      <Txt size={12} color={c.muc3}>
-                        Thẻ {(fcIdx % questions.length) + 1}/{questions.length} (Bấm để lật)
-                      </Txt>
-                      <Txt f="bold" size={18} color={fcFlipped ? c.ngocChu : c.muc} center style={{ lineHeight: 26 }}>
-                        {fcFlipped ? answerDisplay : cardQ.prompt}
-                      </Txt>
-                      <Txt size={12} color={c.muc3}>
-                        {fcFlipped ? 'Mặt sau (Đáp án)' : 'Mặt trước (Câu hỏi)'}
-                      </Txt>
-                    </Pressable>
-
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Btn
-                        title="← Thẻ trước"
-                        tone="giay"
-                        size="sm"
-                        onPress={() => {
-                          setFcFlipped(false);
-                          setFcIdx((p) => (p - 1 + questions.length) % questions.length);
-                        }}
-                      />
-                      <Btn
-                        title="Lật thẻ"
-                        tone="thuy"
-                        size="sm"
-                        onPress={() => setFcFlipped(!fcFlipped)}
-                      />
-                      <Btn
-                        title="Thẻ tiếp →"
-                        tone="giay"
-                        size="sm"
-                        onPress={() => {
-                          setFcFlipped(false);
-                          setFcIdx((p) => (p + 1) % questions.length);
-                        }}
-                      />
-                    </View>
-                  </>
-                );
-              })()}
-            </Card>
-          )}
-        </View>
-      ) : null}
-
-      {/* ====================================================================
-          CHẾ ĐỘ 5: LÀM THỬ & CHẤM ĐIỂM TOÀN BỘ QUIZ (INTERACTIVE PLAYER)
+          CHẾ ĐỘ 4: LÀM THỬ & CHẤM ĐIỂM TOÀN BỘ QUIZ (INTERACTIVE PLAYER)
          ==================================================================== */}
       {mode === 'preview' ? (
         <View style={{ gap: 16 }}>

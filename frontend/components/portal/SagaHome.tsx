@@ -109,7 +109,7 @@ export const HomeScreen: React.FC<{ session: Session; nav: SagaNav; loading: boo
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: 'row', gap: 8 }} testID="home-stats">
         <StatTile value={`${home.hud.streak.current} ngày`} label="Chuỗi học" color={t.accent} onPress={() => nav.go('ho-so')} testID="home-streak" />
-        <StatTile value={num(home.hud.gold)} label="Vàng · Chợ phiên" color={t.goldInk} onPress={() => nav.go('cua-hang')} testID="home-gold" />
+        <StatTile value={num(home.hud.gold)} label="Vàng · Cửa hàng" color={t.goldInk} onPress={() => nav.go('cua-hang')} testID="home-gold" />
         <StatTile value={gradeInfo ? `${gradeInfo.done}/${gradeInfo.stages}` : `Cấp ${lv.level}`} label={gradeInfo ? `chặng Khối ${gradeInfo.grade}` : `${num(home.hud.xp)} KN`}
           onPress={() => (gradeInfo ? nav.go('chien-dich', { c: gradeInfo.grade }) : nav.go('ho-so'))} testID="home-level" />
       </View>
@@ -686,11 +686,11 @@ export const BoardScreen: React.FC<{ session: Session; nav: SagaNav; classId: nu
   return (
     <BtPage testID="saga-board" max={1180}>
       <View style={{ gap: 2 }}>
-        <Eyebrow text="Bảng vàng" />
+        <Eyebrow text="Bảng xếp hạng" />
         <SerifTitle size={24}>Ai chăm học nhất tuần này?</SerifTitle>
         <Txt size={13} color={t.muted}>Xếp theo KN kiếm được trong tuần. Vàng và đồ trang trí không tính vào bảng.</Txt>
       </View>
-      <Columns left={<>{leagueCard}{boardCard}</>} right={<>{rankCard}{badgeCard}<BtButton title="Xem Hồ sơ của em" tone="ghost" iconRight={ChevronRight} onPress={() => nav.go('ho-so')} testID="board-profile" /></>} />
+      <Columns left={<>{leagueCard}{boardCard}</>} right={<>{rankCard}{badgeCard}</>} />
     </BtPage>
   );
 };

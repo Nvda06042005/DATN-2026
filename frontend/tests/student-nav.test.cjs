@@ -17,7 +17,7 @@ test('trang học sinh "Binh thư Sát Thát": năm mục chính, URL và đư�
   const app = read('components', 'portal', 'StudentApp.tsx');
   assert.match(read('app', 'hoc-sinh.tsx'), /<StudentApp session=\{session\} \/>/);
   assert.match(app, /usePortalTab<SagaTab>\(embed \? 'chien-dich' : 'doanh-trai', TABS\)/);
-  for (const [id, label] of [['doanh-trai', 'Doanh trại'], ['chien-dich', 'Chiến dịch'], ['binh-thu', 'Binh thư'], ['tieu-tuong', 'Tiểu Tướng'], ['bang-vang', 'Bảng vàng']]) assert.ok(app.includes(`{ id: '${id}', label: '${label}' }`), id);
+  for (const [id, label] of [['doanh-trai', 'Doanh trại'], ['chien-dich', 'Chiến dịch'], ['binh-thu', 'Binh thư'], ['tieu-tuong', 'Tiểu Tướng'], ['bang-vang', 'Bảng xếp hạng'], ['cua-hang', 'Cửa hàng']]) assert.ok(app.includes(`{ id: '${id}', label: '${label}' }`), id);
   assert.match(app, /const TABS: readonly SagaTab\[\] = \['doanh-trai', 'chien-dich', 'binh-thu', 'tieu-tuong', 'bang-vang', 'ho-so', 'cua-hang', 'giao-dien', 'luyen-binh', 'tro-giup', 'lop-hoc', 'nhap-vai'\];/);
   assert.match(app, /const STEPS: readonly SagaStep\[\] = \['quan-lenh', 'tham-su', 'hoi-dong', 'xuat-tran', 'su-quan', 'kham-pha'\];/);
   // đường dẫn cũ (sảnh trang-chu, hoi, bước hoc/luyen/tran/tong-ket, c = cuộc kháng chiến 1–3) chuyển sang mục mới bằng replace
@@ -66,8 +66,8 @@ test('trang học sinh "Binh thư Sát Thát": năm mục chính, URL và đư�
   const shell = read('components', 'portal', 'StudentWorkspace.tsx');
   for (const text of ['testID="student-tabbar"', 'testID={`student-tab-${it.id}`}', 'testID="student-topbar"', 'testID="student-tabs"', 'testID={`student-nav-${it.id}`}', 'testID="student-profile-open"', 'testID="student-logout"', 'role="navigation"', 'accessibilityRole="link"', '<BrandLogo ', "aria-current={on ? 'page' : undefined}"]) assert.ok(shell.includes(text), text);
   for (const gone of ['student-sidebar', 'student-menu-toggle', '<Modal', 'setMenu(', 'homeMenu', 'student-home-menu']) assert.ok(!shell.includes(gone), gone);
-  assert.match(shell, /const ICONS: Record<string, IconType> = \{ 'doanh-trai': House, 'chien-dich': Flag, 'binh-thu': Layers, 'tieu-tuong': MessageSquareText, 'bang-vang': Trophy \};/);
-  assert.match(app, /const NO_TABBAR: readonly SagaTab\[\] = \['ho-so', 'cua-hang', 'giao-dien', 'luyen-binh'\];/);
+  assert.match(shell, /const ICONS: Record<string, IconType> = \{ 'doanh-trai': House, 'chien-dich': Flag, 'binh-thu': Layers, 'tieu-tuong': MessageSquareText, 'bang-vang': Trophy, 'cua-hang': Store \};/);
+  assert.match(app, /const NO_TABBAR: readonly SagaTab\[\] = \['ho-so', 'giao-dien', 'luyen-binh'\];/);
   assert.match(app, /const tabBar = !needClass && route\.v === null && !NO_TABBAR\.includes\(route\.tab\) && navItems\.length > 0;/);
   // trang Lớp học trước khi vào lớp: điện thoại có thanh gọn (logo, Hồ sơ, Đăng xuất) để không bị kẹt
   assert.match(app, /phoneBar=\{needClass\}/);
@@ -172,6 +172,8 @@ test('năm bước của chặng: Thám sử nhặt thẻ có nguồn, Hội đ�
   assert.ok(homeScr.includes('testID="home-xp"'), 'home-xp');
   assert.match(homeScr, /function resetText\(day: string \| null \| undefined\): string/);
   assert.match(homeScr, /\{b\.earned \? <Award size=\{22\} color="#FFFFFF" \/> : <Lock size=\{18\} color=\{t\.muted\} \/>\}/);
+  assert.doesNotMatch(homeScr, /board-profile|Xem Hồ sơ của em/);
+  assert.match(homeScr, /<Eyebrow text="Bảng xếp hạng" \/>/);
   // Binh thư: ba ngăn Nhân vật / Kế sách / Địa danh, thẻ danh tướng; tranh nhân vật ghi rõ là minh họa cách điệu
   for (const id of ['binh-thu-tab', 'binh-thu-heroes', 'binh-thu-card', 'hero-detail']) assert.ok(learn.includes(`testID="${id}"`), id);
   assert.match(learn, /saga\.lore\(tk\)/);
@@ -194,7 +196,11 @@ test('Hồ sơ, Chợ phiên Thăng Long, Giao diện: vàng chỉ đổi đồ 
   const look = read('components', 'portal', 'SagaLook.tsx');
   for (const name of ['ProfileScreen', 'ShopScreen', 'ThemeScreen', 'ThemePreview', 'FramedAvatar', 'FlagMark', 'TitleBadge', 'AvatarPicker', 'CharacterAvatar']) assert.match(look, new RegExp(`export const ${name}: React\\.FC`), name);
   // Hồ sơ: ảnh có khung + cờ hiệu, 4 chỉ số, chuỗi ngày và mốc, bảng "Cách kiếm", thang Khoa bảng, danh hiệu; nút sang Chợ phiên, Giao diện, Tài khoản
-  for (const id of ['profile-hero', 'profile-stats', 'profile-streak', 'profile-milestones', 'profile-level', 'profile-earn', 'profile-khoa-bang', 'profile-look', 'profile-titles', 'profile-shop', 'profile-theme', 'profile-account', 'profile-classes', 'profile-help', 'profile-logout']) assert.ok(look.includes(`testID="${id}"`), id);
+  for (const id of ['profile-hero', 'profile-stats', 'profile-streak', 'profile-milestones', 'profile-level', 'profile-earn', 'profile-khoa-bang', 'profile-look', 'profile-titles', 'profile-theme', 'profile-account', 'profile-help', 'profile-logout']) assert.ok(look.includes(`testID="${id}"`), id);
+  assert.doesNotMatch(look, /profile-shop|profile-classes|Lớp học của em|Đổi khung, cờ hiệu ở Chợ phiên/);
+  assert.match(look, /nav\.openAccount\?\.\('security'\)/);
+  assert.match(read('components', 'profile.tsx'), /securityOnly/);
+  assert.match(read('components', 'portal', 'StudentApp.tsx'), /securityOnly=\{account === 'security'\}/);
   for (const t of ['Trả lời đúng 1 câu (lần đầu)', 'Mỗi sao trong trận (lần đầu đạt)', 'Xong 1 chặng lần đầu', 'Xong chiến dịch Khối 6', 'Xong Khối 9 và đủ sao cả bốn khối']) assert.ok(look.includes(t), t);
   // Chợ phiên: mua bằng vàng qua máy chủ (sổ cái), mua xong tự trang bị; vật phẩm có giới hạn tuần; món thành tích không có nút mua
   assert.match(look, /saga\.buy\(session\.token, it\.kind, it\.code\)/);
@@ -318,7 +324,7 @@ test('27/11/2026 "Đổi tướng hiệu": Chợ phiên có thẻ doi-ten mở H
   const profile = read('components', 'profile.tsx');
   assert.match(read('types', 'saga.ts'), /code: 'lenh-bai' \| 'goi-y' \| 'doi-ten'/);
   assert.match(look, /testID="shop-rename-open"/);
-  assert.match(look, /nav\.openAccount\?\.\(\)/);
+  assert.match(look, /nav\.openAccount\?\.\('info'\)/);
   assert.match(look, /useLoad<Wardrobe>\(session, \(tk\) => saga\.shop\(tk\), \[session\.user\.nickname \?\? null\]\)/);
   assert.match(profile, /const nickLocked = Boolean\(rename && !rename\.free && rename\.tokens < 1\);/);
   assert.match(profile, /testID="profile-nickname-locked"/);
