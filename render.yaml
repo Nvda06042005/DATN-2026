@@ -11,7 +11,9 @@ services:
     branch: main
     autoDeployTrigger: commit
     buildCommand: cd backend && npm ci && npm run build && npm run migrate -- check
-    startCommand: cd backend && npm run start
+    # chạy thẳng node (29/11/2026): `npm run start` giữ thêm một tiến trình npm suốt đời máy chủ (~40–60 MB) trong 512 MB của gói miễn phí,
+    # làm mô hình AI Python không đủ 280 MB để khởi động (còn 263 MB); package.json không có prestart / poststart nên kết quả như cũ
+    startCommand: cd backend && node dist/main.js
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
