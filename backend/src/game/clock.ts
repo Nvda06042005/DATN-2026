@@ -16,6 +16,18 @@ export const weekKey = (d: Date): string => {
   v.setUTCDate(v.getUTCDate() - ((v.getUTCDay() + 6) % 7));
   return v.toISOString().slice(0, 10);
 };
+/** Giờ làm mới nhiệm vụ tuần: đúng 18:00 chiều Chủ nhật (giờ Việt Nam UTC+7) */
+export const WEEKLY_QUEST_RESET_HOUR = 18;
+/** Khóa chu kỳ nhiệm vụ tuần (YYYY-MM-DD của ngày Chủ nhật 18:00 bắt đầu chu kỳ hiện tại, giờ Việt Nam) */
+export const questWeekKey = (d: Date): string => {
+  const shifted = new Date(d.getTime() + VN_OFFSET_MS - WEEKLY_QUEST_RESET_HOUR * 3600_000);
+  shifted.setUTCDate(shifted.getUTCDate() - shifted.getUTCDay()); // 0 = Chủ nhật
+  return shifted.toISOString().slice(0, 10);
+};
+/** Mốc làm mới nhiệm vụ hằng ngày kế tiếp (00:00 ngày kế tiếp, chu kỳ 24h, giờ Việt Nam UTC+7) */
+export const nextDailyResetAt = (d: Date): string => `${addDays(dayKey(d), 1)}T00:00:00+07:00`;
+/** Mốc làm mới nhiệm vụ tuần kế tiếp (đúng Chủ nhật 18:00 chiều gần nhất, giờ Việt Nam UTC+7) */
+export const nextWeeklyResetAt = (d: Date): string => `${addDays(questWeekKey(d), 7)}T18:00:00+07:00`;
 export const monthKey = (d: Date): string => vn(d).toISOString().slice(0, 7);
 export const addDays = (key: string, n: number): string => new Date(Date.parse(`${key}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 export const daysBetween = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);

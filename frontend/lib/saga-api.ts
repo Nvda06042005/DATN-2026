@@ -3,29 +3,26 @@
  * thư mục đó đã đủ 12 tệp nên thêm tệp thứ 13 làm bước triển khai thất bại (16/11/2026) dù bản dựng vẫn xong. */
 import { apiRequest } from '@/api/client';
 import type {
-  ActResult, Archive, BattleSession, CampaignView, CardAlbum, ChestOpen, ExploreSession, GradeView, LessonView, LoreCollect, LoreView, PracticeSession, ReviewInfo, SagaHome, StageDetail, StageSummary, Wardrobe,
-  WorldBookPage, WorldLook, WorldSession,
+  ActResult, Archive, BattleSession, BoosterBuyResult, CampaignView, CardAlbum, ChestOpen, CosmeticBuyResult, ExploreSession, LessonView, LoreCollect, PracticeSession, ReviewInfo, SagaHome, StageDetail, StageSummary, StudyBoosterCode, StudyBoostersView, TopDownCompleteResult, TopDownProgress, Wardrobe, WorldBookPage, WorldLook, WorldSession,
 } from '@/types/saga';
 
 // ---------------------------------------------------------------------- học sinh
 export const home = (token: string) => apiRequest<SagaHome>('/api/saga/home', { token });
 export const campaign = (token: string, no: number) => apiRequest<CampaignView>(`/api/saga/campaigns/${no}`, { token });
-/** Chiến dịch của một khối 6–9 (25/11/2026) */
-export const grade = (token: string, g: number) => apiRequest<GradeView>(`/api/saga/grades/${g}`, { token });
-/** Bộ sưu tập thẻ Binh thư nhặt ở bước Thám sử */
-export const lore = (token: string) => apiRequest<LoreView>('/api/saga/lore', { token });
-/** Thám sử: nhặt một thẻ Binh thư của chặng (máy chủ ghi nhận, nhặt đủ là xong bước) */
-export const collectLore = (token: string, stageId: number, card: string) => apiRequest<LoreCollect>(`/api/saga/stages/${stageId}/lore/${encodeURIComponent(card)}`, { token, body: {} });
-/** Chợ phiên Thăng Long: xem hàng và mua (máy chủ trừ vàng, kiểm tra giới hạn tuần) */
-export const shop = (token: string) => apiRequest<Wardrobe>('/api/saga/shop', { token });
-export const buy = (token: string, kind: 'frame' | 'flag' | 'theme' | 'item', code: string) => apiRequest<Wardrobe>('/api/saga/shop/buy', { token, body: { kind, code } });
 /** Mở hòm báu trên bản đồ; máy chủ kiểm tra điều kiện và chỉ thưởng một lần */
 export const openChest = (token: string, key: string) => apiRequest<ChestOpen>(`/api/saga/chests/${encodeURIComponent(key)}/open`, { token, body: {} });
 /** Kho khung ảnh đại diện / danh hiệu và trang bị (null = bỏ) */
 export const wardrobe = (token: string) => apiRequest<Wardrobe>('/api/saga/cosmetics', { token });
-export const equipLook = (token: string, body: { frame?: string | null; title?: string | null; avatar?: string | null; flag?: string | null; theme?: string | null }) => apiRequest<Wardrobe>('/api/saga/cosmetics/equip', { token, body });
+export const equipLook = (token: string, body: { frame?: string | null; title?: string | null; avatar?: string | null; flag?: string | null }) => apiRequest<Wardrobe>('/api/saga/cosmetics/equip', { token, body });
+export const buyCosmetic = (token: string, body: { kind: 'frame' | 'flag' | 'title' | 'avatar'; code: string }) => apiRequest<CosmeticBuyResult>('/api/saga/cosmetics/buy', { token, body });
+/** Sách lược hỗ trợ học tập (Khiên cơ hội thứ hai, Đồng hồ cát +30s, x2 KN 15 phút, Cuộn sử gợi mở, Bùa giữ chuỗi đúng) */
+export const boosters = (token: string) => apiRequest<StudyBoostersView>('/api/saga/boosters', { token });
+export const buyBooster = (token: string, code: StudyBoosterCode) => apiRequest<BoosterBuyResult>('/api/saga/boosters/buy', { token, body: { code } });
+export const activateBooster = (token: string, code: StudyBoosterCode) => apiRequest<StudyBoostersView>('/api/saga/boosters/activate', { token, body: { code } });
 export const stage = (token: string, id: number) => apiRequest<StageDetail>(`/api/saga/stages/${id}`, { token });
 export const lesson = (token: string, id: number) => apiRequest<LessonView>(`/api/saga/stages/${id}/lesson`, { token });
+/** Nhặt một thẻ Binh thư trong bước Thám sử; nhặt đủ thẻ của chặng sẽ mở Hội đồng quân sự */
+export const collectLore = (token: string, id: number, card: string) => apiRequest<LoreCollect>(`/api/saga/stages/${id}/lore/${encodeURIComponent(card)}`, { token, body: {} });
 export const completeLesson = (token: string, id: number) => apiRequest<{ done: boolean; first: boolean; xp: number }>(`/api/saga/stages/${id}/lesson/complete`, { token, body: {} });
 export const startPractice = (token: string, id: number, restart = false) => apiRequest<PracticeSession>(`/api/saga/stages/${id}/practice`, { token, body: { restart } });
 /** Bắt đầu / tiếp tục bước nhập vai; chặng có nhiệm vụ thế giới khối thì vào phòng chung của lớp `classId` (máy chủ kiểm tra em thuộc lớp) */
@@ -68,3 +65,9 @@ export const review = (token: string) => apiRequest<ReviewInfo>('/api/saga/revie
 export const startReview = (token: string, restart = false) => apiRequest<PracticeSession>('/api/saga/review/start', { token, body: { restart } });
 export const cards = (token: string) => apiRequest<CardAlbum>('/api/saga/cards', { token });
 export const archive = (token: string) => apiRequest<Archive>('/api/saga/archive', { token });
+/** Tiến trình 12 chương chiến dịch 2D Top-Down, Sổ Tay Sử Việt và quân hàm (lưu máy chủ trong hk_players.appearance.saga_topdown) */
+export const topDownProgress = (token: string) => apiRequest<TopDownProgress>('/api/saga/topdown', { token });
+export const completeTopDown = (
+  token: string,
+  body: { chapter: number; stars: number; score: number; tactic_ok: boolean; stage_id?: number },
+) => apiRequest<TopDownCompleteResult>('/api/saga/topdown/complete', { token, body });

@@ -12,6 +12,7 @@ import { castSkill, mySkills } from '@/api/classroomApi';
 import { ApiError, errorMessage } from '@/api/client';
 import { ErrorNote } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
+import { DongAInteractiveMap, fitsDongAMap, pickDongACampaign, type DongAMapLine, type DongAMapPin, type DongAMapZone } from '@/components/portal/DongAMap';
 import { LeafletMap, type MapCircle, type MapLine, type MapMarker } from '@/components/portal/LeafletMap';
 import { LessonCelebrationView } from '@/components/portal/LessonCelebrationView';
 import { Bar, Btn, Card, Inset, Spinner, Stars, Txt } from '@/components/ui';
@@ -90,7 +91,8 @@ const PlacementInput: React.FC<{ q: PlayQuestion; draft: Placement; setDraft: (v
   const { c } = useTheme();
   const targets = q.targets ?? [];
   const [selected, setSelected] = useState<string>(targets[0]?.id ?? '');
-  const markers: MapMarker[] = Object.entries(draft).map(([id, p]) => ({ id, lat: p.lat, lng: p.lng, label: targets.find((t) => t.id === id)?.label ?? id, tone: 'thuy' }));
+  const campaignNo = useMemo(() => pickDongACampaign(targets.map((t) => t.label)), [targets]);
+  const pins: DongAMapPin[] = Object.entries(draft).map(([id, p]) => ({ id, lat: p.lat, lng: p.lng, label: targets.find((t) => t.id === id)?.label ?? id, tone: 'thuy' }));
   const place = (lat: number, lng: number) => {
     if (!selected) return;
     const next = { ...draft, [selected]: { lat, lng } };
@@ -113,7 +115,7 @@ const PlacementInput: React.FC<{ q: PlayQuestion; draft: Placement; setDraft: (v
           );
         })}
       </View>
-      <LeafletMap label="Bản đồ Việt Nam: bấm để đặt địa danh đã chọn" markers={markers} onMapPress={place} height={320} />
+      <DongAInteractiveMap campaignNo={campaignNo} label="Bản đồ chiến dịch Đông A: bấm để đặt địa danh đã chọn" pins={pins} onMapPress={place} maxHeight={440} />
     </View>
   );
 };
@@ -185,6 +187,18 @@ export const QuestionInput: React.FC<{ q: PlayQuestion; draft: Draft; setDraft: 
 // ---------------------------------------------------------------------- kết quả từng câu
 const RevealMap: React.FC<{ key_: QData; placements: Placement | null }> = ({ key_, placements }) => {
   const targets = key_.targets ?? [];
+  const placedPoints = Object.values(placements ?? {});
+  const useDongA = fitsDongAMap([...targets, ...placedPoints]);
+  if (useDongA) {
+    const campaignNo = pickDongACampaign(targets.map((t) => t.label));
+    const pins: DongAMapPin[] = [
+      ...targets.map((t) => ({ id: `k${t.id}`, lat: t.lat, lng: t.lng, label: `Đúng: ${t.label}`, tone: 'ngoc' as const })),
+      ...Object.entries(placements ?? {}).map(([id, p]) => ({ id: `p${id}`, lat: p.lat, lng: p.lng, label: `Bạn đặt: ${targets.find((t) => t.id === id)?.label ?? id}`, tone: 'thuy' as const })),
+    ];
+    const zones: DongAMapZone[] = targets.map((t) => ({ lat: t.lat, lng: t.lng, radiusKm: t.radius_km }));
+    const lines: DongAMapLine[] = Object.entries(placements ?? {}).flatMap(([id, p]) => { const t = targets.find((x) => x.id === id); return t ? [{ from: [p.lat, p.lng] as [number, number], to: [t.lat, t.lng] as [number, number] }] : []; });
+    return <DongAInteractiveMap campaignNo={campaignNo} label="Bản đồ đáp án Đông A: vòng xanh là vùng chấp nhận" pins={pins} zones={zones} lines={lines} maxHeight={440} />;
+  }
   const markers: MapMarker[] = [
     ...targets.map((t) => ({ id: `k${t.id}`, lat: t.lat, lng: t.lng, label: `Đúng: ${t.label}`, tone: 'ngoc' as const })),
     ...Object.entries(placements ?? {}).map(([id, p]) => ({ id: `p${id}`, lat: p.lat, lng: p.lng, label: `Bạn đặt: ${targets.find((t) => t.id === id)?.label ?? id}`, tone: 'thuy' as const })),

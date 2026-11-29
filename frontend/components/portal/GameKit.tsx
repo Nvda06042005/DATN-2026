@@ -3,10 +3,11 @@
  * chuỗi ngày, mục tiêu hôm nay), mặt thẻ nhân vật theo độ hiếm, mô tả điều kiện huy hiệu. Trạng thái luôn kèm chữ, không chỉ dựa vào màu.
  */
 import React from 'react';
-import { View } from 'react-native';
+import { Image, View } from 'react-native';
 import {
   Award, BookOpen, Coins, Crown, Flag, Flame, Gem, Heart, Lightbulb, ScrollText, Shield, Shirt, Snowflake, Sparkles, Star, Swords, Target, Trophy, Zap,
 } from 'lucide-react-native';
+import { SHOP_ITEM_ART } from '@/components/portal/StudentPackMedia';
 import { Bar, HudPill, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import type { IconType } from '@/types/game';
@@ -26,19 +27,22 @@ export const AvatarFigure: React.FC<{ hud: Pick<Hud, 'class' | 'appearance'>; si
   const Outfit = iconOf(hud.appearance.outfit?.icon ?? 'shirt');
   const Weapon = iconOf(hud.appearance.weapon?.icon ?? 'swords');
   const Banner = iconOf(hud.appearance.banner?.icon ?? 'flag');
+  const outfitArt = hud.appearance.outfit?.code ? SHOP_ITEM_ART[hud.appearance.outfit.code] : undefined;
+  const weaponArt = hud.appearance.weapon?.code ? SHOP_ITEM_ART[hud.appearance.weapon.code] : undefined;
+  const bannerArt = hud.appearance.banner?.code ? SHOP_ITEM_ART[hud.appearance.banner.code] : undefined;
   const Class = iconOf(hud.class?.icon ?? 'star');
   const small = size * 0.3;
   const label = `Nhân vật${hud.class ? ` ${hud.class.name}` : ''}, mặc ${hud.appearance.outfit?.name ?? 'áo mặc định'}, cầm ${hud.appearance.weapon?.name ?? 'vũ khí mặc định'}, cờ ${hud.appearance.banner?.name ?? 'mặc định'}`;
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={label} style={{ width: size, height: size }}>
       <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: `${base}22`, borderWidth: 3, borderColor: base, alignItems: 'center', justifyContent: 'center' }}>
-        <Outfit size={size * 0.46} color={hud.appearance.outfit?.color ?? base} strokeWidth={2.2} />
+        {outfitArt ? <Image source={outfitArt} style={{ width: size * 0.62, height: size * 0.62 }} resizeMode="contain" /> : <Outfit size={size * 0.46} color={hud.appearance.outfit?.color ?? base} strokeWidth={2.2} />}
       </View>
       <View style={{ position: 'absolute', right: -2, bottom: 0, width: small + 10, height: small + 10, borderRadius: (small + 10) / 2, backgroundColor: c.the, borderWidth: 2, borderColor: c.vien, alignItems: 'center', justifyContent: 'center' }}>
-        <Weapon size={small} color={hud.appearance.weapon?.color ?? c.muc2} />
+        {weaponArt ? <Image source={weaponArt} style={{ width: small + 2, height: small + 2 }} resizeMode="contain" /> : <Weapon size={small} color={hud.appearance.weapon?.color ?? c.muc2} />}
       </View>
       <View style={{ position: 'absolute', left: -2, top: 0, width: small + 10, height: small + 10, borderRadius: (small + 10) / 2, backgroundColor: c.the, borderWidth: 2, borderColor: c.vien, alignItems: 'center', justifyContent: 'center' }}>
-        <Banner size={small} color={hud.appearance.banner?.color ?? c.son} />
+        {bannerArt ? <Image source={bannerArt} style={{ width: small + 2, height: small + 2 }} resizeMode="contain" /> : <Banner size={small} color={hud.appearance.banner?.color ?? c.son} />}
       </View>
       <View style={{ position: 'absolute', left: 0, bottom: -2, width: small + 6, height: small + 6, borderRadius: (small + 6) / 2, backgroundColor: base, alignItems: 'center', justifyContent: 'center' }}>
         <Class size={small * 0.8} color="#ffffff" />

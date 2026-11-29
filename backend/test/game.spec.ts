@@ -6,7 +6,7 @@
 import { call, hasPostgres, Started, startApp } from './harness';
 import { bootstrap, Fixture, flattenSeedJourneys, publish } from './fixture';
 import type { DatabaseService } from '../src/database/database.service';
-import type { GameClock } from '../src/game/clock';
+import { GameClock, nextDailyResetAt, nextWeeklyResetAt, questWeekKey } from '../src/game/clock';
 import type { GameService } from '../src/game/game.service';
 import type { GameJob } from '../src/game/game.job';
 
@@ -107,7 +107,7 @@ const userRow = async (id: number) => (await db.query<any>('SELECT * FROM app_us
     const item = (code: string) => shop.body.items.find((i: any) => i.code === code);
     expect((await me()).appearance).toMatchObject({ outfit: { name: 'Áo dân binh' }, weapon: { name: 'Gậy tre' }, banner: { name: 'Cờ Đông A' } });
     expect(item('giap-sat')).toMatchObject({ owned: false, price: 150 });
-    expect(item('giap-da')).toMatchObject({ owned: false, locked: true, free_unlock: true });
+    expect(item('giap-da')).toMatchObject({ owned: false, locked: false, free_unlock: false, price: 120 }); // migration 085: đổi sang mua bằng vàng
     expect((await api('PUT', '/api/game/appearance', { outfit_id: item('giap-sat').id })).status).toBe(403); // chưa mua
     expect((await api('PUT', '/api/game/appearance', { outfit_id: item('kiem-sat').id })).status).toBe(400); // sai loại
     expect((await api('PUT', '/api/game/appearance', { weapon_id: item('gay-tre').id, banner_id: item('co-dong-a').id })).body.weapon.name).toBe('Gậy tre');
@@ -322,8 +322,8 @@ const userRow = async (id: number) => (await db.query<any>('SELECT * FROM app_us
   test('HK.HS.024 nhiệm vụ hằng ngày / tuần giao theo mẫu, đổi mới theo ngày; hoàn thành thì thưởng điểm, vàng và chúc mừng, không thưởng lần hai', async () => {
     const t = f.S1.token;
     const quests = (await api('GET', '/api/game/quests', undefined, t)).body;
-    expect(quests.daily).toHaveLength(3);
-    expect(quests.weekly).toHaveLength(2);
+    expect(quests.daily).toHaveLength(6);
+    expect(quests.weekly).toHaveLength(5);
     const again = (await api('GET', '/api/game/quests', undefined, t)).body;
     expect(again.daily.map((x: any) => x.id)).toEqual(quests.daily.map((x: any) => x.id)); // cùng ngày không đổi nhiệm vụ
 
@@ -352,7 +352,7 @@ const userRow = async (id: number) => (await db.query<any>('SELECT * FROM app_us
 
     clock.advance(DAY);
     const next = (await api('GET', '/api/game/quests', undefined, t)).body;
-    expect(next.daily).toHaveLength(3);
+    expect(next.daily).toHaveLength(6);
     expect(next.daily.every((x: any) => x.progress === 0 && !x.completed_at)).toBe(true);
     expect(next.daily.map((x: any) => x.id)).not.toEqual(quests.daily.map((x: any) => x.id));
     const [, quiz] = (await mapOf(t)).nodes;
@@ -360,6 +360,29 @@ const userRow = async (id: number) => (await db.query<any>('SELECT * FROM app_us
     const played = (await api('GET', '/api/game/quests', undefined, t)).body;
     const list = [...played.daily, ...played.weekly];
     expect(list.some((x: any) => x.progress > 0)).toBe(true);
+
+    // Kiểm tra quy tắc mốc làm mới: ngày sau 24h (00:00 VN), tuần đúng Chủ nhật 18:00 chiều VN
+    expect(played.resets.daily_at).toMatch(/T00:00:00\+07:00$/);
+    expect(played.resets.weekly_at).toMatch(/T18:00:00\+07:00$/);
+    expect(new Date(`${played.resets.weekly}T00:00:00Z`).getUTCDay()).toBe(0); // Chủ nhật
+    expect(questWeekKey(new Date('2026-11-29T17:59:59+07:00'))).toBe('2026-11-22');
+    expect(nextWeeklyResetAt(new Date('2026-11-29T17:59:59+07:00'))).toBe('2026-11-29T18:00:00+07:00');
+    expect(questWeekKey(new Date('2026-11-29T18:00:00+07:00'))).toBe('2026-11-29');
+    expect(nextWeeklyResetAt(new Date('2026-11-29T18:00:00+07:00'))).toBe('2026-12-06T18:00:00+07:00');
+    expect(nextDailyResetAt(new Date('2026-11-29T23:59:59+07:00'))).toBe('2026-11-30T00:00:00+07:00');
+    expect(questWeekKey(new Date('2026-11-30T10:00:00+07:00'))).toBe('2026-11-29');
+
+    // Tua tới 10 giây trước Chủ nhật 18:00: nhiệm vụ tuần giữ nguyên; qua đúng 18:00 Chủ nhật thì làm mới bộ 5 nhiệm vụ tuần
+    const toBeforeSun18 = Date.parse(played.resets.weekly_at) - clock.now().getTime() - 10_000;
+    if (toBeforeSun18 > 0) clock.advance(toBeforeSun18);
+    const beforeSun18 = (await api('GET', '/api/game/quests', undefined, t)).body;
+    expect(beforeSun18.weekly.map((x: any) => x.id)).toEqual(played.weekly.map((x: any) => x.id));
+    clock.advance(15_000);
+    const afterSun18 = (await api('GET', '/api/game/quests', undefined, t)).body;
+    expect(afterSun18.weekly).toHaveLength(5);
+    expect(afterSun18.weekly.every((x: any) => x.progress === 0 && !x.completed_at)).toBe(true);
+    expect(afterSun18.weekly.map((x: any) => x.id)).not.toEqual(played.weekly.map((x: any) => x.id));
+    expect(afterSun18.weekly[0].period_key).toBe(played.resets.weekly);
   });
 
   // ------------------------------------------------------------------ HK.HS.074–076, HK.QT.044

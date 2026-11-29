@@ -14,13 +14,13 @@ import {
   Trophy, Users, X, ZoomIn, ArrowUp, ArrowUpRight, FileSpreadsheet, Plus, Menu,
 } from 'lucide-react-native';
 import {
-  BattleBackdrop, BrandLogo, CloudBank, CornerSwirls, CourtBackdrop, EnemyBadge, HeroMedallion, KahootShape, Mascot, PatternOverlay, VietnamFlag,
+  BattleBackdrop, BrandLogo, CloudBank, EnemyBadge, FilmBackdrop, HeroMedallion, KahootShape, Mascot, PatternOverlay, VietnamFlag,
 } from '@/components/art';
 import { Chip, Txt } from '@/components/ui';
-import { HomeVideo } from '@/components/home-video';
-import { BoardStage, GallerySection, SHOWCASE_EDGE, TranShowcase, TrangNguyenSection } from '@/components/home-hall';
-import { ClosingTitle, HERO_INK, HeroTitle } from '@/components/hero-title';
 import { HALL_ART } from '@/components/portal/HallMedia';
+import { HomeVideo } from '@/components/home-video';
+import { HeroGallery } from '@/components/hero-gallery';
+import { ClosingTitle, HeroTitle } from '@/components/hero-title';
 import { SectionHeading } from '@/components/section-heading';
 import { HistoryShowcase } from '@/components/history-showcase';
 import { CloudPair, SectionCloud } from '@/components/section-cloud';
@@ -32,7 +32,7 @@ import { ENEMIES } from '@/constants/game';
 import { HERO_BY_ID } from '@/constants/heroes';
 import { ANSWER_STYLES, type Palette } from '@/constants/theme';
 import { Lift, Reveal, useScrollY } from '@/components/motion';
-import { useBob, usePopIn, useReduceMotion } from '@/hooks/use-motion';
+import { usePopIn, useReduceMotion } from '@/hooks/use-motion';
 import { useTheme } from '@/hooks/use-theme';
 import type { IconType } from '@/types/game';
 
@@ -47,14 +47,11 @@ const ANCHOR = (WEB ? { scrollMarginTop: 88 } : null) as unknown as ViewStyle;
 /** Làm mờ phía sau lớp kính (chỉ web) */
 const GLASS = (WEB ? { backdropFilter: 'blur(10px)' } : null) as unknown as ViewStyle;
 
-/**
- * Các phần có neo: label dùng ở chân trang, short là nhãn ngắn trên thanh điều hướng (thứ tự phải trùng thứ tự trên trang để mục đang xem đúng).
- * 27/11/2026: "Danh tướng" là khu Bậc danh hiệu / Nhân vật thời Trần ngay dưới "Tính năng" (khối "Các vị vua thời Trần" cũ đã xóa) – bấm thì mở thẻ Nhân vật.
- */
+/** Các phần có neo: label dùng ở chân trang, short là nhãn ngắn trên thanh điều hướng (thứ tự phải trùng thứ tự trên trang để mục đang xem đúng) */
 export const NAV = [
   { id: 'kham-pha', label: 'Tính năng', short: 'Tính năng' },
-  { id: 'danh-tuong', label: 'Danh tướng', short: 'Danh tướng' },
   { id: 'khang-chien', label: 'Ba lần kháng chiến', short: 'Kháng chiến' },
+  { id: 'danh-tuong', label: 'Danh tướng', short: 'Danh tướng' },
   { id: 'cach-hoat-dong', label: 'Cách hoạt động', short: 'Cách hoạt động' },
   { id: 'cau-hoi', label: 'Câu hỏi thường gặp', short: 'Câu hỏi thường gặp' },
 ] as const;
@@ -395,81 +392,15 @@ export const BackToTop: React.FC<{ scrollY: Animated.Value; visible: boolean; on
 };
 
 // ---------------------------------------------------------------------- hero
-/** Màu cảnh Hoàng thành ở khung đầu trang (như sảnh mở đầu của nhánh feat/giao_dien_hs_than_thien): biển gỗ, viền vàng, chữ vàng kim, kem */
-const COURT = {
-  sky: '#8fd3ec', wood: '#58240c', woodHover: '#6b2f10', rim: '#f59e0b', rimHover: '#facc15', gold: '#ffc75f', goldHover: '#f9f871', cream: '#fff3cf',
-  rod: '#a32a18', rodCap: '#f5b938', rodEdge: '#7a3f07',
-} as const;
-
-/** Biển gỗ VÀO CHƠI có trục cuộn hai bên (mở trang đăng nhập như nút Vào học ngay); rê chuột thì nổi lên, bấm thì lún xuống */
-const PlaySign: React.FC<{ large: boolean; onPress: () => void }> = ({ large, onPress }) => {
-  const [hovered, setHovered] = useState(false);
-  const cap = { width: large ? 20 : 15, height: 10, borderRadius: 5, backgroundColor: COURT.rodCap, borderWidth: 2, borderColor: COURT.rodEdge };
-  const rod = (
-    <View style={{ width: large ? 22 : 16, height: large ? 104 : 84, alignItems: 'center', justifyContent: 'space-between', zIndex: 2 }}>
-      <View style={cap} />
-      <View style={{ width: large ? 18 : 14, flex: 1, marginVertical: -2, borderRadius: 4, backgroundColor: COURT.rod, borderWidth: 2.5, borderColor: COURT.rodCap }} />
-      <View style={cap} />
-    </View>
-  );
-  return (
-    <Pressable
-      testID="home-play"
-      accessibilityRole="link"
-      accessibilityLabel="Vào chơi: mở trang đăng nhập để học"
-      onPress={onPress}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', alignSelf: 'center', transform: [{ translateY: pressed ? 3 : hovered ? -2 : 0 }, { scale: pressed ? 0.98 : 1 }], ...(WEB ? { cursor: 'pointer' } : null) }) as ViewStyle}
-    >
-      {rod}
-      <View
-        style={{
-          minHeight: large ? 86 : 68, minWidth: large ? 248 : 200, paddingHorizontal: large ? 34 : 26, paddingVertical: 10, marginHorizontal: -6,
-          backgroundColor: hovered ? COURT.woodHover : COURT.wood, borderWidth: 4, borderColor: hovered ? COURT.rimHover : COURT.rim, alignItems: 'center', justifyContent: 'center',
-          ...(WEB ? { boxShadow: hovered ? '4px 4px 0 #f59e0b, 0 12px 24px rgba(0,0,0,0.35)' : '4px 4px 0 #5c2308, 0 10px 20px rgba(0,0,0,0.3)' } : null),
-        } as ViewStyle}
-      >
-        <View pointerEvents="none" style={{ position: 'absolute', left: 4, right: 4, top: 4, bottom: 4, borderWidth: 1.5, borderColor: 'rgba(255,214,102,0.55)' }} />
-        <Txt f="heavy" size={large ? 32 : 24} color={hovered ? COURT.goldHover : COURT.gold} style={{ letterSpacing: 3, textShadowColor: 'rgba(0,0,0,0.65)', textShadowOffset: { width: 1, height: 2 }, textShadowRadius: 2 }}>
-          VÀO CHƠI
-        </Txt>
-      </View>
-      {rod}
-    </Pressable>
-  );
-};
-
-/** Nhân vật đứng nhún nhẹ (đứng yên khi bật giảm chuyển động); `delay` lệch nhịp hai người */
-const BobbingFigure: React.FC<{ source: ImageSourcePropType; label: string; w: number; h: number; delay?: number; style?: StyleProp<ViewStyle> }> = ({ source, label, w, h, delay = 0, style }) => (
-  <Animated.View style={[style, useBob(true, 6, delay)]}>
-    <Image source={source} style={{ width: w, height: h }} resizeMode="contain" accessibilityLabel={label} />
-  </Animated.View>
-);
-
 /**
- * Hero (26/11/2026, theo yêu cầu "vô nhánh feat/giao_dien_hs_than_thien, chỉ lấy ảnh 2, nội dung caption để lại"): cảnh mở đầu của nhánh đó –
- * trời xanh, Hoàng thành Thăng Long trên sân gạch vàng, Vua Trần và Trần Hưng Đạo bên trái, biển gỗ VÀO CHƠI bên phải, mây xoáy hai góc –
- * thay ảnh bìa điện ảnh; chữ giữ nguyên: tiêu đề Hào Khí Đông A, lời giới thiệu và ba mốc năm bấm được (chữ màu mực vì nền trời sáng).
- * Màn hẹp: hai nhân vật ở giữa, biển VÀO CHƠI bên dưới. Khung cao thêm khi không đủ chỗ, chữ không bao giờ đè lên nhân vật.
+ * Hero: ảnh bìa điện ảnh ghép tám khung hình minh họa thành một cảnh chuyển động (xem FilmBackdrop),
+ * tiêu đề Hào Khí Đông A và ba mốc năm bấm được. Màn hẹp dùng bản ảnh dọc phủ kín khung.
  */
 const HeroSection: React.FC<{ wide: boolean; go: (id: string) => void }> = ({ wide, go }) => {
-  const router = useRouter();
+  const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
-  // Khung vừa một màn hình: phần chữ cao khoảng 300, nhân vật co theo chiều cao còn lại để ba mốc năm luôn thấy được (màn thấp hơn mức tối thiểu thì khung cao thêm)
-  const minH = Math.min(Math.max(wide ? 640 : 600, height), wide ? 1000 : 900);
-  const [box, setBox] = useState({ h: minH, text: 0 });
-  /** Đủ rộng để hai nhân vật và biển lớn đứng cùng hàng */
-  const roomy = width >= 1100;
-  const floor = wide ? 148 : 188;
-  const fit = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-  const charH = roomy ? fit(Math.min(height * 0.4, height - 420), 220, 340) : wide ? fit(Math.min(height * 0.32, height - 420), 190, 250) : fit(Math.min(width * 0.52, height - 490), 140, 210);
-  const charW = charH * (682 / 1024);
-  // Hoàng thành đứng trên mép sân; thu nhỏ khi nóc lầu sắp chạm phần chữ. Màn hẹp phóng to hơn bề ngang (hai cánh thành khuất mép) để lầu giữa lộ ra giữa hai nhân vật
-  const room = box.text ? box.h - (floor - 8) - box.text - 12 : Number.POSITIVE_INFINITY;
-  const citadelW = Math.max(wide ? 520 : 300, Math.min(width * (wide ? 0.86 : 1.1), 1120, room * (1024 / 341)));
-  const play = () => router.push('/portal');
+  const { height } = useWindowDimensions();
+  const minH = Math.min(Math.max(wide ? 780 : 700, height), wide ? 1000 : 900);
   const reduce = useReduceMotion();
   const scrollY = useScrollY();
   const on = !!scrollY && !reduce;
@@ -485,72 +416,41 @@ const HeroSection: React.FC<{ wide: boolean; go: (id: string) => void }> = ({ wi
         ],
       }
     : null;
-  const glow = { textShadowColor: 'rgba(255, 255, 255, 0.9)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14 } as const;
-  // Máy tính: hai nhân vật đứng sát nhau bên trái; màn hẹp: đứng hai bên lầu giữa của Hoàng thành
-  const duo = (
-    <View style={wide ? { flexDirection: 'row', alignItems: 'flex-end' } : { width: '100%', flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 4 }}>
-      <BobbingFigure source={HALL_ART.vuaTran} label="Vua Trần (tranh minh họa)" w={charW} h={charH} style={wide ? { marginRight: -charW * 0.12 } : undefined} />
-      <BobbingFigure source={HALL_ART.tranHungDao} label="Trần Hưng Đạo (tranh minh họa)" w={charW * 1.03} h={charH * 1.03} delay={450} />
-    </View>
-  );
+  const shade = { textShadowColor: 'rgba(0, 0, 0, 0.55)', textShadowOffset: { width: 0, height: 4 }, textShadowRadius: 22 } as const;
   return (
-    <View
-      testID="home-hero-section"
-      onLayout={(e) => { const h = e.nativeEvent.layout.height; setBox((b) => (b.h === h ? b : { ...b, h })); }}
-      style={{ width: '100%', minHeight: minH, backgroundColor: COURT.sky, overflow: 'hidden' }}
-    >
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: 0 }, sceneFx]}>
-        <CourtBackdrop width={width} floor={floor} />
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: floor - 8, alignItems: 'center' }}>
-          <Image source={HALL_ART.citadel} style={{ width: citadelW, height: citadelW * (341 / 1024) }} resizeMode="contain" accessibilityLabel="Hoàng thành Thăng Long (tranh minh họa)" />
-        </View>
+    <View testID="home-hero-section" style={{ width: '100%', minHeight: minH, backgroundColor: c.dem, overflow: 'hidden' }}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, sceneFx]}>
+        <FilmBackdrop wide={wide} scrim />
       </Animated.View>
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: 1 }]}>
-        <CornerSwirls width={wide ? fit(width * 0.2, 150, 320) : 120} />
-      </View>
-      <Animated.View
-        testID="home-hero-caption"
-        onLayout={(e) => { const t = Math.round(e.nativeEvent.layout.y + e.nativeEvent.layout.height); setBox((b) => (b.text === t ? b : { ...b, text: t })); }}
-        style={[{ width: '100%', maxWidth: MAX_W, alignSelf: 'center', paddingHorizontal: 16, paddingTop: insets.top + HEADER_SPACE + (wide ? 28 : 12), alignItems: 'center', gap: wide ? 16 : 12, zIndex: 2 }, textFx]}
-      >
-        <HeroTitle wide={wide} ink />
-        <Txt f="bold" size={wide ? 24 : 18} color={HERO_INK} center style={[{ lineHeight: wide ? 32 : 25, maxWidth: 780 }, glow]}>
+      <Animated.View style={[{ width: '100%', maxWidth: MAX_W, alignSelf: 'center', paddingHorizontal: 16, paddingTop: insets.top + HEADER_SPACE + (wide ? 36 : 16), alignItems: 'center', gap: 20 }, textFx]}>
+        <HeroTitle wide={wide} />
+        <Txt f="bold" size={wide ? 24 : 18} color={c.trang} center style={[{ lineHeight: wide ? 32 : 25, maxWidth: 780 }, shade]}>
           Nền tảng học tập game hóa về ba lần kháng chiến chống quân Nguyên – Mông thời Trần
         </Txt>
       </Animated.View>
-      <View style={{ flexGrow: 1, minHeight: 16 }} />
-      {wide ? (
-        <View testID="home-hero-stage" style={{ width: '100%', maxWidth: 1260, alignSelf: 'center', paddingHorizontal: roomy ? 56 : 24, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', zIndex: 2 }}>
-          {duo}
-          <View style={{ marginBottom: charH * 0.28 }}><PlaySign large={roomy} onPress={play} /></View>
-        </View>
-      ) : (
-        <View testID="home-hero-stage" style={{ alignItems: 'center', gap: 8, zIndex: 2 }}>
-          {duo}
-          <PlaySign large={false} onPress={play} />
-        </View>
-      )}
-      {/* Ba mốc năm nằm trên sân: không bay lên theo chữ khi cuộn để khỏi đè chân nhân vật */}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: wide ? 16 : 8, paddingHorizontal: 12, marginTop: 10, marginBottom: wide ? 26 : 14, zIndex: 3 }}>
+      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: wide ? 32 : 14, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: wide ? 18 : 8, paddingHorizontal: 12 }, textFx]}>
         {VICTORIES.map((v) => (
           <Pressable
             key={v.year}
             onPress={() => go('khang-chien')}
             accessibilityRole="button"
             accessibilityLabel={`${v.war}, năm ${v.year}: ${v.place}`}
-            style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: wide ? 20 : 14, paddingVertical: 6, borderRadius: 999, backgroundColor: pressed ? COURT.woodHover : COURT.wood, borderWidth: 2, borderColor: COURT.rim, flexDirection: 'row', alignItems: 'center', gap: wide ? 12 : 6 })}
+            style={({ pressed }) => [
+              { minHeight: 48, paddingHorizontal: wide ? 20 : 14, paddingVertical: 6, borderRadius: 999, backgroundColor: c.kinh, borderWidth: 1, borderColor: c.kinhVien, flexDirection: 'row', alignItems: 'center', gap: wide ? 12 : 6, opacity: pressed ? 0.8 : 1 },
+              GLASS,
+            ]}
           >
-            <Txt f="heavy" size={wide ? 22 : 17} color={COURT.gold}>
+            <Txt f="heavy" size={wide ? 22 : 17} color={c.vang}>
               {v.year}
             </Txt>
             {wide && (
-              <Txt f="semibold" size={14} color={COURT.cream}>
+              <Txt f="semibold" size={14} color={c.trang}>
                 {v.place}
               </Txt>
             )}
           </Pressable>
         ))}
-      </View>
+      </Animated.View>
     </View>
   );
 };
@@ -846,15 +746,11 @@ const FactRow: React.FC<{ icon: IconType; label: string; text: string; color: st
   );
 };
 
-/**
- * Bản đồ ba cuộc kháng chiến (27/11/2026, người dùng gửi): tranh minh họa vẽ lại theo ba bản đồ Wikipedia tiếng Việt (Wikimedia Commons, phạm vi công cộng,
- * tác giả Lưu Ly – ghi công ở /thong-tin-hinh-anh), giữ địa danh và hướng mũi tên của bản gốc; không theo tỉ lệ. Trang học sinh vẫn dùng bản đồ gốc
- * (`ban-do-khang-chien-*.webp`, có ghim vị trí chặng). ratio = rộng / cao của tệp.
- */
+/** Bản đồ minh họa ba cuộc kháng chiến đồng bộ với bản đồ chiến dịch ở menu Học (1258, 1285, 1287–1288); ratio = rộng / cao của tệp */
 const CAMPAIGN_MAP: Record<1 | 2 | 3, { src: ImageSourcePropType; ratio: number }> = {
-  1: { src: require('../assets/ban-do-minh-hoa-1.jpg'), ratio: 1498 / 1050 },
-  2: { src: require('../assets/ban-do-minh-hoa-2.jpg'), ratio: 1031 / 1526 },
-  3: { src: require('../assets/ban-do-minh-hoa-3.jpg'), ratio: 1450 / 1085 },
+  1: { src: HALL_ART.map1, ratio: 1024 / 717 },
+  2: { src: HALL_ART.map2, ratio: 691 / 1024 },
+  3: { src: HALL_ART.map3, ratio: 1024 / 766 },
 };
 
 /** Bản đồ của cuộc kháng chiến đang chọn; bấm để mở khung phóng to (điện thoại kéo ngang để xem hết) */
@@ -888,7 +784,7 @@ const CampaignMap: React.FC<{ id: 1 | 2 | 3; name: string; wide: boolean }> = ({
           {label}
         </Txt>
         <Txt size={12.5} color={INK_SOFT} style={{ lineHeight: 18 }}>
-          Mũi tên đỏ là quân Đại Việt, mũi tên đen là quân {id === 1 ? 'Mông Cổ' : 'Nguyên'}, nét đứt là đường rút lui. Tranh vẽ lại theo bản đồ Wikipedia, không theo tỉ lệ.
+          Mũi tên đỏ là quân Đại Việt, mũi tên đen là quân Mông Nguyên (tiến quân, rút chạy); chú thích đầy đủ nằm trong bản đồ.
         </Txt>
       </View>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
@@ -1031,7 +927,18 @@ const ExplorerSection: React.FC<{ wide: boolean; onSection: (id: string, y: numb
   );
 };
 
-// ---------------------------------------------------------------------- lời ông cha
+// ---------------------------------------------------------------------- danh tướng và lời ông cha
+/** Khối danh tướng với tiêu đề theo yêu cầu, dùng màu logo và hiển thị ngay khi cuộn tới. */
+const CastSection: React.FC<{ wide: boolean; onSection: (id: string, y: number) => void }> = ({ wide, onSection }) => {
+  const { c } = useTheme();
+  return (
+    <Band id="danh-tuong" bg={c.logoPaper} wide={wide} onSection={onSection} decor={<GoldRings />}>
+      <SectionHeading eyebrow="Gương mặt lịch sử" title="Các vị vua" accent="thời Trần" wide={wide} singleLine testID="generals-heading" />
+      <HeroGallery wide={wide} />
+    </Band>
+  );
+};
+
 /** Bốn thẻ lời ông cha theo bảng màu logo như khối "Nơi học sinh khám phá lịch sử" (đỏ cờ, vàng cổ, mực xanh, giấy kem); chỉ dùng lời có trong dữ liệu game và sử liệu */
 const QuotesSection: React.FC<{ wide: boolean; onSection: (id: string, y: number) => void }> = ({ wide, onSection }) => {
   const { c } = useTheme();
@@ -1182,20 +1089,12 @@ const FaqSection: React.FC<{ wide: boolean; onSection: (id: string, y: number) =
 
 // ---------------------------------------------------------------------- kêu gọi cuối trang và chân trang
 /** Khối tối cuối trang: cảnh bình minh Bạch Đằng, mây trắng nối từ khối trên (kiểu khối ảnh tối + mây của Papumba) */
-const CLOSING_ART = require('../assets/loi-moi-bach-dang.jpg') as ImageSourcePropType;
-/** Lớp tối phủ tranh (đậm hơn ở giữa, nơi có tiêu đề và nút) */
-const CLOSING_SCRIM = (WEB
-  ? { backgroundImage: 'radial-gradient(ellipse 70% 62% at 50% 52%, rgba(8, 12, 20, 0.8) 0%, rgba(8, 12, 20, 0.52) 62%, rgba(8, 12, 20, 0.28) 100%)' }
-  : { backgroundColor: 'rgba(8, 12, 20, 0.45)' }) as unknown as ViewStyle;
-
 const ClosingSection: React.FC<{ wide: boolean }> = ({ wide }) => {
   const { c } = useTheme();
   const router = useRouter();
   return (
     <View testID="home-closing-section" style={{ width: '100%', backgroundColor: c.dem, overflow: 'hidden' }}>
-      {/* 27/11/2026: tranh pixel quân dân nhà Trần mừng thắng trên sông Bạch Đằng (người dùng gửi) thay ảnh bìa điện ảnh; lớp tối ở giữa giữ chữ trắng đủ tương phản */}
-      <Image source={CLOSING_ART} resizeMode="cover" accessibilityLabel="Tranh minh họa quân dân nhà Trần mừng chiến thắng trên sông Bạch Đằng" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} />
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, CLOSING_SCRIM]} />
+      <FilmBackdrop wide={wide} only={[7]} dim={0.12} scrim />
       <View style={{ width: '100%', maxWidth: 860, alignSelf: 'center', paddingHorizontal: 16, paddingTop: wide ? 190 : 150, paddingBottom: wide ? 130 : 90 }}>
       <Reveal from="scale">
       <View style={{ alignItems: 'center', gap: 22 }}>
@@ -1214,8 +1113,8 @@ const ClosingSection: React.FC<{ wide: boolean }> = ({ wide }) => {
 const FOOT_LINKS: Array<{ id: string; label: string }> = [
   { id: 'home', label: 'Về Đông A' },
   { id: 'kham-pha', label: 'Tính năng' },
-  { id: 'danh-tuong', label: 'Danh tướng' },
   { id: 'khang-chien', label: 'Ba lần kháng chiến' },
+  { id: 'danh-tuong', label: 'Danh tướng' },
   { id: 'cach-hoat-dong', label: 'Cách hoạt động' },
   { id: 'cau-hoi', label: 'Câu hỏi thường gặp' },
 ];
@@ -1303,27 +1202,15 @@ export const HomeSections: React.FC<{ wide: boolean; go: (id: string) => void; o
     </View>
     <PhaseCampaignGallery wide={wide} onSection={onSection} />
     <CloudPair upper={c.xam} lower={c.logoPaper} wide={wide} variant={1} />
-    {/* 27/11/2026: "Muốn làm Trạng nguyên?", Bậc danh hiệu và Bảng vàng lấy từ sảnh của nhánh feat/giao_dien_hs_than_thien (components/home-hall.tsx) */}
-    <TrangNguyenSection wide={wide} />
-    <SectionCloud color={c.logoPaper} rim wide={wide} variant={0} />
     <HomeVideo wide={wide} onImmersiveChange={onVideoImmersiveChange} />
     <SectionCloud color={c.logoPaper} rim wide={wide} direction="up" variant={1} />
     <ShowcaseSection wide={wide} onSection={onSection} />
-    <SectionCloud color={c.logoPaper} rim wide={wide} variant={2} />
-    {/* Mục "Danh tướng" của thanh điều hướng: khu Bậc danh hiệu / Nhân vật thời Trần (thay khối "Các vị vua thời Trần" đã xóa ngày 27/11/2026) */}
-    <View id="danh-tuong" onLayout={(e) => onSection('danh-tuong', e.nativeEvent.layout.y)} style={ANCHOR}>
-      <TranShowcase initial="ranks" />
-    </View>
-    {/* Dải mây vàng ngăn khu trưng bày với sân khấu Bảng vàng (mây trôi, đổi dáng, ánh sáng lướt như các chỗ nối khác của trang) */}
-    <CloudPair upper={SHOWCASE_EDGE} lower={SHOWCASE_EDGE} wide={wide} variant={1} />
-    <BoardStage wide={wide} />
-    <SectionCloud color={c.logoPaper} rim wide={wide} direction="up" variant={0} />
+    <CloudPair upper={c.logoPaper} lower={c.logoPaper} wide={wide} variant={1} />
     <ExplorerSection wide={wide} onSection={onSection} />
     <CloudPair upper={c.logoPaper} lower={c.logoPaper} wide={wide} variant={1} />
-    <QuotesSection wide={wide} onSection={onSection} />
-    {/* 27/11/2026 (ảnh 15 người dùng gửi lại): thư viện tranh của sảnh nhánh feat/giao_dien_hs_than_thien, ngay sau "Lời ông cha còn vang mãi" */}
+    <CastSection wide={wide} onSection={onSection} />
     <CloudPair upper={c.logoPaper} lower={c.logoPaper} wide={wide} variant={1} />
-    <GallerySection wide={wide} />
+    <QuotesSection wide={wide} onSection={onSection} />
     <CloudPair upper={c.logoPaper} lower={c.logoPaper} wide={wide} variant={0} />
     <HowSection wide={wide} onSection={onSection} />
     <CloudPair upper={c.logoPaper} lower={c.logoPaper} wide={wide} variant={2} />

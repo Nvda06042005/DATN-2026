@@ -7,7 +7,7 @@ export interface CharacterClass {
   id: number; code: string; name: string; description: string | null; icon: string; color: string;
   stats: { hp?: number; attack?: number; wisdom?: number; support?: number }; skills: Array<{ code: string; name: string; description: string; cost: number }>;
 }
-export interface EquippedItem { id: number; name: string; icon: string; color: string }
+export interface EquippedItem { id: number; code?: string; name: string; icon: string; color: string }
 export interface Hud {
   user: { id: number; name: string }; class: CharacterClass | null; has_character: boolean;
   appearance: { outfit: EquippedItem | null; weapon: EquippedItem | null; banner: EquippedItem | null };
@@ -41,15 +41,15 @@ export interface CardDetail {
 export interface FlipResult { duplicate: boolean; gold: number; card: CardDetail }
 
 export interface GameQuest { id: number; title: string; metric: string; target: number; progress: number; reward_xp: number; reward_gold: number; completed_at: string | null; period: 'daily' | 'weekly' }
-export interface GameQuests { daily: GameQuest[]; weekly: GameQuest[]; monthly?: { completed: number; target: number }; resets: { daily: string; weekly: string } }
+export interface GameQuests { daily: GameQuest[]; weekly: GameQuest[]; monthly?: { completed: number; target: number }; resets: { daily: string; weekly: string; daily_at?: string; weekly_at?: string } }
 export interface GiftState { claimed_today: boolean; streak: number; today_day: number; days: Array<{ day: number; gold: number; freeze: boolean }> }
 export interface GiftClaim { day: number; streak: number; gold: number; freeze: boolean; state: GiftState }
 export interface StreakCalendar { current: number; longest: number; freezes: number; days: Array<{ day: string; xp: number; goal: number; reached: boolean; today: boolean }> }
 
 export interface Celebration { id: number; kind: 'level_up' | 'badge' | 'card' | 'goal' | 'quest' | 'gift' | 'league' | 'contest'; payload: Record<string, any>; created_at: string }
 
-export interface BoardEntry { rank: number; name: string; xp: number; me: boolean; /** đổi hạng so với tuần trước (dương = lên), null khi tuần trước chưa có điểm */ delta?: number | null }
-export interface Board { scope: string; period: string; label: string; entries: BoardEntry[]; me: { rank: number; xp: number; delta?: number | null } | null; size: number; disabled?: boolean; message?: string; compare?: boolean }
+export interface BoardEntry { rank: number; name: string; xp: number; me: boolean }
+export interface Board { scope: string; period: string; label: string; entries: BoardEntry[]; me: { rank: number; xp: number } | null; size: number; disabled?: boolean; message?: string }
 export interface LeagueView {
   week: string; ends_at: string; tier: number; tier_name: string; tiers: string[]; size: number; promote: number; demote: number; saved_tier: number;
   /** Thứ chốt bảng đang áp dụng (1 = thứ Hai … 7 = Chủ nhật) và lịch mới đang chờ tới tuần kế tiếp */

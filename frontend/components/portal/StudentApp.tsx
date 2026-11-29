@@ -1,102 +1,98 @@
 /**
- * Trang học sinh (/hoc-sinh và đường dẫn riêng của trường với role=student) – "Binh thư Sát Thát" (25/11/2026, theo bản vẽ người dùng gửi; thay sảnh mở đầu
- * và thanh đầu cũ). Năm mục chính: Doanh trại · Chiến dịch (bốn khối 6–9) · Binh thư · Tiểu Tướng · Bảng vàng – điện thoại là thanh dưới đáy, máy tính là thanh đầu chữ.
- * Mỗi chặng 5 bước: Quân lệnh → Thám sử → Hội đồng quân sự → Xuất trận → Sử quan tổng kết (thế giới khối 3D là phần thêm, mục Nhập vai).
- * Các mục phụ: Hồ sơ, Chợ phiên Thăng Long, Giao diện, Luyện binh riêng, Trợ giúp, Lớp học. Mọi điểm, sao, vàng, phần thưởng và việc mở khóa do máy chủ quyết định
- * (/api/saga, /api/game); giao diện chỉ gửi lệnh và vẽ lại. Giao diện màu (Thăng Long / Sông Bạch Đằng / Đêm Đông Bộ Đầu / Hoàng thành) lấy từ trang bị đã lưu.
- * Mục đang mở nằm trên URL (tab, c = khối, s = chặng, v = bước) nên Back / Forward / tải lại giữ đúng chỗ; đường dẫn cũ (trang-chu, hoi, v=hoc/luyen/tran/tong-ket,
- * c=1–3) được chuyển sang mục mới tương ứng. Mỗi lần chuyển mục, bộ điều hướng dựng một màn mới và giữ màn cũ ẩn bên dưới: màn không còn được xem thì gỡ hết
- * nội dung (game, đồng hồ, phím tắt, hộp thoại) để lúc nào cũng chỉ có một màn chơi đang chạy.
- * Chưa vào lớp nào: chỉ có danh sách lớp (đăng ký bằng mã), Hồ sơ, Giao diện và Trợ giúp.
- * 26/11/2026 (người dùng chọn "Lớp học trước, rồi Doanh trại"): đăng nhập xong luôn mở trang LỚP HỌC trước (băng rôn + thẻ lớp), bấm VÀO LỚP mới tới Doanh trại;
- * tải lại trang vẫn ở lớp đang vào, đăng nhập lại thì bắt đầu từ trang Lớp học. Không còn tự vào lớp đầu tiên.
+ * Trang học sinh (/hoc-sinh và đường dẫn riêng của trường với role=student) – Hành trình Đông A (xây dựng lại 15/11/2026).
+ * Vòng chơi: chọn cuộc kháng chiến → chọn chặng trên bản đồ → học kiến thức ngắn → minigame luyện tập → nhập vai khám phá → chạm trán (nếu có) → tổng kết, ôn tập → nhận thưởng,
+ * lưu tiến độ, mở chặng tiếp theo. Mọi điểm, sao, phần thưởng và việc mở khóa do máy chủ quyết định (/api/saga); giao diện chỉ gửi lệnh và vẽ lại.
+ * Từ 20/11/2026, khung StudentWorkspace riêng cho học sinh THCS: sảnh phiêu lưu, cấp độ, nhiệm vụ, minh họa game và nút có chiều sâu.
+ * Bảng màu chỉ áp dụng trong trang học sinh. Giữ các API, kiểm tra lớp và điều hướng hiện có; không khôi phục giao diện học sinh đã xóa.
+ * Mục đang mở nằm trên URL (tab, c = cuộc kháng chiến, s = chặng, v = bước) nên Back / Forward / tải lại giữ đúng chỗ.
+ * Mỗi lần chuyển mục, bộ điều hướng dựng một màn mới và giữ màn cũ ẩn bên dưới: màn không còn được xem thì gỡ hết nội dung (game Phaser, đồng hồ, phím tắt, hộp thoại)
+ * để lúc nào cũng chỉ có một màn chơi đang chạy; khi quay lại, màn đó tải lại trạng thái chuẩn từ máy chủ.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { useIsFocused, useLocalSearchParams, useNavigation, usePathname, useRouter, type Href } from 'expo-router';
-import { KeyRound, LogOut } from 'lucide-react-native';
-import { StudentCatalog } from '@/components/portal/StudentClasses';
-import { FramedAvatar, ProfileScreen, ShopScreen, ThemeScreen } from '@/components/portal/SagaLook';
+import { BookOpen, CircleQuestionMark, ClipboardCheck, GalleryHorizontalEnd, Mail, ScrollText, Store, Target } from 'lucide-react-native';
+import * as learningApi from '@/api/learningApi';
+import { StudentCatalog, StudentInbox } from '@/components/portal/StudentClasses';
+import { StudentDashboard } from '@/components/portal/StudentDashboard';
+import { StudentProfileScreen } from '@/components/portal/StudentProfile';
+import { QuestsScreen, ShopScreen } from '@/components/portal/StudentQuestsShop';
+import { FramedAvatar, ProfileLook, TitleBadge } from '@/components/portal/SagaLook';
+import { StudentExams } from '@/components/admin/LibraryExams';
 import * as authApi from '@/api/authApi';
 import * as game from '@/api/gameApi';
 import * as platform from '@/api/platformApi';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
+import type { NavLeaf } from '@/components/admin/AdminWorkspace';
 import { useLoad } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
-import { ProfileSheet } from '@/components/profile';
 import { HelpPage } from '@/components/portal/HelpCenter';
 import { DetailSheet } from '@/components/portal/Library';
 import { NoticeBell, SettingsButton } from '@/components/portal/NoticeCenter';
-import { AskScreen } from '@/components/portal/SagaAsk';
-import { BoardScreen, CampaignScreen, HomeScreen, OrderScreen, RolePlayScreen } from '@/components/portal/SagaHome';
-import { num, type SagaNav, type SagaRoute, type SagaStep, type SagaTab } from '@/components/portal/SagaKit';
-import { BinhThuScreen, HoiDongScreen, LuyenBinhScreen, SuQuanScreen, ThamSuScreen } from '@/components/portal/SagaLearn';
+import { ArchiveScreen, CollectionScreen, ReviewScreen } from '@/components/portal/SagaExtras';
+import { CampaignScreen, HomeScreen } from '@/components/portal/SagaHome';
+import { SagaHeader, SagaPage, num, type SagaNav, type SagaRoute, type SagaStep, type SagaTab } from '@/components/portal/SagaKit';
+import { LessonScreen, PracticeScreen, SummaryScreen } from '@/components/portal/SagaLearn';
 import { BattleScreen, ExploreScreen } from '@/components/portal/SagaPlay';
-import { StudentWorkspace, type StudentLink } from '@/components/portal/StudentWorkspace';
-import { BtButton, BtProvider, themeOf, themePalette } from '@/components/portal/StudentDesign';
-import { AdminUiContext, Sheet, Txt, useToast } from '@/components/ui';
+import { StudentAiHub } from '@/components/ai/StudentAiHub';
+import { HallLandingScreen } from '@/components/portal/StudentHall';
+import { StudentWorkspace, type PrimarySection } from '@/components/portal/StudentWorkspace';
+import { STUDENT_PALETTE } from '@/components/portal/StudentDesign';
+import { AdminUiContext, Btn, Sheet, Txt, useToast } from '@/components/ui';
 import { usePortalTab } from '@/hooks/use-portal-tab';
 import { ThemeContext } from '@/hooks/use-theme';
 import { play, setSound, soundEnabled } from '@/lib/saga-sound';
-import type { ProfilePatch } from '@/types/api';
 import type { Prefs } from '@/types/platform';
 import type { Completion, SagaHome } from '@/types/saga';
 
-const TABS: readonly SagaTab[] = ['doanh-trai', 'chien-dich', 'binh-thu', 'tieu-tuong', 'bang-vang', 'ho-so', 'cua-hang', 'giao-dien', 'luyen-binh', 'tro-giup', 'lop-hoc', 'nhap-vai'];
-/** Chưa vào lớp nào: ngoài danh sách lớp chỉ có Hồ sơ, Giao diện và Trợ giúp */
-const BEFORE_CLASS: readonly SagaTab[] = ['lop-hoc', 'ho-so', 'giao-dien', 'tro-giup'];
-const STEPS: readonly SagaStep[] = ['quan-lenh', 'tham-su', 'hoi-dong', 'xuat-tran', 'su-quan', 'kham-pha'];
-/** Năm mục chính (thanh dưới đáy trên điện thoại, thanh đầu chữ trên máy tính) */
-const NAV: ReadonlyArray<StudentLink<SagaTab>> = [
-  { id: 'doanh-trai', label: 'Doanh trại' },
-  { id: 'chien-dich', label: 'Chiến dịch' },
-  { id: 'binh-thu', label: 'Binh thư' },
-  { id: 'tieu-tuong', label: 'Tiểu Tướng' },
-  { id: 'bang-vang', label: 'Bảng vàng' },
+/** `trang-chu` là sảnh mở đầu ngay sau khi đăng nhập; bấm VÀO CHƠI mở Bảng điều khiển; thanh đầu trang gồm 6 mục (Trang chủ · Bảng điều khiển · Khóa học của tôi · Hỏi Tiểu Tướng · Hồ sơ của em · Trợ giúp) */
+const TABS: readonly SagaTab[] = ['trang-chu', 'bang-dieu-khien', 'chien-dich', 'nhiem-vu', 'cua-hang', 'cau-hoi', 'ky-thi', 'tu-lieu', 'bo-the', 'ho-so', 'hoi', 'lop-hoc', 'tin-nhan', 'tro-giup'];
+/** Các mục nằm trên thanh đầu trang (không thuộc thanh con bên trong Khóa học của tôi) */
+const HEADER_TABS: readonly SagaTab[] = ['bang-dieu-khien', 'hoi', 'ho-so', 'tro-giup'];
+/** Chưa vào lớp nào: chỉ có Học (danh sách lớp, đăng ký bằng mã), Tin nhắn (mã lớp thầy cô gửi), Trợ giúp (16/11/2026) */
+const BEFORE_CLASS: readonly SagaTab[] = ['chien-dich', 'tin-nhan', 'tro-giup'];
+const STEPS: readonly SagaStep[] = ['hoc', 'luyen', 'kham-pha', 'tran', 'tong-ket'];
+/** Menu bên trái bên trong Khóa học của tôi (Hỏi Tiểu Tướng, Hồ sơ của em, Trợ giúp nằm trên thanh đầu trang) */
+const NAV: ReadonlyArray<NavLeaf<SagaTab>> = [
+  { id: 'chien-dich', label: 'Học', icon: BookOpen },
+  { id: 'nhiem-vu', label: 'Nhiệm vụ', icon: Target },
+  { id: 'cua-hang', label: 'Cửa hàng', icon: Store },
+  { id: 'cau-hoi', label: 'Câu hỏi ôn tập', icon: CircleQuestionMark },
+  { id: 'ky-thi', label: 'Kỳ thi', icon: ClipboardCheck },
+  { id: 'tu-lieu', label: 'Tư liệu', icon: ScrollText },
+  { id: 'bo-the', label: 'Bộ thẻ', icon: GalleryHorizontalEnd },
+  { id: 'tin-nhan', label: 'Tin nhắn', icon: Mail },
 ];
-/** Đường dẫn cũ (trước 25/11/2026) → mục / bước mới */
-const LEGACY_TAB: Record<string, SagaTab> = { 'trang-chu': 'doanh-trai', hoi: 'tieu-tuong', ai: 'tieu-tuong' };
-const LEGACY_STEP: Record<string, SagaStep> = { hoc: 'tham-su', luyen: 'hoi-dong', tran: 'xuat-tran', 'tong-ket': 'su-quan' };
-/** Mục phụ: ẩn thanh dưới đáy (có nút quay lại ở đầu màn) */
-const NO_TABBAR: readonly SagaTab[] = ['ho-so', 'cua-hang', 'giao-dien', 'luyen-binh'];
 const one = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
 const idOf = (v: string | undefined): number | null => (v && /^\d{1,9}$/.test(v) ? Number(v) : null);
 
 /**
  * Dữ liệu dùng chung giữa các màn của cùng một phiên đăng nhập. Mỗi lần điều hướng là một màn mới (trạng thái React bắt đầu lại), nên:
- *  - Doanh trại (cấp độ, vàng, chuỗi ngày, giao diện) được nhớ theo token để số liệu và màu không nháy về mặc định rồi mới tải lại;
- *  - phần thưởng của chặng vừa hoàn thành được giữ tới khi màn Sử quan hiển thị xong.
+ *  - trang chủ (cấp độ, vàng, chuỗi ngày) được nhớ theo token để số liệu không nháy về 0 rồi mới tải lại;
+ *  - phần thưởng của chặng vừa hoàn thành được giữ tới khi màn tổng kết hiển thị xong.
  */
 const HOME_CACHE = new Map<string, SagaHome>();
 let pendingReward: { token: string; stageId: number; completion: Completion } | null = null;
-/** Giao diện màu đã dùng lần trước (chỉ là tiện ích hiển thị của máy này; giao diện thật do máy chủ lưu trong trang bị) */
-const THEME_KEY = 'donga.student.theme';
-const readTheme = (): string | null => { try { return globalThis.localStorage?.getItem(THEME_KEY) ?? null; } catch { return null; } };
-const writeTheme = (code: string): void => { try { globalThis.localStorage?.setItem(THEME_KEY, code); } catch { /* trình duyệt chặn lưu trữ */ } };
+/** Mã lớp mở từ tin nhắn: chuyển mục tạo màn mới nên giữ ngoài thành phần, như `pendingReward` (16/11/2026) */
+let pendingJoin: { token: string; classId: number; code: string } | null = null;
 /**
- * Lớp em đã bấm VÀO LỚP: nhớ trong bộ nhớ và sessionStorage của thẻ trình duyệt (mã người dùng, mã lớp và dấu của lần đăng nhập – không có token) để chuyển mục
- * hay tải lại trang vẫn ở trong lớp. Dấu lần đăng nhập là băm ngắn của token: đăng nhập lại (token mới) thì dấu khác nên mở trang Lớp học trước.
- * Ứng dụng gốc nhúng thế giới khối ghi sẵn lớp không kèm dấu (lib/world-map.ts) – vẫn nhận.
+ * Lớp em đã chọn ở danh sách lớp (bước đầu của Chiến dịch, đợt 5): nhớ trong bộ nhớ và sessionStorage của thẻ trình duyệt (chỉ mã người dùng và mã lớp,
+ * không có token) để chuyển mục hay tải lại trang vẫn ở ba phần; đăng nhập lại thì bắt đầu từ danh sách lớp.
  */
-let enteredClass: { user: number; classId: number; login: string } | null = null;
+let enteredClass: { user: number; classId: number } | null = null;
 const ENTER_KEY = 'donga.student.entered-class';
-const loginMark = (token: string): string => {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < token.length; i += 1) { h ^= token.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-  return h.toString(16);
-};
-function readEntered(user: number, login: string): number | null {
-  if (enteredClass) return enteredClass.user === user && enteredClass.login === login ? enteredClass.classId : null;
+function readEntered(user: number): number | null {
+  if (enteredClass) return enteredClass.user === user ? enteredClass.classId : null;
   try {
-    const v = JSON.parse(globalThis.sessionStorage?.getItem(ENTER_KEY) ?? 'null') as { user?: unknown; classId?: unknown; login?: unknown } | null;
-    if (v && v.user === user && Number.isInteger(v.classId) && (v.login === undefined || v.login === login)) { enteredClass = { user, classId: Number(v.classId), login }; return enteredClass.classId; }
+    const v = JSON.parse(globalThis.sessionStorage?.getItem(ENTER_KEY) ?? 'null') as { user?: unknown; classId?: unknown } | null;
+    if (v && v.user === user && Number.isInteger(v.classId)) { enteredClass = { user, classId: Number(v.classId) }; return enteredClass.classId; }
   } catch { /* trình duyệt chặn lưu trữ: chỉ nhớ trong bộ nhớ */ }
   return null;
 }
-function writeEntered(user: number, login: string, classId: number | null): void {
-  enteredClass = classId ? { user, classId, login } : null;
-  try { if (classId) globalThis.sessionStorage?.setItem(ENTER_KEY, JSON.stringify({ user, classId, login })); else globalThis.sessionStorage?.removeItem(ENTER_KEY); } catch { /* như trên */ }
+function writeEntered(user: number, classId: number | null): void {
+  enteredClass = classId ? { user, classId } : null;
+  try { if (classId) globalThis.sessionStorage?.setItem(ENTER_KEY, JSON.stringify({ user, classId })); else globalThis.sessionStorage?.removeItem(ENTER_KEY); } catch { /* như trên */ }
 }
 
 function useHome(session: Session, active: boolean): { data: SagaHome | null; error: string | null; loading: boolean; reload: () => void } {
@@ -122,55 +118,58 @@ function useHome(session: Session, active: boolean): { data: SagaHome | null; er
 }
 
 export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
+  const c = STUDENT_PALETTE;
   const toast = useToast();
   const router = useRouter();
   const pathname = usePathname();
   const params = useLocalSearchParams<{ tab?: string | string[]; c?: string | string[]; s?: string | string[]; v?: string | string[]; embed?: string | string[] }>();
-  // ứng dụng điện thoại gốc nhúng trang này trong WebView (embed=1): chỉ hiện nội dung, không thanh đầu / thanh dưới; chuyển màn giữ embed
+  // ứng dụng điện thoại gốc nhúng trang này trong WebView (embed=1): chỉ hiện nội dung, không thanh đầu / nút mục; chuyển màn giữ embed
   const embed = Platform.OS === 'web' && one(params.embed) === '1';
-  const [tab, setTab] = usePortalTab<SagaTab>(embed ? 'chien-dich' : 'doanh-trai', TABS);
-  // đường dẫn cũ: đổi sang mục / bước / khối mới (thay đường dẫn, không thêm lịch sử)
+  const [tab, setTab] = usePortalTab<SagaTab>(embed ? 'chien-dich' : 'trang-chu', TABS);
   useEffect(() => {
-    const rawTab = one(params.tab), rawV = one(params.v), rawC = idOf(one(params.c));
-    const nextTab = rawTab ? LEGACY_TAB[rawTab] : undefined;
-    const nextV = rawV ? LEGACY_STEP[rawV] : undefined;
-    const oldC = rawC !== null && rawC >= 1 && rawC <= 3 && (rawTab === 'chien-dich' || !rawTab);
-    if (!nextTab && !nextV && !oldC) return;
-    const keep = Object.fromEntries(Object.entries(params as Record<string, unknown>).filter(([k, val]) => k !== 'school' && val !== undefined));
-    router.replace({ pathname, params: { ...keep, ...(nextTab ? { tab: nextTab } : {}), ...(nextV ? { v: nextV } : {}), ...(oldC ? { c: String(rawC! + 5) } : {}) } } as Href);
+    if (one(params.tab) === 'ai') {
+      const keep = Object.fromEntries(Object.entries(params as Record<string, unknown>).filter(([k, val]) => k !== 'school' && k !== 'tab' && val !== undefined));
+      router.replace({ pathname, params: { ...keep, tab: 'hoi' } } as Href);
+    }
   }, [params, pathname, router]);
   const focused = useIsFocused();
   const navigation = useNavigation();
   const home = useHome(session, focused);
+  // lớp của em, tin nhắn và mã lớp điền sẵn (mở từ tin nhắn) – 16/11/2026
   const [classTick, setClassTick] = useState(0);
+  const [inboxTick, setInboxTick] = useState(0);
+  const [prefill, setPrefillState] = useState<{ classId: number; code: string } | null>(() => (pendingJoin && pendingJoin.token === session.token ? { classId: pendingJoin.classId, code: pendingJoin.code } : null));
+  const setPrefill = useCallback((p: { classId: number; code: string } | null) => { pendingJoin = p ? { token: session.token, ...p } : null; setPrefillState(p); }, [session.token]);
   const myClasses = useLoad(() => authApi.myClasses(session.token), [session.token, classTick], session.expired);
+  const inbox = useLoad(() => learningApi.messageInbox(session.token), [session.token, inboxTick, focused], session.expired);
   const gated = Boolean(myClasses.data) && !(myClasses.data ?? []).some((k) => k.is_active);
-  // trang Lớp học trước (26/11/2026): chỉ vào lớp khi em bấm VÀO LỚP; đổi lớp ở Doanh trại (Đổi lớp) hoặc Hồ sơ → Lớp học của em
-  const login = useMemo(() => loginMark(session.token), [session.token]);
-  const [entered, setEnteredState] = useState<number | null>(() => readEntered(session.user.id, loginMark(session.token)));
-  const enter = useCallback((id: number | null) => { writeEntered(session.user.id, login, id); setEnteredState(id); }, [session.user.id, login]);
+  const [entered, setEnteredState] = useState<number | null>(() => readEntered(session.user.id));
+  const [, setLeftClass] = useState(false);
+  const enter = useCallback((id: number | null) => { writeEntered(session.user.id, id); setEnteredState(id); if (id !== null) setLeftClass(false); }, [session.user.id]);
   const cls = (myClasses.data ?? []).find((k) => k.is_active && k.id === entered) ?? null;
+  const inClass = entered !== null && (!myClasses.data || cls !== null); // đang tải danh sách lớp thì vẫn ở ba phần, tránh nháy
   // chỉ nhận phần thưởng đang chờ của chính phiên này (đăng xuất rồi tài khoản khác đăng nhập trên cùng máy thì không thấy)
   const [reward, setRewardState] = useState<{ stageId: number; completion: Completion } | null>(() => (pendingReward && pendingReward.token === session.token ? { stageId: pendingReward.stageId, completion: pendingReward.completion } : null));
   const setReward = useCallback((r: { stageId: number; completion: Completion } | null) => { pendingReward = r ? { token: session.token, ...r } : null; setRewardState(r); }, [session.token]);
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   useEffect(() => { if (focused) platform.prefs(session.token).then(setPrefs).catch(() => undefined); }, [focused, session.token]);
-  const profile = useLoad(() => authApi.getProfile(session.token), [session.token, session.user.profile_confirmed_at], session.expired);
-  // âm thanh trò chơi luôn tắt (16/11/2026, bỏ nút loa theo yêu cầu)
+  const profile = useLoad(() => authApi.getProfile(session.token), [session.token, session.user.profile_confirmed_at, session.user.avatar_url, session.user.nickname, session.user.bio], session.expired);
+  // đồng bộ tức thì tên hiển thị / ảnh đại diện khi chỉnh sửa ở Hồ sơ cá nhân hoặc Hồ sơ của em
+  const userSyncKey = `${session.user.avatar_url ?? ''}|${session.user.nickname ?? ''}|${session.user.bio ?? ''}`;
+  const prevSyncKey = useRef(userSyncKey);
+  useEffect(() => {
+    if (prevSyncKey.current !== userSyncKey) {
+      prevSyncKey.current = userSyncKey;
+      home.reload();
+    }
+  }, [userSyncKey, home.reload]);
+  // 16/11/2026: bỏ nút loa ở thanh đầu theo yêu cầu – âm thanh trò chơi luôn tắt (tắt luôn cả lựa chọn đã bật trước đây)
   useEffect(() => { if (soundEnabled()) setSound(false); }, []);
   const [levelUp, setLevelUp] = useState<{ level: number; title: string } | null>(null);
   const [cite, setCite] = useState<{ type: string; id: number } | null>(null);
-  const [account, setAccount] = useState(false);
-  // giao diện màu: lựa chọn vừa đổi (chờ Doanh trại tải lại) → trang bị máy chủ lưu → lần trước trên máy này → Thăng Long
-  const [picked, setPicked] = useState<string | null>(null);
-  const serverTheme = home.data?.look?.theme ?? null;
-  useEffect(() => { setPicked(null); if (serverTheme) writeTheme(String(serverTheme)); }, [serverTheme]);
-  const [stored] = useState<string | null>(readTheme);
-  const bt = themeOf(picked ?? serverTheme ?? stored);
-  const palette = useMemo(() => themePalette(bt), [bt]);
 
   const cNo = idOf(one(params.c)), stageId = idOf(one(params.s)), v = one(params.v);
-  const route: SagaRoute = useMemo(() => ({ tab, c: cNo && cNo >= 6 && cNo <= 9 ? cNo : null, s: stageId, v: STEPS.includes(v as SagaStep) ? (v as SagaStep) : null }), [tab, cNo, stageId, v]);
+  const route: SagaRoute = useMemo(() => ({ tab, c: cNo && cNo >= 1 && cNo <= 3 ? cNo : null, s: stageId, v: STEPS.includes(v as SagaStep) ? (v as SagaStep) : null }), [tab, cNo, stageId, v]);
 
   const go = useCallback<SagaNav['go']>((next, to = {}, mode = 'push') => {
     const target = { c: to.c ?? null, s: to.s ?? null, v: to.v ?? null };
@@ -186,122 +185,158 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
     const st = navigation.getState() as { index: number; routes: Array<{ name: string; params?: Record<string, string | string[] | undefined> }> } | undefined;
     const cur = st?.routes[st.index], prev = st && st.index > 0 ? st.routes[st.index - 1] : undefined;
     const p = prev?.params ?? {}, q = cur?.params ?? {};
-    const prevTab = TABS.includes(one(p.tab) as SagaTab) ? one(p.tab) : 'doanh-trai';
+    const prevTab = TABS.includes(one(p.tab) as SagaTab) ? one(p.tab) : 'chien-dich';
     const same = Boolean(prev && cur) && prev!.name === cur!.name && one(p.school) === one(q.school) && one(p.role) === one(q.role) && prevTab === tabTo
       && idOf(one(p.c)) === (to.c ?? null) && idOf(one(p.s)) === (to.s ?? null) && (one(p.v) || null) === (to.v ?? null);
     if (same && router.canGoBack()) router.back(); else go(tabTo, to, 'replace');
   }, [go, navigation, router]);
 
   const classId = cls?.id ?? entered;
-  const setTheme = useCallback((code: string) => { setPicked(code); writeTheme(code); }, []);
-  const openAccount = useCallback(() => setAccount(true), []);
-  const nav: SagaNav = useMemo(() => ({ route, go, back, home: home.data, refresh: home.reload, reward, setReward, classId, theme: bt.code, setTheme, openAccount }),
-    [route, go, back, home.data, home.reload, reward, setReward, classId, bt.code, setTheme, openAccount]);
+  const nav: SagaNav = useMemo(() => ({ route, go, back, home: home.data, refresh: home.reload, reward, setReward, classId }), [route, go, back, home.data, home.reload, reward, setReward, classId]);
 
-  // chúc mừng do máy chủ ghi lại (lên cấp, nhiệm vụ, huy hiệu, mốc chuỗi ngày): hiện một lần rồi báo đã xem
+  // chúc mừng do máy chủ ghi lại (lên cấp, nhiệm vụ, huy hiệu): hiện một lần rồi báo đã xem
   const seen = useRef(false);
   const unseen = home.data?.hud.unseen_celebrations ?? 0;
-  // đang học, bàn hội đồng hay đánh trận thì chưa báo (không chen ngang màn chơi); tới màn Sử quan hoặc màn khác mới hiện
-  const midStep = route.v !== null && route.v !== 'su-quan' && route.v !== 'quan-lenh';
+  // đang học, luyện tập, nhập vai hay đánh trận thì chưa báo (không chen ngang màn chơi); tới màn tổng kết hoặc màn khác mới hiện
+  const midStep = route.v !== null && route.v !== 'tong-ket';
   useEffect(() => {
     if (!unseen || seen.current || !focused || midStep) return;
     seen.current = true;
     game.celebrations(session.token).then((list) => {
       const up = list.filter((x) => x.kind === 'level_up').sort((a, b) => Number(b.payload.level ?? 0) - Number(a.payload.level ?? 0))[0];
       if (up) { setLevelUp({ level: Number(up.payload.level ?? 1), title: String(up.payload.title ?? '') }); play('reward'); }
-      const streak = list.find((x) => x.kind === 'goal' && x.payload.milestone);
-      const note = streak ?? list.find((x) => x.kind === 'quest') ?? list.find((x) => x.kind === 'badge') ?? list.find((x) => x.kind === 'goal');
-      if (note) {
-        const pl = note.payload as Record<string, unknown>;
-        toast(note === streak ? `Chuỗi ${String(pl.milestone)} ngày!${pl.gold ? ` +${String(pl.gold)} vàng` : pl.unlock ? ` Mở ${String(pl.unlock)}` : ''}`
-          : note.kind === 'quest' ? `Xong nhiệm vụ “${String(pl.title ?? '')}”` : note.kind === 'badge' ? `Huy hiệu mới: ${String(pl.name ?? '')}` : 'Đạt mục tiêu hôm nay!');
-      }
+      const note = list.find((x) => x.kind === 'quest') ?? list.find((x) => x.kind === 'badge') ?? list.find((x) => x.kind === 'goal');
+      if (note) toast(note.kind === 'quest' ? `Xong nhiệm vụ “${String(note.payload.title ?? '')}”` : note.kind === 'badge' ? `Huy hiệu mới: ${String(note.payload.name ?? '')}` : 'Đạt mục tiêu điểm hôm nay!');
       if (list.length) return game.ackCelebrations(session.token, list.map((x) => x.id));
       return undefined;
     }).catch(() => undefined).finally(() => { seen.current = false; });
   }, [unseen, focused, midStep, session.token, toast]);
 
   const pick = (id: SagaTab): void => go(id, { c: null, s: null, v: null });
-  const stage = route.s !== null && route.v !== null ? { session, nav, stageId: route.s, campaignNo: route.c ?? home.data?.grade ?? 6 } : null;
-  // trang Lớp học: lớp của em thì VÀO LỚP, lớp khác đăng ký bằng mã. Vào lớp xong mở Doanh trại; nếu em đến từ một đường dẫn tới thẳng mục / chặng
-  // (thông báo, liên kết) thì mở đúng chỗ đó
-  const afterEnter = (): void => { if (route.tab === 'lop-hoc') pick('doanh-trai'); };
+  const openCourses = (): void => { setLeftClass(true); enter(null); pick('lop-hoc'); };
+  const unread = (inbox.data ?? []).filter((m) => !m.read_at).length;
+  const stage = route.s !== null && route.c !== null && route.v !== null ? { session, nav, stageId: route.s, campaignNo: route.c } : null;
+  // Khóa học của tôi: danh sách lớp của trường (vách gỗ thẻ Khuê Văn Các); bấm VÀO LỚP mới vào bên trong lớp với thanh con các mục học tập
   const catalog = (
-    <StudentCatalog session={session} home={home.data}
-      onJoined={(k) => { setClassTick((n) => n + 1); nav.refresh(); enter(k.id); afterEnter(); }} onEnter={(k) => { enter(k.id); afterEnter(); }} />
+    <StudentCatalog session={session} home={home.data} onInbox={() => pick('tin-nhan')} unreadInbox={unread} prefill={prefill} onPrefillUsed={() => setPrefill(null)}
+      onJoined={(k) => { setClassTick((n) => n + 1); nav.refresh(); enter(k.id); pick('chien-dich'); }} onEnter={(k) => { enter(k.id); pick('chien-dich'); }} />
   );
   // màn đang nằm ẩn dưới một màn khác: không dựng gì để game, đồng hồ, phím tắt và hộp thoại của nó được gỡ sạch
   if (!focused) return <View style={{ flex: 1 }} testID="student-app-hidden" />;
-  const inClass = entered !== null && (!myClasses.data || cls !== null); // đang tải danh sách lớp thì vẫn coi như trong lớp, tránh nháy
-  const needClass = (gated || !inClass) && !BEFORE_CLASS.includes(route.tab);
-  const className = cls?.name ?? home.data?.learner.class_name ?? null;
 
-  const body = needClass || route.tab === 'lop-hoc' ? catalog
-    : route.tab === 'chien-dich'
-    ? stage && route.v === 'quan-lenh' ? <OrderScreen key={`ql${stage.stageId}`} {...stage} />
-      : stage && route.v === 'tham-su' ? <ThamSuScreen key={`ts${stage.stageId}`} {...stage} />
-      : stage && route.v === 'hoi-dong' ? <HoiDongScreen key={`hd${stage.stageId}`} {...stage} />
-      : stage && route.v === 'kham-pha' ? <ExploreScreen key={`kp${stage.stageId}`} {...stage} />
-      : stage && route.v === 'xuat-tran' ? <BattleScreen key={`xt${stage.stageId}`} {...stage} />
-      : stage && route.v === 'su-quan' ? <SuQuanScreen key={`sq${stage.stageId}`} {...stage} />
-      : <CampaignScreen key="campaign" session={session} nav={nav} />
-    : route.tab === 'binh-thu' ? <BinhThuScreen session={session} nav={nav} />
-    : route.tab === 'tieu-tuong' ? <AskScreen session={session} nav={nav} onOpen={(type, id) => setCite({ type, id })} />
-    : route.tab === 'bang-vang' ? <BoardScreen session={session} nav={nav} classId={classId} className={className} />
-    : route.tab === 'ho-so' ? <ProfileScreen session={session} nav={nav} schoolName={profile.data?.school?.name ?? null} className={className} />
-    : route.tab === 'cua-hang' ? <ShopScreen session={session} nav={nav} />
-    : route.tab === 'giao-dien' ? <ThemeScreen session={session} nav={nav} />
-    : route.tab === 'luyen-binh' ? <LuyenBinhScreen session={session} nav={nav} />
-    : route.tab === 'nhap-vai' ? <RolePlayScreen session={session} nav={nav} />
+  const body = route.tab === 'bang-dieu-khien' ? (
+      <StudentDashboard
+        session={session}
+        nav={nav}
+        loading={home.loading}
+        error={home.error}
+        classes={myClasses.data ?? []}
+        unreadInbox={unread}
+        gated={gated}
+        onOpenCourses={openCourses}
+        onJumpTab={(t) => {
+          if (!inClass && t !== 'tin-nhan' && !HEADER_TABS.includes(t)) {
+            const first = (myClasses.data ?? []).find((k) => k.is_active);
+            if (first) enter(first.id);
+          }
+          pick(t);
+        }}
+      />
+    )
+    : route.tab === 'ho-so' ? <StudentProfileScreen session={session} nav={nav} schoolName={profile.data?.school?.name ?? null} className={cls?.name ?? (myClasses.data ?? []).find((k) => k.is_active)?.name ?? null} />
+    : route.tab === 'hoi' ? (
+      <SagaPage testID="saga-ask">
+        <SagaHeader title="Hỏi Tiểu Tướng" subtitle="Trợ lý AI Sử học Đông A: Hỏi đáp Sử liệu, Lộ trình Cá nhân hóa, Flash Cards và Chẩn đoán BKT." />
+        <StudentAiHub session={session} onOpen={(type, id) => setCite({ type, id })} onPractice={() => pick('cau-hoi')} onLearn={() => pick('chien-dich')} />
+      </SagaPage>
+    )
     : route.tab === 'tro-giup' ? <HelpPage session={session} />
-    : <HomeScreen session={session} nav={nav} loading={home.loading} error={home.error} className={className} onRetry={home.reload} />;
+    : (gated && !BEFORE_CLASS.includes(route.tab)) || route.tab === 'lop-hoc' ? catalog
+    : route.tab === 'tin-nhan' ? <StudentInbox session={session} onRead={() => setInboxTick((n) => n + 1)} onJoinCode={(classId, code) => { setPrefill({ classId, code }); enter(null); pick('lop-hoc'); }} />
+    : route.tab === 'chien-dich'
+    ? gated ? catalog
+      : stage && route.v === 'hoc' ? <LessonScreen key={`hoc${stage.stageId}`} {...stage} />
+      : stage && route.v === 'luyen' ? <PracticeScreen key={`luyen${stage.stageId}`} {...stage} />
+      : stage && route.v === 'kham-pha' ? <ExploreScreen key={`kp${stage.stageId}`} {...stage} />
+      : stage && route.v === 'tran' ? <BattleScreen key={`tran${stage.stageId}`} {...stage} />
+      : stage && route.v === 'tong-ket' ? <SummaryScreen key={`tk${stage.stageId}`} {...stage} />
+      : route.c !== null ? <CampaignScreen key="campaign" session={session} nav={nav} no={route.c} />
+      : inClass ? <HomeScreen session={session} nav={nav} loading={home.loading} error={home.error} cls={cls} onLeave={() => { setLeftClass(true); enter(null); }} /> : catalog
+    : route.tab === 'nhiem-vu' ? <QuestsScreen session={session} nav={nav} />
+    : route.tab === 'cua-hang' ? <ShopScreen session={session} nav={nav} />
+    : route.tab === 'cau-hoi' ? <ReviewScreen session={session} nav={nav} />
+    : route.tab === 'ky-thi' ? <StudentExams session={session} />
+    : route.tab === 'tu-lieu' ? <ArchiveScreen session={session} nav={nav} />
+    : <CollectionScreen session={session} nav={nav} />;
 
+  const questsLeft = home.data?.daily ? Math.max(0, home.data.daily.total - home.data.daily.done_count) : 0;
+  const navItems = NAV.filter((it) => !gated || BEFORE_CLASS.includes(it.id)).map((it) => (
+    it.id === 'cau-hoi' && home.data?.review_due ? { ...it, count: home.data.review_due }
+      : it.id === 'nhiem-vu' && questsLeft ? { ...it, count: questsLeft }
+      : it.id === 'tin-nhan' && unread ? { ...it, count: unread }
+      : it
+  ));
+  const showSubNav = inClass && route.tab !== 'lop-hoc' && !HEADER_TABS.includes(route.tab);
+  const primaryActive: PrimarySection = route.tab === 'bang-dieu-khien' || route.tab === 'hoi' || route.tab === 'ho-so' || route.tab === 'tro-giup' ? route.tab : 'khoa-hoc';
   const extra = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       <SettingsButton session={session} prefs={prefs} onSaved={setPrefs} />
-      <NoticeBell session={session} onGo={(n) => pick(n.kind === 'support' ? 'tro-giup' : 'doanh-trai')} />
+      <NoticeBell session={session} onGo={(n) => pick(n.kind === 'support' ? 'tro-giup' : n.kind === 'exam' ? 'ky-thi' : n.kind === 'message' ? 'tin-nhan' : 'chien-dich')} />
     </View>
   );
-  const look = home.data?.look;
-  const avatar = <FramedAvatar name={session.user.full_name} uri={session.user.avatar_url} size={34} frame={look?.frame} preset={look?.avatar} flag={look?.flag} testID="top-framed-avatar" />;
-  const active: SagaTab | null = NAV.some((it) => it.id === route.tab) ? route.tab : route.tab === 'luyen-binh' || route.tab === 'ho-so' || route.tab === 'cua-hang' || route.tab === 'giao-dien' ? 'doanh-trai' : route.tab === 'nhap-vai' ? 'chien-dich' : null;
-  const navItems = needClass || gated ? [] : NAV;
-  // trang Lớp học khi đã ở trong lớp (Đổi lớp) vẫn có thanh dưới đáy để quay về; chưa vào lớp thì điện thoại dùng thanh gọn (logo, Hồ sơ, Đăng xuất)
-  const tabBar = !needClass && route.v === null && !NO_TABBAR.includes(route.tab) && navItems.length > 0;
+
+  const equippedOutfit = home.data?.equipment?.outfit ?? null;
+  const topAvatar = home.data?.look?.frame || home.data?.look?.avatar ? <FramedAvatar name={session.user.full_name} uri={session.user.avatar_url} size={34} frame={home.data.look.frame} preset={home.data.look.avatar} flag={home.data.look.flag} outfit={equippedOutfit} testID="top-framed-avatar" />
+    : <FramedAvatar name={session.user.full_name} uri={session.user.avatar_url} size={34} flag={home.data?.look?.flag} outfit={equippedOutfit} testID="top-framed-avatar" />;
+  const profAvatar = <FramedAvatar name={session.user.full_name} uri={session.user.avatar_url} size={56} frame={home.data?.look?.frame} preset={home.data?.look?.avatar} flag={home.data?.look?.flag} outfit={equippedOutfit} testID="profile-framed-avatar" />;
+  const profExtra = <ProfileLook session={session} onChanged={home.reload} />;
 
   return (
-    <ThemeContext.Provider value={{ c: palette, dark: bt.dark }}>
-    <BtProvider value={bt}>
+    <ThemeContext.Provider value={{ c: STUDENT_PALETTE, dark: false }}>
     <AdminUiContext.Provider value={false}>
-      <View style={{ flex: 1, backgroundColor: bt.bg }} testID="student-app">
-        {embed ? <View style={{ flex: 1, minHeight: 0, backgroundColor: bt.bg }} testID="student-embed">{body}</View> : (
-          <StudentWorkspace session={session} nav={navItems} active={active} onSelect={pick} home={home.data} extra={extra} avatar={avatar}
-            onProfile={() => pick('ho-so')} tabBar={tabBar} phoneBar={needClass} schoolName={profile.data?.school?.name}>
-            {body}
-          </StudentWorkspace>
+      <View style={{ flex: 1 }} testID="student-app">
+        {embed ? <View style={{ flex: 1, minHeight: 0, backgroundColor: c.giay }} testID="student-embed">{body}</View> : (
+          route.tab === 'trang-chu' ? (
+            <HallLandingScreen
+              session={session}
+              home={home.data}
+              loading={home.loading}
+              error={home.error}
+              onRetry={home.reload}
+              classId={cls?.id ?? (myClasses.data ?? []).find((k) => k.is_active)?.id ?? null}
+              className={cls?.name ?? (myClasses.data ?? []).find((k) => k.is_active)?.name ?? null}
+              schoolName={profile.data?.school?.name}
+              avatar={topAvatar}
+              profileAvatar={profAvatar}
+              profileExtra={profExtra}
+              onPlay={() => pick('bang-dieu-khien')}
+            />
+          ) : (
+            <StudentWorkspace session={session} nav={navItems} active={route.tab === 'lop-hoc' ? 'chien-dich' : route.tab} onSelect={pick} onHome={() => pick('trang-chu')}
+              onDashboard={() => pick('bang-dieu-khien')} onCourses={openCourses} onAsk={() => pick('hoi')} onProfilePage={() => pick('ho-so')} onHelp={() => pick('tro-giup')} primaryActive={primaryActive} showSubNav={showSubNav}
+              home={home.data}
+              avatar={topAvatar}
+              profileAvatar={profAvatar}
+              profileExtra={profExtra}
+              roleLine={home.data?.look?.title ? <TitleBadge title={home.data.look.title} testID="top-title" /> : undefined} schoolName={profile.data?.school?.name} extra={extra}>
+              {body}
+            </StudentWorkspace>
+          )
         )}
         {levelUp && !reward ? (
-          <Sheet open onClose={() => setLevelUp(null)} title={`Lên cấp ${levelUp.level}`} subtitle={levelUp.title || undefined} footer={<BtButton title="Tiếp tục" full onPress={() => setLevelUp(null)} testID="level-up-close" />}>
+          <Sheet open onClose={() => setLevelUp(null)} title={`Lên cấp ${levelUp.level}`} subtitle={levelUp.title || undefined} footer={<Btn title="Tiếp tục" tone="son" full onPress={() => setLevelUp(null)} testID="level-up-close" />}>
             <View style={{ alignItems: 'center', gap: 8 }} testID="level-up">
-              <View style={{ width: 88, height: 88, borderRadius: 18, backgroundColor: bt.goldSoft, alignItems: 'center', justifyContent: 'center' }}>
-                <Txt f="serifBold" size={44} color={bt.accent}>{levelUp.level}</Txt>
+              <View style={{ width: 88, height: 88, borderRadius: 16, backgroundColor: c.sonNhat, alignItems: 'center', justifyContent: 'center' }}>
+                <Txt f="displayHeavy" size={44} color={c.son}>{levelUp.level}</Txt>
               </View>
-              <Txt size={15} color={bt.ink} center>Chúc mừng em đã lên cấp {levelUp.level}{levelUp.title ? ` – ${levelUp.title}` : ''}.</Txt>
-              {home.data ? <Txt size={13} color={bt.muted} center>Tổng kinh nghiệm: {num(home.data.hud.xp)} KN</Txt> : null}
+              <Txt size={15} center>Chúc mừng em đã lên cấp {levelUp.level}{levelUp.title ? ` – ${levelUp.title}` : ''}.</Txt>
+              {home.data ? <Txt size={13} color={c.muc2} center>Tổng điểm kinh nghiệm: {num(home.data.hud.xp)}</Txt> : null}
             </View>
           </Sheet>
-        ) : null}
-        {account ? (
-          <ProfileSheet onClose={() => setAccount(false)} load={() => authApi.getProfile(session.token)} save={(patch: ProfilePatch) => authApi.updateProfile(session.token, patch)}
-            upload={(img: { data: string }) => authApi.uploadAvatar(session.token, img)} onSaved={session.updateUser}>
-            <BtButton title="Đổi mật khẩu" icon={KeyRound} tone="ghost" onPress={() => { setAccount(false); session.changePassword(); }} testID="account-password" />
-            <BtButton title="Đăng xuất" icon={LogOut} tone="muted" onPress={() => { setAccount(false); session.logout(); }} testID="account-logout" />
-          </ProfileSheet>
         ) : null}
         {cite ? <DetailSheet session={session} type={cite.type} id={cite.id} onClose={() => setCite(null)} onOpen={(type, id) => setCite({ type, id })} /> : null}
       </View>
     </AdminUiContext.Provider>
-    </BtProvider>
     </ThemeContext.Provider>
   );
 };

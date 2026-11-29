@@ -339,7 +339,12 @@ export const Skeleton: React.FC<{ height?: number; width?: ViewStyle['width']; r
     loop.start();
     return () => loop.stop();
   }, [v]);
-  return <Animated.View accessibilityElementsHidden importantForAccessibility="no" style={[{ height, width, borderRadius: radius, backgroundColor: c.giay2, opacity: v }, style]} />;
+  return (
+    <Animated.View
+      {...(Platform.OS === 'web' ? ({ 'aria-hidden': true } as object) : { accessibilityElementsHidden: true, importantForAccessibility: 'no' as const })}
+      style={[{ height, width, borderRadius: radius, backgroundColor: c.giay2, opacity: v }, style]}
+    />
+  );
 };
 
 export const EmptyState: React.FC<{ mood?: MascotMood; title: string; text?: string; action?: React.ReactNode }> = ({ mood = 'thinking', title, text, action }) => {
@@ -434,12 +439,11 @@ export const Avatar: React.FC<{ name: string; size?: number; uri?: string | null
   const [failed, setFailed] = useState<string | null>(null);
   const src = uri ? (uri.startsWith('/') ? `${API_BASE_URL}${uri}` : uri) : null;
   if (src && failed !== src) {
-    return <Image source={{ uri: src }} onError={() => setFailed(src)} accessibilityLabel={`Ảnh đại diện của ${name}`} accessibilityIgnoresInvertColors style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: avatarColor(name) }} />;
+    return <Image source={{ uri: src }} onError={() => setFailed(src)} accessibilityLabel={`Ảnh đại diện của ${name}`} {...(Platform.OS === 'web' ? {} : { accessibilityIgnoresInvertColors: true })} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: avatarColor(name) }} />;
   }
   return (
     <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
+      {...(Platform.OS === 'web' ? ({ 'aria-hidden': true } as object) : { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const })}
       style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: avatarColor(name), alignItems: 'center', justifyContent: 'center' }}
     >
       <Txt f="display" size={size * 0.4} color="#ffffff">
@@ -613,10 +617,10 @@ const SheetPanel: React.FC<Omit<SheetProps, 'open'>> = ({ onClose, title, subtit
   const centered = width >= 680;
   return (
     <View style={[s.backdrop, { justifyContent: centered ? 'center' : 'flex-end', padding: centered ? 24 : 0 }]}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={persistent ? undefined : onClose} accessible={false} importantForAccessibility="no" />
+      <Pressable style={StyleSheet.absoluteFill} onPress={persistent ? undefined : onClose} accessible={false} {...(Platform.OS === 'web' ? {} : { importantForAccessibility: 'no' as const })} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ width: '100%', alignItems: 'center' }}>
         <View
-          accessibilityViewIsModal
+          {...(Platform.OS === 'web' ? {} : { accessibilityViewIsModal: true })}
           aria-modal
           role="dialog"
           aria-label={title}

@@ -1592,46 +1592,22 @@ Sửa tiếp cùng ngày (3 ý): (1) **Phân công lớp chỉ phân công giáo
 
 Người dùng: "giao diện hiện giờ quá xấu… làm na ná Duolingo, mang đậm tính tự tôn dân tộc, bản sắc Việt Nam" (kèm ảnh mẫu nhân vật chibi trang phục Việt, bảng xếp hạng sân khấu); chọn chỉ tham khảo – tự vẽ mới, làm lại toàn bộ trang học sinh, đường đi kiểu Duolingo (bản đồ gốc mở bằng "Xem bản đồ"), giữ dải nút trên cùng (điện thoại có thanh mục dưới đáy). Đã làm: bảng màu giấy dó – đỏ son – vàng – xanh tre, nút / thẻ khối dày, 7 nhân vật chibi + trống đồng + 3 cảnh nền + phông sân khấu tự vẽ (`StudentArt.tsx`), thanh đầu và dải nút có huy hiệu màu, thanh mục dưới đáy trên điện thoại (`StudentWorkspace.tsx`), danh sách lớp có biển lớp kiểu hoành phi (`StudentClasses.tsx`), lộ trình uốn lượn cả ba phần trên trang chủ + bảng chặng ngay trên trang, trang Hành trình hai kiểu xem Lộ trình / Bản đồ gốc (`SagaHome.tsx`), bảng vàng sân khấu (`StudentHall.tsx`), nút đáp án khối (`SagaKit.tsx`). Không đổi API / cơ sở dữ liệu (không migration). Chi tiết `docs/GIAO_DIEN_HOC_SINH.md`.
 
-## Trang học sinh: bỏ 5 mục, thanh đầu chữ có menu Trang chủ, sảnh nền giấy (25/11/2026)
+## main thay bằng nhánh feat/giao_dien_hs_than_thien (29/11/2026)
 
-- Theo yêu cầu: bỏ Câu hỏi ôn tập, Kỳ thi, Tư liệu, Bộ thẻ, Tin nhắn của trang học sinh (xóa `SagaExtras.tsx`, `StudentInbox`, `StudentExams`; API / dữ liệu giữ nguyên vì giáo viên, quản trị trường dùng chung). Thanh đầu chỉ có chữ như trang chủ công khai, mục Trang chủ có menu sổ xuống các phần của sảnh; điện thoại dùng nút menu thay thanh mục dưới đáy. Sảnh dùng nền giấy, hoa văn, dải mây vàng và tiêu đề của trang chủ công khai, bỏ nền tím đỏ và sân khấu cam đỏ. Không migration. Chi tiết `docs/GIAO_DIEN_HOC_SINH.md`.
+Người dùng: "lấy nhánh feat/giao_dien_hs_than_thien bỏ vô nhánh fuctionlist và lên main; AI Gemma E4B bỏ đi; nhánh feat/giao_dien_hs_than_thien có bao nhiêu thì bỏ vô hết, nhánh main và fuctionlist có gì thì bỏ hết".
 
-## Trang học sinh "Binh thư Sát Thát": chiến dịch theo khối, vòng 5 bước, Chợ phiên, bốn giao diện (25–26/11/2026)
-
-- Theo bản vẽ 15 màn người dùng gửi: năm mục Doanh trại · Chiến dịch · Binh thư · Tiểu Tướng · Bảng vàng (điện thoại: thanh dưới đáy; máy tính: thanh đầu chữ, hai cột); bỏ sảnh mở đầu; thế giới khối 3D giữ làm phần thêm.
-- Máy chủ: chiến dịch theo khối 6–9 (khóa theo khối của lớp), vòng 5 bước (Quân lệnh → Thám sử nhặt thẻ → Hội đồng quân sự → Xuất trận → Sử quan so sánh với lịch sử), trận hội đồng mới (`council.ts`), Gợi ý chiến thuật, KN / vàng theo bảng "Cách kiếm", mốc chuỗi ngày, Khoa bảng theo khối, Chợ phiên Thăng Long (khung, cờ hiệu, giao diện, vật phẩm giới hạn tuần), bảng tuần so với tuần trước, nhiệm vụ ngày mới. Migration 083 (5 chặng mới, 30 câu, `hk_saga_grades` có RLS).
-- Giao diện: viết lại `StudentApp`, `StudentWorkspace`, `StudentDesign`, `SagaHome`, `SagaLearn`, `SagaLook`; mới `SagaAsk`; xóa `StudentHall`, `SagaRail`, `lib/scholar-rank.ts`. Bốn giao diện màu (có giao diện tối) kiểm thử tương phản tự động.
-- Kiểm tra: kiểm thử máy chủ (saga, world, migrations…), 223 kiểm thử giao diện, typecheck, bản xuất web chạy trên trình duyệt cũ, chạy thử cả vòng 5 bước trên trình duyệt ở 390 px và 1366 px. Chi tiết `docs/GIAO_DIEN_HOC_SINH.md`, `docs/HANH_TRINH_DONG_A.md`.
-- 26/11/2026 (người dùng gửi ảnh Doanh trại và trang LỚP HỌC, chọn "Lớp học trước, rồi Doanh trại"): đăng nhập xong mở trang Lớp học trước, VÀO LỚP → Doanh trại; liên kết Đổi lớp ở Doanh trại; thanh gọn cho trang Lớp học trên điện thoại; sửa cảnh báo `transform-origin` của hình trống đồng ở trang đăng nhập (chỉ hiện ở bản chạy thử). Không migration.
-- 26/11/2026 (đối chiếu lại bản vẽ khi người dùng bảo "tiếp tục"): màn 10 xếp dòng thời gian (đặt từng thẻ, chấm từng lần, gợi ý sớm / muộn hơn), ôn giãn cách "ôn lại sau 3 ngày" (migration 084), thẻ Binh thư ở Hội đồng, thanh KN ở Doanh trại, huy hiệu chưa có ở Bảng vàng, thẻ danh tướng nổi bật ở Binh thư, sửa tương phản của hàng "còn khóa". Vật phẩm "Đổi tướng hiệu" làm ở dòng dưới.
-- 27/11/2026 (người dùng chọn "lần đầu miễn phí"): vật phẩm **"Đổi tướng hiệu"** 100 vàng ở Chợ phiên – đặt biệt danh lần đầu miễn phí, đổi lại cần 1 lượt (máy chủ trừ lượt khi lưu hồ sơ, giữ tối đa 1 lượt, 1 lượt / tuần); hồ sơ khóa ô biệt danh khi hết lượt. Không migration (lượt lưu ở `hk_players.buffs`). Kiểm thử máy chủ mới trong `saga.spec.ts`; đã bấm thử cả luồng trên trình duyệt 390 px.
-
-## Trang chủ công khai: khung đầu trang là cảnh Hoàng thành (26/11/2026)
-
-- Người dùng gửi ảnh khung đầu trang chủ (ảnh bìa chiến trận) và ảnh cảnh mở đầu của nhánh `feat/giao_dien_hs_than_thien`, yêu cầu "chỉ lấy ảnh 2, nội dung caption để lại": khung đầu trang (`HeroSection` trong `components/home.tsx`) bỏ ảnh bìa điện ảnh, thay bằng cảnh của nhánh đó – trời xanh, Hoàng thành Thăng Long trên sân gạch vàng, Vua Trần và Trần Hưng Đạo (ảnh `assets/student-hall/*` qua `HALL_ART`), biển gỗ VÀO CHƠI (mở `/portal` như nút Vào học ngay), mây xoáy hai góc (`CourtBackdrop`, `CornerSwirls` trong `components/art.tsx`). Chữ giữ nguyên: tiêu đề Hào Khí Đông A, lời giới thiệu, ba mốc năm 1258 / 1285 / 1288; vì nền trời sáng nên chữ đổi sang màu mực nâu đậm + đỏ son đậm (`HeroTitle ink`), logo thanh đầu dùng chữ tối khi ở đầu trang. Khung vừa một màn hình (nhân vật co theo chiều cao, ba mốc năm luôn thấy được), điện thoại để hai nhân vật hai bên lầu giữa và biển VÀO CHƠI bên dưới. Ảnh bìa điện ảnh vẫn dùng ở lời mời cuối trang và trang đăng nhập. Không đổi API, cơ sở dữ liệu.
-- 27/11/2026 (người dùng gửi ảnh từng chỗ sửa trên trang chủ và ảnh các khối của nhánh `feat/giao_dien_hs_than_thien`):
-  1. Dưới "Chín màn chiến dịch" thêm "Muốn làm Trạng nguyên?" (ba cách học, ảnh `feature-*.png`; chữ sửa theo trò chơi hiện tại – chiến dịch Khối 6–9).
-  2. Dưới "Nơi học sinh khám phá lịch sử" thêm khu "Bậc danh hiệu (5) / Nhân vật thời Trần (9)" (nền chuyển sắc xanh – tím – đỏ, tự chuyển 6 giây) và sân khấu Bảng vàng. Trang công khai không có phiên nên bảng là **ví dụ** (biệt danh minh họa, ba nút Tuần / Tháng / Từ đầu), có nút vào học; không thêm API xếp hạng công khai. Điều kiện danh hiệu theo luật hiện tại (xong Khối 6 → Thái học sinh … Khối 9 + đủ sao → Trạng nguyên).
-  3. "Ba lần kháng chiến": ba bản đồ Wikipedia thay bằng tranh vẽ lại người dùng gửi (`assets/ban-do-minh-hoa-1..3.jpg`, ghi chú "không theo tỉ lệ"); trang học sinh giữ bản đồ gốc (có ghim vị trí chặng).
-  4. "Các vị vua thời Trần": xóa lưới ảnh tượng / phù điêu (cùng `hero-gallery.tsx`, `hero-photo.tsx`, `lore-chip.tsx`, `constants/hero-photos.ts`, `assets/hero-photos/`), thay bằng khu "Nhân vật thời Trần" với ảnh chibi. Tiểu sử lấy `HERO_PROFILE` (đã đối chiếu Wikipedia) thay vì lời cũ của nhánh (nhánh ghi Trần Nhân Tông triệu tập Diên Hồng năm 1284 – Wikipedia ghi Thượng hoàng Thánh Tông, đầu 1285; vài câu trích chưa tìm được nguồn nên bỏ). Đã bỏ `HALL_CHARACTERS` không còn dùng trong `HallMedia.ts`.
-  5. Nền khung video là tranh bàn kế trận Bạch Đằng (nền khối "Hướng dẫn cách chơi" của nhánh) phủ lớp tối.
-  6. Lời mời cuối trang dùng tranh pixel Bạch Đằng người dùng gửi (`assets/loi-moi-bach-dang.jpg`) thay ảnh bìa điện ảnh.
-  Ảnh người dùng gửi (PNG 2–3 MB) chuyển JPEG chất lượng 84 (0,4–0,7 MB). Ảnh nặng của các khối mới chỉ nạp khi khối sắp vào màn hình. Ảnh 15 (gửi lại sau): xem dòng "đợt 3" bên dưới.
-- 27/11/2026 (đợt 2, người dùng gửi ảnh khối "Các vị vua thời Trần" và khu trưng bày + Bảng vàng):
-  1. Xóa hẳn khối "Các vị vua thời Trần" (thẻ Nhân vật thời Trần của khu trưng bày đã có đủ 9 nhân vật).
-  2. Khu trưng bày và sân khấu Bảng vàng đổi sang tông màu logo (xanh mực, đỏ cờ, vàng mặt trời, giấy kem). Bảng vàng có rèm đỏ cờ viền vàng: khép sẵn, mở khi sân khấu vào màn hình, khép rồi mở lại khi đổi Tuần / Tháng / Từ đầu; đèn lồng đung đưa. Khu nhân vật: nhân vật / bậc vừa chọn hiện ra (mờ → rõ, nổi lên), hoa văn trống đồng xoay chậm, quầng sáng thở và đốm sao lấp lánh. Mọi chuyển động đứng yên khi bật giảm chuyển động, vòng lặp dừng khi khối ra khỏi màn hình.
-  3. Thanh điều hướng: "Danh tướng" cuộn tới khu trưng bày (neo `danh-tuong` dời sang đây) và mở sẵn thẻ Nhân vật thời Trần; thứ tự menu và chân trang đổi theo thứ tự trên trang (Tính năng, Danh tướng, Kháng chiến, Cách hoạt động, Câu hỏi thường gặp). Đã bấm thử từng mục ở 1440 px và 390 px: mép trên khối dừng ở 88 px (ngay dưới thanh điều hướng), mục đang xem sáng đúng.
-- 27/11/2026 (đợt 3, người dùng gửi lại ảnh 15): thêm thư viện tranh "THƯ VIỆN – Sống động & sáng tạo" của sảnh nhánh ngay sau "Lời ông cha còn vang mãi" (`GallerySection` trong `components/home-hall.tsx`): tiêu đề bên trái, lưới 10 tranh 5 × 2 (điện thoại 2 cột), tranh tự trượt đổi chỗ mỗi 3,2 giây – dừng khi rê chuột lên lưới, khi khối ra khỏi màn hình hoặc bật giảm chuyển động; chỉ để xem, không mở chi tiết; ảnh nạp khi sắp cuộn tới. Đã kiểm tra ở 1440, 768, 390 px.
-- 27/11/2026 (đợt 4, người dùng: "cho hiệu ứng chia này ra"): giữa khu trưng bày và sân khấu Bảng vàng thêm dải mây vàng `CloudPair` như các chỗ nối khác của trang (mây trôi, đổi dáng, ánh sáng lướt; đứng yên khi giảm chuyển động); đáy khu trưng bày chuyển dần về màu nền sân khấu (`SHOWCASE_EDGE` = xanh mực đậm) để dải mây nối liền hai bên.
-- 27/11/2026 (người dùng bảo "tiếp tục"): rà toàn trang chủ ở 1440 px và 390 px (cuộn hết trang, không cuộn ngang, không lỗi console). Giảm dung lượng ảnh của bộ minh họa `assets/student-hall` (bản gốc cỡ lớn vẫn ở `assets/`): 7 tranh thư viện thu về rộng 728 px, 5 tranh danh hiệu nén lại (giữ kích thước), 9 ảnh chibi thu về cao 720 px (đủ cho cỡ lớn nhất ở đầu trang trên màn hình độ phân giải gấp đôi; trang học sinh chỉ dùng ô nhỏ) – 21 tệp từ 10,5 MB còn 4,6 MB; ảnh tải khi cuộn hết trang chủ từ 9,4 MB còn 5,7 MB, hai nhân vật ở khung đầu trang từ 1,3 MB còn 0,6 MB. Không đổi mã.
-
-## Tiểu Tướng dùng Gemma 4 trên GPU máy giáo viên, bật suy nghĩ (27–28/11/2026)
-
-Người dùng: "phần AI chuyển qua sử dụng model Gemma 4 4B chạy trên local, dùng kỹ thuật prompt tạo rule cho chatbot, bật thinking, thay cho cách dùng API hiện tại"; chọn cài Ollama giúp, mô hình ở ổ D, suy nghĩ hiện thu gọn dưới câu trả lời, "dùng chính GPU trên máy để chạy Gemma, máy tôi chưa chạy thì dùng phương án API cũ".
-
-- Đã cài Ollama 0.40.18 và `gemma4:e4b` (Q4_K_M, 6,6 GB) ở `D:\ollama\models`; chạy 100 % trên RTX 4050 6 GB.
-- Máy chủ: `GemmaClient` (trực tiếp hoặc người nhận việc `npm run gemma:worker`), bộ quy tắc `gemma-rules.ts`, Gemma viết lại câu trả lời của NLP Python có trích dẫn, công cụ giáo viên và Kiểm tra kết nối dùng Gemma khi có; phương án cũ giữ nguyên làm dự phòng; migration 085 lưu phần suy nghĩ.
-- Giao diện: "Tiểu Tướng đã suy nghĩ N giây" thu gọn dưới câu trả lời (giáo viên + học sinh), đếm giây khi chờ, lời gọi AI chờ 120 giây.
-- Thử trên mô hình thật: định dạng + trích dẫn đúng, từ chối câu ngoài phạm vi / chèn lệnh, nhập vai xưng "ta"; mô hình đã nóng thì 10–14 giây mỗi câu (suy nghĩ 6–10 giây).
-- Việc của người dùng: đặt `GEMMA_WORKER_KEY` trên Render, chạy `npm run gemma:worker` trên máy có GPU (xem `docs/AI_GEMMA_CUC_BO.md`).
-- Giới hạn: người nhận việc làm từng câu một – cả lớp cùng hỏi thì phần lớn câu dùng phương án cũ; máy giáo viên tắt / ngủ thì cũng vậy.
+- Mã nguồn = nhánh `feat/giao_dien_hs_than_thien` (268911c). Mã của main sau 24/11 đã bỏ, vẫn còn trong lịch sử Git (commit gộp có cả hai nhánh làm cha):
+  - trang học sinh "Binh thư Sát Thát";
+  - các sửa trang chủ 26–27/11;
+  - Đổi tướng hiệu;
+  - Gemma 4 trên GPU máy giáo viên, bỏ giới hạn lượt khi dùng Gemma.
+- Migration:
+  - Supabase đã chạy 083–085 của main nên ba tệp đó giữ nguyên.
+  - Bốn migration của nhánh đổi số 083–086 → 086–089.
+  - `090_tro_ve_noi_dung_nhanh_giao_dien_hs.sql` đưa dữ liệu nội dung mà 083 của main đã đổi về trạng thái nhánh dùng, không xóa dòng: 5 chặng theo khối về bản nháp, thứ tự 13 chặng như 066, bỏ trận hội đồng ở 3 chặng, 13 câu trở lại luyện tập, nhiệm vụ ngày như 021 + 089.
+- Thử trên bản sao cơ sở dữ liệu đã chạy 001–085 của main (giống Supabase):
+  - trình chạy migration nhận 086–090, `schema_version` 90;
+  - API học sinh trả 3 phần với 3 + 6 + 4 chặng, giữ tiến độ cũ;
+  - 6 nhiệm vụ ngày và 5 nhiệm vụ tuần;
+  - trang học sinh mở bình thường, không lỗi console.
+- Gemma trên máy giáo viên: đã tắt tác vụ tự chạy "DongA Gemma 4". Ollama, mô hình và biến `GEMMA_WORKER_KEY` trên Render còn đó; mã mới không dùng tới.

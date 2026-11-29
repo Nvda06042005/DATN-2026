@@ -48,6 +48,17 @@
       ],
       "expo-video",
       "expo-secure-store"
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "d627289c-c4c5-4994-8e08-5dbe14620158"
+      }
+    },
+    "owner": "nguyenvuducanh1104"
   }
 }

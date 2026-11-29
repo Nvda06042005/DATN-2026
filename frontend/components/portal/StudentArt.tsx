@@ -7,8 +7,12 @@
  * Không dùng màu vàng hoàng bào cho áo Trạng nguyên (màu dành cho vua); áo đỏ son, đai vàng chỉ là cách điệu.
  */
 import React from 'react';
-import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+
+const HIDDEN_A11Y = Platform.OS === 'web'
+  ? ({ 'aria-hidden': true } as object)
+  : { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
 
 export type Gender = 'nam' | 'nu';
 
@@ -110,14 +114,14 @@ export function scholarG(key: string, rank: number, gender: Gender, x: number, y
 
 /** Một nhân vật đứng riêng (trang trí; nhãn trợ năng nằm ở thẻ chứa) */
 export const Scholar: React.FC<{ rank: number; gender?: Gender; size?: number; flip?: boolean }> = ({ rank, gender = 'nam', size = 120, flip = false }) => (
-  <Svg width={size} height={(size * 4) / 3} viewBox="0 0 120 160" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+  <Svg width={size} height={(size * 4) / 3} viewBox="0 0 120 160" {...HIDDEN_A11Y}>
     {scholarG('s', rank, gender, 60, 160, 1, flip)}
   </Svg>
 );
 
 /** Cặp nhân vật nam – nữ cùng một bậc (thẻ thang danh hiệu, bục bảng vàng) */
 export const ScholarPair: React.FC<{ rank: number; size?: number }> = ({ rank, size = 150 }) => (
-  <Svg width={size} height={(size * 160) / 224} viewBox="0 0 224 160" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+  <Svg width={size} height={(size * 160) / 224} viewBox="0 0 224 160" {...HIDDEN_A11Y}>
     {scholarG('a', rank, 'nam', 62, 160, 1)}
     {scholarG('b', rank, 'nu', 162, 160, 1, true)}
   </Svg>
@@ -168,7 +172,7 @@ export const PalaceScene: React.FC<{ style?: StyleProp<ViewStyle> }> = ({ style 
     </G>
   );
   return (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={style}>
+    <View pointerEvents="none" {...HIDDEN_A11Y} style={style}>
       <Svg width="100%" height="100%" viewBox="0 0 1200 520" preserveAspectRatio="xMidYMax slice">
         <Defs>
           <LinearGradient id="hallSky" x1="0" y1="0" x2="0" y2="1">
@@ -367,7 +371,7 @@ function sceneBody(rank: number): React.ReactElement {
 
 /** Tranh của một bậc danh hiệu (khung 400 × 250, cắt phủ khung chứa) */
 export const RankScene: React.FC<{ rank: number; style?: StyleProp<ViewStyle> }> = ({ rank, style }) => (
-  <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={style}>
+  <View pointerEvents="none" {...HIDDEN_A11Y} style={style}>
     <Svg width="100%" height="100%" viewBox="0 0 400 250" preserveAspectRatio="xMidYMid slice">
       <Defs>
         <RadialGradient id="sceneLamp" cx="50%" cy="50%" r="50%">
@@ -508,7 +512,7 @@ export function chibiG(key: string, kind: ChibiKind, x: number, y: number, s = 1
 
 /** Một nhân vật Sắc Việt đứng riêng (trang trí; nhãn trợ năng nằm ở thẻ chứa) */
 export const Chibi: React.FC<{ kind: ChibiKind; size?: number; flip?: boolean }> = ({ kind, size = 110, flip = false }) => (
-  <Svg width={size} height={(size * 168) / 120} viewBox="0 -8 120 168" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+  <Svg width={size} height={(size * 168) / 120} viewBox="0 -8 120 168" {...HIDDEN_A11Y}>
     {chibiG('c', kind, 60, 160, 1, flip)}
   </Svg>
 );
@@ -520,7 +524,7 @@ export const DrumSun: React.FC<{ size?: number; color?: string; opacity?: number
     return `M${50 + Math.cos(a - 0.09) * 9} ${50 + Math.sin(a - 0.09) * 9} L${50 + Math.cos(b) * 20} ${50 + Math.sin(b) * 20} L${50 + Math.cos(a + 0.09) * 9} ${50 + Math.sin(a + 0.09) * 9} Z`;
   }).join(' ');
   return (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={style}>
+    <View pointerEvents="none" {...HIDDEN_A11Y} style={style}>
       <Svg width={size} height={size} viewBox="0 0 100 100" opacity={opacity}>
         <Circle cx={50} cy={50} r={8} fill={color} />
         <Path d={rays} fill={color} />
@@ -614,7 +618,7 @@ const sceneParts = (kind: VnSceneKind): React.ReactElement => {
 
 /** `fade`: màu nền phía dưới – phần đáy cảnh mờ dần vào màu đó (dải cảnh đầu lộ trình) */
 export const VnScene: React.FC<{ kind: VnSceneKind; style?: StyleProp<ViewStyle>; align?: 'xMidYMax' | 'xMinYMax' | 'xMaxYMax'; fade?: string }> = ({ kind, style, align = 'xMidYMax', fade }) => (
-  <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={style}>
+  <View pointerEvents="none" {...HIDDEN_A11Y} style={style}>
     <Svg width="100%" height="100%" viewBox="0 0 1200 420" preserveAspectRatio={`${align} slice`}>
       <Defs>
         <LinearGradient id={`vnSky-${kind}`} x1="0" y1="0" x2="0" y2="1">
@@ -638,7 +642,7 @@ export const VnScene: React.FC<{ kind: VnSceneKind; style?: StyleProp<ViewStyle>
 
 /** Phông sân khấu cho bảng xếp hạng: tường cam son, rèm đỏ hai bên, đèn lồng treo, sàn gỗ (tự vẽ) */
 export const StageBackdrop: React.FC<{ style?: StyleProp<ViewStyle> }> = ({ style }) => (
-  <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={style}>
+  <View pointerEvents="none" {...HIDDEN_A11Y} style={style}>
     <Svg width="100%" height="100%" viewBox="0 0 1200 600" preserveAspectRatio="none">
       <Defs>
         <LinearGradient id="stageWall" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#d9532e" /><Stop offset="1" stopColor="#ee8a4a" /></LinearGradient>
