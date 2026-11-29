@@ -15,7 +15,9 @@ test('trang học sinh: khung game riêng giữ các mục học tập, điều 
   const app = read('components', 'portal', 'StudentApp.tsx');
   assert.match(read('app', 'hoc-sinh.tsx'), /<StudentApp session=\{session\} \/>/);
   assert.match(app, /usePortalTab<SagaTab>\(embed \? 'chien-dich' : 'trang-chu', TABS\)/);
-  for (const [id, label] of [['chien-dich', 'Chiến dịch'], ['nhap-vai', 'Nhập vai'], ['cau-hoi', 'Câu hỏi ôn tập'], ['tu-lieu', 'Tư liệu'], ['bo-the', 'Bộ thẻ'], ['hoi', 'Hỏi Tiểu Tướng'], ['tro-giup', 'Trợ giúp']]) assert.ok(app.includes(`{ id: '${id}', label: '${label}'`), id);
+  for (const [id, label] of [['chien-dich', 'Học'], ['nhiem-vu', 'Nhiệm vụ'], ['cua-hang', 'Cửa hàng'], ['cau-hoi', 'Câu hỏi ôn tập'], ['tu-lieu', 'Tư liệu'], ['bo-the', 'Bộ thẻ'], ['tin-nhan', 'Tin nhắn']]) assert.ok(app.includes(`{ id: '${id}', label: '${label}'`), id);
+  for (const topId of ['hoi', 'ho-so', 'tro-giup']) assert.ok(!app.includes(`{ id: '${topId}', label:`), topId);
+  assert.ok(!app.includes("id: 'nhap-vai'"));
   // 16/11/2026: xóa hẳn mục Khảo sát của trang học sinh; logo ở thanh đầu từng bỏ rồi khôi phục cùng ngày ("khôi phục header cho trang học sinh"), nút loa bỏ hẳn
   for (const gone of ["'khao-sat'", "label: 'Khảo sát'", '<SurveyCenter', 'ClipboardList']) assert.ok(!app.includes(gone), gone);
   assert.doesNotMatch(read('components', 'portal', 'SagaKit.tsx'), /'khao-sat'/);
@@ -30,7 +32,7 @@ test('trang học sinh: khung game riêng giữ các mục học tập, điều 
   for (const gone of ['RoundIcon', 'student-hud', 'ask-tieu-tuong', 'account-menu', 'PALETTES.dark']) assert.ok(!app.includes(gone), gone);
   // bước của chặng: học, luyện tập, nhập vai, trận đánh, tổng kết
   assert.match(app, /const STEPS: readonly SagaStep\[\] = \['hoc', 'luyen', 'kham-pha', 'tran', 'tong-ket'\];/);
-  for (const screen of ['HomeScreen', 'CampaignScreen', 'LessonScreen', 'PracticeScreen', 'ExploreScreen', 'BattleScreen', 'SummaryScreen', 'ReviewScreen', 'CollectionScreen', 'ArchiveScreen', 'RolePlayScreen']) assert.ok(app.includes(`<${screen} `), screen);
+  for (const screen of ['HomeScreen', 'CampaignScreen', 'LessonScreen', 'PracticeScreen', 'ExploreScreen', 'BattleScreen', 'SummaryScreen', 'ReviewScreen', 'CollectionScreen', 'ArchiveScreen', 'QuestsScreen', 'ShopScreen']) assert.ok(app.includes(`<${screen} `), screen);
   assert.match(app, /saga\.home\(session\.token\)/);
   // mỗi lần điều hướng là một màn mới chồng lên màn cũ: màn không còn được xem phải gỡ hết nội dung (game Phaser, đồng hồ, phím tắt, hộp thoại)
   assert.match(app, /const focused = useIsFocused\(\);/);
@@ -101,10 +103,10 @@ test('giao diện không giữ đáp án và không tự quyết định điểm
     assert.match(text, /saga\.act</, f);
     assert.doesNotMatch(text, /awardXp|addGold|localStorage/, f);
   }
-  // bản đồ: vị trí chặng theo tỉ lệ trên ảnh, ảnh nền do máy chủ cấu hình
+  // lộ trình 3 chiến dịch: tọa độ các chặng đặt theo tỉ lệ trên bản đồ chiến dịch; kho tư liệu giữ ảnh bản đồ lịch sử
   const home = read('components', 'portal', 'SagaHome.tsx');
-  assert.match(home, /st\.map_x \* cw, st\.map_y \* ch/);
-  assert.match(home, /source=\{mapSource\(map\)\}/);
+  assert.match(home, /st\.map_x, 0\.14, 0\.86/);
+  assert.match(read('components', 'portal', 'SagaExtras.tsx'), /source=\{mapSource\(m\)\}/);
 });
 
 test('trang giáo viên ẩn Hành trình học, Bộ đề và bỏ Trò chơi hóa', () => {
@@ -149,9 +151,10 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   // đợt 7: trang bản đồ = ba phần nối nhau khi cuộn, mỗi phần một bản đồ gốc kiểu sa bàn; Rồng Con đi trên bản đồ tới chặng đang học;
   // bỏ lộ trình uốn lượn, thẻ phần có ảnh thu nhỏ "Bản đồ bên dưới" và dòng ghi nguồn dưới bản đồ (ghi công ở trang Thông tin hình ảnh)
   const home = read('components', 'portal', 'SagaHome.tsx');
-  for (const id of ['home-units', 'map-caption', 'map-mascot', 'unit-continue', 'my-class']) assert.ok(home.includes(`testID="${id}"`), id);
-  // 17/11/2026: hòm báu trên bản đồ (máy chủ mở, thưởng một lần) và cột bên phải kiểu Duolingo (chỉ số, cấp độ, giải đấu tuần, nhiệm vụ hằng ngày có hòm báu)
-  assert.match(home, /testID=\{`map-chest-\$\{box\.key\}`\}/);
+  for (const id of ['home-units', 'duo-path', 'path-guide', 'unit-continue']) assert.ok(home.includes(`testID="${id}"`), id);
+  assert.ok(!home.includes('testID="my-class"'));
+  // 17/11/2026: hòm báu trên lộ trình (máy chủ mở, thưởng một lần) và cột bên phải (chỉ số, cấp độ, giải đấu tuần, nhiệm vụ hằng ngày có hòm báu)
+  assert.match(home, /testID=\{`path-chest-\$\{box\.key\}`\}/);
   assert.match(home, /open=\{\(\) => saga\.openChest\(session\.token, opening\.box\.key\)\}/);
   // 17/11/2026: hòm báu bí ẩn – màn mở rương kiểu game (chạm để mở, lóe sáng, tia sáng theo độ hiếm, phần thưởng bật ra, số vàng đếm lên, công bố tỉ lệ)
   const opening = read('components', 'portal', 'SagaChest.tsx');
@@ -191,15 +194,11 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   assert.match(read('components', 'portal', 'StudentWorkspace.tsx'), /avatar=\{profileAvatar\} extra=\{profileExtra\}/);
   for (const gone of ['unit-path', 'unit-map-toggle', 'join-class', 'join-code', 'join-submit']) assert.ok(!home.includes(`testID="${gone}"`), gone);
   assert.doesNotMatch(home, /testID="stage-table"|<DataTable columns=\{columns\} rows=\{view\.stages\}|testID="home-path"|'Kéo bản đồ ra'|const ClassStrip|mapOpen|const UnitPath|Bản đồ bên dưới|Vị trí các chặng do nhóm phát triển đánh dấu/);
-  assert.match(home, /testID=\{`saga-part-\$\{no\}`\}/);
-  assert.match(home, /testID=\{`unit-map-\$\{no\}`\}/);
+  assert.match(home, /testID=\{`path-part-\$\{no\}`\}/);
+  assert.match(home, /testID=\{`path-unit-\$\{no\}`\}/);
   assert.match(home, /const p1 = useLoad<CampaignView>\(session, \(t\) => saga\.campaign\(t, 1\), \[\]\);/);
   assert.match(home, /AccessibilityInfo\.isReduceMotionEnabled\(\)/);
-  // đợt 8: bản đồ không có thanh cuộn riêng ở cỡ mặc định (chỉ cuộn khi bấm phóng to); thẻ phần ở trang Chiến dịch không còn ảnh thu nhỏ bản đồ
-  assert.match(home, /const zi = chosen \?\? 0;/);
-  assert.match(home, /const viewH = baseH;/);
-  assert.doesNotMatch(home, /Math\.min\(ch, maxH\)|path-map-|const thumb = /);
-  assert.match(home, /testID=\{`path-go-\$\{camp\.campaign_no\}`\}/);
+  assert.doesNotMatch(home, /Xem bản đồ|path-go-|campaign-view-|Bản đồ gốc/);
   assert.match(home, /\{st\.order\}\. \{st\.title\}/);
   assert.match(read('components', 'portal', 'StudentApp.tsx'), /<CampaignScreen key="campaign" /);
   assert.match(read('constants', 'map-credits.ts'), /Chongquannguyenlan1\.svg/);
@@ -239,9 +238,14 @@ test('20/11/2026: sảnh học sinh cuộn dọc – mở đầu VÀO TRẬN, gi
   const order = ['<HallHero ', '<HallSteps ', '<HallCharacters ', '<HallBoard ', '<HallGallery ', '<HallTutorial ', '<HallFooter '].map((t) => landing.indexOf(t));
   assert.ok(order.every((at, k) => at > 0 && (k === 0 || at > order[k - 1])), String(order));
   for (const id of ['hall-landing', 'hall-anchor-bar', 'hall-hero', 'hall-play', 'hall-intro', 'hall-characters', 'hall-board', 'board-podium', 'board-list', 'hall-gallery', 'hall-tutorial', 'rank-ladder', 'rank-detail', 'hall-footer']) assert.ok(hall.includes(`testID="${id}"`), id);
-  // VÀO TRẬN chuyển sang không gian học tập 9 mục (chien-dich); bảng vàng dùng API bảng xếp hạng sẵn có (lớp / trường)
-  assert.match(read('components', 'portal', 'StudentApp.tsx'), /onPlay=\{\(\) => pick\('chien-dich'\)\}/);
-  assert.match(home, /scholarRank\(home\?\.campaigns\)/);
+  // VÀO CHƠI mở Bảng điều khiển; thanh đầu trang gồm 3 mục (Trang chủ · Bảng điều khiển · Khóa học của tôi); bảng vàng dùng API bảng xếp hạng sẵn có
+  const appSrc = read('components', 'portal', 'StudentApp.tsx');
+  assert.match(appSrc, /onPlay=\{\(\) => pick\('bang-dieu-khien'\)\}/);
+  assert.match(appSrc, /<StudentDashboard/);
+  const wsSrc = read('components', 'portal', 'StudentWorkspace.tsx');
+  for (const t of ["label: 'Trang chủ'", "label: 'Bảng điều khiển'", "label: 'Khóa học của tôi'", "label: 'Hỏi Tiểu Tướng'", "label: 'Hồ sơ của em'", "label: 'Trợ giúp'", 'testID="student-class-subnav"']) assert.ok(wsSrc.includes(t), t);
+  const dashSrc = read('components', 'portal', 'StudentDashboard.tsx');
+  assert.match(dashSrc, /scholarRank\(home\?\.campaigns\)/);
   assert.match(hall, /game\.leaderboard\(t, scope === 'class' \? \{ scope, period, class_id: classId \?\? undefined \} : \{ scope \}\)/);
   for (const f of [hall, art, rank]) assert.doesNotMatch(f, /localStorage|sessionStorage|awardXp|addGold|saga\.act|apiRequest/);
   // hình vẽ SVG tự làm: không tải ảnh ngoài; không dùng tên trang mẫu trên giao diện; áo Trạng nguyên đỏ son, không vàng hoàng bào
@@ -300,19 +304,190 @@ test('23/11/2026 "Sắc Việt": trang học sinh kiểu trò chơi học tập 
   // giữ dải nút trên cùng (không menu trái); điện thoại: thanh mục dưới đáy, nhiều hơn 5 mục thì 4 mục đầu + "Thêm" mở bảng ngay trong trang
   for (const id of ['student-bottom-tabs', 'student-nav-more', 'student-more']) assert.ok(shell.includes(`testID="${id}"`), id);
   assert.match(shell, /const bottom = nav\.length <= 5 \? nav : nav\.slice\(0, 4\);/);
-  // lộ trình: nút chặng theo trạng thái máy chủ, hòm báu giữa các chặng, nhân vật dẫn đường ở chặng đang chờ; bấm chặng mở bảng chặng ngay trên trang chủ;
-  // "Xem bản đồ" mở bản đồ gốc Wikipedia; trang Hành trình có hai kiểu xem Lộ trình / Bản đồ gốc
+  // lộ trình: nút chặng theo trạng thái máy chủ, hòm báu giữa các chặng, nhân vật dẫn đường ở chặng đang chờ; bấm chặng mở bảng chặng ngay trên trang chủ; đã bỏ nút và chế độ "Xem bản đồ" ở cả 3 phần
   for (const id of ['duo-path', 'path-guide']) assert.ok(home.includes(`testID="${id}"`), id);
   assert.match(home, /testID=\{`path-node-\$\{st\.code\}`\}/);
   assert.match(home, /testID=\{`path-chest-\$\{box\.key\}`\}/);
-  assert.match(home, /testID=\{`campaign-view-\$\{v\}`\}/);
   assert.match(home, /onPick=\{\(st\) => setSheet\(\{ id: st\.id, no: i \+ 1 \}\)\}/);
-  assert.match(home, /const toMap = \(no: number\): void => \{ campaignView = 'map';/);
-  // Chiến dịch (sau khi bấm VÀO TRẬN): lộ trình + cột phải → thang danh hiệu
-  const order = ['{units}{rail}', '<RankLadder '].map((t) => home.indexOf(t));
+  assert.doesNotMatch(home, /Xem bản đồ|const toMap =|Bản đồ gốc/);
+  // Chiến dịch (trong lớp): lộ trình + cột phải → dòng bản quyền Đông A (không lặp lại thang danh hiệu vốn đã nằm ở Trang chủ / Bảng điều khiển)
+  const order = ['{units}{rail}', '© 2026 · Bản quyền thuộc quản lý Đông A'].map((t) => home.indexOf(t));
   assert.ok(order.every((at, k) => at > 0 && (k === 0 || at > order[k - 1])), String(order));
+  assert.doesNotMatch(home, /<RankLadder /);
   // bảng vàng là sân khấu (tường cam, rèm, đèn lồng) với hai nhân vật cầm quạt hai bên
   assert.match(hall, /<StageBackdrop /);
   assert.match(hall, /<Chibi kind="quan" /);
   assert.match(hall, /<Chibi kind="phu-nhan" /);
+});
+
+test('Hồ sơ của em, Danh hiệu, Logo cờ hiệu và Huy hiệu tương thích hoàn toàn với Hành trình Đông A 3 phần (không kéo mã Khối 6–9 hay đổi theme xung đột)', () => {
+  const app = read('components', 'portal', 'StudentApp.tsx');
+  const look = read('components', 'portal', 'SagaLook.tsx');
+  const profile = read('components', 'portal', 'StudentProfile.tsx');
+  const shop = read('components', 'portal', 'StudentQuestsShop.tsx');
+  const code = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  assert.ok(read('components', 'portal', 'StudentWorkspace.tsx').includes("{ id: 'ho-so', label: 'Hồ sơ của em'"));
+  assert.ok(app.includes('<StudentProfileScreen '));
+  assert.match(look, /export const FlagMark: React\.FC/);
+  for (const frameCode of ['go-moc', 'dong-co', 'dong-bo-dau', 'lua-dong-a', 'chuong-duong', 'bach-dang', 'rong-thoi-tran', 'hoa-sen-vang']) assert.ok(look.includes(`'${frameCode}'`), frameCode);
+  for (const flagCode of ['sat-that', 'thuyen-chien', 'pha-cuong-dich', 'rong-cuon', 'coc-bach-dang', 'an-dong-a']) assert.ok(look.includes(`'${flagCode}'`), flagCode);
+  for (const id of ['saga-profile', 'profile-hero', 'profile-avatar', 'profile-rank-pill', 'profile-stats', 'profile-badges', 'profile-streak', 'profile-level', 'profile-khoa-bang', 'profile-cosmetics', 'profile-account', 'profile-frames', 'profile-equipped-gear']) assert.ok(profile.includes(`testID="${id}"`), id);
+  assert.match(profile, /game\.gameBadges\(t\)/);
+  assert.match(profile, /game\.streakCalendar\(t\)/);
+  assert.match(profile, /saga\.wardrobe\(t\)/);
+  assert.match(profile, /scholarRank\(home\?\.campaigns\)/);
+  assert.match(profile, /testID="profile-flags"/);
+  assert.match(shop, /<FlagMark /);
+  assert.doesNotMatch(code(profile), /Khối 6|Khối 7|Khối 8|Khối 9|ThemeScreen|duolingo|VL[- ]?LEGEND/i);
+});
+
+test('Bước 4 Xuất trận: Game 2D Top-Down toàn màn hình 60fps, 12 chương chiến dịch từ PDF Tập 5, Visual Novel, Lựa chọn Chiến thuật, Sổ Tay Sử Việt và quân hàm Thượng Quốc Công', () => {
+  const play = read('components', 'portal', 'SagaPlay.tsx');
+  const screen = read('components', 'portal', 'TopDownGameScreen.tsx');
+  const canvasWeb = read('components', 'portal', 'TopDownCanvas.web.tsx');
+  const chapters = read('lib', 'topdown-chapters.ts');
+  const home = read('components', 'portal', 'SagaHome.tsx');
+
+  assert.match(play, /<TopDownGameScreen/);
+  assert.match(home, /chapterForStageCode\(d\.code, campaignNo\)/);
+  // Đủ 12 chương & 12 trang Sổ Tay Sử Việt, 3 tư duy quân sự, quân hàm lên Thượng Quốc Công
+  for (let i = 1; i <= 12; i++) assert.ok(chapters.includes(`id: ${i},`), `Chương ${i}`);
+  for (const hero of [
+    'Minh Vũ', 'Vua Trần Thái Tông', 'Lê Tần', 'Thái sư Trần Thủ Độ', 'Trần Quốc Toản',
+    'Trần Bình Trọng', 'Trần Nhật Duật', 'Trần Quang Khải', 'Phạm Ngũ Lão',
+    'Trần Khánh Dư', 'Yết Kiêu', 'Hưng Đạo Đại Vương', 'Phá cường địch, báo hoàng ân',
+  ]) assert.ok(chapters.includes(hero), hero);
+  for (const doctrine of ['Lấy nhu chế cương', 'Vườn không nhà trống', 'Khoan thư sức dân', 'Đại vương Thượng Quốc Công']) {
+    assert.ok(chapters.includes(doctrine), doctrine);
+  }
+  for (const field of ['Bình Lệ Nguyên', 'Cầu Phù Lỗ', 'Đông Bộ Đầu', 'Mạn Trò', 'Hàm Tử', 'Chương Dương', 'Vân Đồn', 'Sông Bạch Đằng']) {
+    assert.ok(chapters.includes(field), field);
+  }
+  // Engine 2D 60fps: WASD / Arrow + Space + pointerdown chạm mặt đất + mũi tên vàng + nút kỹ năng lớn + 5 chế độ chơi (bàn kế sách, thanh dã, thủy đặc công, Bạch Đằng 4 giai đoạn có sai-phạt) + hậu sự Ô Mã Nhi
+  assert.match(canvasWeb, /requestAnimationFrame/);
+  assert.match(canvasWeb, /pointerdown/);
+  assert.match(canvasWeb, /arrowup/);
+  assert.match(canvasWeb, /topdown-skill-btn/);
+  assert.match(canvasWeb, /BÃI CẠN NGÃ BA SÔNG CHANH/);
+  assert.match(canvasWeb, /CỬA LẠCH BÈ LỬA/);
+  for (const mode of ['council-plan', 'thanh-da', 'stealth-sabotage', 'bach-dang-master', 'combat-push']) {
+    assert.ok(chapters.includes(`'${mode}'`), mode);
+  }
+  assert.ok(chapters.includes('epilogueDecision'), 'Hậu sự giam giữ & xử lý Ô Mã Nhi');
+  assert.ok(chapters.includes('Phàn Tiếp') && chapters.includes('Chiêu Lăng') && chapters.includes('đục thủng đáy thuyền'));
+  // Giao diện Visual Novel, Lựa chọn Chiến thuật, Hậu sự Ô Mã Nhi, Bản Đồ 12 chương, Sổ Tay Sử Việt và đồng bộ máy chủ
+  for (const id of ['topdown-game-screen', 'topdown-tactic-modal', 'topdown-epilogue-modal', 'topdown-campaign-map', 'topdown-handbook-modal', 'topdown-rank-pill']) {
+    assert.ok(screen.includes(id), id);
+  }
+  assert.match(screen, /saga\.topDownProgress\(session\.token\)/);
+  assert.match(screen, /saga\.completeTopDown\(session\.token/);
+  assert.doesNotMatch(screen, /localStorage|awardXp|addGold/);
+});
+
+test('Bộ 155 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ bộ 120 ảnh & 8 vũ khí) + Trang phục khoác trực tiếp lên nhân vật + Chọn vũ khí Xuất trận', () => {
+  const media = read('components', 'portal', 'StudentPackMedia.ts');
+  const look = read('components', 'portal', 'SagaLook.tsx');
+  const profile = read('components', 'portal', 'StudentProfile.tsx');
+  const shop = read('components', 'portal', 'StudentQuestsShop.tsx');
+  const kit = read('components', 'portal', 'SagaKit.tsx');
+  const learn = read('components', 'portal', 'SagaLearn.tsx');
+  const extras = read('components', 'portal', 'SagaExtras.tsx');
+  const ws = read('components', 'portal', 'StudentWorkspace.tsx');
+  const classes = read('components', 'portal', 'StudentClasses.tsx');
+  const dash = read('components', 'portal', 'StudentDashboard.tsx');
+  const rail = read('components', 'portal', 'SagaRail.tsx');
+  const app = read('components', 'portal', 'StudentApp.tsx');
+  const tdScreen = read('components', 'portal', 'TopDownGameScreen.tsx');
+  const tdCanvas = read('components', 'portal', 'TopDownCanvas.web.tsx');
+
+  const requires = [...media.matchAll(/require\('@\/assets\/(student-pack\/[^']+)'\)/g)].map((m) => m[1]);
+  assert.equal(requires.length, 155, `Cần đủ 155 tài nguyên hình ảnh (95 cũ + 60 ảnh mới), hiện có ${requires.length}`);
+  for (const rel of requires) {
+    assert.ok(exists('assets', ...rel.split('/')), `Thiếu tệp ảnh: ${rel}`);
+  }
+  assert.ok(!exists('assets', 'student-pack', 'show'), 'Đã xóa thư mục show của Chơi cùng nhau');
+  for (const code of [
+    'luot-thu-lai', 'dong-bang-gio', 'nhan-doi-kn', 'cuon-su-goi-mo', 'bao-ve-chuoi-cau',
+    'truong-thuong', 'dai-dao', 'song-chuy', 'hoa-tien', 'long-tuyen-kiem',
+    'thong-thao-dia-danh', 'xau-chuoi-su-kien', 'tinh-thong-ba-cuoc-khang-chien',
+    'su-gia-thang-long', 'bo-lao-dien-hong', 'hoa-tieu-van-don', 'tho-thuyen-bach-dang', 'nguoi-chep-su', 'dan-cong-tai-luong', 'nguoi-giu-trong',
+    'ban-do-song', 'but-long-va-nghien-muc', 'den-dau-hoc-dem', 'the-tre-on-tap', 'trong-lenh', 'tui-luong-hanh-quan',
+    'truc-dong', 'trong-hoi-dien-hong', 'hoang-thanh-thang-long', 'but-nghien-dai-viet',
+    'hac-trang-bach-hac', 'trong-dien-hong', 'qua-cam-hoai-van', 'sen-vang-dai-viet',
+    'hoc-tro-dong-a', 'tieng-trong-dien-hong', 'canh-buom-chuong-duong', 'tinh-anh-dong-a',
+  ]) {
+    assert.ok(media.includes(`'${code}'`), code);
+  }
+  for (const navCode of [
+    'chien-dich', 'nhiem-vu', 'cua-hang', 'cau-hoi', 'ky-thi', 'tu-lieu', 'bo-the', 'tin-nhan',
+    'trang-chu', 'bang-dieu-khien', 'khoa-hoc', 'hoi', 'ho-so', 'tro-giup',
+  ]) {
+    assert.ok(media.includes(`nav/${navCode}.png`), navCode);
+  }
+  for (const statCode of ['streak', 'gold', 'xp', 'flag', 'zap', 'star', 'target', 'swords']) {
+    assert.ok(media.includes(`stats/${statCode}.png`), statCode);
+  }
+  assert.match(dash, /testID="dashboard-dragon-streak"/);
+  assert.match(dash, /testID="dragon-energy-bar"/);
+  assert.match(dash, /<ChestOpening/);
+  assert.match(dash, /autoStart/);
+  assert.match(dash, /outfit=\{home\.equipment\?\.outfit\}/);
+  assert.match(app, /outfit=\{equippedOutfit\}/);
+  assert.match(profile, /outfit=\{home\.equipment\?\.outfit\}/);
+  assert.match(rail, /outfit=\{home\.equipment\?\.outfit\}/);
+  assert.match(look, /export const WEARABLE_OUTFIT_CODES/);
+  assert.match(look, /testID=\{`avatar-worn-outfit-\$\{outfitCode\}`\}/);
+  assert.match(tdScreen, /testID="battle-weapon-picker"/);
+  assert.match(tdScreen, /testID="topdown-weapon-btn"/);
+  assert.match(tdScreen, /weaponCode=\{weaponCode\}/);
+  assert.match(tdCanvas, /const BATTLE_WEAPONS/);
+  assert.match(shop, /testID="quests-daily-section"/);
+  assert.match(shop, /testID="quests-weekly-section"/);
+  assert.match(shop, /testID="quests-monthly-banner"/);
+  assert.match(shop, /testID="shop-all-avatars"/);
+  assert.doesNotMatch(shop, /mẫu\)|mẫu có sẵn/);
+  assert.doesNotMatch(shop, /Chơi cùng nhau|Chung cả lớp|quests-class-section|quests-scope-filter|ClassCoopShow|classMissions/);
+  assert.ok(!exists('components', 'portal', 'ClassCoopShow.tsx'), 'Đã xóa hoàn toàn ClassCoopShow.tsx');
+  assert.match(rail, /QUEST_3D_ICON\[q\.metric\]/);
+  assert.match(rail, /AVATAR_ART\['rong-con-vua'\]/);
+  assert.match(ws, /WORKSPACE_BG\.dongaWood/);
+  assert.match(ws, /WORKSPACE_BG\.dongaWoodRich/);
+  assert.match(ws, /NAV_3D_ICON\[id\]/);
+  assert.match(ws, /PRIMARY_3D_ICON\[id\]/);
+  assert.match(ws, /testID="student-donga-wood-bg"/);
+  assert.match(classes, /WORKSPACE_BG\.dongaWoodRich/);
+  assert.match(look, /AVATAR_ART\[code\]/);
+  assert.match(look, /FRAME_ART\[frame\.code\]/);
+  assert.match(look, /FLAG_ART\[flag\.code\]/);
+  assert.match(look, /TITLE_ART\[title\.code\]/);
+  assert.match(look, /INITIALS_VD_ART/);
+  assert.match(look, /export const AvatarEquipmentStage: React\.FC/);
+  assert.match(look, /export const EquippedGearRow: React\.FC/);
+  assert.match(profile, /BADGE_ART\[badge\.code\]/);
+  assert.match(profile, /<EquippedGearRow /);
+  assert.match(kit, /BADGE_ART\[code\]/);
+  assert.match(shop, /SHOP_ITEM_ART\[item\.code\]/);
+  assert.match(shop, /SHOP_ITEM_ART\[confirm\.code\]/);
+  assert.match(shop, /<AvatarEquipmentStage/);
+  assert.match(shop, /testID="shop-inventory-section"/);
+  assert.match(shop, /testID="shop-all-titles"/);
+  assert.match(shop, /saga\.buyCosmetic\(/);
+  assert.match(shop, /saga\.buyBooster\(/);
+  assert.match(shop, /saga\.activateBooster\(/);
+  assert.match(learn, /export const StudyAidBar: React\.FC/);
+  assert.match(extras, /<StudyAidBar /);
+  // đồng bộ bản đồ minh họa ở menu Học (HALL_ART.map1/2/3) cho Câu hỏi ôn tập, Hội đồng quân sự, Thám sử, QuizPlayer, Tư liệu và Trang chủ
+  const pubHome = read('components', 'home.tsx');
+  const quizPlayer = read('components', 'portal', 'QuizPlayer.tsx');
+  assert.match(kit, /HALL_ART\.map1/);
+  assert.match(kit, /HALL_ART\.map2/);
+  assert.match(kit, /HALL_ART\.map3/);
+  assert.match(kit, /export const mapSpotPos/);
+  assert.doesNotMatch(kit, /ban-do-khang-chien-[123]\.webp/);
+  assert.doesNotMatch(pubHome, /ban-do-khang-chien-[123]\.webp/);
+  assert.match(pubHome, /HALL_ART\.map1/);
+  assert.match(learn, /mapSpotPos\(/);
+  assert.match(learn, /const bgMap = mapSource\(/);
+  assert.match(quizPlayer, /DongAInteractiveMap/);
 });

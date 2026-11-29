@@ -6,7 +6,7 @@
  * - Tin nhắn: hộp thư đến (thầy cô, quản trị trường gửi); tin nhắn kèm mã lớp có nút mở trang đăng ký lớp với mã điền sẵn.
  */
 import React, { useMemo, useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { Image, ImageBackground, Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { ArrowLeft, Check, ChevronDown, ChevronRight, Inbox, KeyRound, LogIn, Mail, Play, Search } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
 import * as learning from '@/api/learningApi';
@@ -14,6 +14,7 @@ import { errorMessage } from '@/api/client';
 import { ErrorNote, Page, useLoad } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
 import { HALL_ART } from '@/components/portal/HallMedia';
+import { WORKSPACE_BG } from '@/components/portal/StudentPackMedia';
 import { Avatar, Btn, Card, EmptyState, Field, InfoNote, Spinner, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import type { CatalogClass, InboxMessage } from '@/types/learning';
@@ -23,18 +24,6 @@ import { SagaHeader } from '@/components/portal/SagaKit';
 
 const when = (iso: string) => new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const searchable = (value: string) => value.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-
-/** Nền vách gỗ dọc giống bố cục chọn lớp mẫu */
-const woodWallStyle = Platform.OS === 'web'
-  ? ({
-    backgroundColor: '#b38f68',
-    backgroundImage: [
-      'linear-gradient(180deg, rgba(46,24,10,0.24) 0px, rgba(46,24,10,0) 32px)',
-      'repeating-linear-gradient(90deg, rgba(94,58,28,0.06) 0px, rgba(94,58,28,0.06) 2px, transparent 2px, transparent 11px, rgba(255,235,205,0.06) 11px, rgba(255,235,205,0.06) 13px, transparent 13px, transparent 23px)',
-      'repeating-linear-gradient(90deg, #b8956e 0px, #b8956e 124px, #6e4c2e 124px, #6e4c2e 126px, #cca882 126px, #cca882 128px, #ab8760 128px, #ab8760 252px, #6e4c2e 252px, #6e4c2e 254px, #c6a37c 254px, #c6a37c 256px, #bf9c76 256px, #bf9c76 380px, #6e4c2e 380px, #6e4c2e 382px, #cda982 382px, #cda982 384px, #a58059 384px, #a58059 508px, #6e4c2e 508px, #6e4c2e 510px, #c8a680 510px, #c8a680 512px)',
-    ].join(', '),
-  } as object)
-  : { backgroundColor: '#b38f68' };
 
 /** Thẻ lớp học dùng khung Khuê Văn Các & Bia Tiến Sĩ (786×1010, nền trong suốt) */
 const ClassCard: React.FC<{ k: CatalogClass; onPress: () => void; preview?: boolean; cardWidth?: number }> = ({ k, onPress, preview = false, cardWidth }) => {
@@ -126,7 +115,7 @@ const EnrolPage: React.FC<{ session: Session; k: CatalogClass; code?: string; on
 };
 
 /** Danh sách lớp của trường trên nền vách gỗ dọc với thẻ Khuê Văn Các – Bia Tiến Sĩ (lớp của em thì vào học, lớp khác đăng ký bằng mã) */
-export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null; onInbox?: () => void; prefill?: { classId: number; code: string } | null; onPrefillUsed?: () => void; onJoined: (k: CatalogClass) => void; onEnter: (k: CatalogClass) => void }> = ({ session, home: _home, onInbox: _onInbox, prefill, onPrefillUsed, onJoined, onEnter }) => {
+export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null; onInbox?: () => void; unreadInbox?: number; prefill?: { classId: number; code: string } | null; onPrefillUsed?: () => void; onJoined: (k: CatalogClass) => void; onEnter: (k: CatalogClass) => void }> = ({ session, home: _home, onInbox, unreadInbox = 0, prefill, onPrefillUsed, onJoined, onEnter }) => {
   const { width } = useWindowDimensions();
   const compact = width < 640;
   const cols = width >= 1020 ? 3 : width >= 660 ? 2 : 1;
@@ -161,7 +150,8 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
   }
 
   return (
-    <ScrollView testID="student-lobby" style={[{ flex: 1 }, woodWallStyle]} contentContainerStyle={{ flexGrow: 1, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+    <ImageBackground source={WORKSPACE_BG.dongaWoodRich} resizeMode="repeat" style={{ flex: 1, backgroundColor: '#b38f68' }} imageStyle={{ width: '100%', height: '100%', resizeMode: 'repeat' }}>
+    <ScrollView testID="student-lobby" style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ flexGrow: 1, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
       {/* Banner mở đầu lớp học thời Trần phủ mờ nhẹ + tiêu đề tiếng Việt căn giữa giống trang mẫu */}
       <View testID="catalog-hero" style={{ width: '100%', aspectRatio: 2, backgroundColor: '#3a2210', position: 'relative', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
         <Image
@@ -227,6 +217,17 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
                 </Pressable>
               );
             })}
+            {onInbox ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Mở hộp thư tin nhắn để lấy mã lớp" onPress={onInbox} testID="catalog-open-inbox"
+                style={({ pressed }) => ({
+                  minHeight: 38, borderRadius: 999, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6,
+                  backgroundColor: pressed ? 'rgba(46,24,10,0.68)' : 'rgba(46,24,10,0.52)',
+                  borderWidth: 2, borderColor: unreadInbox ? '#ffc75f' : 'rgba(255,232,188,0.38)',
+                })}>
+                <Mail size={14} color="#ffc75f" />
+                <Txt f="heavy" size={13} color="#fff5dc">Tin nhắn{unreadInbox ? ` (${unreadInbox})` : ''}</Txt>
+              </Pressable>
+            ) : null}
           </View>
         </View>
 
@@ -273,6 +274,7 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
         </View>
       </View>
     </ScrollView>
+    </ImageBackground>
   );
 };
 

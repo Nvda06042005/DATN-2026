@@ -47,20 +47,20 @@ const GAME_TONE: Record<GameTone, { bg: string; edge: string; fg: string; border
 };
 
 /** Nút khối dày (viền đáy, nhấn thì lún xuống) của trang học sinh */
-export function GameButton({ title, onPress, icon: Icon, light = false, tone, testID, style, label, size = 'md' }: {
-  title: string; onPress: () => void; icon?: IconType; light?: boolean; tone?: GameTone; testID?: string; style?: StyleProp<ViewStyle>; label?: string; size?: 'md' | 'lg';
+export function GameButton({ title, onPress, icon: Icon, light = false, tone, testID, style, label, size = 'md', disabled = false }: {
+  title: string; onPress: () => void; icon?: IconType; light?: boolean; tone?: GameTone; testID?: string; style?: StyleProp<ViewStyle>; label?: string; size?: 'sm' | 'md' | 'lg'; disabled?: boolean;
 }) {
   const t = GAME_TONE[tone ?? (light ? 'gold' : 'red')];
-  const depth = size === 'lg' ? 5 : 4;
+  const depth = size === 'lg' ? 5 : size === 'sm' ? 3 : 4;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label ?? title} onPress={onPress} testID={testID} style={[{ alignSelf: 'flex-start', maxWidth: '100%' }, style]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label ?? title} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} testID={testID} style={[{ alignSelf: 'flex-start', maxWidth: '100%', opacity: disabled ? 0.55 : 1 }, style]}>
       {({ pressed }) => (
         <View style={{ paddingBottom: depth }}>
-          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: depth, borderRadius: 16, backgroundColor: t.edge }} />
-          <View style={{ minHeight: size === 'lg' ? 54 : 48, paddingHorizontal: size === 'lg' ? 24 : 20, borderRadius: 16, backgroundColor: t.bg, borderWidth: t.border ? 2 : 0, borderColor: t.border,
-            flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, transform: [{ translateY: pressed ? depth - 1 : 0 }] }}>
-            {Icon ? <Icon size={size === 'lg' ? 21 : 19} color={t.fg} strokeWidth={2.6} /> : null}
-            <Txt f="heavy" size={size === 'lg' ? 17 : 15} color={t.fg} style={{ flexShrink: 1, letterSpacing: 0.3 }}>{title}</Txt>
+          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: depth, borderRadius: size === 'sm' ? 13 : 16, backgroundColor: t.edge }} />
+          <View style={{ minHeight: size === 'lg' ? 54 : size === 'sm' ? 40 : 48, paddingHorizontal: size === 'lg' ? 24 : size === 'sm' ? 14 : 20, borderRadius: size === 'sm' ? 13 : 16, backgroundColor: t.bg, borderWidth: t.border ? 2 : 0, borderColor: t.border,
+            flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: size === 'sm' ? 6 : 9, transform: [{ translateY: pressed && !disabled ? depth - 1 : 0 }] }}>
+            {Icon ? <Icon size={size === 'lg' ? 21 : size === 'sm' ? 16 : 19} color={t.fg} strokeWidth={2.6} /> : null}
+            <Txt f="heavy" size={size === 'lg' ? 17 : size === 'sm' ? 13.5 : 15} color={t.fg} style={{ flexShrink: 1, letterSpacing: 0.3 }}>{title}</Txt>
           </View>
         </View>
       )}

@@ -1,6 +1,6 @@
-import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post, UseGuards } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Matches, Min, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Matches, Max, Min, ValidateIf } from 'class-validator';
 import { AuthGuard, CurrentUser, Roles } from '../auth/auth.guard';
 import { UserRow } from '../database/database.service';
 import { SagaService, WORLD_LOOK } from './saga.service';
@@ -19,11 +19,21 @@ class WorldLookDto {
   @IsIn([...WORLD_LOOK.hat]) hat: string;
   @IsIn([...WORLD_LOOK.skin]) skin: string;
 }
-/** Trang bị khung ảnh đại diện / danh hiệu (null = bỏ trang bị) */
+/** Trang bị khung ảnh đại diện / danh hiệu / ảnh nhân vật / cờ hiệu (null = bỏ trang bị) */
 class EquipDto {
   @IsOptional() @ValidateIf((_o, v) => v !== null) @IsString() @Matches(/^[a-z0-9-]{2,40}$/) frame?: string | null;
   @IsOptional() @ValidateIf((_o, v) => v !== null) @IsString() @Matches(/^[a-z0-9-]{2,40}$/) title?: string | null;
   @IsOptional() @ValidateIf((_o, v) => v !== null) @IsString() @Matches(/^[a-z0-9-]{2,40}$/) avatar?: string | null;
+  @IsOptional() @ValidateIf((_o, v) => v !== null) @IsString() @Matches(/^[a-z0-9-]{2,40}$/) flag?: string | null;
+}
+/** Đổi vàng lấy khung ảnh, logo cờ hiệu, danh hiệu hoặc ảnh đại diện nhân vật trong Cửa hàng */
+class BuyCosmeticDto {
+  @IsIn(['frame', 'flag', 'title', 'avatar']) kind: 'frame' | 'flag' | 'title' | 'avatar';
+  @IsString() @Matches(/^[a-z0-9-]{2,40}$/) code: string;
+}
+/** Mua hoặc kích hoạt Sách lược hỗ trợ học tập (Study Booster) */
+class BoosterCodeDto {
+  @IsString() @Matches(/^[a-z0-9-]{2,40}$/) code: string;
 }
 class ActionDto {
   /** Mã do trình duyệt sinh cho mỗi lệnh: gửi lặp cùng mã nhận lại kết quả cũ */
@@ -31,6 +41,14 @@ class ActionDto {
   /** Số thứ tự của trạng thái mà lệnh này dựa vào */
   @Type(() => Number) @IsInt() @Min(0) seq: number;
   @IsObject() action: Record<string, any>;
+}
+/** Ghi nhận hoàn thành một chương trong Chiến dịch 2D Top-Down (12 chương & Sổ Tay Sử Việt) */
+class TopDownCompleteDto {
+  @Type(() => Number) @IsInt() @Min(1) @Max(12) chapter: number;
+  @Type(() => Number) @IsInt() @Min(1) @Max(3) stars: number;
+  @Type(() => Number) @IsInt() @Min(0) @Max(100000) score: number;
+  @IsBoolean() tactic_ok: boolean;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) stage_id?: number;
 }
 
 /**
@@ -47,13 +65,24 @@ export class SagaController {
   @Get('home') @Roles('student') home(@CurrentUser() user: UserRow) { return this.saga.home(user); }
   @Get('campaigns/:no') @Roles('student') campaign(@CurrentUser() user: UserRow, @Param('no', ParseIntPipe) no: number) { return this.saga.campaign(user, no); }
 
-  /** Khung ảnh đại diện và danh hiệu nhận từ hòm báu (17/11/2026) */
+  /** Khung ảnh đại diện, cờ hiệu và danh hiệu nhận từ hòm báu / Cửa hàng */
   @Get('cosmetics') @Roles('student') cosmetics(@CurrentUser() user: UserRow) { return this.saga.cosmetics(user); }
   @Post('cosmetics/equip') @Roles('student') @HttpCode(200) equip(@CurrentUser() user: UserRow, @Body() body: EquipDto) { return this.saga.equip(user, body); }
+  @Post('cosmetics/buy') @Roles('student') @HttpCode(200) buyCosmetic(@CurrentUser() user: UserRow, @Body() body: BuyCosmeticDto) { return this.saga.buyCosmetic(user, body.kind, body.code); }
+  /** Sách lược hỗ trợ học tập (Khiên cơ hội thứ hai, Đồng hồ cát +30s, x2 KN 15 phút, Cuộn sử gợi mở, Bùa giữ chuỗi đúng) */
+  @Get('boosters') @Roles('student') boosters(@CurrentUser() user: UserRow) { return this.saga.boosters(user); }
+  @Post('boosters/buy') @Roles('student') @HttpCode(200) buyBooster(@CurrentUser() user: UserRow, @Body() body: BoosterCodeDto) { return this.saga.buyBooster(user, body.code); }
+  @Post('boosters/activate') @Roles('student') @HttpCode(200) activateBooster(@CurrentUser() user: UserRow, @Body() body: BoosterCodeDto) { return this.saga.activateBooster(user, body.code); }
   /** Mở hòm báu trên bản đồ (17/11/2026) */
   @Post('chests/:key/open') @Roles('student') @HttpCode(200) openChest(@CurrentUser() user: UserRow, @Param('key') key: string) { return this.saga.openChest(user, key); }
   @Get('stages/:id') @Roles('student') stage(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.saga.stageDetail(user, id); }
   @Get('stages/:id/lesson') @Roles('student') lesson(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.saga.lesson(user, id); }
+  /** Nhặt một thẻ Binh thư trong bước Thám sử */
+  @Post('stages/:id/lore/:card') @Roles('student') @HttpCode(200)
+  collectLore(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Param('card') card: string) {
+    if (!/^[a-z0-9-]{1,30}$/.test(card)) throw new NotFoundException('Không tìm thấy thẻ Binh thư');
+    return this.saga.collectLore(user, id, card);
+  }
   @Post('stages/:id/lesson/complete') @Roles('student') @HttpCode(200) lessonDone(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.saga.completeLesson(user, id); }
   @Post('stages/:id/practice') @Roles('student') @HttpCode(200)
   practice(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Body() body: StartDto) { return this.saga.start(user, id, 'practice', Boolean(body.restart)); }
@@ -78,4 +107,8 @@ export class SagaController {
 
   @Get('cards') @Roles('student') cards(@CurrentUser() user: UserRow) { return this.saga.cards(user); }
   @Get('archive') @Roles('student') archive(@CurrentUser() user: UserRow) { return this.saga.archive(user); }
+  /** Tiến trình 12 chương Chiến dịch 2D Top-Down, Sổ Tay Sử Việt và quân hàm (thăng tới Đại vương Thượng Quốc Công) */
+  @Get('topdown') @Roles('student') topDown(@CurrentUser() user: UserRow) { return this.saga.topDownProgress(user); }
+  @Post('topdown/complete') @Roles('student') @HttpCode(200)
+  completeTopDown(@CurrentUser() user: UserRow, @Body() body: TopDownCompleteDto) { return this.saga.completeTopDown(user, body); }
 }

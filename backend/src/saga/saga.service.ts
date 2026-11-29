@@ -19,7 +19,7 @@ import { logEvent } from '../student/events';
 import { applyBachDang, bachDangResult, BdScenario, BdState, createBachDang, publicBachDang } from './bachdang';
 import { debriefView, knowledgeStars, lessonView, StageContent } from './content';
 import { applyExplore, ExploreState, newExplore, publicExplore } from './explore';
-import { gradeItem, ItemKind, ItemRow, KIND_LABEL, newSlot, publicItem, SlotState, tally } from './practice';
+import { gradeItem, ItemKind, ItemRow, KIND_LABEL, LocateData, newSlot, publicItem, QuizData, SlotState, StudyCue, TacticData, tally } from './practice';
 import { applyTactics, createTactics, publicTactics, TacticsScenario, tacticsResult, TState } from './tactics';
 import { applyWorld, isWorldState, ITEM_NAME, newWorld, normalizeWorldMap, normalizeWorldQuest, publicWorld, settleWorld, tideAt, VILLAGE_BONUS, WORLD_TITLES, WorldAction, WorldCtx, WorldEffect, WorldEvent, WorldMap, WorldQuest, WorldState } from './world';
 import { WorldHub } from './world.hub';
@@ -31,6 +31,7 @@ interface StageBrief {
   id: number; code: string; campaign_no: number; position: number; title: string; place: string; date_label: string; kind: string; icon: string; summary: string;
   map_x: number; map_y: number; anchor_x: number | null; anchor_y: number | null; unlock_after: string | null; pass_percent: number; reward_xp: number; reward_gold: number;
   card_code: string | null; badge_code: string | null; version: number; status: string; review_note: string | null; has_battle: boolean; battle_mode: string | null;
+  has_world: boolean; cards_total: number;
 }
 interface StageRow extends StageBrief { content: StageContent }
 interface ProgressRow {
@@ -41,12 +42,13 @@ interface ProgressRow {
 interface SessionRow { id: number; user_id: number; stage_id: number | null; kind: SessionKind; status: 'active' | 'done' | 'abandoned'; seq: number; state: Record<string, any>; result: Record<string, any> | null; started_at: string }
 interface PracticeState { v: 1; slots: SlotState[] }
 /** `served_at`: lúc câu được mở cho học sinh (đồng hồ chạy từ đây); `opened_at`: lúc trả lời xong câu trước, dùng khi trình duyệt không báo đã mở câu */
-interface ReviewState { v: 1; slots: Array<SlotState & { served_at: number | null; opened_at?: number | null; limit_s: number }>; streak: number; best_streak: number }
+interface ReviewState { v: 1; slots: Array<SlotState & { served_at: number | null; opened_at?: number | null; limit_s: number }>; streak: number; best_streak: number; streak_shield?: boolean }
 interface BattleSessionState { v: 1; mode: 'tactics' | 'bachdang'; engine: TState | BdState; knowledge: number }
 
 const STAGE_COLS = `s.id, s.code, s.campaign_no, s.position, s.title, s.place, s.date_label, s.kind, s.icon, s.summary, s.map_x::float8 AS map_x, s.map_y::float8 AS map_y,
   s.anchor_x::float8 AS anchor_x, s.anchor_y::float8 AS anchor_y, s.unlock_after, s.pass_percent, s.reward_xp, s.reward_gold, s.card_code, s.badge_code, s.version, s.status, s.review_note,
-  (jsonb_typeof(s.content->'battle') = 'object') AS has_battle, s.content->'battle'->>'mode' AS battle_mode`;
+  (jsonb_typeof(s.content->'battle') = 'object') AS has_battle, s.content->'battle'->>'mode' AS battle_mode,
+  (s.content ? 'world' AND jsonb_typeof(s.content->'world') = 'object') AS has_world, jsonb_array_length(s.content->'cards')::int AS cards_total`;
 const SESSION_COLS = 'id::int AS id, user_id, stage_id, kind, status, seq, state, result, started_at';
 const XP = { lesson: 10, practice: 30, explore: 20, battle: 50, review: 5 };
 /** Thay đổi của thế giới khối chung: chỉ phát cho cả phòng sau khi giao dịch đã ghi xong */
@@ -100,21 +102,195 @@ const chestMaxGold = (kind: 'stage' | 'part') => Math.max(...CHEST_ODDS[kind].ma
  * danh hiệu: theo số hòm đã mở (13 hòm = mọi hòm). "Sát Thát" là chữ quân sĩ nhà Trần thích lên cánh tay năm 1285 (Đại Việt sử ký toàn thư).
  */
 type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
-const FRAMES: Array<{ code: string; name: string; rarity: Rarity; chest: string; need: string }> = [
-  { code: 'dong-bo-dau', name: 'Khung Đông Bộ Đầu', rarity: 'rare', chest: 'p1', need: 'Mở hòm báu cuối Phần 1 (1258)' },
-  { code: 'chuong-duong', name: 'Khung Chương Dương', rarity: 'epic', chest: 'p2', need: 'Mở hòm báu cuối Phần 2 (1285)' },
-  { code: 'bach-dang', name: 'Khung Bạch Đằng', rarity: 'legendary', chest: 'p3', need: 'Mở hòm báu cuối Phần 3 (1287–1288)' },
+type LookNeed =
+  | { kind: 'free' }
+  | { kind: 'shop' }
+  | { kind: 'chest'; chest: string; text: string }
+  | { kind: 'streak'; days: number }
+  | { kind: 'rank'; level: number }
+  | { kind: 'card'; card: string; text: string }
+  | { kind: 'stars'; stage: string; stars: number; text: string }
+  | { kind: 'stages'; count: number; topdown?: number; text: string }
+  | { kind: 'topdown'; count: number; chest?: string; text: string }
+  | { kind: 'level'; level: number; topdown?: number; text: string };
+interface LookDef { code: string; name: string; rarity: Rarity; price: number; need: LookNeed }
+/** 20 khung ảnh đại diện: toàn bộ đổi bằng vàng tại Cửa hàng (học sinh luôn có lựa chọn "Không dùng khung" miễn phí) */
+const FRAMES: LookDef[] = [
+  { code: 'go-moc', name: 'Khung Gỗ mộc', rarity: 'common', price: 50, need: { kind: 'shop' } },
+  { code: 'truc-dong', name: 'Khung Trúc Đông', rarity: 'common', price: 70, need: { kind: 'shop' } },
+  { code: 'dong-co', name: 'Khung Đồng cổ', rarity: 'common', price: 80, need: { kind: 'shop' } },
+  { code: 'may-quy-hoa', name: 'Khung Mây Quy Hóa', rarity: 'common', price: 85, need: { kind: 'shop' } },
+  { code: 'canh-hac-bach-hac', name: 'Khung Cánh hạc Bạch Hạc', rarity: 'rare', price: 110, need: { kind: 'shop' } },
+  { code: 'dong-bo-dau', name: 'Khung Đông Bộ Đầu', rarity: 'rare', price: 120, need: { kind: 'shop' } },
+  { code: 'ben-phu-lo', name: 'Khung Bến Phù Lỗ', rarity: 'rare', price: 125, need: { kind: 'shop' } },
+  { code: 'lua-dong-a', name: 'Khung Lửa Đông A', rarity: 'rare', price: 140, need: { kind: 'shop' } },
+  { code: 'da-nui-chi-lang', name: 'Khung Đá núi Chi Lăng', rarity: 'rare', price: 145, need: { kind: 'shop' } },
+  { code: 'gam-thien-truong', name: 'Khung Gấm Thiên Trường', rarity: 'epic', price: 180, need: { kind: 'shop' } },
+  { code: 'chuong-duong', name: 'Khung Chương Dương', rarity: 'epic', price: 200, need: { kind: 'shop' } },
+  { code: 'song-nuoc-van-kiep', name: 'Khung Sóng nước Vạn Kiếp', rarity: 'epic', price: 210, need: { kind: 'shop' } },
+  { code: 'ben-ngoc-van-don', name: 'Khung Bến ngọc Vân Đồn', rarity: 'epic', price: 230, need: { kind: 'shop' } },
+  { code: 'trong-hoi-dien-hong', name: 'Khung Trống hội Diên Hồng', rarity: 'epic', price: 250, need: { kind: 'shop' } },
+  { code: 'hoang-thanh-thang-long', name: 'Khung Hoàng thành Thăng Long', rarity: 'legendary', price: 310, need: { kind: 'shop' } },
+  { code: 'bach-dang', name: 'Khung Bạch Đằng', rarity: 'legendary', price: 320, need: { kind: 'shop' } },
+  { code: 'cua-luc-binh-minh', name: 'Khung Cửa Lục bình minh', rarity: 'legendary', price: 340, need: { kind: 'shop' } },
+  { code: 'rong-thoi-tran', name: 'Khung Rồng thời Trần', rarity: 'legendary', price: 360, need: { kind: 'shop' } },
+  { code: 'but-nghien-dai-viet', name: 'Khung Bút nghiên Đại Việt', rarity: 'legendary', price: 380, need: { kind: 'shop' } },
+  { code: 'hoa-sen-vang', name: 'Khung Hoa sen vàng', rarity: 'legendary', price: 400, need: { kind: 'shop' } },
 ];
-/** Ảnh đại diện có sẵn (17/11/2026): Rồng Con và chân dung danh tướng của dự án, chọn tự do; giao diện vẽ theo mã, máy chủ chỉ kiểm mã hợp lệ */
-const AVATARS = ['rong-con-vui', 'rong-con-ra-tran', 'rong-con-hoc-gia', 'rong-con-non-la', 'rong-con-vua', 'rong-con-dang-yeu',
-  'tran-hung-dao', 'tran-quoc-toan', 'tran-thu-do', 'tran-binh-trong', 'tran-nhan-tong', 'tran-khanh-du'];
-const TITLES: Array<{ code: string; name: string; rarity: Rarity; min: number }> = [
-  { code: 'tan-binh-sat-that', name: 'Tân binh Sát Thát', rarity: 'common', min: 1 },
-  { code: 'hieu-uy-dong-a', name: 'Hiệu úy Đông A', rarity: 'rare', min: 3 },
-  { code: 'tuong-quan-dong-a', name: 'Tướng quân Đông A', rarity: 'epic', min: 6 },
-  { code: 'hao-kiet-dong-a', name: 'Hào kiệt Đông A', rarity: 'epic', min: 10 },
-  { code: 'dai-tuong-hao-khi', name: 'Đại tướng Hào Khí Đông A', rarity: 'legendary', min: 13 },
+/** 20 logo cờ hiệu góc ảnh: toàn bộ đổi bằng vàng tại Cửa hàng */
+const FLAGS: LookDef[] = [
+  { code: 'sat-that', name: 'Cờ Sát Thát', rarity: 'common', price: 50, need: { kind: 'shop' } },
+  { code: 'hac-trang-bach-hac', name: 'Hạc trắng Bạch Hạc', rarity: 'common', price: 65, need: { kind: 'shop' } },
+  { code: 'cua-ai-chi-lang', name: 'Cửa ải Chi Lăng', rarity: 'common', price: 75, need: { kind: 'shop' } },
+  { code: 'thuyen-chien', name: 'Cờ Thuyền chiến', rarity: 'rare', price: 90, need: { kind: 'shop' } },
+  { code: 'cong-thanh-thang-long', name: 'Cổng thành Thăng Long', rarity: 'rare', price: 95, need: { kind: 'shop' } },
+  { code: 'bo-lua-thien-truong', name: 'Bó lúa Thiên Trường', rarity: 'rare', price: 100, need: { kind: 'shop' } },
+  { code: 'trong-dien-hong', name: 'Trống Diên Hồng', rarity: 'rare', price: 120, need: { kind: 'shop' } },
+  { code: 'qua-cam-hoai-van', name: 'Quả cam Hoài Văn', rarity: 'rare', price: 130, need: { kind: 'shop' } },
+  { code: 'binh-gom-van-don', name: 'Bình gốm Vân Đồn', rarity: 'epic', price: 150, need: { kind: 'shop' } },
+  { code: 'pha-cuong-dich', name: 'Phá cường địch', rarity: 'epic', price: 160, need: { kind: 'shop' } },
+  { code: 'nut-day-thuy-quan', name: 'Nút dây thủy quân', rarity: 'epic', price: 165, need: { kind: 'shop' } },
+  { code: 'duoc-hieu', name: 'Đuốc hiệu', rarity: 'epic', price: 175, need: { kind: 'shop' } },
+  { code: 'rong-cuon', name: 'Cờ Rồng cuộn', rarity: 'epic', price: 180, need: { kind: 'shop' } },
+  { code: 'but-su-quan', name: 'Bút sử quan', rarity: 'epic', price: 190, need: { kind: 'shop' } },
+  { code: 'mam-tre-dat-viet', name: 'Mầm tre đất Việt', rarity: 'epic', price: 200, need: { kind: 'shop' } },
+  { code: 'mai-cheo-ham-tu', name: 'Mái chèo Hàm Tử', rarity: 'legendary', price: 230, need: { kind: 'shop' } },
+  { code: 'vang-trang-cua-luc', name: 'Vầng trăng Cửa Lục', rarity: 'legendary', price: 250, need: { kind: 'shop' } },
+  { code: 'coc-bach-dang', name: 'Cọc Bạch Đằng', rarity: 'legendary', price: 260, need: { kind: 'shop' } },
+  { code: 'an-dong-a', name: 'Ấn Đông A', rarity: 'legendary', price: 280, need: { kind: 'shop' } },
+  { code: 'sen-vang-dai-viet', name: 'Sen vàng Đại Việt', rarity: 'legendary', price: 300, need: { kind: 'shop' } },
 ];
+/** 19 ảnh đại diện nhân vật: chỉ 1 Rồng Con đồng hành khởi đầu miễn phí, 18 nhân vật còn lại đổi bằng vàng tại Cửa hàng */
+const AVATAR_DEFS: LookDef[] = [
+  { code: 'rong-con-vui', name: 'Rồng Con vui vẻ', rarity: 'common', price: 0, need: { kind: 'free' } },
+  { code: 'rong-con-ra-tran', name: 'Rồng Con ra trận', rarity: 'common', price: 60, need: { kind: 'shop' } },
+  { code: 'rong-con-hoc-gia', name: 'Rồng Con học giả', rarity: 'common', price: 60, need: { kind: 'shop' } },
+  { code: 'rong-con-non-la', name: 'Rồng Con đội nón lá', rarity: 'common', price: 60, need: { kind: 'shop' } },
+  { code: 'rong-con-dang-yeu', name: 'Rồng Con đáng yêu', rarity: 'rare', price: 75, need: { kind: 'shop' } },
+  { code: 'rong-con-vua', name: 'Rồng Con vương miện', rarity: 'epic', price: 110, need: { kind: 'shop' } },
+  { code: 'dan-cong-tai-luong', name: 'Dân công tải lương', rarity: 'common', price: 80, need: { kind: 'shop' } },
+  { code: 'nguoi-giu-trong', name: 'Người giữ trống', rarity: 'common', price: 80, need: { kind: 'shop' } },
+  { code: 'nguoi-chep-su', name: 'Người chép sử', rarity: 'rare', price: 90, need: { kind: 'shop' } },
+  { code: 'tho-thuyen-bach-dang', name: 'Thợ thuyền Bạch Đằng', rarity: 'rare', price: 100, need: { kind: 'shop' } },
+  { code: 'hoa-tieu-van-don', name: 'Hoa tiêu Vân Đồn', rarity: 'rare', price: 110, need: { kind: 'shop' } },
+  { code: 'bo-lao-dien-hong', name: 'Bô lão Diên Hồng', rarity: 'epic', price: 120, need: { kind: 'shop' } },
+  { code: 'su-gia-thang-long', name: 'Sử gia Thăng Long', rarity: 'epic', price: 130, need: { kind: 'shop' } },
+  { code: 'tran-thu-do', name: 'Trần Thủ Độ', rarity: 'epic', price: 150, need: { kind: 'shop' } },
+  { code: 'tran-binh-trong', name: 'Trần Bình Trọng', rarity: 'epic', price: 160, need: { kind: 'shop' } },
+  { code: 'tran-quoc-toan', name: 'Trần Quốc Toản', rarity: 'epic', price: 160, need: { kind: 'shop' } },
+  { code: 'tran-khanh-du', name: 'Trần Khánh Dư', rarity: 'legendary', price: 180, need: { kind: 'shop' } },
+  { code: 'tran-nhan-tong', name: 'Trần Nhân Tông', rarity: 'legendary', price: 200, need: { kind: 'shop' } },
+  { code: 'tran-hung-dao', name: 'Trần Hưng Đạo', rarity: 'legendary', price: 220, need: { kind: 'shop' } },
+];
+const TITLES: Array<{ code: string; name: string; rarity: Rarity; min: number; price: number }> = [
+  { code: 'tan-binh-sat-that', name: 'Tân binh Sát Thát', rarity: 'common', min: 1, price: 60 },
+  { code: 'hieu-uy-dong-a', name: 'Hiệu úy Đông A', rarity: 'rare', min: 3, price: 110 },
+  { code: 'tuong-quan-dong-a', name: 'Tướng quân Đông A', rarity: 'epic', min: 6, price: 180 },
+  { code: 'hao-kiet-dong-a', name: 'Hào kiệt Đông A', rarity: 'epic', min: 10, price: 240 },
+  { code: 'dai-tuong-hao-khi', name: 'Đại tướng Hào Khí Đông A', rarity: 'legendary', min: 13, price: 350 },
+];
+const WORLD_TITLE_PRICE: Record<string, number> = {
+  'nguoi-giu-lang': 120,
+  'dong-long-giu-nuoc': 160,
+};
+/** 18 dải danh hiệu vẽ tay: toàn bộ đổi bằng vàng tại Cửa hàng */
+const EXTRA_TITLES: LookDef[] = [
+  { code: 'hoc-tro-dong-a', name: 'Học trò Đông A', rarity: 'common', price: 60, need: { kind: 'shop' } },
+  { code: 'nguoi-chep-su', name: 'Người chép sử', rarity: 'common', price: 65, need: { kind: 'shop' } },
+  { code: 'ban-dong-hoc', name: 'Bạn đồng học', rarity: 'common', price: 70, need: { kind: 'shop' } },
+  { code: 'nguoi-doc-ban-do', name: 'Người đọc bản đồ', rarity: 'common', price: 75, need: { kind: 'shop' } },
+  { code: 'nguoi-xau-chuoi-su-kien', name: 'Người xâu chuỗi sự kiện', rarity: 'rare', price: 95, need: { kind: 'shop' } },
+  { code: 'nguoi-ke-chuyen-su', name: 'Người kể chuyện sử', rarity: 'rare', price: 110, need: { kind: 'shop' } },
+  { code: 'hoa-tieu-van-don', name: 'Hoa tiêu Vân Đồn', rarity: 'rare', price: 115, need: { kind: 'shop' } },
+  { code: 'nguoi-giu-ben', name: 'Người giữ bến', rarity: 'rare', price: 120, need: { kind: 'shop' } },
+  { code: 'su-gia-thang-long', name: 'Sử gia Thăng Long', rarity: 'rare', price: 125, need: { kind: 'shop' } },
+  { code: 'nguoi-giu-lua', name: 'Người giữ lửa', rarity: 'rare', price: 130, need: { kind: 'shop' } },
+  { code: 'tieng-trong-dien-hong', name: 'Tiếng trống Diên Hồng', rarity: 'epic', price: 170, need: { kind: 'shop' } },
+  { code: 'canh-hac-bach-hac', name: 'Cánh hạc Bạch Hạc', rarity: 'epic', price: 180, need: { kind: 'shop' } },
+  { code: 'nguoi-qua-ai-chi-lang', name: 'Người qua ải Chi Lăng', rarity: 'epic', price: 190, need: { kind: 'shop' } },
+  { code: 'canh-buom-chuong-duong', name: 'Cánh buồm Chương Dương', rarity: 'epic', price: 200, need: { kind: 'shop' } },
+  { code: 'nguoi-giu-thu-kho', name: 'Người giữ thư khố', rarity: 'epic', price: 210, need: { kind: 'shop' } },
+  { code: 'nguoi-doc-con-nuoc', name: 'Người đọc con nước', rarity: 'legendary', price: 260, need: { kind: 'shop' } },
+  { code: 'su-gia-dai-viet', name: 'Sử gia Đại Việt', rarity: 'legendary', price: 290, need: { kind: 'shop' } },
+  { code: 'tinh-anh-dong-a', name: 'Tinh anh Đông A', rarity: 'legendary', price: 340, need: { kind: 'shop' } },
+];
+/**
+ * 5 Sách lược hỗ trợ học tập Đông A (tham khảo cơ chế học tập công bằng từ Quizizz, Duolingo, Gimkit & Classcraft):
+ * lưu số lượng và thời hạn x2 KN trong hk_players.appearance.saga_boosters (không thêm bảng, trừ vàng qua sổ cái hk_gold_ledger).
+ * Không bao giờ bán đáp án hay điểm số — chỉ hỗ trợ suy luận, quản lý thời gian, sửa sai an toàn và duy trì động lực học.
+ */
+export type StudyBoosterCode = 'luot-thu-lai' | 'dong-bang-gio' | 'nhan-doi-kn' | 'cuon-su-goi-mo' | 'bao-ve-chuoi-cau';
+interface StudyBoosterDef {
+  code: StudyBoosterCode;
+  name: string;
+  badge: string;
+  description: string;
+  where: string;
+  inspired_by: string;
+  price: number;
+  max_qty: number;
+  color: string;
+  activatable?: boolean;
+}
+export const STUDY_BOOSTERS: readonly StudyBoosterDef[] = [
+  {
+    code: 'luot-thu-lai',
+    name: 'Khiên Cơ Hội Thứ Hai',
+    badge: 'Chọn lại khi nhầm',
+    description: 'Đỡ 1 lần chọn nhầm ở câu Trắc nghiệm, Chiến thuật hoặc Bản đồ: gạch bỏ phương án sai vừa chọn để em suy nghĩ chọn lại thêm 1 lần.',
+    where: 'Hội đồng quân sự & Câu hỏi ôn tập',
+    inspired_by: 'Immunity · Quizizz',
+    price: 40,
+    max_qty: 5,
+    color: '#b91c1c',
+  },
+  {
+    code: 'dong-bang-gio',
+    name: 'Đồng Hồ Cát Ngưng Đọng',
+    badge: '+30 giây suy nghĩ',
+    description: 'Cộng thêm +30 giây vào đồng hồ cho câu đang làm trong lượt Câu hỏi ôn tập tính giờ, giúp em bình tĩnh đọc kỹ dữ kiện lịch sử.',
+    where: 'Câu hỏi ôn tập tính giờ',
+    inspired_by: 'Time Freeze · Quizizz & Classcraft',
+    price: 35,
+    max_qty: 5,
+    color: '#0284c7',
+  },
+  {
+    code: 'nhan-doi-kn',
+    name: 'Cổ Vũ Hào Khí (x2 KN)',
+    badge: 'x2 KN · 15 phút',
+    description: 'Nhân đôi điểm kinh nghiệm (x2 KN) trong 15 phút học tập trung — áp dụng cho Hội đồng quân sự, Câu hỏi ôn tập và Xuất trận.',
+    where: 'Kích hoạt ở Cửa hàng / Kho đồ / khi học',
+    inspired_by: 'XP Boost · Duolingo & 2X · Quizizz',
+    price: 60,
+    max_qty: 3,
+    color: '#d97706',
+    activatable: true,
+  },
+  {
+    code: 'cuon-su-goi-mo',
+    name: 'Cuộn Sử Gợi Mở',
+    badge: 'Gợi ý sử liệu',
+    description: 'Mở mục tiêu bài học, nguồn sử liệu và đoạn bối cảnh từ thẻ Binh thư liên quan (tuyệt đối không lộ đáp án) để em tự suy luận.',
+    where: 'Hội đồng quân sự & Câu hỏi ôn tập',
+    inspired_by: 'Study Cue · Classcraft',
+    price: 30,
+    max_qty: 8,
+    color: '#15803d',
+  },
+  {
+    code: 'bao-ve-chuoi-cau',
+    name: 'Bùa Giữ Chuỗi Đúng',
+    badge: 'Giữ chuỗi câu đúng',
+    description: 'Bảo vệ chuỗi câu trả lời đúng liên tiếp trong lượt Câu hỏi ôn tập — nếu lỡ sai 1 câu, chuỗi đúng không bị đặt lại về 0.',
+    where: 'Câu hỏi ôn tập',
+    inspired_by: 'Streak Saver · Quizizz & Insurance · Gimkit',
+    price: 45,
+    max_qty: 5,
+    color: '#0f766e',
+  },
+];
+const XP_BOOST_MS = 15 * 60_000;
 const REVIEW_SIZE = 10;
 const REVIEW_GRACE_MS = 3000;
 /** Thời gian tối đa đọc lời giải thích của câu trước khi trình duyệt không báo "đã mở câu": quá mức này đồng hồ của câu vẫn tính */
@@ -145,6 +321,19 @@ export class SagaService {
     return new Map(rows.map((r) => [r.stage_id, r]));
   }
 
+  /** Thẻ Binh thư em đã nhặt ở từng chặng (lưu trong hk_players.appearance.saga_lore để không đổi cấu trúc bảng) */
+  private async loreMap(q: Q, userId: number): Promise<Map<number, string[]>> {
+    const raw = ((await q<{ appearance: Record<string, any> }>('SELECT appearance FROM hk_players WHERE user_id = $1', [userId]))[0]?.appearance ?? {}).saga_lore;
+    const out = new Map<number, string[]>();
+    if (isObj(raw)) {
+      for (const [k, v] of Object.entries(raw)) {
+        const id = Number(k);
+        if (Number.isInteger(id) && Array.isArray(v)) out.set(id, v.filter((x): x is string => typeof x === 'string'));
+      }
+    }
+    return out;
+  }
+
   /** Số câu đã sai còn chờ ôn của từng chặng */
   private async dueByStage(q: Q, userId: number): Promise<Map<number, number>> {
     const rows = await q<{ stage_id: number; n: number }>(
@@ -160,31 +349,38 @@ export class SagaService {
     return `Hoàn thành chặng “${need.title}” để mở`;
   }
 
-  private stateOf(_stage: StageBrief, p: ProgressRow | undefined, lock: string | null, due: number): StageState {
+  private stateOf(_stage: StageBrief, p: ProgressRow | undefined, lock: string | null, due: number, loreCount = 0): StageState {
     // "cần ôn": còn câu đã sai chưa ôn lại, hoặc phần nhập vai phải xem gợi ý / làm sai từ ba lần trở lên
     if (p?.completed_at) return due > 0 || p.explore_hints + p.explore_mistakes >= 3 ? 'review' : 'done';
     if (lock) return 'locked';
-    return p && (p.lesson_done_at || p.practice_tries > 0) ? 'learning' : 'ready';
+    return loreCount > 0 || (p && (p.lesson_done_at || p.practice_tries > 0)) ? 'learning' : 'ready';
   }
 
+  /**
+   * Vòng 5 bước của một chặng: 1. Quân lệnh → 2. Thám sử (nhặt thẻ Binh thư) → 3. Hội đồng quân sự (luyện tập đạt ngưỡng)
+   * → 4. Xuất trận (nếu chặng có trận) → 5. Sử quan tổng kết. Thế giới khối 3D là phần khám phá thêm, không bắt buộc.
+   */
   private steps(stage: StageBrief, p: ProgressRow | undefined, locked: boolean) {
     const lesson = p?.lesson_done_at ? 'done' : locked ? 'locked' : 'ready';
     const practice = p?.practice_passed_at ? 'done' : lesson === 'done' ? 'ready' : 'locked';
-    const explore = p?.explore_done_at ? 'done' : practice === 'done' ? 'ready' : 'locked';
     const battle = !stage.has_battle ? 'none' : p?.battle_won_at ? 'done' : practice === 'done' ? 'ready' : 'locked';
-    const next = locked ? null : lesson !== 'done' ? 'lesson' : practice !== 'done' ? 'practice' : explore !== 'done' ? 'explore' : 'replay';
-    return { lesson, practice, explore, battle, next };
+    const summary = p?.completed_at ? 'done' : 'locked';
+    const world = !stage.has_world ? 'none' : p?.explore_done_at ? 'done' : practice === 'done' ? 'ready' : 'locked';
+    const next = locked ? null : lesson !== 'done' ? 'lesson' : practice !== 'done' ? 'practice' : battle === 'ready' ? 'battle' : p?.completed_at ? 'summary' : 'battle';
+    return { order: locked ? 'locked' : 'done', lesson, practice, battle, summary, world, explore: world, next };
   }
 
-  private brief(stage: StageBrief, all: StageBrief[], progress: Map<number, ProgressRow>, due: Map<number, number>) {
+  private brief(stage: StageBrief, all: StageBrief[], progress: Map<number, ProgressRow>, due: Map<number, number>, lore: Map<number, string[]> = new Map()) {
     const p = progress.get(stage.id);
     const lock = this.lockOf(stage, all, progress);
     const inCampaign = all.filter((s) => s.campaign_no === stage.campaign_no);
+    const have = p?.lesson_done_at ? stage.cards_total : Math.min(stage.cards_total, (lore.get(stage.id) ?? []).length);
     return {
       id: stage.id, code: stage.code, campaign_no: stage.campaign_no, position: stage.position, order: inCampaign.findIndex((s) => s.id === stage.id) + 1, title: stage.title, place: stage.place,
       date_label: stage.date_label, kind: stage.kind, icon: stage.icon, summary: stage.summary, map_x: stage.map_x, map_y: stage.map_y, anchor_x: stage.anchor_x, anchor_y: stage.anchor_y,
-      has_battle: stage.has_battle, battle_mode: stage.battle_mode, state: this.stateOf(stage, p, lock, due.get(stage.id) ?? 0), lock_reason: p?.completed_at ? null : lock,
-      stars: p?.stars ?? 0, knowledge_percent: p?.practice_best ?? 0, battle_stars: p?.battle_stars ?? 0, review_due: due.get(stage.id) ?? 0, steps: this.steps(stage, p, Boolean(lock) && !p?.completed_at),
+      has_battle: stage.has_battle, battle_mode: stage.battle_mode, has_world: stage.has_world, state: this.stateOf(stage, p, lock, due.get(stage.id) ?? 0, have), lock_reason: p?.completed_at ? null : lock,
+      stars: p?.stars ?? 0, knowledge_percent: p?.practice_best ?? 0, battle_stars: p?.battle_stars ?? 0, review_due: due.get(stage.id) ?? 0,
+      lore: { have, total: stage.cards_total }, steps: this.steps(stage, p, Boolean(lock) && !p?.completed_at),
     };
   }
 
@@ -196,8 +392,9 @@ export class SagaService {
     const all = await this.stages(q);
     const progress = await this.progressMap(q, user.id);
     const due = await this.dueByStage(q, user.id);
+    const lore = await this.loreMap(q, user.id);
     const maps = await q<Record<string, any>>('SELECT campaign_no, title, short_title, years, enemy, places, summary FROM hk_saga_maps ORDER BY campaign_no');
-    const briefs = all.map((s) => this.brief(s, all, progress, due));
+    const briefs = all.map((s) => this.brief(s, all, progress, due, lore));
     const campaigns = maps.map((m) => {
       const list = briefs.filter((b) => b.campaign_no === m.campaign_no);
       const done = list.filter((b) => b.state === 'done' || b.state === 'review').length;
@@ -208,6 +405,7 @@ export class SagaService {
     const next = briefs.find((b) => b.state === 'learning') ?? briefs.find((b) => b.state === 'ready') ?? null;
     const daily = (quests.daily as Array<Record<string, any>>).find((d) => !d.completed_at) ?? (quests.daily as Array<Record<string, any>>)[0] ?? null;
     const dailyDone = (quests.daily as Array<Record<string, any>>).filter((d) => d.completed_at).length;
+    const streakChest = await this.streakChestState(q, user.id, hud.streak.current);
     return {
       learner: { name: user.nickname || user.full_name, full_name: user.full_name, avatar_url: user.avatar_url, class_name: user.class_name },
       hud: { level: hud.level, gold: hud.gold, xp: hud.xp, streak: hud.streak, daily: hud.daily, unseen_celebrations: hud.unseen_celebrations },
@@ -215,6 +413,8 @@ export class SagaService {
       daily: daily ? { title: daily.title, progress: daily.progress, target: daily.target, done: Boolean(daily.completed_at), reward_xp: daily.reward_xp, reward_gold: daily.reward_gold, done_count: dailyDone, total: (quests.daily as unknown[]).length } : null,
       review_due: [...due.values()].reduce((n, x) => n + x, 0), totals: { stages: briefs.length, done: briefs.filter((b) => b.state === 'done' || b.state === 'review').length },
       look: (await this.db.tx((t) => this.wardrobe(t, user))).equipped,
+      equipment: hud.appearance,
+      streak_chest: streakChest,
     };
   }
 
@@ -225,7 +425,8 @@ export class SagaService {
     const all = await this.stages(q);
     const progress = await this.progressMap(q, user.id);
     const due = await this.dueByStage(q, user.id);
-    const stages = all.filter((s) => s.campaign_no === campaignNo).map((s) => this.brief(s, all, progress, due));
+    const lore = await this.loreMap(q, user.id);
+    const stages = all.filter((s) => s.campaign_no === campaignNo).map((s) => this.brief(s, all, progress, due, lore));
     const done = stages.filter((s) => s.state === 'done' || s.state === 'review').length;
     return { map, stages, current_stage_id: (stages.find((s) => s.state === 'learning') ?? stages.find((s) => s.state === 'ready'))?.id ?? null,
       totals: { stages: stages.length, done, stars: stages.reduce((n, s) => n + s.stars, 0), max_stars: stages.length * 3 },
@@ -243,15 +444,80 @@ export class SagaService {
     return out.map(({ ready, ...c }) => ({ ...c, state: opened.has(`hq:chest:${c.key}`) ? 'opened' : ready ? 'ready' : 'locked', max_gold: chestMaxGold(c.kind), odds: chestOdds(c.kind) }));
   }
 
-  /** Mở hòm báu: máy chủ kiểm tra điều kiện (xong chặng trước / xong cả phần) rồi trao vàng, điểm qua sổ cái – mỗi hòm chỉ một lần */
+  /** Trạng thái Rương Năng Lượng Rồng Sử Nhi theo chuỗi 7 ngày liên tiếp (mỗi mốc 7, 14, 21… ngày tự mở một lần qua sổ cái vàng) */
+  private async streakChestState(q: Q, userId: number, currentStreak: number) {
+    const rows = await q<{ ref_key: string }>(
+      "SELECT ref_key FROM hk_gold_ledger WHERE user_id = $1 AND reason = 'chest' AND ref_key LIKE 'hq:chest:streak%'",
+      [userId],
+    );
+    const openedCycles = new Set<number>();
+    for (const r of rows) {
+      const m = /^hq:chest:streak(\d{1,4})$/.exec(r.ref_key);
+      if (m) openedCycles.add(Number(m[1]));
+    }
+    const streak = Math.max(0, Math.floor(currentStreak || 0));
+    const completedCycles = Math.floor(streak / 7);
+    let pendingCycle: number | null = null;
+    for (let c = 1; c <= completedCycles; c += 1) {
+      if (!openedCycles.has(c)) {
+        pendingCycle = c;
+        break;
+      }
+    }
+    if (pendingCycle !== null) {
+      return {
+        key: `streak${pendingCycle}`,
+        cycle: pendingCycle,
+        days: 7,
+        target: 7 as const,
+        percent: 100,
+        ready: true,
+        opened: false,
+        total_opened: openedCycles.size,
+        max_gold: chestMaxGold('part'),
+        odds: chestOdds('part'),
+      };
+    }
+    if (completedCycles > 0 && streak % 7 === 0) {
+      return {
+        key: `streak${completedCycles}`,
+        cycle: completedCycles,
+        days: 7,
+        target: 7 as const,
+        percent: 100,
+        ready: false,
+        opened: true,
+        total_opened: openedCycles.size,
+        max_gold: chestMaxGold('part'),
+        odds: chestOdds('part'),
+      };
+    }
+    const nextCycle = completedCycles + 1;
+    const days = streak % 7;
+    return {
+      key: `streak${nextCycle}`,
+      cycle: nextCycle,
+      days,
+      target: 7 as const,
+      percent: Math.round((days / 7) * 100),
+      ready: false,
+      opened: false,
+      total_opened: openedCycles.size,
+      max_gold: chestMaxGold('part'),
+      odds: chestOdds('part'),
+    };
+  }
+
+  /** Mở hòm báu: máy chủ kiểm tra điều kiện (xong chặng trước / xong cả phần / đủ 7 ngày chuỗi Rồng Sử Nhi) rồi trao vàng, điểm qua sổ cái – mỗi hòm chỉ một lần */
   async openChest(user: UserRow, key: string) {
-    const m = /^(s)(\d{1,9})$|^(p)([1-3])$/.exec(key);
+    const m = /^(s)(\d{1,9})$|^(p)([1-3])$|^(streak)(\d{1,4})$/.exec(key);
     if (!m) throw notFound('hòm báu');
     return this.db.tx(async (q) => {
       const all = await this.stages(q);
       const progress = await this.progressMap(q, user.id);
       const doneOf = (id: number) => Boolean(progress.get(id)?.completed_at);
-      let kind: 'stage' | 'part';
+      let kind: 'stage' | 'part' | 'streak';
+      let rollKind: 'stage' | 'part';
       if (m[1]) {
         const id = Number(m[2]);
         const st = all.find((x) => x.id === id);
@@ -259,13 +525,25 @@ export class SagaService {
         if (!st || part[part.length - 1]?.id === id) throw notFound('hòm báu');
         if (!doneOf(id)) throw new ConflictException(`Hoàn thành chặng “${st.title}” để mở hòm báu này`);
         kind = 'stage';
-      } else {
+        rollKind = 'stage';
+      } else if (m[3]) {
         const part = all.filter((x) => x.campaign_no === Number(m[4]));
         if (!part.length) throw notFound('hòm báu');
         if (!part.every((x) => doneOf(x.id))) throw new ConflictException('Hoàn thành mọi chặng của phần này để mở hòm báu cuối phần');
         kind = 'part';
+        rollKind = 'part';
+      } else {
+        const cycle = Number(m[6]);
+        if (cycle < 1) throw notFound('hòm báu');
+        const player = await this.game.fresh(q, user);
+        const needDays = cycle * 7;
+        if ((player.streak_current ?? 0) < needDays) {
+          throw new ConflictException(`Cần học liên tiếp đủ ${needDays} ngày để Rồng Sử Nhi nạp đầy năng lượng mở rương!`);
+        }
+        kind = 'streak';
+        rollKind = 'part';
       }
-      const roll = rollChest(user.id, key, kind);
+      const roll = rollChest(user.id, key, rollKind);
       const ref = `hq:chest:${key}`;
       const before = await this.wardrobe(q, user);
       // Khiên giữ chuỗi: đã đủ số khiên tối đa thì đổi ra vàng
@@ -277,7 +555,7 @@ export class SagaService {
       if (first && freezeOk) await q('UPDATE hk_players SET freezes = freezes + 1, updated_at = now() WHERE user_id = $1', [user.id]);
       let xp = 0;
       if (first && roll.xp && (await this.game.awardXp(q, user, roll.xp, 'chest', ref))) xp = roll.xp;
-      if (first) await logEvent(null, user, 'chest_open', 'saga_chest', null, null, { key, rarity: roll.rarity }, null, q);
+      if (first) await logEvent(null, user, 'chest_open', 'saga_chest', null, null, { key, kind, rarity: roll.rarity }, null, q);
       // khung / danh hiệu vừa mở khóa nhờ hòm này; ô nào đang trống thì trang bị luôn
       const after = await this.wardrobe(q, user);
       const fresh = (list: Array<{ code: string; unlocked: boolean }>, old: Array<{ code: string; unlocked: boolean }>) => list.filter((x) => x.unlocked && !old.find((o) => o.code === x.code)?.unlocked);
@@ -295,57 +573,352 @@ export class SagaService {
       const nextTitle = TITLES.find((t) => after.opened < t.min) ?? null;
       return {
         key, kind, first, rarity: roll.rarity, gold: first ? goldTotal : 0, xp, freeze: first && freezeOk ? 1 : 0, freeze_as_gold: first && roll.freeze > 0 && !freezeOk ? FREEZE_AS_GOLD : 0,
-        unlocked, opened: after.opened, total: after.total, odds: chestOdds(kind),
+        unlocked, opened: after.opened, total: after.total, odds: chestOdds(rollKind),
         next: nextTitle ? { name: nextTitle.name, rarity: nextTitle.rarity, left: nextTitle.min - after.opened } : null,
       };
     });
   }
 
-  // ------------------------------------------------------------------ khung ảnh đại diện và danh hiệu (17/11/2026)
-  /** Kho trang phục: danh mục khung / danh hiệu kèm trạng thái mở khóa theo các hòm đã mở và món đang trang bị */
+  // ------------------------------------------------------------------ khung ảnh đại diện, cờ hiệu (logo), nhân vật và danh hiệu
+  private needText(n: LookNeed): string {
+    switch (n.kind) {
+      case 'free': return 'Có sẵn';
+      case 'shop': return 'Mua bằng vàng tại Cửa hàng';
+      case 'streak': return `Chuỗi học ${n.days} ngày`;
+      case 'rank': return 'Đỗ Trạng nguyên (đủ sao cả ba phần)';
+      default: return n.text;
+    }
+  }
+
+  /** Bậc Khoa bảng 0..4 theo 3 cuộc kháng chiến 1258 / 1285 / 1287–1288 (khớp frontend/lib/scholar-rank.ts) */
+  private rankLevelOf(all: StageBrief[], progress: Map<number, ProgressRow>): number {
+    let level = 0;
+    for (const no of [1, 2, 3]) {
+      const list = all.filter((s) => s.campaign_no === no);
+      if (list.length > 0 && list.every((s) => Boolean(progress.get(s.id)?.completed_at))) level += 1; else break;
+    }
+    const maxStars = all.length * 3;
+    const stars = all.reduce((n, s) => n + (progress.get(s.id)?.stars ?? 0), 0);
+    if (level === 3 && maxStars > 0 && stars >= maxStars) level = 4;
+    return level;
+  }
+
+  /** Kho trang phục: khung ảnh đại diện, cờ hiệu (logo), ảnh đại diện nhân vật và danh hiệu */
   private async wardrobe(q: Q, user: UserRow) {
-    await this.game.fresh(q, user);
-    const opened = new Set((await q<{ ref_key: string }>("SELECT ref_key FROM hk_gold_ledger WHERE user_id = $1 AND reason = 'chest'", [user.id])).map((r) => r.ref_key.replace(/^hq:chest:/, '')));
-    const look = ((await q<{ appearance: Record<string, unknown> }>('SELECT appearance FROM hk_players WHERE user_id = $1', [user.id]))[0]?.appearance ?? {}) as Record<string, unknown>;
-    const frames = FRAMES.map((f) => ({ code: f.code, name: f.name, rarity: f.rarity, need: f.need, unlocked: opened.has(f.chest) }));
+    const player = await this.game.fresh(q, user);
+    const opened = new Set(
+      (await q<{ ref_key: string }>("SELECT ref_key FROM hk_gold_ledger WHERE user_id = $1 AND reason = 'chest'", [user.id]))
+        .map((r) => r.ref_key.replace(/^hq:chest:/, ''))
+        .filter((k) => !k.startsWith('streak')),
+    );
+    const look = ((player.appearance ?? {}) as unknown) as Record<string, unknown>;
+    const boughtSet = new Set(Array.isArray(look.saga_owned_cosmetics) ? look.saga_owned_cosmetics.filter((x): x is string => typeof x === 'string') : []);
+    const topDown = this.normalizeTopDown(look.saga_topdown);
+    const all = await this.stages(q);
+    const progress = await this.progressMap(q, user.id);
+    const doneStages = [...progress.values()].filter((p) => Boolean(p.completed_at)).length;
+    const cards = new Set((await q<{ card_code: string }>('SELECT card_code FROM hk_saga_user_cards WHERE user_id = $1', [user.id])).map((r) => r.card_code));
+    const rankLevel = this.rankLevelOf(all, progress);
+    const streakBest = Math.max(player.streak_longest ?? 0, player.streak_current ?? 0);
+    const met = (n: LookNeed): boolean => {
+      switch (n.kind) {
+        case 'free': return true;
+        case 'shop': return false;
+        case 'chest': return opened.has(n.chest);
+        case 'streak': return streakBest >= n.days;
+        case 'rank': return rankLevel >= n.level;
+        case 'card': return cards.has(n.card);
+        case 'stars': { const st = all.find((x) => x.code === n.stage); return Boolean(st && (progress.get(st.id)?.battle_stars ?? 0) >= n.stars); }
+        case 'stages': return doneStages >= n.count || (n.topdown !== undefined && topDown.cleared.length >= n.topdown);
+        case 'topdown': return topDown.cleared.length >= n.count || (n.chest !== undefined && opened.has(n.chest));
+        case 'level': return player.level >= n.level || (n.topdown !== undefined && topDown.cleared.length >= n.topdown);
+      }
+    };
+    const toSlot = (kind: 'frame' | 'flag' | 'title' | 'avatar', f: LookDef) => {
+      const earned = met(f.need);
+      const bought = boughtSet.has(`${kind}:${f.code}`);
+      const unlocked = earned || bought;
+      const source: 'free' | 'achievement' | 'shop' | null = f.need.kind === 'free' ? 'free' : earned ? 'achievement' : bought ? 'shop' : null;
+      return { code: f.code, name: f.name, rarity: f.rarity, need: this.needText(f.need), price: f.price, unlocked, source };
+    };
+    const frames = FRAMES.map((f) => toSlot('frame', f));
+    const flags = FLAGS.map((f) => toSlot('flag', f));
+    const avatar_items = AVATAR_DEFS.map((a) => toSlot('avatar', a));
     const awards = await this.awardsOf(q, user);
-    const titles = [...TITLES.map((t) => ({ code: t.code, name: t.name, rarity: t.rarity, need: `Mở ${t.min} hòm báu trên bản đồ`, unlocked: opened.size >= t.min })),
-      ...WORLD_TITLES.map((t) => ({ code: t.code, name: t.name, rarity: t.rarity as Rarity, need: t.need, unlocked: awards.has(`title:${t.code}`) }))];
+    const titles = [
+      ...TITLES.map((t) => {
+        const earned = opened.size >= t.min;
+        const bought = boughtSet.has(`title:${t.code}`);
+        const unlocked = earned || bought;
+        return {
+          code: t.code, name: t.name, rarity: t.rarity, need: `Mở ${t.min} hòm báu trên bản đồ`, price: t.price, unlocked,
+          source: earned ? ('achievement' as const) : bought ? ('shop' as const) : null,
+        };
+      }),
+      ...WORLD_TITLES.map((t) => {
+        const earned = awards.has(`title:${t.code}`);
+        const bought = boughtSet.has(`title:${t.code}`);
+        const unlocked = earned || bought;
+        return {
+          code: t.code, name: t.name, rarity: t.rarity as Rarity, need: t.need, price: WORLD_TITLE_PRICE[t.code] ?? 140, unlocked,
+          source: earned ? ('achievement' as const) : bought ? ('shop' as const) : null,
+        };
+      }),
+      ...EXTRA_TITLES.map((t) => toSlot('title', t)),
+    ];
     const pick = (list: Array<{ code: string; name: string; rarity: Rarity; unlocked: boolean }>, code: unknown) => {
       const x = list.find((i) => i.code === code && i.unlocked);
       return x ? { code: x.code, name: x.name, rarity: x.rarity } : null;
     };
-    const avatar = typeof look.saga_avatar === 'string' && AVATARS.includes(look.saga_avatar) ? look.saga_avatar : null;
-    return { frames, titles, avatars: AVATARS, opened: opened.size, total: (await this.stages(q)).length, equipped: { frame: pick(frames, look.saga_frame), title: pick(titles, look.saga_title), avatar } };
+    const unlockedAvatars = avatar_items.filter((a) => a.unlocked).map((a) => a.code);
+    const avatar = typeof look.saga_avatar === 'string' && unlockedAvatars.includes(look.saga_avatar) ? look.saga_avatar : null;
+    return {
+      frames, flags, titles, avatars: unlockedAvatars, avatar_items, opened: opened.size, total: all.length, gold: player.gold,
+      equipped: { frame: pick(frames, look.saga_frame), title: pick(titles, look.saga_title), avatar, flag: pick(flags, look.saga_flag) },
+    };
   }
 
   async cosmetics(user: UserRow) {
     return this.db.tx((q) => this.wardrobe(q, user));
   }
 
-  /** Trang bị khung / danh hiệu (null = bỏ; chỉ nhận món đã mở khóa) và ảnh đại diện có sẵn (null = dùng ảnh / chữ cái của em) */
-  async equip(user: UserRow, body: { frame?: string | null; title?: string | null; avatar?: string | null }) {
+  /** Đổi vàng lấy khung ảnh đại diện, cờ hiệu góc ảnh, danh hiệu hoặc ảnh đại diện nhân vật trong Cửa hàng, lưu vào Kho đồ và trang bị ngay */
+  async buyCosmetic(user: UserRow, kind: 'frame' | 'flag' | 'title' | 'avatar', code: string) {
+    return this.db.tx(async (q) => {
+      const w = await this.wardrobe(q, user);
+      const list = kind === 'frame' ? w.frames : kind === 'flag' ? w.flags : kind === 'title' ? w.titles : w.avatar_items;
+      const slot = list.find((x) => x.code === code);
+      if (!slot) throw notFound(kind === 'frame' ? 'khung ảnh' : kind === 'flag' ? 'cờ hiệu' : kind === 'title' ? 'danh hiệu' : 'ảnh đại diện');
+      if (slot.unlocked) throw new ConflictException(`Em đã sở hữu “${slot.name}” trong Kho đồ rồi`);
+      const price = Number(slot.price ?? 0);
+      if (price <= 0) throw new ConflictException(`“${slot.name}” là vật phẩm miễn phí`);
+      const row = (await q<{ gold: number; appearance: Record<string, unknown> }>('SELECT gold, appearance FROM hk_players WHERE user_id = $1 FOR UPDATE', [user.id]))[0];
+      const gold = Number(row?.gold ?? 0);
+      if (gold < price) throw new ConflictException(`Chưa đủ vàng: cần ${price}, em đang có ${gold}`);
+      await this.game.addGold(q, user, -price, 'shop', `cosmetic:${kind}:${code}`);
+      const appearance = isObj(row?.appearance) ? row.appearance : {};
+      const prevOwned = Array.isArray(appearance.saga_owned_cosmetics) ? appearance.saga_owned_cosmetics.filter((x): x is string => typeof x === 'string') : [];
+      const nextOwned = [...new Set([...prevOwned, `${kind}:${code}`])];
+      const equipKey = kind === 'frame' ? 'saga_frame' : kind === 'flag' ? 'saga_flag' : kind === 'title' ? 'saga_title' : 'saga_avatar';
+      await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [
+        user.id,
+        JSON.stringify({ saga_owned_cosmetics: nextOwned, [equipKey]: code }),
+      ]);
+      const next = await this.wardrobe(q, user);
+      return { item: slot.name, kind, code, gold: next.gold, wardrobe: next };
+    });
+  }
+
+  /** Trang bị khung / danh hiệu / cờ hiệu / ảnh đại diện (null = bỏ; chỉ nhận món đã mở khóa hoặc đã mua bằng vàng) */
+  async equip(user: UserRow, body: { frame?: string | null; title?: string | null; avatar?: string | null; flag?: string | null }) {
     return this.db.tx(async (q) => {
       const w = await this.wardrobe(q, user);
       const patch: Record<string, string | null> = {};
-      const slots: Array<['frame' | 'title', Array<{ code: string; name: string; unlocked: boolean }>, string]> = [['frame', w.frames, 'saga_frame'], ['title', w.titles, 'saga_title']];
-      for (const [field, list, key] of slots) {
+      const slots: Array<['frame' | 'title' | 'flag' | 'avatar', Array<{ code: string; name: string; unlocked: boolean }>, string, string]> = [
+        ['frame', w.frames, 'saga_frame', 'khung'],
+        ['title', w.titles, 'saga_title', 'danh hiệu'],
+        ['flag', w.flags, 'saga_flag', 'cờ hiệu'],
+        ['avatar', w.avatar_items, 'saga_avatar', 'ảnh đại diện'],
+      ];
+      for (const [field, list, key, label] of slots) {
         const code = body[field];
         if (code === undefined) continue;
         if (code !== null) {
           const item = list.find((x) => x.code === code);
-          if (!item) throw notFound(field === 'frame' ? 'khung' : 'danh hiệu');
-          if (!item.unlocked) throw new ConflictException(`Em chưa mở khóa “${item.name}”`);
+          if (!item) throw notFound(label);
+          if (!item.unlocked) throw new ConflictException(`Em chưa sở hữu “${item.name}” — hãy đổi bằng vàng tại Cửa hàng`);
         }
         patch[key] = code;
-      }
-      if (body.avatar !== undefined) {
-        if (body.avatar !== null && !AVATARS.includes(body.avatar)) throw notFound('ảnh đại diện');
-        patch.saga_avatar = body.avatar;
       }
       if (Object.keys(patch).length) await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [user.id, JSON.stringify(patch)]);
       return this.wardrobe(q, user);
     });
+  }
+
+  // ------------------------------------------------------------------ Sách lược hỗ trợ học tập (Study Boosters)
+  private normalizeBoosters(raw: unknown): { qty: Record<string, number>; xp_boost_until: string | null } {
+    const obj = isObj(raw) ? raw : {};
+    const qRaw = isObj(obj.qty) ? obj.qty : {};
+    const qty: Record<string, number> = {};
+    for (const def of STUDY_BOOSTERS) {
+      const n = Math.trunc(Number(qRaw[def.code] ?? 0));
+      qty[def.code] = Number.isFinite(n) && n > 0 ? Math.min(def.max_qty, n) : 0;
+    }
+    const until = typeof obj.xp_boost_until === 'string' && !Number.isNaN(Date.parse(obj.xp_boost_until)) ? obj.xp_boost_until : null;
+    return { qty, xp_boost_until: until };
+  }
+
+  private async xpMultiplier(q: Q, userId: number): Promise<number> {
+    const row = (await q<{ appearance: Record<string, unknown> }>('SELECT appearance FROM hk_players WHERE user_id = $1', [userId]))[0];
+    const b = this.normalizeBoosters(row?.appearance?.saga_boosters);
+    if (!b.xp_boost_until) return 1;
+    return Date.parse(b.xp_boost_until) > this.game.clock.now().getTime() ? 2 : 1;
+  }
+
+  private async boostersView(q: Q, user: UserRow) {
+    const p = await this.game.fresh(q, user);
+    const b = this.normalizeBoosters((p.appearance as Record<string, unknown> | null)?.saga_boosters);
+    const hintsRow = (await q<{ n: string }>("SELECT COALESCE(sum(i.qty), 0) AS n FROM hk_inventory i JOIN hk_shop_items s ON s.id = i.item_id WHERE i.user_id = $1 AND s.kind = 'hint'", [user.id]))[0];
+    const nowMs = this.game.clock.now().getTime();
+    const leftMs = b.xp_boost_until ? Math.max(0, Date.parse(b.xp_boost_until) - nowMs) : 0;
+    return {
+      gold: p.gold,
+      hints_50_50: Number(hintsRow?.n ?? 0),
+      freezes: p.freezes,
+      xp_boost_until: leftMs > 0 ? b.xp_boost_until : null,
+      xp_boost_left_s: Math.ceil(leftMs / 1000),
+      items: STUDY_BOOSTERS.map((def) => ({
+        ...def,
+        qty: b.qty[def.code] ?? 0,
+      })),
+    };
+  }
+
+  async boosters(user: UserRow) {
+    return this.db.tx((q) => this.boostersView(q, user));
+  }
+
+  async buyBooster(user: UserRow, code: string) {
+    const def = STUDY_BOOSTERS.find((x) => x.code === code);
+    if (!def) throw notFound('vật phẩm hỗ trợ học tập');
+    return this.db.tx(async (q) => {
+      await this.game.fresh(q, user);
+      const row = (await q<{ gold: number; appearance: Record<string, unknown> }>('SELECT gold, appearance FROM hk_players WHERE user_id = $1 FOR UPDATE', [user.id]))[0];
+      const gold = Number(row?.gold ?? 0);
+      const b = this.normalizeBoosters(row?.appearance?.saga_boosters);
+      if ((b.qty[def.code] ?? 0) >= def.max_qty) {
+        throw new ConflictException(`Em chỉ giữ tối đa ${def.max_qty} “${def.name}” trong Kho đồ`);
+      }
+      if (gold < def.price) {
+        throw new ConflictException(`Chưa đủ vàng: cần ${def.price}, em đang có ${gold}`);
+      }
+      const n = Number((await q<{ n: string }>("SELECT count(*) AS n FROM hk_gold_ledger WHERE user_id = $1 AND reason = 'shop'", [user.id]))[0].n) + 1;
+      await this.game.addGold(q, user, -def.price, 'shop', `booster:${def.code}:${n}`);
+      b.qty[def.code] = (b.qty[def.code] ?? 0) + 1;
+      await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [
+        user.id,
+        JSON.stringify({ saga_boosters: b }),
+      ]);
+      const next = await this.boostersView(q, user);
+      return { item: def.name, code: def.code, gold: next.gold, boosters: next };
+    });
+  }
+
+  async activateBooster(user: UserRow, code: string) {
+    if (code !== 'nhan-doi-kn') throw new BadRequestException('Vật phẩm này được dùng trực tiếp trong Hội đồng quân sự hoặc Câu hỏi ôn tập');
+    return this.db.tx(async (q) => {
+      await this.game.fresh(q, user);
+      const row = (await q<{ appearance: Record<string, unknown> }>('SELECT appearance FROM hk_players WHERE user_id = $1 FOR UPDATE', [user.id]))[0];
+      const b = this.normalizeBoosters(row?.appearance?.saga_boosters);
+      if ((b.qty[code] ?? 0) <= 0) throw new ConflictException('Em chưa có Cổ Vũ Hào Khí (x2 KN) trong Kho đồ');
+      b.qty[code] -= 1;
+      const nowMs = this.game.clock.now().getTime();
+      const baseMs = b.xp_boost_until && Date.parse(b.xp_boost_until) > nowMs ? Date.parse(b.xp_boost_until) : nowMs;
+      b.xp_boost_until = new Date(baseMs + XP_BOOST_MS).toISOString();
+      await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [
+        user.id,
+        JSON.stringify({ saga_boosters: b }),
+      ]);
+      return this.boostersView(q, user);
+    });
+  }
+
+  private async consumeStudyBooster(q: Q, user: UserRow, code: StudyBoosterCode): Promise<number> {
+    await this.game.fresh(q, user);
+    const row = (await q<{ appearance: Record<string, unknown> }>('SELECT appearance FROM hk_players WHERE user_id = $1 FOR UPDATE', [user.id]))[0];
+    const b = this.normalizeBoosters(row?.appearance?.saga_boosters);
+    const def = STUDY_BOOSTERS.find((x) => x.code === code)!;
+    if ((b.qty[code] ?? 0) <= 0) throw new ConflictException(`Em đã hết “${def.name}”. Ghé Cửa hàng để đổi thêm nhé!`);
+    b.qty[code] -= 1;
+    await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [
+      user.id,
+      JSON.stringify({ saga_boosters: b }),
+    ]);
+    return b.qty[code];
+  }
+
+  private async consumeHint5050(q: Q, userId: number): Promise<number> {
+    const inv = (await q<{ item_id: number; qty: number }>(
+      "SELECT i.item_id, i.qty FROM hk_inventory i JOIN hk_shop_items s ON s.id = i.item_id WHERE i.user_id = $1 AND s.kind = 'hint' AND i.qty > 0 ORDER BY i.item_id LIMIT 1 FOR UPDATE",
+      [userId],
+    ))[0];
+    if (!inv) throw new ConflictException('Em đã hết Gợi ý 50/50. Ghé Cửa hàng để đổi thêm nhé!');
+    await q('UPDATE hk_inventory SET qty = qty - 1 WHERE user_id = $1 AND item_id = $2', [userId, inv.item_id]);
+    const total = (await q<{ n: string }>("SELECT COALESCE(sum(i.qty), 0) AS n FROM hk_inventory i JOIN hk_shop_items s ON s.id = i.item_id WHERE i.user_id = $1 AND s.kind = 'hint'", [userId]))[0];
+    return Number(total?.n ?? 0);
+  }
+
+  private async buildStudyCue(q: Q, item: ItemRow & { stage_id: number }): Promise<StudyCue> {
+    const row = (await q<{ title: string; content: StageContent }>('SELECT title, content FROM hk_saga_stages WHERE id = $1', [item.stage_id]))[0];
+    const objText = row?.content?.objectives?.find((o) => o.id === item.objective)?.text ?? null;
+    const srcTitle = row?.content?.sources?.find((s) => s.key === item.source)?.title ?? null;
+    const card = row?.content?.cards?.find((c) => c.objective === item.objective) ?? row?.content?.cards?.[0] ?? null;
+    const facts = (card?.facts ?? []).slice(0, 2).map((f) => `${f.label}: ${f.value}`).join(' · ');
+    const hintText = card
+      ? `${card.title}${facts ? ` (${facts})` : ''} — ${card.body.slice(0, 170)}${card.body.length > 170 ? '…' : ''}`
+      : (objText ?? 'Hãy đối chiếu mốc thời gian, địa danh và nhân vật chính của chặng học này.');
+    return { stage_title: row?.title ?? null, objective: objText, source_title: srcTitle, hint_text: hintText };
+  }
+
+  private async applySessionBooster(
+    q: Q,
+    user: UserRow,
+    mode: 'practice' | 'review',
+    st: PracticeState | ReviewState,
+    slot: SlotState & { served_at?: number | null; limit_s?: number },
+    item: ItemRow & { stage_id: number },
+    booster: string,
+  ): Promise<Record<string, unknown>> {
+    if (slot.done) throw new ConflictException('Câu này đã hoàn thành rồi');
+    if (booster === 'goi-y-50-50') {
+      if (!['quiz', 'tactic', 'locate'].includes(item.kind)) throw new BadRequestException('Gợi ý 50/50 dùng cho câu Trắc nghiệm, Chiến thuật hoặc Chọn địa điểm');
+      const curElim = new Set(slot.eliminated ?? []);
+      let wrongs: string[] = [];
+      if (item.kind === 'quiz') {
+        const d = item.data as QuizData;
+        wrongs = d.options.filter((o) => o.id !== d.correct && !curElim.has(o.id)).map((o) => o.id);
+      } else if (item.kind === 'tactic') {
+        const d = item.data as TacticData;
+        wrongs = d.options.filter((o) => o.score < 2 && !curElim.has(o.id)).map((o) => o.id);
+      } else {
+        const d = item.data as LocateData;
+        wrongs = d.spots.filter((s) => s.id !== d.correct && !curElim.has(s.id)).map((s) => s.id);
+      }
+      if (wrongs.length < 2) throw new ConflictException('Câu này đã rút gọn tối đa phương án rồi');
+      const left = await this.consumeHint5050(q, user.id);
+      const dropCount = Math.max(1, Math.floor(wrongs.length / 2));
+      const dropped = wrongs.slice(0, dropCount);
+      slot.eliminated = [...curElim, ...dropped];
+      return { booster, item_id: item.id, eliminated: slot.eliminated, left };
+    }
+    if (booster === 'luot-thu-lai') {
+      if (!['quiz', 'tactic', 'locate'].includes(item.kind)) throw new BadRequestException('Khiên Cơ Hội Thứ Hai dùng cho câu Trắc nghiệm, Chiến thuật hoặc Chọn địa điểm');
+      if (slot.second_chance) throw new ConflictException('Khiên Cơ Hội Thứ Hai đã bật cho câu này rồi');
+      const left = await this.consumeStudyBooster(q, user, 'luot-thu-lai');
+      slot.second_chance = true;
+      return { booster, item_id: item.id, second_chance: true, left };
+    }
+    if (booster === 'cuon-su-goi-mo') {
+      if (slot.cue) throw new ConflictException('Em đã mở Cuộn Sử Gợi Mở cho câu này rồi');
+      const left = await this.consumeStudyBooster(q, user, 'cuon-su-goi-mo');
+      slot.cue = await this.buildStudyCue(q, item);
+      return { booster, item_id: item.id, cue: slot.cue, left };
+    }
+    if (booster === 'dong-bang-gio') {
+      if (mode !== 'review') throw new BadRequestException('Đồng Hồ Cát Ngưng Đọng dùng trong lượt Câu hỏi ôn tập tính giờ');
+      const left = await this.consumeStudyBooster(q, user, 'dong-bang-gio');
+      slot.limit_s = (slot.limit_s ?? 20) + 30;
+      return { booster, item_id: item.id, added_s: 30, limit_s: slot.limit_s, left };
+    }
+    if (booster === 'bao-ve-chuoi-cau') {
+      if (mode !== 'review') throw new BadRequestException('Bùa Giữ Chuỗi Đúng dùng trong lượt Câu hỏi ôn tập');
+      const rv = st as ReviewState;
+      if (rv.streak_shield) throw new ConflictException('Bùa Giữ Chuỗi Đúng đang bảo vệ lượt ôn này rồi');
+      const left = await this.consumeStudyBooster(q, user, 'bao-ve-chuoi-cau');
+      rv.streak_shield = true;
+      return { booster, item_id: item.id, streak_shield: true, left };
+    }
+    throw new BadRequestException('Vật phẩm hỗ trợ không hợp lệ');
   }
 
   /** Chặng mà học sinh đang được phép học; ném 404 khi không có, 409 khi còn khóa (sửa request không mở được chặng khóa) */
@@ -365,39 +938,76 @@ export class SagaService {
     const all = await this.stages(q);
     const progress = await this.progressMap(q, user.id);
     const due = await this.dueByStage(q, user.id);
-    const brief = this.brief(stage, all, progress, due);
+    const lore = await this.loreMap(q, user.id);
+    const brief = this.brief(stage, all, progress, due, lore);
     const p = progress.get(stage.id);
     const items = await q<{ kind: ItemKind; n: number }>("SELECT kind, count(*)::int AS n FROM hk_saga_items WHERE stage_id = $1 AND is_active AND usage IN ('practice', 'both') GROUP BY kind ORDER BY kind", [stage.id]);
     const card = stage.card_code ? (await q<Record<string, any>>('SELECT code, name, title, rarity, portrait FROM hk_saga_cards WHERE code = $1', [stage.card_code]))[0] ?? null : null;
     const next = all.find((s) => s.unlock_after === stage.code) ?? null;
+    const orderText = stage.content.explore?.intro ? { by: 'Lời dẫn', text: stage.content.explore.intro } : null;
     return {
-      ...brief, objectives: stage.content.objectives, cards_count: stage.content.cards.length, pass_percent: stage.pass_percent,
+      ...brief, objectives: stage.content.objectives, cards_count: stage.content.cards.length, pass_percent: stage.pass_percent, order_text: orderText,
       practice: { items: items.reduce((n, i) => n + i.n, 0), kinds: items.map((i) => ({ kind: i.kind, label: KIND_LABEL[i.kind], count: i.n })), best: p?.practice_best ?? 0, tries: p?.practice_tries ?? 0, passed: Boolean(p?.practice_passed_at) },
-      explore: { title: stage.content.explore.title, done: Boolean(p?.explore_done_at), hints: p?.explore_hints ?? 0, mistakes: p?.explore_mistakes ?? 0 },
+      explore: { title: stage.content.explore.title, done: Boolean(p?.explore_done_at), hints: p?.explore_hints ?? 0, mistakes: p?.explore_mistakes ?? 0, world: stage.has_world },
       battle: stage.content.battle ? { title: stage.content.battle.title, mode: stage.content.battle.mode, best: p?.battle_best ?? 0, stars: p?.battle_stars ?? 0, tries: p?.battle_tries ?? 0, won: Boolean(p?.battle_won_at) } : null,
       rewards: { xp: stage.reward_xp, gold: stage.reward_gold, card: card ? { ...card, hidden: !p?.completed_at } : null, has_badge: Boolean(stage.badge_code) },
       completed_at: p?.completed_at ?? null, unlocks_next: next ? { id: next.id, title: next.title } : null,
     };
   }
 
-  // ------------------------------------------------------------------ học ngắn
+  // ------------------------------------------------------------------ Thám sử (nhặt thẻ Binh thư = học ngắn)
   async lesson(user: UserRow, stageId: number) {
     const { stage, progress } = await this.openStage(this.read, user, stageId);
+    const map = await this.loreMap(this.read, user.id);
+    const validIds = stage.content.cards.map((c) => c.id);
+    const lore = progress?.lesson_done_at ? validIds : (map.get(stage.id) ?? []).filter((id) => validIds.includes(id));
     await logEvent(this.db, user, 'view_lesson', 'saga_stage', stage.id);
-    return { stage: { id: stage.id, title: stage.title, place: stage.place, date_label: stage.date_label, campaign_no: stage.campaign_no }, ...lessonView(stage.content), done: Boolean(progress?.lesson_done_at) };
+    return { stage: { id: stage.id, title: stage.title, place: stage.place, date_label: stage.date_label, campaign_no: stage.campaign_no }, ...lessonView(stage.content), lore, world: stage.has_world, done: Boolean(progress?.lesson_done_at) };
+  }
+
+  /** Hoàn thành bước Thám sử: đánh dấu lesson_done_at và thưởng điểm kinh nghiệm một lần */
+  private async finishLesson(q: Q, user: UserRow, stage: StageRow, p: ProgressRow): Promise<number> {
+    if (p.lesson_done_at) return 0;
+    await q('UPDATE hk_saga_progress SET lesson_done_at = now(), updated_at = now() WHERE user_id = $1 AND stage_id = $2', [user.id, stage.id]);
+    await this.game.onLessonCompleted(q, user);
+    await logEvent(null, user, 'lesson_complete', 'saga_stage', stage.id, null, null, null, q);
+    return (await this.game.awardXp(q, user, XP.lesson, 'lesson', `hq:lesson:${stage.id}`)) ? XP.lesson : 0;
+  }
+
+  /** Ghi danh sách mã thẻ Binh thư đã nhặt của chặng vào hk_players.appearance.saga_lore */
+  private async saveStageLore(q: Q, user: UserRow, stageId: number, ids: string[]): Promise<void> {
+    await this.game.fresh(q, user);
+    const row = (await q<{ appearance: Record<string, any> }>('SELECT appearance FROM hk_players WHERE user_id = $1 FOR UPDATE', [user.id]))[0];
+    const appearance = isObj(row?.appearance) ? row.appearance : {};
+    const prev = isObj(appearance.saga_lore) ? appearance.saga_lore : {};
+    const next = { ...prev, [String(stageId)]: ids };
+    await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [user.id, JSON.stringify({ saga_lore: next })]);
+  }
+
+  /** Nhặt một thẻ Binh thư ở bước Thám sử; nhặt đủ thẻ của chặng thì hoàn thành bước và mở Hội đồng quân sự */
+  async collectLore(user: UserRow, stageId: number, cardId: string) {
+    return this.db.tx(async (q) => {
+      const { stage } = await this.openStage(q, user, stageId);
+      const validIds = stage.content.cards.map((c) => c.id);
+      if (!validIds.includes(cardId)) throw notFound('thẻ Binh thư');
+      const p = await this.lockProgress(q, user, stage.id);
+      const existing = p.lesson_done_at ? validIds : ((await this.loreMap(q, user.id)).get(stage.id) ?? []).filter((id) => validIds.includes(id));
+      const fresh = !existing.includes(cardId);
+      const lore = fresh ? [...existing, cardId] : existing;
+      if (fresh) await this.saveStageLore(q, user, stage.id, lore);
+      const complete = validIds.every((id) => lore.includes(id));
+      const xp = complete ? await this.finishLesson(q, user, stage, p) : 0;
+      return { card: cardId, fresh, lore, total: validIds.length, done: complete, first_done: xp > 0, xp };
+    });
   }
 
   async completeLesson(user: UserRow, stageId: number) {
     return this.db.tx(async (q) => {
       const { stage } = await this.openStage(q, user, stageId);
       const p = await this.lockProgress(q, user, stage.id);
-      let xp = 0;
-      if (!p.lesson_done_at) {
-        await q('UPDATE hk_saga_progress SET lesson_done_at = now(), updated_at = now() WHERE user_id = $1 AND stage_id = $2', [user.id, stage.id]);
-        if (await this.game.awardXp(q, user, XP.lesson, 'lesson', `hq:lesson:${stage.id}`)) xp = XP.lesson;
-        await this.game.onLessonCompleted(q, user);
-        await logEvent(null, user, 'lesson_complete', 'saga_stage', stage.id, null, null, null, q);
-      }
+      const allIds = stage.content.cards.map((c) => c.id);
+      await this.saveStageLore(q, user, stage.id, allIds);
+      const xp = await this.finishLesson(q, user, stage, p);
       return { done: true, first: !p.lesson_done_at, xp };
     });
   }
@@ -431,21 +1041,19 @@ export class SagaService {
       let state: Record<string, any>;
       let events: unknown[] = [];
       if (kind === 'practice') {
-        if (!p.lesson_done_at) throw new ConflictException('Hãy học xong các thẻ kiến thức trước khi luyện tập');
+        if (!p.lesson_done_at) throw new ConflictException('Hãy nhặt đủ thẻ Binh thư ở bước Thám sử trước khi vào Hội đồng quân sự');
         const rows = await q<ItemRow>("SELECT id, kind, prompt, data, explanation, objective, source FROM hk_saga_items WHERE stage_id = $1 AND is_active AND usage IN ('practice', 'both') ORDER BY position", [stage.id]);
         if (!rows.length) throw new ConflictException('Chặng này chưa có câu luyện tập');
         const seed = Math.floor(Math.random() * 2 ** 30);
         state = { v: 1, slots: rows.map((r, i) => newSlot(r, seed + i * 977)) } satisfies PracticeState;
       } else if (kind === 'explore') {
-        if (!p.practice_passed_at) throw new ConflictException(`Hãy đạt ít nhất ${stage.pass_percent}% phần luyện tập trước khi nhập vai`);
+        if (!p.practice_passed_at) throw new ConflictException(`Hãy đạt ít nhất ${stage.pass_percent}% ở Hội đồng quân sự trước khi khám phá thêm`);
         // chặng có nhiệm vụ thế giới khối: vào phòng chung của lớp em (mỗi lớp một phòng cho mỗi cuộc kháng chiến)
         const world = await this.worldOf(q, stage);
         state = world ? newWorld(await this.worldRoom(q, (await this.worldClass(q, user, opts.classId)).id, stage.campaign_no)) : newExplore();
       } else {
         if (!stage.content.battle) throw new ConflictException('Chặng này không có trận đánh');
-        if (!p.practice_passed_at) throw new ConflictException(`Hãy đạt ít nhất ${stage.pass_percent}% phần luyện tập trước khi ra trận`);
-        // lần đầu phải đi tới điểm chạm trán trong cảnh khám phá; sau khi đã thắng thì được chơi lại trực tiếp
-        if (!p.battle_won_at && !(await this.atBattleStep(q, user, stage))) throw new ConflictException('Hãy nhập vai và tìm tới nơi quân địch trước khi ra trận');
+        if (!p.practice_passed_at) throw new ConflictException(`Hãy đạt ít nhất ${stage.pass_percent}% ở Hội đồng quân sự trước khi xuất trận`);
         const made = stage.content.battle.mode === 'bachdang' ? createBachDang(stage.content.battle) : createTactics(stage.content.battle, p.practice_best);
         state = { v: 1, mode: stage.content.battle.mode, engine: made.state, knowledge: p.practice_best } satisfies BattleSessionState;
         events = made.events;
@@ -454,14 +1062,6 @@ export class SagaService {
       const row = (await q<SessionRow>(`INSERT INTO hk_saga_sessions (user_id, stage_id, kind, state) VALUES ($1, $2, $3, $4) RETURNING ${SESSION_COLS}`, [user.id, stage.id, kind, JSON.stringify(state)]))[0];
       return { ...(await this.view(q, user, row, stage)), resumed: false, events };
     });
-  }
-
-  /** Học sinh đang đứng ở bước chạm trán của cảnh khám phá đang mở? */
-  private async atBattleStep(q: Q, user: UserRow, stage: StageRow): Promise<boolean> {
-    const s = (await q<{ state: ExploreState | WorldState }>("SELECT state FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = 'explore' AND status = 'active'", [user.id, stage.id]))[0];
-    if (!s) return false;
-    if (isWorldState(s.state)) return (await this.worldOf(q, stage))?.quest.steps[s.state.step]?.type === 'battle';
-    return stage.content.explore.steps[s.state.step]?.type === 'battle';
   }
 
   private async owned(q: Q, user: UserRow, sessionId: number, lock: boolean): Promise<SessionRow> {
@@ -490,7 +1090,7 @@ export class SagaService {
           const item = items.get(slot.item_id)!;
           return { ...publicItem(item, slot), score: slot.done ? slot.score : null, stage_title: stageTitles?.get(item.stage_id) ?? null };
         }),
-        ...(row.kind === 'review' ? { timer: this.reviewTimer(st as ReviewState), streak: (st as ReviewState).streak } : {}),
+        ...(row.kind === 'review' ? { timer: this.reviewTimer(st as ReviewState), streak: (st as ReviewState).streak, streak_shield: Boolean((st as ReviewState).streak_shield) } : {}),
       };
     }
     if (row.kind === 'explore') {
@@ -578,11 +1178,29 @@ export class SagaService {
   }
 
   private async actPractice(q: Q, user: UserRow, row: SessionRow, stage: StageRow, p: ProgressRow, action: Record<string, any>) {
-    if (action.type !== 'answer') throw new BadRequestException('Phần luyện tập chỉ nhận câu trả lời');
     const st = row.state as PracticeState;
+    if (action.type === 'booster') {
+      const slot = st.slots.find((s) => s.item_id === Number(action.item_id)) ?? (() => { throw new BadRequestException('Câu này không thuộc lượt luyện tập'); })();
+      const item = (await this.items(q, [slot.item_id])).get(slot.item_id)!;
+      const outcome = await this.applySessionBooster(q, user, 'practice', st, slot, item, String(action.booster ?? ''));
+      return { outcome, finished: null };
+    }
+    if (action.type !== 'answer') throw new BadRequestException('Phần luyện tập chỉ nhận câu trả lời');
     const slot = st.slots.find((s) => s.item_id === Number(action.item_id)) ?? (() => { throw new BadRequestException('Câu này không thuộc lượt luyện tập'); })();
     const item = (await this.items(q, [slot.item_id])).get(slot.item_id)!;
     const graded = gradeItem(item, slot, action.answer);
+    // Khiên Cơ Hội Thứ Hai: đỡ 1 lần chọn nhầm và gạch bỏ phương án sai vừa chọn để suy nghĩ lại
+    if (graded.done && graded.score < 1 && slot.second_chance) {
+      slot.done = false;
+      slot.score = 0;
+      slot.second_chance = false;
+      const chosen = typeof graded.detail.chosen === 'string' ? graded.detail.chosen : null;
+      if (chosen) slot.eliminated = [...new Set([...(slot.eliminated ?? []), chosen])];
+      return {
+        outcome: { item_id: item.id, done: false, correct: false, score: 0, detail: { shield_saved: true, chosen, eliminated: slot.eliminated ?? [] } },
+        finished: null,
+      };
+    }
     let outcome: Record<string, any> = { item_id: item.id, ...graded };
     if (graded.done) {
       await this.recordAnswer(q, user, item, row.id, 'practice', graded.score >= 1);
@@ -594,7 +1212,9 @@ export class SagaService {
     await q(`UPDATE hk_saga_progress SET practice_best = GREATEST(practice_best, $3), practice_tries = practice_tries + 1,
                practice_passed_at = COALESCE(practice_passed_at, CASE WHEN $4 THEN now() END), updated_at = now() WHERE user_id = $1 AND stage_id = $2`, [user.id, stage.id, t.percent, t.passed]);
     let xp = 0;
-    if (firstPass && (await this.game.awardXp(q, user, XP.practice, 'practice', `hq:practice:${stage.id}`))) xp = XP.practice;
+    const mult = await this.xpMultiplier(q, user.id);
+    if (firstPass && (await this.game.awardXp(q, user, XP.practice * mult, 'practice', `hq:practice:${stage.id}`))) xp = XP.practice * mult;
+    if (t.percent === 100) await this.game.bumpQuests(q, user, 'perfect_quizzes', 1);
     await logEvent(null, user, 'attempt_finish', 'saga_stage', stage.id, null, { percent: t.percent, passed: t.passed }, null, q);
     return { outcome, finished: { ...t, pass_percent: stage.pass_percent, best: Math.max(p.practice_best, t.percent), first_pass: firstPass, xp } };
   }
@@ -879,12 +1499,12 @@ export class SagaService {
 
   // ------------------------------------------------------------------ hoàn thành chặng và phần thưởng
   /**
-   * Chặng hoàn thành khi đã học, đạt ngưỡng luyện tập, xong nhiệm vụ khám phá và (nếu có) thắng trận. Phần thưởng chỉ trao ở lần hoàn thành đầu tiên;
-   * điểm và vàng còn được sổ cái chặn trùng theo khóa `hq:stage:<id>`.
+   * Chặng hoàn thành khi đã nhặt đủ thẻ Thám sử, đạt ngưỡng Hội đồng quân sự và (nếu có) thắng trận; khám phá thêm 3D không bắt buộc.
+   * Phần thưởng chỉ trao ở lần hoàn thành đầu tiên; điểm và vàng còn được sổ cái chặn trùng theo khóa `hq:stage:<id>`.
    */
   private async maybeComplete(q: Q, user: UserRow, stage: StageRow): Promise<Record<string, any> | null> {
     const p = (await q<ProgressRow>('SELECT * FROM hk_saga_progress WHERE user_id = $1 AND stage_id = $2 FOR UPDATE', [user.id, stage.id]))[0];
-    if (!p?.lesson_done_at || !p.practice_passed_at || !p.explore_done_at || (stage.content.battle && !p.battle_won_at)) return null;
+    if (!p?.lesson_done_at || !p.practice_passed_at || (stage.content.battle && !p.battle_won_at)) return null;
     const stars = knowledgeStars(p.practice_best, stage.pass_percent);
     const first = !p.completed_at;
     await q('UPDATE hk_saga_progress SET completed_at = COALESCE(completed_at, now()), stars = GREATEST(stars, $3), updated_at = now() WHERE user_id = $1 AND stage_id = $2', [user.id, stage.id, stars]);
@@ -915,7 +1535,7 @@ export class SagaService {
     };
   }
 
-  /** Màn tổng kết của chặng đã hoàn thành: kết quả, diễn biến lịch sử đã kiểm chứng và ghi chú phần sáng tạo */
+  /** Sử quan tổng kết của chặng đã hoàn thành: sao, bảng "Em và lịch sử", nhận xét của Tiểu Tướng, diễn biến lịch sử đã kiểm chứng kèm nguồn và phần thưởng */
   async summary(user: UserRow, stageId: number) {
     const q = this.read;
     const stage = await this.stage(q, stageId);
@@ -924,11 +1544,53 @@ export class SagaService {
     const all = await this.stages(q);
     const next = all.find((s) => s.unlock_after === stage.code) ?? null;
     const weak = await this.weakObjectives(q, user.id, stage.id);
+    const lastBattle = stage.content.battle ? (await q<{ result: Record<string, any> | null }>(
+      "SELECT result FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = 'battle' AND status = 'done' AND result IS NOT NULL ORDER BY (result->>'won')::boolean DESC NULLS LAST, finished_at DESC LIMIT 1",
+      [user.id, stage.id],
+    ))[0]?.result ?? null : null;
+    let compare: Array<{ label: string; mine: string; history: string; ok: boolean }> = Array.isArray(lastBattle?.compare) ? lastBattle!.compare : [];
+    // Chặng không có trận đánh (hoặc chưa có bảng so sánh trận): so sánh quyết định chiến thuật của em ở Hội đồng quân sự với lựa chọn lịch sử
+    if (!compare.length) {
+      const lastPractice = (await q<{ state: PracticeState }>(
+        "SELECT state FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = 'practice' AND status = 'done' ORDER BY finished_at DESC LIMIT 1",
+        [user.id, stage.id],
+      ))[0]?.state;
+      const tacticSlots = (lastPractice?.slots ?? []).filter((s) => s.kind === 'tactic' && s.done);
+      if (tacticSlots.length) {
+        const items = await this.items(q, tacticSlots.map((s) => s.item_id));
+        compare = tacticSlots.flatMap((slot) => {
+          const item = items.get(slot.item_id);
+          const opts = Array.isArray(item?.data?.options) ? (item!.data.options as Array<{ id: string; text: string; score: number }>) : [];
+          const best = opts.find((o) => o.score === 2);
+          const chosen = opts.find((o) => o.id === slot.chosen);
+          if (!item || !best) return [];
+          return [{
+            label: item.prompt.length > 56 ? `${item.prompt.slice(0, 55)}…` : item.prompt,
+            mine: chosen ? chosen.text : (slot.score >= 1 ? best.text : 'Chọn phương án khác'),
+            history: best.text,
+            ok: slot.score >= 1,
+          }];
+        });
+      }
+    }
+    const mistakes: Array<{ text: string }> = Array.isArray(lastBattle?.mistakes) ? lastBattle!.mistakes : [];
+    const good: string[] = Array.isArray(lastBattle?.good) ? lastBattle!.good : [];
+    const debrief = debriefView(stage.content);
+    const sources = (debrief.sources as Array<{ title: string; publisher: string }>) ?? [];
+    const weakOne = weak.filter((w) => w.percent < 80).sort((a, b) => a.percent - b.percent)[0];
+    const comment = mistakes[0]?.text
+      ? `${mistakes[0].text}${good[0] ? ` Em đã làm tốt: ${good[0].charAt(0).toLowerCase()}${good[0].slice(1)}` : ''}`
+      : weakOne ? `Em đã hoàn thành chặng, nhưng mục tiêu “${weakOne.text}” mới đúng ${weakOne.percent}%. Hãy ôn thêm ở Câu hỏi ôn tập nhé.`
+        : good[0] ?? 'Em đã hoàn thành chặng này rất tốt! Hãy đọc lại diễn biến sử quan chép bên dưới để nhớ lâu hơn.';
+    const card = stage.card_code ? (await q<Record<string, any>>('SELECT code, name, title, rarity, portrait FROM hk_saga_cards WHERE code = $1', [stage.card_code]))[0] ?? null : null;
     return {
       stage: { id: stage.id, title: stage.title, place: stage.place, date_label: stage.date_label, campaign_no: stage.campaign_no },
       result: { stars: p.stars, knowledge_percent: p.practice_best, practice_tries: p.practice_tries, explore_hints: p.explore_hints, explore_mistakes: p.explore_mistakes,
-        battle: stage.content.battle ? { stars: p.battle_stars, score: p.battle_best, tries: p.battle_tries } : null },
-      debrief: debriefView(stage.content), weak_objectives: weak.filter((w) => w.percent < 80),
+        battle: stage.content.battle ? { stars: p.battle_stars, score: p.battle_best, tries: p.battle_tries, mode: stage.content.battle.mode, title: stage.content.battle.title } : null },
+      compare, comment, comment_source: sources[0] ? `${sources[0].title} (${sources[0].publisher})` : null,
+      battle_text: typeof lastBattle?.text === 'string' ? lastBattle.text : null,
+      rewards: { xp: stage.reward_xp, gold: stage.reward_gold, card },
+      debrief, weak_objectives: weak.filter((w) => w.percent < 80),
       next: next ? { id: next.id, title: next.title, campaign_no: next.campaign_no } : null,
     };
   }
@@ -992,6 +1654,12 @@ export class SagaService {
       if (slot.served_at === null) slot.served_at = now;
       return { outcome: { ready: true, item_id: slot.item_id }, finished: null };
     }
+    if (action.type === 'booster') {
+      if (!slot || slot.item_id !== Number(action.item_id)) throw new BadRequestException('Hãy dùng trợ giúp ở câu đang hiển thị');
+      const item = (await this.items(q, [slot.item_id])).get(slot.item_id)!;
+      const outcome = await this.applySessionBooster(q, user, 'review', st, slot, item, String(action.booster ?? ''));
+      return { outcome, finished: null };
+    }
     if (action.type !== 'answer') throw new BadRequestException('Lượt ôn chỉ nhận câu trả lời');
     if (!slot || slot.item_id !== Number(action.item_id)) throw new BadRequestException('Hãy trả lời câu đang hiển thị');
     const item = (await this.items(q, [slot.item_id])).get(slot.item_id)!;
@@ -1000,15 +1668,35 @@ export class SagaService {
     const late = now - servedAt > slot.limit_s * 1000 + REVIEW_GRACE_MS + (slot.served_at === null ? REVIEW_READ_MS : 0);
     // hết giờ: tính là sai nhưng vẫn cho xem đáp án và giải thích
     const graded = gradeItem(item, slot, late ? {} : action.answer);
+    if (!late && graded.done && graded.score < 1 && slot.second_chance) {
+      slot.done = false;
+      slot.score = 0;
+      slot.second_chance = false;
+      const chosen = typeof graded.detail.chosen === 'string' ? graded.detail.chosen : null;
+      if (chosen) slot.eliminated = [...new Set([...(slot.eliminated ?? []), chosen])];
+      return {
+        outcome: { item_id: item.id, done: false, correct: false, score: 0, detail: { shield_saved: true, chosen, eliminated: slot.eliminated ?? [] } },
+        finished: null,
+      };
+    }
     const correct = graded.score >= 1;
     await this.recordAnswer(q, user, item, row.id, 'review', correct);
-    st.streak = correct ? st.streak + 1 : 0;
+    let streakSaved = false;
+    if (correct) {
+      st.streak += 1;
+    } else if (st.streak_shield && st.streak > 0) {
+      st.streak_shield = false;
+      streakSaved = true;
+    } else {
+      st.streak = 0;
+    }
     st.best_streak = Math.max(st.best_streak, st.streak);
     let xp = 0;
-    if (correct && (await this.game.awardXp(q, user, XP.review, 'practice', `hq:rv:${item.id}:${dayKey(this.game.clock.now())}`))) xp = XP.review;
+    const mult = await this.xpMultiplier(q, user.id);
+    if (correct && (await this.game.awardXp(q, user, XP.review * mult, 'practice', `hq:rv:${item.id}:${dayKey(this.game.clock.now())}`))) xp = XP.review * mult;
     const nextSlot = st.slots[index + 1];
     if (nextSlot) { nextSlot.served_at = null; nextSlot.opened_at = now; }
-    const outcome = { item_id: item.id, ...graded, timeout: late, streak: st.streak, xp, ...(await this.explain(q, item)) };
+    const outcome = { item_id: item.id, ...graded, timeout: late, streak: st.streak, ...(streakSaved ? { streak_saved: true } : {}), xp, ...(await this.explain(q, item)) };
     if (nextSlot) return { outcome, finished: null };
     const right = st.slots.filter((s) => s.score >= 1).length;
     await logEvent(null, user, 'attempt_finish', 'saga_review', null, null, { right, total: st.slots.length }, null, q);
@@ -1049,5 +1737,138 @@ export class SagaService {
     ].sort((a, b) => a.sort - b.sort);
     const maps = await q('SELECT campaign_no, title, short_title, years, image_key, image_url, image_w, image_h, credit, credit_url FROM hk_saga_maps ORDER BY campaign_no');
     return { texts, timeline, maps, figures: (await this.cards(user)).cards };
+  }
+
+  // ------------------------------------------------------------------ chiến dịch 2D Top-Down (12 chương & Sổ Tay Sử Việt)
+  private static readonly TOPDOWN_RANKS: Array<{ level: number; min: number; name: string }> = [
+    { level: 0, min: 0, name: 'Tiểu tốt Đông A' },
+    { level: 1, min: 1, name: 'Đội trưởng Thánh Dực' },
+    { level: 2, min: 3, name: 'Hiệu úy Tiên phong' },
+    { level: 3, min: 5, name: 'Đô úy Thủy bộ' },
+    { level: 4, min: 7, name: 'Phó Đô tướng quân' },
+    { level: 5, min: 9, name: 'Thượng tướng Thái sư' },
+    { level: 6, min: 11, name: 'Quốc công Tiết chế' },
+    { level: 7, min: 12, name: 'Đại vương Thượng Quốc Công' },
+  ];
+
+  private normalizeTopDown(raw: unknown) {
+    const obj = isObj(raw) ? raw : {};
+    const clearedSet = new Set<number>();
+    if (Array.isArray(obj.cleared)) {
+      for (const n of obj.cleared) {
+        const v = Number(n);
+        if (Number.isInteger(v) && v >= 1 && v <= 12) clearedSet.add(v);
+      }
+    }
+    const handbookSet = new Set<number>(clearedSet);
+    if (Array.isArray(obj.handbook)) {
+      for (const n of obj.handbook) {
+        const v = Number(n);
+        if (Number.isInteger(v) && v >= 1 && v <= 12) handbookSet.add(v);
+      }
+    }
+    const stars: Record<string, number> = {};
+    if (isObj(obj.stars)) {
+      for (const [k, v] of Object.entries(obj.stars)) {
+        const ch = Number(k);
+        const sv = Number(v);
+        if (Number.isInteger(ch) && ch >= 1 && ch <= 12 && Number.isFinite(sv)) stars[String(ch)] = Math.max(1, Math.min(3, Math.round(sv)));
+      }
+    }
+    const scores: Record<string, number> = {};
+    if (isObj(obj.scores)) {
+      for (const [k, v] of Object.entries(obj.scores)) {
+        const ch = Number(k);
+        const sc = Number(v);
+        if (Number.isInteger(ch) && ch >= 1 && ch <= 12 && Number.isFinite(sc)) scores[String(ch)] = Math.max(0, Math.min(100000, Math.round(sc)));
+      }
+    }
+    const cleared = [...clearedSet].sort((a, b) => a - b);
+    const handbook = [...handbookSet].sort((a, b) => a - b);
+    let cur = SagaService.TOPDOWN_RANKS[0];
+    for (const r of SagaService.TOPDOWN_RANKS) if (cleared.length >= r.min) cur = r;
+    const next = SagaService.TOPDOWN_RANKS.find((r) => r.level === cur.level + 1) ?? null;
+    return {
+      cleared, stars, scores, handbook,
+      rank: { level: cur.level, name: cur.name, next_name: next?.name ?? null, cleared: cleared.length, total: 12 },
+    };
+  }
+
+  /** Đọc tiến trình 12 chương chiến dịch 2D Top-Down, Sổ Tay Sử Việt và quân hàm của học sinh */
+  async topDownProgress(user: UserRow) {
+    const row = (await this.read<{ appearance: Record<string, any> }>('SELECT appearance FROM hk_players WHERE user_id = $1', [user.id]))[0];
+    return this.normalizeTopDown(row?.appearance?.saga_topdown);
+  }
+
+  /**
+   * Ghi nhận chiến thắng một chương trong Game 2D Top-Down:
+   *  - Lưu chương đã vượt qua, số sao, điểm cao, mở trang Sổ Tay Sử Việt tương ứng và cập nhật quân hàm trong hk_players.appearance.saga_topdown.
+   *  - Thưởng +25 KN cho lần đầu hoàn thành mỗi chương (khóa chống trùng hq:topdown:c<chapter>).
+   *  - Nếu gắn với `stage_id` của một chặng đang học đã đạt Hội đồng quân sự và có trận đánh, tự đồng bộ thắng Bước 4 (battle_won_at, +50 KN lần đầu) và hoàn thành chặng.
+   */
+  async completeTopDown(user: UserRow, body: { chapter: number; stars: number; score: number; tactic_ok: boolean; stage_id?: number }) {
+    const ch = Math.max(1, Math.min(12, Math.trunc(body.chapter)));
+    const stars = Math.max(1, Math.min(3, Math.trunc(body.stars)));
+    const score = Math.max(0, Math.min(100000, Math.trunc(body.score)));
+    return this.db.tx(async (q) => {
+      await this.game.fresh(q, user);
+      const row = (await q<{ appearance: Record<string, any> }>('SELECT appearance FROM hk_players WHERE user_id = $1 FOR UPDATE', [user.id]))[0];
+      const appearance = isObj(row?.appearance) ? row.appearance : {};
+      const prev = this.normalizeTopDown(appearance.saga_topdown);
+      const firstChapter = !prev.cleared.includes(ch);
+      const nextStored = {
+        cleared: [...new Set([...prev.cleared, ch])].sort((a, b) => a - b),
+        handbook: [...new Set([...prev.handbook, ch])].sort((a, b) => a - b),
+        stars: { ...prev.stars, [String(ch)]: Math.max(prev.stars[String(ch)] ?? 0, stars) },
+        scores: { ...prev.scores, [String(ch)]: Math.max(prev.scores[String(ch)] ?? 0, score) },
+      };
+      await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [user.id, JSON.stringify({ saga_topdown: nextStored })]);
+
+      let chapterXp = 0;
+      const mult = await this.xpMultiplier(q, user.id);
+      if (firstChapter && (await this.game.awardXp(q, user, 25 * mult, 'battle', `hq:topdown:c${ch}`))) chapterXp = 25 * mult;
+
+      let battleXp = 0;
+      let stageSynced = false;
+      let completion: Record<string, any> | null = null;
+      if (body.stage_id) {
+        const stRow = (await q<StageRow>(`SELECT ${STAGE_COLS}, s.content FROM hk_saga_stages s WHERE s.id = $1 AND s.status = 'published'`, [body.stage_id]))[0];
+        if (stRow && stRow.content.battle) {
+          const all = await this.stages(q);
+          const pMap = await this.progressMap(q, user.id);
+          const lock = pMap.get(stRow.id)?.completed_at ? null : this.lockOf(stRow, all, pMap);
+          if (!lock) {
+            const p = await this.lockProgress(q, user, stRow.id);
+            if (p.practice_passed_at) {
+              const firstWin = !p.battle_won_at;
+              await q(
+                `UPDATE hk_saga_progress SET battle_won_at = COALESCE(battle_won_at, now()), battle_tries = battle_tries + 1,
+                   battle_best = GREATEST(battle_best, $3), battle_stars = GREATEST(battle_stars, $4), updated_at = now()
+                 WHERE user_id = $1 AND stage_id = $2`,
+                [user.id, stRow.id, score, stars],
+              );
+              await this.game.bumpQuests(q, user, 'battles_completed', 1);
+              if (firstWin && (await this.game.awardXp(q, user, XP.battle, 'battle', `hq:battle:${stRow.id}`))) battleXp = XP.battle;
+              await logEvent(null, user, 'battle_finish', 'saga_stage', stRow.id, null, { won: true, stars, score, mode: 'topdown', chapter: ch, tactic_ok: body.tactic_ok }, null, q);
+              completion = await this.maybeComplete(q, user, stRow);
+              stageSynced = true;
+            }
+          }
+        }
+      }
+
+      if (!stageSynced) {
+        await logEvent(null, user, 'battle_finish', 'saga_topdown', ch, null, { won: true, stars, score, tactic_ok: body.tactic_ok }, null, q);
+      }
+
+      return {
+        progress: this.normalizeTopDown(nextStored),
+        first_chapter: firstChapter,
+        chapter_xp: chapterXp,
+        battle_xp: battleXp,
+        stage_synced: stageSynced,
+        completion,
+      };
+    });
   }
 }

@@ -4,13 +4,14 @@
  * mới mở khóa) → gợi ý món sắp mở khóa. Kết quả do máy chủ tung và cố định theo học sinh + hòm; tỉ lệ được công bố ngay trên màn. Không dùng pháo giấy;
  * bật "giảm chuyển động" thì hiện thẳng kết quả.
  */
-import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Modal, Platform, Pressable, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Easing, Image, Modal, Platform, Pressable, View } from 'react-native';
 import { Coins, Shield, Sparkles, Star, X, Zap } from 'lucide-react-native';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
 import { FramedAvatar, TitleBadge } from '@/components/portal/SagaLook';
 import { ChestArt } from '@/components/portal/SagaRail';
+import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
 import { Btn, Txt } from '@/components/ui';
 import type { ChestOpen, LookItem, SagaChest } from '@/types/saga';
 
@@ -57,8 +58,8 @@ const PopIn: React.FC<{ delay: number; motion: boolean; children: React.ReactNod
 };
 
 export const ChestOpening: React.FC<{
-  session: Session; chest: SagaChest; look?: { avatar?: string | null } | null; open: () => Promise<ChestOpen>; onClose: (opened: boolean) => void;
-}> = ({ session, chest, look, open, onClose }) => {
+  session: Session; chest: SagaChest; look?: { avatar?: string | null } | null; open: () => Promise<ChestOpen>; onClose: (opened: boolean) => void; autoStart?: boolean;
+}> = ({ session, chest, look, open, onClose, autoStart = false }) => {
   const [phase, setPhase] = useState<Phase>('idle');
   const [result, setResult] = useState<ChestOpen | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -69,6 +70,7 @@ export const ChestOpening: React.FC<{
   const spin = useRef(new Animated.Value(0)).current;
   const banner = useRef(new Animated.Value(0)).current;
   const loop = useRef<Animated.CompositeAnimation | null>(null);
+  const autoFired = useRef(false);
 
   useEffect(() => { AccessibilityInfo.isReduceMotionEnabled().then((r) => setMotion(!r)).catch(() => undefined); }, []);
 
@@ -96,7 +98,7 @@ export const ChestOpening: React.FC<{
     return () => a.stop();
   }, [phase, motion, spin]);
 
-  const start = async (): Promise<void> => {
+  const start = useCallback(async (): Promise<void> => {
     if (phase !== 'idle') return;
     setProblem(null);
     setPhase('shaking');
@@ -117,7 +119,15 @@ export const ChestOpening: React.FC<{
       setProblem(errorMessage(e));
       setPhase('idle');
     }
-  };
+  }, [banner, flash, motion, open, phase, rays]);
+
+  // Rương Rồng Sử Nhi đủ 7 ngày: tự động kích hoạt mở rương sau nhịp tụ năng lượng ngắn
+  useEffect(() => {
+    if (!autoStart || autoFired.current || phase !== 'idle') return undefined;
+    autoFired.current = true;
+    const timer = setTimeout(() => { void start(); }, motion ? 550 : 50);
+    return () => clearTimeout(timer);
+  }, [autoStart, motion, phase, start]);
 
   const rarity = (result?.rarity ?? 'common') as Rarity;
   const r = RARITY[rarity];
@@ -156,13 +166,21 @@ export const ChestOpening: React.FC<{
   return (
     <Modal transparent visible animationType="fade" onRequestClose={() => onClose(Boolean(result))}>
       <View style={{ flex: 1, backgroundColor: 'rgba(10,8,6,0.88)', alignItems: 'center', justifyContent: 'center', padding: 16 }} testID="chest-opening"
-        accessibilityViewIsModal>
+        {...(Platform.OS === 'web' ? ({ 'aria-modal': true, role: 'dialog' } as object) : { accessibilityViewIsModal: true })}>
         <Pressable onPress={() => onClose(Boolean(result))} accessibilityRole="button" accessibilityLabel="Đóng" testID="chest-close"
           style={{ position: 'absolute', right: 16, top: 16, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' }}>
           <X size={22} color="#ffffff" />
         </Pressable>
         <View style={{ width: '100%', maxWidth: 520, alignItems: 'center', gap: 14 }}>
-          <Txt f="heavy" size={13} color="#fde68a" style={{ letterSpacing: 2 }}>{chest.kind === 'part' ? 'HÒM BÁU LỚN · CUỐI PHẦN' : 'HÒM BÁU BÍ ẨN'}</Txt>
+          <Txt f="heavy" size={13} color="#fde68a" style={{ letterSpacing: 2 }}>
+            {chest.kind === 'streak' ? 'RƯƠNG RỒNG SỬ NHI · CHUỖI 7 NGÀY' : chest.kind === 'part' ? 'HÒM BÁU LỚN · CUỐI PHẦN' : 'HÒM BÁU BÍ ẨN'}
+          </Txt>
+          {chest.kind === 'streak' ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255, 243, 207, 0.14)', borderWidth: 1, borderColor: 'rgba(253, 224, 71, 0.45)', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 }}>
+              <Image source={AVATAR_ART['rong-con-vua']} style={{ width: 34, height: 34 }} resizeMode="contain" />
+              <Txt f="bold" size={13} color="#fef08a">Rồng Sử Nhi đã nạp đủ 7/7 năng lượng — tự động mở rương!</Txt>
+            </View>
+          ) : null}
           {/* sân khấu: tia sáng, quầng sáng, hòm */}
           <View style={{ width: 260, height: 230, alignItems: 'center', justifyContent: 'center' }}>
             {phase === 'reveal' ? (
@@ -176,7 +194,7 @@ export const ChestOpening: React.FC<{
               accessibilityLabel={phase === 'idle' ? 'Chạm để mở hòm báu' : phase === 'shaking' ? 'Đang mở hòm báu' : `Đã mở: hòm ${RARITY_NAME[rarity]}`}>
               <Animated.View style={{ transform: [{ rotate: wiggle.interpolate({ inputRange: [-1, 1], outputRange: ['-12deg', '12deg'] }) },
                 { scale: phase === 'shaking' ? 1.08 : phase === 'reveal' ? rays.interpolate({ inputRange: [0, 1], outputRange: [1.25, 1] }) : 1 }] }}>
-                <ChestArt size={chest.kind === 'part' ? 170 : 150} state={phase === 'reveal' ? 'opened' : 'ready'} />
+                <ChestArt size={chest.kind === 'part' || chest.kind === 'streak' ? 170 : 150} state={phase === 'reveal' ? 'opened' : 'ready'} />
               </Animated.View>
             </Pressable>
             {phase === 'reveal' && motion ? [0, 1, 2, 3, 4, 5].map((i) => (

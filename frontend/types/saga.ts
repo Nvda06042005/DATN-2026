@@ -1,5 +1,5 @@
 /** Kiểu dữ liệu của Hành trình Đông A (/api/saga): bản đồ, chặng, phiên chơi, ôn tập, bộ sưu tập và kho tư liệu. Đáp án không bao giờ nằm trong các kiểu gửi cho học sinh. */
-import type { Hud } from '@/types/gamification';
+import type { EquippedItem, Hud } from '@/types/gamification';
 import type { PlacedBlock, TerrainInfo, WorldChangeInfo, WorldMapInfo } from '@/lib/world-map';
 
 export type StageState = 'locked' | 'ready' | 'learning' | 'done' | 'review';
@@ -10,6 +10,18 @@ export interface SagaCampaign {
   campaign_no: number; title: string; short_title: string; years: string; enemy: string; places: string; summary: string;
   stages: number; done: number; stars: number; max_stars: number; percent: number; completed: boolean; is_new: boolean; available: boolean;
 }
+export interface StreakChestInfo {
+  key: string;
+  cycle: number;
+  days: number;
+  target: 7;
+  percent: number;
+  ready: boolean;
+  opened: boolean;
+  total_opened: number;
+  max_gold: number;
+  odds: Array<{ rarity: ChestRarity; percent: number }>;
+}
 export interface SagaHome {
   learner: { name: string; full_name: string; avatar_url: string | null; class_name: string | null };
   hud: Pick<Hud, 'level' | 'gold' | 'xp' | 'streak' | 'daily' | 'unseen_celebrations'>;
@@ -19,13 +31,18 @@ export interface SagaHome {
   review_due: number; totals: { stages: number; done: number };
   /** khung ảnh đại diện và danh hiệu đang trang bị */
   look?: SagaLook;
+  /** trang phục, vũ khí và cờ hiệu chiến trận đang mặc (từ Cửa hàng / Kho đồ) */
+  equipment?: { outfit: EquippedItem | null; weapon: EquippedItem | null; banner: EquippedItem | null };
+  /** Rương năng lượng Rồng Sử Nhi theo chuỗi 7 ngày liên tiếp */
+  streak_chest?: StreakChestInfo;
 }
 
 export interface StageBrief {
   id: number; code: string; campaign_no: number; position: number; order: number; title: string; place: string; date_label: string; kind: 'battle' | 'council' | 'strategy' | 'prepare'; icon: string; summary: string;
-  map_x: number; map_y: number; anchor_x: number | null; anchor_y: number | null; has_battle: boolean; battle_mode: 'tactics' | 'bachdang' | null;
+  map_x: number; map_y: number; anchor_x: number | null; anchor_y: number | null; has_battle: boolean; battle_mode: 'tactics' | 'bachdang' | null; has_world?: boolean;
   state: StageState; lock_reason: string | null; stars: number; knowledge_percent: number; battle_stars: number; review_due: number;
-  steps: { lesson: StepState; practice: StepState; explore: StepState; battle: StepState; next: 'lesson' | 'practice' | 'explore' | 'replay' | null };
+  lore?: { have: number; total: number };
+  steps: { order?: StepState; lesson: StepState; practice: StepState; explore: StepState; world?: StepState; battle: StepState; summary?: StepState; next: 'lesson' | 'practice' | 'explore' | 'battle' | 'summary' | 'replay' | null };
 }
 export interface SagaMapInfo {
   campaign_no: number; title: string; short_title: string; years: string; enemy?: string; places?: string; summary?: string;
@@ -34,15 +51,40 @@ export interface SagaMapInfo {
 /** Hòm báu trên bản đồ (17/11/2026): `after` = số thứ tự chặng đứng trước hòm; hòm cuối phần có `after` bằng số chặng của phần */
 /** Hòm báu bí ẩn: độ hiếm chỉ lộ ra khi mở; `odds` là tỉ lệ công bố, `max_gold` là mức vàng cao nhất */
 export type ChestRarity = 'common' | 'rare' | 'epic' | 'legendary';
-export interface SagaChest { key: string; kind: 'stage' | 'part'; after: number; state: 'locked' | 'ready' | 'opened'; max_gold?: number; odds?: Array<{ rarity: ChestRarity; percent: number }> }
-/** Khung ảnh đại diện / danh hiệu nhận từ hòm báu (17/11/2026) */
+export interface SagaChest { key: string; kind: 'stage' | 'part' | 'streak'; after: number; state: 'locked' | 'ready' | 'opened'; max_gold?: number; odds?: Array<{ rarity: ChestRarity; percent: number }> }
+/** Khung ảnh đại diện / cờ hiệu (logo) / danh hiệu nhận từ hòm báu và thành tích */
 export type LookRarity = 'common' | 'rare' | 'epic' | 'legendary';
 export interface LookItem { code: string; name: string; rarity: LookRarity }
-export interface LookSlot extends LookItem { need: string; unlocked: boolean }
-export interface SagaLook { frame: LookItem | null; title: LookItem | null; /** ảnh đại diện có sẵn (Rồng Con, danh tướng); null = ảnh / chữ cái của em */ avatar?: string | null }
-export interface Wardrobe { frames: LookSlot[]; titles: LookSlot[]; avatars: string[]; opened: number; total: number; equipped: SagaLook }
+export interface LookSlot extends LookItem { need: string; unlocked: boolean; price?: number; source?: 'free' | 'achievement' | 'shop' | null }
+export interface SagaLook { frame: LookItem | null; title: LookItem | null; /** ảnh đại diện có sẵn (Rồng Con, danh tướng); null = ảnh / chữ cái của em */ avatar?: string | null; /** cờ hiệu / logo nhỏ gắn góc ảnh đại diện */ flag?: LookItem | null }
+export interface Wardrobe { frames: LookSlot[]; flags?: LookSlot[]; titles: LookSlot[]; avatars: string[]; avatar_items?: LookSlot[]; opened: number; total: number; gold?: number; equipped: SagaLook }
+export interface CosmeticBuyResult { item: string; kind: 'frame' | 'flag' | 'title' | 'avatar'; code: string; gold: number; wardrobe: Wardrobe }
+export type StudyBoosterCode = 'luot-thu-lai' | 'dong-bang-gio' | 'nhan-doi-kn' | 'cuon-su-goi-mo' | 'bao-ve-chuoi-cau';
+export interface StudyBoosterItem {
+  code: StudyBoosterCode;
+  name: string;
+  badge: string;
+  description: string;
+  where: string;
+  inspired_by: string;
+  price: number;
+  max_qty: number;
+  color: string;
+  activatable?: boolean;
+  qty: number;
+}
+export interface StudyBoostersView {
+  gold: number;
+  hints_50_50: number;
+  freezes: number;
+  xp_boost_until: string | null;
+  xp_boost_left_s: number;
+  items: StudyBoosterItem[];
+}
+export interface BoosterBuyResult { item: string; code: StudyBoosterCode; gold: number; boosters: StudyBoostersView }
+export interface StudyCue { stage_title: string | null; objective: string | null; source_title: string | null; hint_text: string }
 export interface ChestOpen {
-  key: string; kind: 'stage' | 'part'; first: boolean; rarity?: ChestRarity; gold: number; xp: number; freeze?: number; freeze_as_gold?: number;
+  key: string; kind: 'stage' | 'part' | 'streak'; first: boolean; rarity?: ChestRarity; gold: number; xp: number; freeze?: number; freeze_as_gold?: number;
   unlocked?: Array<LookItem & { kind: 'frame' | 'title'; equipped: boolean }>; opened?: number; total?: number;
   odds?: Array<{ rarity: ChestRarity; percent: number }>; next?: { name: string; rarity: LookRarity; left: number } | null;
 }
@@ -51,21 +93,23 @@ export interface CampaignView { map: SagaMapInfo; stages: StageBrief[]; current_
 export interface CardBrief { code: string; name: string; title: string; rarity: 'common' | 'rare' | 'epic' | 'legendary'; portrait: string; hidden?: boolean }
 export interface StageDetail extends StageBrief {
   objectives: Array<{ id: string; text: string }>; cards_count: number; pass_percent: number;
+  order_text?: { by: string; text: string } | null;
   practice: { items: number; kinds: Array<{ kind: ItemKind; label: string; count: number }>; best: number; tries: number; passed: boolean };
-  explore: { title: string; done: boolean; hints: number; mistakes: number };
+  explore: { title: string; done: boolean; hints: number; mistakes: number; world?: boolean };
   battle: { title: string; mode: 'tactics' | 'bachdang'; best: number; stars: number; tries: number; won: boolean } | null;
   rewards: { xp: number; gold: number; card: CardBrief | null; has_badge: boolean };
   completed_at: string | null; unlocks_next: { id: number; title: string } | null;
 }
 
 export interface SourceRef { key: string; title: string; publisher: string; url: string | null; note: string | null }
-export interface LessonCard { id: string; kind: 'who' | 'where' | 'when' | 'why' | 'how'; kind_label: string; title: string; body: string; facts: Array<{ label: string; value: string }>; objective: string; objective_text: string | null; source: SourceRef | null; art: string | null }
-export interface LessonView { stage: StageRef; objectives: Array<{ id: string; text: string }>; cards: LessonCard[]; sources: SourceRef[]; done: boolean }
+export interface LessonCard { id: string; kind: 'who' | 'where' | 'when' | 'why' | 'how'; kind_label: string; tag?: string; title: string; body: string; facts: Array<{ label: string; value: string }>; objective: string; objective_text: string | null; source: SourceRef | null; art: string | null }
+export interface LessonView { stage: StageRef; objectives: Array<{ id: string; text: string }>; cards: LessonCard[]; sources: SourceRef[]; lore?: string[]; world?: boolean; done: boolean }
+export interface LoreCollect { card: string; fresh: boolean; lore: string[]; total: number; done: boolean; first_done: boolean; xp: number }
 export interface StageRef { id: number; title: string; place: string; date_label: string; campaign_no: number }
 
 // ---------------------------------------------------------------------- luyện tập và ôn tập
 export type ItemKind = 'quiz' | 'pairs' | 'sequence' | 'locate' | 'tactic';
-interface ItemBase { id: number; kind: ItemKind; kind_label: string; prompt: string; objective: string; done: boolean; score: number | null; stage_title: string | null }
+interface ItemBase { id: number; kind: ItemKind; kind_label: string; prompt: string; objective: string; done: boolean; score: number | null; stage_title: string | null; eliminated?: string[]; second_chance?: boolean; cue?: StudyCue | null }
 export interface Choice { id: string; text: string }
 export type PracticeItem =
   | (ItemBase & { kind: 'quiz'; options: Choice[] })
@@ -75,7 +119,7 @@ export type PracticeItem =
   | (ItemBase & { kind: 'locate'; campaign_no: number; spots: Array<{ id: string; letter: string; x: number; y: number }> });
 export interface AnswerOutcome {
   item_id: number; done: boolean; correct: boolean; score: number; detail: Record<string, any>;
-  explanation?: string; source?: SourceRef | null; objective_text?: string | null; stage_title?: string | null; timeout?: boolean; streak?: number; xp?: number;
+  explanation?: string; source?: SourceRef | null; objective_text?: string | null; stage_title?: string | null; timeout?: boolean; streak?: number; streak_saved?: boolean; xp?: number; booster?: string;
 }
 export interface PracticeFinished { percent: number; passed: boolean; stars: number; right: number; total: number; pass_percent: number; best: number; first_pass: boolean; xp: number }
 export interface ReviewFinished { right: number; total: number; percent: number; best_streak: number }
@@ -160,7 +204,7 @@ export interface BattleFinished { won: boolean; stars: number; score: number; fi
 
 // ---------------------------------------------------------------------- phiên chơi
 interface SessionHead { session_id: number; seq: number; status: 'active' | 'done' | 'abandoned'; result: Record<string, any> | null; stage: StageRef | null; resumed?: boolean }
-export type PracticeSession = SessionHead & { kind: 'practice' | 'review'; pass_percent: number | null; index: number; total: number; items: PracticeItem[]; timer?: { limit_s: number; left_ms: number } | null; streak?: number };
+export type PracticeSession = SessionHead & { kind: 'practice' | 'review'; pass_percent: number | null; index: number; total: number; items: PracticeItem[]; timer?: { limit_s: number; left_ms: number } | null; streak?: number; streak_shield?: boolean };
 export type ExploreSession = SessionHead & { kind: 'explore' } & ExploreView;
 export type BattleSession = SessionHead & { kind: 'battle'; knowledge: number; events?: Array<TacticsEvent | BdEvent> } & (TacticsView | BdView);
 
@@ -171,9 +215,12 @@ export interface Completion {
 }
 export interface ActResult<V, O, F> { seq: number; outcome: O; finished: F | null; completion: Completion | null; view: V; replayed: boolean }
 
+export interface SummaryCompare { label: string; mine: string; history: string; ok: boolean }
 export interface StageSummary {
   stage: StageRef;
-  result: { stars: number; knowledge_percent: number; practice_tries: number; explore_hints: number; explore_mistakes: number; battle: { stars: number; score: number; tries: number } | null };
+  result: { stars: number; knowledge_percent: number; practice_tries: number; explore_hints: number; explore_mistakes: number; battle: { stars: number; score: number; tries: number; mode?: 'tactics' | 'bachdang'; title?: string } | null };
+  compare?: SummaryCompare[]; comment?: string; comment_source?: string | null; battle_text?: string | null;
+  rewards?: { xp: number; gold: number; card: CardBrief | null };
   debrief: { title: string; paragraphs: string[]; sources: SourceRef[]; fiction: string };
   weak_objectives: WeakObjective[]; next: { id: number; title: string; campaign_no: number } | null;
 }
@@ -195,3 +242,20 @@ export interface ArchiveText {
 }
 export interface TimelineMark { key: string; campaign_no: number | null; sort: number; date_label: string; title: string; text: string; stage_id: number | null; done: boolean; source: string | null; source_url: string | null }
 export interface Archive { texts: ArchiveText[]; timeline: TimelineMark[]; maps: SagaMapInfo[]; figures: SagaCard[] }
+
+// ---------------------------------------------------------------------- chiến dịch 2D Top-Down (12 chương & Sổ Tay Sử Việt)
+export interface TopDownProgress {
+  cleared: number[];
+  stars: Record<string, number>;
+  scores: Record<string, number>;
+  handbook: number[];
+  rank: { level: number; name: string; next_name: string | null; cleared: number; total: number };
+}
+export interface TopDownCompleteResult {
+  progress: TopDownProgress;
+  first_chapter: boolean;
+  chapter_xp: number;
+  battle_xp: number;
+  stage_synced: boolean;
+  completion: Completion | null;
+}

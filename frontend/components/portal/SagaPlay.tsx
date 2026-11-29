@@ -11,14 +11,16 @@ import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
 import { GameViewport } from '@/components/portal/GameViewport';
+import { TopDownGameScreen } from '@/components/portal/TopDownGameScreen';
 import { WorldScreen } from '@/components/portal/WorldScreen';
 import { WorldEmbed } from '@/components/portal/WorldViewport';
 import { BlockTitle, Flash, LoadState, Meter, OptionButton, SagaHeader, SagaPage, StarRow, num, useFlash, useKeys, type SagaNav } from '@/components/portal/SagaKit';
+import { chapterForStageCode } from '@/lib/topdown-chapters';
 import { Btn, Card, Chip, InfoNote, Inset, Sheet, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { GameBridge } from '@/game/bridge';
 import { play } from '@/lib/saga-sound';
-import { isWorldSession, type BattleFinished, type BattleSession, type BdEvent, type BdUnit, type BdView, type TacticsEvent, type TacticsUnit, type TacticsView, type WorldSession, type XY } from '@/types/saga';
+import { isWorldSession, type BattleFinished, type BattleSession, type BdEvent, type BdUnit, type BdView, type StageDetail, type TacticsEvent, type TacticsUnit, type TacticsView, type WorldSession, type XY } from '@/types/saga';
 
 const TACTICS_ASPECT = 960 / 540;
 const BD_ASPECT = 960 / 520;
@@ -65,41 +67,78 @@ export const ExploreScreen: React.FC<StageProps> = ({ session, nav, stageId, cam
   }
   return (
     <SagaPage testID="saga-explore" max={1060}>
-      <SagaHeader title="Nhập vai" subtitle="Thế giới khối" back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: back }} />
-      {missing ? <InfoNote>Chặng này chưa có nhiệm vụ thế giới khối. Em quay lại bảng thông tin chặng nhé.</InfoNote> : <LoadState loading={loading} error={error} onRetry={() => setRound((n) => n + 1)} />}
+      <SagaHeader title="Khám phá thêm (3D)" subtitle="Không bắt buộc để qua chặng · chơi chung cùng lớp" back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: back }} />
+      {missing ? <InfoNote>Chặng này chưa có thế giới khối. Em quay lại bảng thông tin chặng nhé.</InfoNote> : <LoadState loading={loading} error={error} onRetry={() => setRound((n) => n + 1)} />}
     </SagaPage>
   );
 };
 
-// ---------------------------------------------------------------------- trận đánh: nạp phiên rồi mở đúng kiểu trận
+// ---------------------------------------------------------------------- trận đánh: Bước 4 Xuất trận — Game 2D Top-Down toàn màn hình 60fps (12 chương chiến dịch & Sổ Tay Sử Việt)
 export const BattleScreen: React.FC<StageProps> = (p) => {
   const { session, nav, stageId, campaignNo } = p;
+  const [stageInfo, setStageInfo] = useState<StageDetail | null>(null);
+  const [legacyMode] = useState(false);
   const [sess, setSess] = useState<BattleSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
   const restart = useRef(false);
   const ctx = useLatest(session);
+
   useEffect(() => {
     let live = true;
     setLoading(true); setError(null); setSess(null);
-    saga.startBattle(session.token, stageId, restart.current).then((b) => { if (!live) return; restart.current = false; setSess(b); setLoading(false); })
-      .catch((e) => { if (!live) return; if (statusOf(e) === 401) ctx.current.expired(); setError(errorMessage(e)); setLoading(false); });
+    if (legacyMode) {
+      saga.startBattle(session.token, stageId, restart.current).then((b) => { if (!live) return; restart.current = false; setSess(b); setLoading(false); })
+        .catch((e) => { if (!live) return; if (statusOf(e) === 401) ctx.current.expired(); setError(errorMessage(e)); setLoading(false); });
+    } else {
+      saga.stage(session.token, stageId).then((st) => {
+        if (!live) return;
+        setStageInfo(st);
+        if (st.state === 'locked') {
+          setError(st.lock_reason ?? 'Chặng này đang khóa. Hãy hoàn thành chặng trước để mở.');
+        } else if (st.has_battle && !st.practice.passed) {
+          setError(`Hãy đạt ít nhất ${st.pass_percent}% ở Bước 3: Hội đồng quân sự trước khi vào Bước 4: Xuất trận.`);
+        }
+        setLoading(false);
+      }).catch((e) => { if (!live) return; if (statusOf(e) === 401) ctx.current.expired(); setError(errorMessage(e)); setLoading(false); });
+    }
     return () => { live = false; };
-  }, [ctx, session.token, stageId, round]);
+  }, [ctx, legacyMode, session.token, stageId, round]);
+
   const again = useCallback((fresh: boolean): void => { restart.current = fresh; setRound((n) => n + 1); }, []);
-  if (!sess) {
+  const backToStage = useCallback(() => nav.back('chien-dich', { c: campaignNo, s: stageId, v: null }), [campaignNo, nav, stageId]);
+  const toSummary = useCallback(() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'tong-ket' }, 'replace'), [campaignNo, nav, stageId]);
+
+  if (legacyMode && sess) {
+    return sess.mode === 'bachdang'
+      ? <BachDangHost key={sess.session_id} {...p} initial={sess as BattleSession & BdView} onAgain={again} />
+      : <TacticsHost key={sess.session_id} {...p} initial={sess as BattleSession & TacticsView} onAgain={again} />;
+  }
+
+  if (loading || error || !stageInfo) {
     return (
       <SagaPage testID="saga-battle" max={900}>
-        <SagaHeader title="Trận đánh" back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.back('chien-dich', { c: campaignNo, s: stageId, v: null }) }} />
+        <SagaHeader title="Xuất trận" subtitle="Bước 4/5 · Game 2D Top-Down toàn màn hình" back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: backToStage }} />
         <LoadState loading={loading} error={error} onRetry={() => again(false)} />
-        {error ? <Btn title="Vào phần nhập vai" icon={Footprints} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'kham-pha' }, 'replace')} testID="battle-to-explore" /> : null}
+        {error ? <Btn title="Vào Hội đồng quân sự" icon={Footprints} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'luyen' }, 'replace')} testID="battle-to-practice" /> : null}
       </SagaPage>
     );
   }
-  return sess.mode === 'bachdang'
-    ? <BachDangHost key={sess.session_id} {...p} initial={sess as BattleSession & BdView} onAgain={again} />
-    : <TacticsHost key={sess.session_id} {...p} initial={sess as BattleSession & TacticsView} onAgain={again} />;
+
+  const chapter = chapterForStageCode(stageInfo.code, campaignNo);
+  return (
+    <TopDownGameScreen
+      session={session}
+      nav={nav}
+      stageId={stageId}
+      campaignNo={campaignNo}
+      initialChapterId={chapter.id}
+      stageCode={stageInfo.code}
+      onExit={backToStage}
+      onStageSummary={toSummary}
+    />
+  );
 };
 
 type HostProps<V> = StageProps & { initial: BattleSession & V; onAgain: (fresh: boolean) => void };
@@ -118,8 +157,8 @@ const ResultSheet: React.FC<{ finished: BattleFinished; reasonText: string | nul
     <Sheet open persistent onClose={onStage} title={finished.won ? 'Chiến thắng!' : 'Trận đánh chưa thắng'}
       footer={<View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
         <Btn title="Về chặng" tone="giay" onPress={onStage} testID="battle-stage" />
-        {finished.won ? <Btn title="Đánh lại" icon={RotateCcw} tone="giay" onPress={onRetry} testID="battle-retry" /> : <Btn title="Xem lại thẻ kiến thức" icon={BookOpen} tone="giay" onPress={onLesson} testID="battle-lesson" />}
-        {finished.won ? <Btn title="Tiếp tục nhiệm vụ" icon={Play} tone="son" onPress={onContinue} testID="battle-continue" /> : <Btn title="Đánh lại" icon={RotateCcw} tone="son" onPress={onRetry} testID="battle-retry" />}
+        {finished.won ? <Btn title="Đánh lại lấy 3 sao" icon={RotateCcw} tone="giay" onPress={onRetry} testID="battle-retry" /> : <Btn title="Xem lại thẻ Binh thư" icon={BookOpen} tone="giay" onPress={onLesson} testID="battle-lesson" />}
+        {finished.won ? <Btn title="Sử quan tổng kết" icon={Play} tone="son" onPress={onContinue} testID="battle-continue" /> : <Btn title="Đánh lại" icon={RotateCcw} tone="son" onPress={onRetry} testID="battle-retry" />}
       </View>}>
       <View style={{ gap: 12 }} testID="battle-result">
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
@@ -323,7 +362,7 @@ const TacticsHost: React.FC<HostProps<TacticsView>> = ({ session, nav, stageId, 
   );
   return (
     <SagaPage testID="saga-battle" max={1320}>
-      <SagaHeader title={view.title} subtitle={view.objective_text} back={{ label: 'Rời trận', hint: 'Rời trận, về phần nhập vai', onPress: () => nav.go('chien-dich', { ...stage, v: 'kham-pha' }, 'replace') }} />
+      <SagaHeader title={view.title} subtitle={`Bước 4/5 · Xuất trận · ${view.objective_text}`} back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.go('chien-dich', { ...stage, v: null }, 'replace') }} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
         <Chip text={`Vòng ${view.round}/${view.max_rounds}`} bg={c.adminCanvas} fg={c.muc} />
         <Chip text={`Quân lương: ${view.supply.ally}`} icon={Wheat} bg={c.vangNhat} fg={c.vangChu} />
@@ -359,7 +398,7 @@ const TacticsHost: React.FC<HostProps<TacticsView>> = ({ session, nav, stageId, 
       </View>
       {finished ? (
         <ResultSheet finished={finished} reasonText={!finished.won ? LOSE_REASON[view.reason ?? ''] ?? null : null} tips={view.tips}
-          onContinue={() => nav.go('chien-dich', { ...stage, v: 'kham-pha' }, 'replace')} onRetry={() => onAgain(true)}
+          onContinue={() => nav.go('chien-dich', { ...stage, v: 'tong-ket' }, 'replace')} onRetry={() => onAgain(true)}
           onLesson={() => nav.go('chien-dich', { ...stage, v: 'hoc' }, 'replace')} onStage={() => nav.go('chien-dich', { ...stage, v: null }, 'replace')} />
       ) : null}
     </SagaPage>
@@ -601,7 +640,7 @@ const BachDangHost: React.FC<HostProps<BdView>> = ({ session, nav, stageId, camp
   );
   return (
     <SagaPage testID="saga-bachdang" max={1320}>
-      <SagaHeader title={view.title} subtitle={view.stage ? `${view.stage.place} · ${view.stage.date_label}` : undefined} back={{ label: 'Rời trận', hint: 'Rời trận, về phần nhập vai', onPress: () => nav.go('chien-dich', { ...stage, v: 'kham-pha' }, 'replace') }} />
+      <SagaHeader title={view.title} subtitle={view.stage ? `Bước 4/5 · Xuất trận · ${view.stage.place} · ${view.stage.date_label}` : 'Bước 4/5 · Xuất trận'} back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.go('chien-dich', { ...stage, v: null }, 'replace') }} />
       {wide ? (
         <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
           <View style={{ width: fieldW }}>{field}</View>
@@ -649,7 +688,7 @@ const BachDangHost: React.FC<HostProps<BdView>> = ({ session, nav, stageId, camp
       </View>
       {finished ? (
         <ResultSheet finished={finished} reasonText={finished.won ? `Vướng cọc: ${finished.stranded ?? 0} đoàn thuyền · thoát: ${finished.escaped ?? 0}` : null} tips={[]}
-          onContinue={() => nav.go('chien-dich', { ...stage, v: 'kham-pha' }, 'replace')} onRetry={() => onAgain(true)}
+          onContinue={() => nav.go('chien-dich', { ...stage, v: 'tong-ket' }, 'replace')} onRetry={() => onAgain(true)}
           onLesson={() => nav.go('chien-dich', { ...stage, v: 'hoc' }, 'replace')} onStage={() => nav.go('chien-dich', { ...stage, v: null }, 'replace')} />
       ) : null}
     </SagaPage>

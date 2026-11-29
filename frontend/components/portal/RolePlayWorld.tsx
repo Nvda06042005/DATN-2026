@@ -1,6 +1,6 @@
 /** Original voxel illustration. This imaginary diorama never replaces a historical/geographical map. */
 import React from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 import type { IntroChapter } from '@/lib/roleplay-story';
 
@@ -25,7 +25,7 @@ export const BlockPerson: React.FC<{ x: number; y: number; robe?: string; scale?
 
 export const RolePlayWorld: React.FC<{ mood?: IntroChapter['mood']; player?: [number, number]; small?: boolean }> = ({ mood = 'village', player = [6, 6], small = false }) => {
   const night = mood === 'empire' || mood === 'border';
-  return <View style={{ width: '100%', height: small ? 180 : undefined, aspectRatio: small ? undefined : 900 / 480, minHeight: small ? undefined : 240 }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+  return <View style={{ width: '100%', height: small ? 180 : undefined, aspectRatio: small ? undefined : 900 / 480, minHeight: small ? undefined : 240 }} pointerEvents="none" {...(Platform.OS === 'web' ? ({ 'aria-hidden': true } as object) : { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const })}>
     <Svg width="100%" height="100%" viewBox="0 0 900 480" preserveAspectRatio="xMidYMid meet">
       <Rect width={900} height={480} fill={night ? '#192e36' : '#254e4b'} />
       <Circle cx={740} cy={74} r={39} fill={night ? '#d7e0cf' : '#ffe3a0'} opacity={0.8} />

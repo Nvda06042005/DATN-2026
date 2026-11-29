@@ -74,11 +74,27 @@ export function normalizeItem(kind: ItemKind, raw: unknown): ItemData {
   return { campaign_no: Number(raw.campaign_no), spots, correct: String(raw.correct) };
 }
 
+/** Gợi mở tư liệu lịch sử (không tiết lộ đáp án) mở bằng Cuộn Sử Gợi Mở */
+export interface StudyCue {
+  stage_title: string | null;
+  objective: string | null;
+  source_title: string | null;
+  hint_text: string;
+}
+
 /** Trạng thái của một câu trong phiên luyện tập (lưu ở máy chủ) */
 export interface SlotState {
   item_id: number; kind: ItemKind; seed: number; done: boolean; score: number;
+  /** Phương án học sinh đã chọn ở câu quyết định chiến thuật (dùng cho bảng "Em và lịch sử" ở Sử quan tổng kết) */
+  chosen?: string | null;
   /** Ghép cặp: mã thẻ -> mã cặp (chỉ máy chủ biết), các cặp đã ghép và số lần ghép sai */
   tokens?: Record<string, string>; matched?: string[]; misses?: number;
+  /** Các phương án sai đã loại bởi Gợi ý 50/50 hoặc Khiên Cơ Hội Thứ Hai */
+  eliminated?: string[];
+  /** Khiên Cơ Hội Thứ Hai đang bật cho câu này */
+  second_chance?: boolean;
+  /** Cuộn Sử Gợi Mở đã mở cho câu này */
+  cue?: StudyCue | null;
 }
 
 export function newSlot(item: ItemRow, seed: number): SlotState {
@@ -97,7 +113,12 @@ export function newSlot(item: ItemRow, seed: number): SlotState {
 
 /** Dạng hiển thị cho học sinh: không có đáp án đúng, không có phản hồi của từng phương án */
 export function publicItem(item: ItemRow, slot: SlotState): Record<string, unknown> {
-  const base = { id: item.id, kind: item.kind, kind_label: KIND_LABEL[item.kind], prompt: item.prompt, objective: item.objective, done: slot.done };
+  const base = {
+    id: item.id, kind: item.kind, kind_label: KIND_LABEL[item.kind], prompt: item.prompt, objective: item.objective, done: slot.done,
+    ...(slot.eliminated?.length ? { eliminated: slot.eliminated } : {}),
+    ...(slot.second_chance ? { second_chance: true } : {}),
+    ...(slot.cue ? { cue: slot.cue } : {}),
+  };
   const d = item.data as Record<string, any>;
   if (item.kind === 'quiz') return { ...base, options: seededShuffle((d as QuizData).options, slot.seed).map((o) => ({ id: o.id, text: o.text })) };
   if (item.kind === 'tactic') return { ...base, situation: d.situation, options: seededShuffle((d as TacticData).options, slot.seed).map((o) => ({ id: o.id, text: o.text })) };
@@ -148,6 +169,7 @@ export function gradeItem(item: ItemRow, slot: SlotState, answer: unknown): Answ
     const t = d as TacticData;
     const chosen = t.options.find((o) => o.id === a.choice);
     const best = t.options.find((o) => o.score === 2)!;
+    slot.chosen = chosen?.id ?? null;
     return finish(chosen ? chosen.score / 2 : 0, { correct_id: best.id, chosen: chosen?.id ?? null, feedback: chosen?.feedback ?? null, best_feedback: best.feedback });
   }
   if (item.kind === 'sequence') {

@@ -14,14 +14,14 @@ import { DashboardMetric as Metric } from '@/components/admin/DashboardMetric';
 import { Cell, DataTable, type Column } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
 import {
-  BlockTitle, Flash, LoadState, Medal, Meter, Portrait, RARITY, SagaHeader, SagaPage, SourceLine, StarRow, TONE, mapSource, num, useFlash, useLoad, type SagaNav,
+  BlockTitle, Flash, LoadState, Medal, Meter, Portrait, RARITY, SagaHeader, SagaPage, SourceLine, StarRow, TONE, mapSize, mapSource, num, useFlash, useLoad, type SagaNav,
 } from '@/components/portal/SagaKit';
-import { Feedback, ItemBody } from '@/components/portal/SagaLearn';
+import { Feedback, ItemBody, StudyAidBar } from '@/components/portal/SagaLearn';
 import { Btn, Card, Chip, EmptyState, InfoNote, Inset, Segmented, Sheet, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { play } from '@/lib/saga-sound';
 import type { BadgeItem, Board, BoardEntry } from '@/types/gamification';
-import type { AnswerOutcome, Archive, ArchiveText, CardAlbum, PracticeSession, ReviewFinished, ReviewInfo, SagaCard, TimelineMark } from '@/types/saga';
+import type { AnswerOutcome, Archive, ArchiveText, CardAlbum, PracticeSession, ReviewFinished, ReviewInfo, SagaCard, StudyBoosterCode, StudyBoostersView, TimelineMark } from '@/types/saga';
 
 const statusOf = (e: unknown): number | undefined => (e as { status?: number }).status;
 
@@ -29,6 +29,7 @@ const statusOf = (e: unknown): number | undefined => (e as { status?: number }).
 const ReviewQuiz: React.FC<{ session: Session; nav: SagaNav; initial: PracticeSession; onExit: () => void }> = ({ session, nav, initial, onExit }) => {
   const { c } = useTheme();
   const [sess, setSess] = useState(initial);
+  const boosters = useLoad<StudyBoostersView>(session, (t) => saga.boosters(t), []);
   const [cursor, setCursor] = useState(Math.min(initial.index, initial.total - 1));
   const [outcome, setOutcome] = useState<AnswerOutcome | null>(null);
   const [finished, setFinished] = useState<ReviewFinished | null>(null);
@@ -57,6 +58,27 @@ const ReviewQuiz: React.FC<{ session: Session; nav: SagaNav; initial: PracticeSe
       const res = await saga.act<PracticeSession, AnswerOutcome & { ready?: boolean }, ReviewFinished>(cur.session.token, cur.sess.session_id, cur.sess.seq, action);
       setSess(res.view);
       if (res.outcome.ready) return;
+      if (res.outcome.booster) {
+        boosters.reload();
+        if (res.view.timer) {
+          deadline.current = Date.now() + res.view.timer.left_ms;
+          setLeft(Math.ceil(res.view.timer.left_ms / 1000));
+        }
+        play('step');
+        setFlash(
+          res.outcome.booster === 'dong-bang-gio' ? 'Đồng Hồ Cát đã cộng thêm +30 giây suy nghĩ!'
+            : res.outcome.booster === 'goi-y-50-50' ? 'Đã dùng Gợi ý 50/50 — loại bỏ bớt phương án sai!'
+            : res.outcome.booster === 'luot-thu-lai' ? 'Đã bật Khiên Cơ Hội Thứ Hai cho câu này!'
+            : res.outcome.booster === 'bao-ve-chuoi-cau' ? 'Đã bật Bùa Giữ Chuỗi Đúng cho lượt ôn này!'
+            : 'Đã mở Cuộn Sử Gợi Mở bên trên!',
+        );
+        return;
+      }
+      if (res.outcome.detail?.shield_saved) {
+        play('step');
+        setFlash('Khiên Cơ Hội Thứ Hai đã đỡ lỗi! Phương án sai vừa chọn đã gạch bỏ — chọn lại nhé!');
+        return;
+      }
       deadline.current = null; setLeft(null);
       setOutcome({ ...res.outcome, timeout: res.outcome.timeout || timedOut });
       play(res.outcome.correct ? 'right' : 'wrong');
@@ -98,6 +120,27 @@ const ReviewQuiz: React.FC<{ session: Session; nav: SagaNav; initial: PracticeSe
     const i = sess.items.findIndex((it) => !it.done);
     setCursor(i < 0 ? sess.total - 1 : i);
   };
+  const useAid = (code: 'goi-y-50-50' | StudyBoosterCode): void => {
+    if (!item || outcome || busy) return;
+    const have = code === 'goi-y-50-50' ? (boosters.data?.hints_50_50 ?? 0) : (boosters.data?.items.find((x) => x.code === code)?.qty ?? 0);
+    if (have <= 0) {
+      setFlash('Em chưa có vật phẩm này — ghé Cửa hàng → Hỗ trợ để đổi bằng vàng nhé!');
+      return;
+    }
+    void act({ type: 'booster', item_id: item.id, booster: code });
+  };
+  const activateXp = async (): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const nextB = await saga.activateBooster(session.token, 'nhan-doi-kn');
+      boosters.set(nextB);
+      play('reward');
+      setFlash('Đã kích hoạt Cổ Vũ Hào Khí: x2 điểm KN trong 15 phút!');
+    } catch (e) {
+      setFlash(errorMessage(e));
+    } finally { setBusy(false); }
+  };
   const streak = outcome?.streak ?? sess.streak ?? 0;
   const xpNow = level ? level.xp + gained : gained;
   const urgent = left !== null && left <= 5;
@@ -132,6 +175,7 @@ const ReviewQuiz: React.FC<{ session: Session; nav: SagaNav; initial: PracticeSe
             <Txt f="bold" size={12} color={c.muc3} upper>{item.kind_label}{item.stage_title ? ` · ${item.stage_title}` : ''}</Txt>
             <Txt f="bold" size={18} color={c.logoInk} accessibilityRole="header">{item.prompt}</Txt>
           </Card>
+          {!outcome ? <StudyAidBar mode="review" item={item} boosters={boosters.data} streakShield={Boolean(sess.streak_shield)} disabled={busy} onUse={useAid} onActivateXp={() => { void activateXp(); }} /> : null}
           <ItemBody session={session} item={item} outcome={outcome} step={null} busy={busy} onAnswer={(a) => { void act({ type: 'answer', item_id: item.id, answer: a }); }} />
           <Flash text={flash} />
           {outcome ? <Feedback outcome={outcome} kind={item.kind} onNext={next} nextLabel={finished ? 'Xem kết quả' : 'Câu tiếp'} /> : null}
@@ -408,7 +452,6 @@ export const ArchiveScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ se
   const [section, setSection] = useState<Section>('van-ban');
   const [camp, setCamp] = useState(0);
   const [docId, setDocId] = useState<number | null>(null);
-  const [mapW, setMapW] = useState(0);
   const d = data.data;
   const texts = useMemo(() => (d?.texts ?? []).filter((t) => !camp || t.campaign_no === camp), [d, camp]);
   const doc = texts.find((t) => t.id === docId) ?? texts.find((t) => !t.locked) ?? texts[0] ?? null;
@@ -464,13 +507,17 @@ export const ArchiveScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ se
       ) : section === 'nien-bieu' ? (
         <Timeline marks={marks} onStage={toStage} />
       ) : (
-        <View style={{ gap: 16 }} onLayout={(e) => setMapW(e.nativeEvent.layout.width)}>
+        <View style={{ gap: 16 }}>
           {maps.map((m) => {
-            const w = Math.min(mapW - 30, 620 * (m.image_w / Math.max(1, m.image_h))), h = w / (m.image_w / Math.max(1, m.image_h));
+            const { w: imgW, h: imgH } = mapSize(m);
+            const ratio = imgW / Math.max(1, imgH);
+            const maxW = Math.round(620 * ratio);
             return (
-              <Card key={m.campaign_no} flat pad={14} style={{ borderRadius: 12, gap: 8, alignItems: 'center' }} testID={`archive-map-${m.campaign_no}`}>
+              <Card key={m.campaign_no} flat pad={14} style={{ borderRadius: 12, gap: 10, alignItems: 'center' }} testID={`archive-map-${m.campaign_no}`}>
                 <Txt f="bold" size={16} center>{m.title} ({m.years})</Txt>
-                {mapW > 0 ? <Image source={mapSource(m)} style={{ width: w, height: h, borderRadius: 8, borderWidth: 1, borderColor: c.adminLine }} resizeMode="stretch" accessibilityLabel={`Bản đồ ${m.title}`} /> : null}
+                <View style={{ width: '100%', maxWidth: maxW, aspectRatio: ratio, borderRadius: 12, overflow: 'hidden', borderWidth: 2, borderColor: '#d9c49e', backgroundColor: '#f5ead6' }}>
+                  <Image source={mapSource(m)} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityLabel={`Bản đồ ${m.title}`} />
+                </View>
                 <Txt size={12} color={c.muc3} center>{m.credit}</Txt>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
                   <Btn title="Mở bản đồ chiến dịch" icon={Play} tone="son" size="sm" onPress={() => nav.go('chien-dich', { c: m.campaign_no, s: null, v: null })} testID={`archive-map-open-${m.campaign_no}`} />

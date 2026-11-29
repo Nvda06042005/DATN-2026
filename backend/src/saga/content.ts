@@ -68,12 +68,15 @@ export function normalizeStage(raw: unknown): StageContent {
   return { objectives, cards, sources, explore, battle, debrief, ...(isObj(raw.world) ? { world: raw.world } : {}) };
 }
 
+/** Loại thẻ Binh thư ở bước Thám sử */
+export const LORE_TAG: Record<CardKind, string> = { who: 'Nhân vật', where: 'Địa thế', when: 'Thời cơ', why: 'Thế trận', how: 'Kế sách' };
+
 /** Bài học gửi cho học sinh: thẻ kiến thức kèm nguồn đầy đủ để bấm "Xem nguồn" */
 export function lessonView(c: StageContent): Record<string, unknown> {
   const source = (key: string): StageSource | null => c.sources.find((s) => s.key === key) ?? null;
   return {
     objectives: c.objectives,
-    cards: c.cards.map((card) => ({ ...card, kind_label: CARD_KIND_LABEL[card.kind], objective_text: c.objectives.find((o) => o.id === card.objective)?.text ?? null, source: source(card.source) })),
+    cards: c.cards.map((card) => ({ ...card, kind_label: CARD_KIND_LABEL[card.kind], tag: LORE_TAG[card.kind], objective_text: c.objectives.find((o) => o.id === card.objective)?.text ?? null, source: source(card.source) })),
     sources: c.sources,
   };
 }

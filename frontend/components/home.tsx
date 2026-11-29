@@ -17,6 +17,7 @@ import {
   BattleBackdrop, BrandLogo, CloudBank, EnemyBadge, FilmBackdrop, HeroMedallion, KahootShape, Mascot, PatternOverlay, VietnamFlag,
 } from '@/components/art';
 import { Chip, Txt } from '@/components/ui';
+import { HALL_ART } from '@/components/portal/HallMedia';
 import { HomeVideo } from '@/components/home-video';
 import { HeroGallery } from '@/components/hero-gallery';
 import { ClosingTitle, HeroTitle } from '@/components/hero-title';
@@ -745,11 +746,11 @@ const FactRow: React.FC<{ icon: IconType; label: string; text: string; color: st
   );
 };
 
-/** Bản đồ ba cuộc kháng chiến lấy từ Wikipedia tiếng Việt (Wikimedia Commons, phạm vi công cộng, tác giả Lưu Ly; trên trang không ghi dòng nguồn theo yêu cầu); ratio = rộng / cao của tệp */
+/** Bản đồ minh họa ba cuộc kháng chiến đồng bộ với bản đồ chiến dịch ở menu Học (1258, 1285, 1287–1288); ratio = rộng / cao của tệp */
 const CAMPAIGN_MAP: Record<1 | 2 | 3, { src: ImageSourcePropType; ratio: number }> = {
-  1: { src: require('../assets/ban-do-khang-chien-1.webp'), ratio: 1500 / 1052 },
-  2: { src: require('../assets/ban-do-khang-chien-2.webp'), ratio: 1000 / 1458 },
-  3: { src: require('../assets/ban-do-khang-chien-3.webp'), ratio: 1300 / 974 },
+  1: { src: HALL_ART.map1, ratio: 1024 / 717 },
+  2: { src: HALL_ART.map2, ratio: 691 / 1024 },
+  3: { src: HALL_ART.map3, ratio: 1024 / 766 },
 };
 
 /** Bản đồ của cuộc kháng chiến đang chọn; bấm để mở khung phóng to (điện thoại kéo ngang để xem hết) */

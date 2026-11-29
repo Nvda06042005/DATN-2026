@@ -17,13 +17,13 @@ import type { AuthUser, ProfileData, ProfilePatch } from '@/types/api';
 type Editable = ProfileData['editable'][number];
 const LABEL: Record<Editable, { label: string; hint?: string; multiline?: boolean }> = {
   full_name: { label: 'Họ và tên' },
-  nickname: { label: 'Biệt danh', hint: '2–24 ký tự; bảng xếp hạng chỉ hiện biệt danh của học sinh.' },
+  nickname: { label: 'Biệt danh' },
   email: { label: 'Email', hint: 'Dùng để nhận mã xác thực khi quên mật khẩu.' },
   // email phụ của quản trị viên (yêu cầu 13/11/2026): cùng email chính quản lý tài khoản
   recovery_email: { label: 'Email khôi phục', hint: 'Email phụ cùng quản lý tài khoản: khi quên mật khẩu, mã xác thực được gửi tới cả email chính và email này. Phải khác email chính.' },
   phone: { label: 'Số điện thoại' },
   avatar_url: { label: 'Ảnh đại diện' },
-  bio: { label: 'Giới thiệu ngắn', hint: 'Tối đa 300 ký tự.', multiline: true },
+  bio: { label: 'Giới thiệu ngắn', multiline: true },
 };
 const ROLE_TEXT: Record<AuthUser['role'], string> = { student: 'Học sinh', teacher: 'Giáo viên', school_admin: 'Quản trị viên trường học', root_admin: 'Quản trị viên tổng' };
 
@@ -111,12 +111,13 @@ export const ProfileForm: React.FC<{ load: () => Promise<ProfileData>; save: (pa
     }
   };
   const avatarEditable = editable.includes('avatar_url') && Boolean(upload);
+  const readOnlyStudent = user.role === 'student';
   return (
     <View testID="profile-form" style={{ gap: 12 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         {avatar ?? <Avatar name={user.full_name} uri={user.avatar_url} size={56} />}
         <View style={{ flex: 1, gap: 2 }}>
-          <Txt f="bold" size={17} numberOfLines={1}>{user.nickname || user.full_name}</Txt>
+          <Txt f="bold" size={17} numberOfLines={1}>{user.full_name}</Txt>
           <Txt size={12} color={c.muc2}>{ROLE_TEXT[user.role]}</Txt>
           {avatarEditable ? (
             <View testID="avatar-editor" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
@@ -140,23 +141,27 @@ export const ProfileForm: React.FC<{ load: () => Promise<ProfileData>; save: (pa
         {classes.length ? info(user.role === 'teacher' ? 'Lớp đang dạy' : 'Lớp đã tham gia', classes.map((k) => `${k.class_code} (${k.school_year})`).join(', ')) : null}
       </View>
       {error ? <Inset style={{ backgroundColor: c.sonNhat }}><Txt color={c.sonChu} accessibilityRole="alert">{error}</Txt></Inset> : null}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        {textFields.map((k) => {
-          const meta = LABEL[k];
-          return (
-            <View key={k} style={{ flexGrow: 1, flexBasis: meta.multiline ? '100%' : 220, minWidth: 0 }}>
-              {k === 'phone'
-                ? <PhoneField label={meta.label} hint={'Đúng 10 chữ số, ví dụ 0901234567.'} value={form[k] ?? ''} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} />
-                : <Field label={meta.label} hint={meta.hint} value={form[k] ?? ''} onChangeText={(v) => setForm((f) => ({ ...f, [k]: v }))} autoCapitalize={k === 'email' || k === 'recovery_email' ? 'none' : 'sentences'}
-                keyboardType={k === 'email' || k === 'recovery_email' ? 'email-address' : 'default'} multiline={meta.multiline} numberOfLines={meta.multiline ? 3 : 1} inputStyle={meta.multiline ? { minHeight: 72, textAlignVertical: 'top' } : undefined} />}
-            </View>
-          );
-        })}
-      </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Btn title="Lưu hồ sơ" tone="ngoc" loading={busy} disabled={!dirty} onPress={submit} testID="profile-save" />
-        {dirty && <Btn title="Hoàn tác" tone="giay" disabled={busy} onPress={() => apply(data)} />}
-      </View>
+      {readOnlyStudent ? null : (
+        <>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+            {textFields.map((k) => {
+              const meta = LABEL[k];
+              return (
+                <View key={k} style={{ flexGrow: 1, flexBasis: meta.multiline ? '100%' : 220, minWidth: 0 }}>
+                  {k === 'phone'
+                    ? <PhoneField label={meta.label} hint={'Đúng 10 chữ số, ví dụ 0901234567.'} value={form[k] ?? ''} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} />
+                    : <Field label={meta.label} hint={meta.hint} value={form[k] ?? ''} onChangeText={(v) => setForm((f) => ({ ...f, [k]: v }))} autoCapitalize={k === 'email' || k === 'recovery_email' ? 'none' : 'sentences'}
+                    keyboardType={k === 'email' || k === 'recovery_email' ? 'email-address' : 'default'} multiline={meta.multiline} numberOfLines={meta.multiline ? 3 : 1} inputStyle={meta.multiline ? { minHeight: 72, textAlignVertical: 'top' } : undefined} />}
+                </View>
+              );
+            })}
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <Btn title="Lưu hồ sơ" tone="ngoc" loading={busy} disabled={!dirty} onPress={submit} testID="profile-save" />
+            {dirty ? <Btn title="Hoàn tác" tone="giay" disabled={busy} onPress={() => apply(data)} /> : null}
+          </View>
+        </>
+      )}
       {(user.role === 'student' || user.role === 'teacher') && (
         <Txt size={12} color={c.muc3}>Họ tên, lớp và các thông tin do nhà trường quản lý chỉ quản trị viên sửa được.</Txt>
       )}

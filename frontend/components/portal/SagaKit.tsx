@@ -6,7 +6,7 @@
  * Chữ dùng Manrope / Newsreader qua `Txt`; mọi nút có vùng chạm ≥ 44pt và nhãn trợ năng.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, View, useWindowDimensions, type ImageSourcePropType, type ScrollViewInstance, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, Linking, Platform, Pressable, ScrollView, View, useWindowDimensions, type ImageSourcePropType, type ScrollViewInstance, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Polygon, Rect } from 'react-native-svg';
 import {
   Anchor, BookOpen, Check, ChevronLeft, Crown, Droplets, ExternalLink, Fence, Flag, Flame, Footprints, House, Info, Landmark, Lock, Mail, Map as MapIcon, Moon, Play, RotateCcw, Sailboat, ScrollText, Shield, Ship, Star, Sun,
@@ -15,6 +15,8 @@ import {
 import { errorMessage } from '@/api/client';
 import { ErrorNote } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
+import { HALL_ART } from '@/components/portal/HallMedia';
+import { BADGE_ART } from '@/components/portal/StudentPackMedia';
 import { Btn, Spinner, Txt } from '@/components/ui';
 import { PALETTES } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -34,14 +36,52 @@ export const RARITY: Record<string, { label: string; main: string; soft: string;
   epic: { label: 'Sử thi', main: L.thongChu, soft: L.thongNhat, stars: 3 }, legendary: { label: 'Huyền thoại', main: L.thoChu, soft: L.thoNhat, stars: 5 },
 };
 
-// ---------------------------------------------------------------------- ảnh bản đồ (bản gốc của Wikipedia tiếng Việt, tác giả Lưu Ly, phạm vi công cộng)
-const MAP_FILES: Record<string, ImageSourcePropType> = {
-  'ban-do-khang-chien-1': require('@/assets/ban-do-khang-chien-1.webp'),
-  'ban-do-khang-chien-2': require('@/assets/ban-do-khang-chien-2.webp'),
-  'ban-do-khang-chien-3': require('@/assets/ban-do-khang-chien-3.webp'),
+// ---------------------------------------------------------------------- ảnh bản đồ minh họa đồng bộ với bản đồ chiến dịch ở menu Học (1258, 1285, 1287–1288)
+const MAP_FILES: Record<string, { src: ImageSourcePropType; w: number; h: number }> = {
+  'ban-do-khang-chien-1': { src: HALL_ART.map1, w: 1024, h: 717 },
+  'ban-do-khang-chien-2': { src: HALL_ART.map2, w: 691, h: 1024 },
+  'ban-do-khang-chien-3': { src: HALL_ART.map3, w: 1024, h: 766 },
 };
-/** Ảnh nền bản đồ: liên kết đã cấu hình (nếu có), không thì ảnh có sẵn theo khóa */
-export const mapSource = (m: Pick<SagaMapInfo, 'image_key' | 'image_url'>): ImageSourcePropType => (m.image_url ? { uri: m.image_url } : MAP_FILES[m.image_key] ?? MAP_FILES['ban-do-khang-chien-1']);
+/** Quy đổi tọa độ điểm gốc (trên bản đồ Wikipedia) sang vị trí địa danh tương ứng trên 3 bản đồ minh họa đồng bộ với menu Học */
+const MAP_SPOT_REMAP: Record<number, ReadonlyArray<{ from: [number, number]; to: [number, number] }>> = {
+  1: [
+    { from: [0.157, 0.285], to: [0.115, 0.345] }, // Quy Hóa
+    { from: [0.467, 0.447], to: [0.455, 0.448] }, // Bạch Hạc
+    { from: [0.693, 0.547], to: [0.700, 0.550] }, // Phù Lỗ
+    { from: [0.720, 0.700], to: [0.785, 0.752] }, // Đông Bộ Đầu
+  ],
+  2: [
+    { from: [0.478, 0.233], to: [0.488, 0.205] }, // Vạn Kiếp
+    { from: [0.362, 0.272], to: [0.295, 0.292] }, // Thăng Long
+    { from: [0.385, 0.385], to: [0.355, 0.422] }, // Thiên Trường
+    { from: [0.545, 0.207], to: [0.820, 0.195] }, // Nội Bàng
+    { from: [0.425, 0.318], to: [0.560, 0.388] }, // Vùng Hàm Tử – Chương Dương – Tây Kết
+    { from: [0.175, 0.168], to: [0.095, 0.125] }, // Thu Vật
+  ],
+  3: [
+    { from: [0.935, 0.755], to: [0.935, 0.755] }, // Vân Đồn – Cửa Lục
+    { from: [0.464, 0.606], to: [0.422, 0.625] }, // Vạn Kiếp
+    { from: [0.548, 0.213], to: [0.420, 0.172] }, // Chi Lăng
+    { from: [0.092, 0.760], to: [0.118, 0.742] }, // Thăng Long
+    { from: [0.627, 0.741], to: [0.606, 0.758] }, // Trúc Động
+    { from: [0.565, 0.273], to: [0.526, 0.305] }, // Nội Bàng
+    { from: [0.752, 0.800], to: [0.768, 0.785] }, // Cửa sông Bạch Đằng
+  ],
+};
+/** Ảnh nền bản đồ: liên kết đã cấu hình (nếu có), không thì dùng bộ bản đồ minh họa đồng bộ với menu Học */
+export const mapSource = (m: Pick<SagaMapInfo, 'image_key' | 'image_url'>): ImageSourcePropType => (m.image_url ? { uri: m.image_url } : (MAP_FILES[m.image_key] ?? MAP_FILES['ban-do-khang-chien-1']).src);
+/** Kích thước tự nhiên của bản đồ đang hiển thị (giữ đúng tỉ lệ không méo hình) */
+export const mapSize = (m: Pick<SagaMapInfo, 'image_key' | 'image_url' | 'image_w' | 'image_h'>): { w: number; h: number } => {
+  if (m.image_url) return { w: m.image_w, h: m.image_h };
+  const entry = MAP_FILES[m.image_key] ?? MAP_FILES['ban-do-khang-chien-1'];
+  return { w: entry.w, h: entry.h };
+};
+/** Tọa độ chuẩn (0..1) của điểm chọn địa danh khớp đúng vị trí trên bản đồ minh họa */
+export const mapSpotPos = (campaignNo: number, x: number, y: number, hasCustomUrl = false): { x: number; y: number } => {
+  if (hasCustomUrl) return { x, y };
+  const hit = (MAP_SPOT_REMAP[campaignNo] ?? []).find((p) => Math.abs(p.from[0] - x) < 0.008 && Math.abs(p.from[1] - y) < 0.008);
+  return hit ? { x: hit.to[0], y: hit.to[1] } : { x, y };
+};
 
 // ---------------------------------------------------------------------- tải dữ liệu
 export function useLoad<T>(session: Session, fetcher: (token: string) => Promise<T>, deps: unknown[]): { data: T | null; error: string | null; loading: boolean; reload: () => void; set: (v: T) => void } {
@@ -93,21 +133,18 @@ export const SagaPage: React.FC<{ children: React.ReactNode; testID: string; max
 };
 
 /** Đầu trang: nút quay về màn cha (dạng đường dẫn nhỏ) rồi tiêu đề hai nửa của trang quản trị */
-export const SagaHeader: React.FC<{ title: string; subtitle?: string; back?: { label: string; onPress: () => void; hint?: string }; actions?: React.ReactNode }> = ({ title, subtitle, back, actions }) => {
-  const { c } = useTheme();
-  return (
+export const SagaHeader: React.FC<{ title: string; subtitle?: string; back?: { label: string; onPress: () => void; hint?: string }; actions?: React.ReactNode }> = ({ title, subtitle, back, actions }) => (
   <View style={{ gap: 8 }}>
     {back ? <Btn title={back.label} icon={ChevronLeft} tone="ghost" size="sm" onPress={back.onPress} label={back.hint ?? back.label} testID="saga-back" style={{ marginLeft: -10 }} /> : null}
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 13 }}>
       <View style={{ flex: 1, minWidth: 200, gap: 6 }}>
-        <Txt f="heavy" size={26} accessibilityRole="header">{title}</Txt>
-        {subtitle ? <Txt size={16} color={c.muc2} style={{ lineHeight: 25 }}>{subtitle}</Txt> : null}
+        <Txt f="heavy" size={26} color="#24130B" accessibilityRole="header">{title}</Txt>
+        {subtitle ? <Txt f="semibold" size={15.5} color="#4A3422" style={{ lineHeight: 24 }}>{subtitle}</Txt> : null}
       </View>
       {actions ? <View style={{ maxWidth: '100%' }}>{actions}</View> : null}
     </View>
   </View>
-  );
-};
+);
 
 /** Tiêu đề nhỏ của một khối trong trang */
 export const BlockTitle: React.FC<{ title: string; note?: string; icon?: IconType }> = ({ title, note, icon: Icon }) => {
@@ -192,6 +229,12 @@ const FACES: Record<string, Face> = {
   'tran-khanh-du': { hat: 'scarf', hatColor: '#2f5fa8', robe: '#2f5fa8', trim: '#dfe8f7', bg: '#cfeaff', beard: 'short' },
   'nguyen-khoai': { hat: 'helmet', hatColor: '#c9a227', robe: '#3f6b3a', trim: '#f6c445', bg: '#dff5d2', stern: true },
   'tran-hung-dao': { hat: 'helmet', hatColor: '#f6c445', robe: '#b3261e', trim: '#f6c445', bg: '#ffe08a', beard: 'long', stern: true },
+  'minh-vu': { hat: 'band', hatColor: '#b3261e', robe: '#9b1c1c', trim: '#f6c445', bg: '#fde8d8', young: true },
+  'yet-kieu': { hat: 'scarf', hatColor: '#0e7490', robe: '#0f766e', trim: '#99f6e4', bg: '#cffafe', stern: true },
+  'ngot-luong-hop-thai': { hat: 'helmet', hatColor: '#475569', robe: '#5c3d2e', trim: '#d97706', bg: '#e2e8f0', beard: 'long', stern: true },
+  'thoat-hoan': { hat: 'helmet', hatColor: '#64748b', robe: '#475569', trim: '#f59e0b', bg: '#e2e8f0', beard: 'short', stern: true },
+  'o-ma-nhi': { hat: 'helmet', hatColor: '#334155', robe: '#3f3f46', trim: '#ef4444', bg: '#e5e7eb', beard: 'short', stern: true },
+  'truong-van-ho': { hat: 'scarf', hatColor: '#475569', robe: '#6b4226', trim: '#eab308', bg: '#f1f5f9', beard: 'short', stern: true },
 };
 
 export const Portrait: React.FC<{ code: string; size?: number; locked?: boolean; round?: boolean }> = ({ code, size = 96, locked = false, round = false }) => {
@@ -241,6 +284,21 @@ const MEDALS: Record<string, { metal: string; edge: string; emblem: 'stakes' | '
   'saga-tay-ket': { metal: '#dfe5ee', edge: '#a9b4c6', emblem: 'swords' }, 'saga-van-don': { metal: '#f0a56a', edge: '#c9773a', emblem: 'sack' },
 };
 export const Medal: React.FC<{ code: string; size?: number; earned?: boolean }> = ({ code, size = 72, earned = true }) => {
+  const art = BADGE_ART[code];
+  if (art) {
+    return (
+      <Image
+        source={art}
+        resizeMode="contain"
+        style={{
+          width: size,
+          height: size,
+          opacity: earned ? 1 : 0.78,
+          ...(Platform.OS === 'web' && !earned ? ({ filter: 'grayscale(45%)' } as object) : {}),
+        }}
+      />
+    );
+  }
   const m = MEDALS[code] ?? { metal: '#ffcf3f', edge: '#d99a06', emblem: 'star' as const };
   const metal = earned ? m.metal : '#56617f', edge = earned ? m.edge : '#3d4763';
   return (
@@ -262,7 +320,7 @@ export const Medal: React.FC<{ code: string; size?: number; earned?: boolean }> 
 export const num = (n: number): string => Math.round(n).toLocaleString('vi-VN');
 
 // ---------------------------------------------------------------------- điều hướng trong trang học sinh
-export type SagaTab = 'trang-chu' | 'chien-dich' | 'nhap-vai' | 'cau-hoi' | 'ky-thi' | 'tu-lieu' | 'bo-the' | 'hoi' | 'lop-hoc' | 'tin-nhan' | 'tro-giup';
+export type SagaTab = 'trang-chu' | 'bang-dieu-khien' | 'chien-dich' | 'nhiem-vu' | 'cua-hang' | 'cau-hoi' | 'ky-thi' | 'tu-lieu' | 'bo-the' | 'ho-so' | 'hoi' | 'lop-hoc' | 'tin-nhan' | 'tro-giup';
 /** Bước đang mở của một chặng: học thẻ kiến thức, luyện tập, nhập vai khám phá, trận đánh, tổng kết */
 export type SagaStep = 'hoc' | 'luyen' | 'kham-pha' | 'tran' | 'tong-ket';
 export interface SagaRoute { tab: SagaTab; c: number | null; s: number | null; v: SagaStep | null }
