@@ -759,7 +759,7 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect(h8.streak_chest).toMatchObject({ key: 'streak2', cycle: 2, days: 1, target: 7, ready: false, opened: false, total_opened: 1 });
   });
 
-  it('kho vũ khí Đông A (8 vũ khí từ migration 083): mua và trang bị Trường thương Đông A đồng bộ ngay qua /api/saga/home', async () => {
+  it('kho vũ khí Đông A (8 vũ khí từ migration 086, trước là 083 của nhánh): mua và trang bị Trường thương Đông A đồng bộ ngay qua /api/saga/home', async () => {
     const shopRes = await api('GET', '/api/game/shop', undefined, f.S1.token);
     expect(shopRes.status).toBe(200);
     const weapons = shopRes.body.items.filter((i: any) => i.kind === 'weapon');
@@ -775,8 +775,8 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect(home.equipment?.weapon?.code).toBe('truong-thuong');
   });
 
-  it('bộ 60 tài nguyên mở rộng (migration 084 + 085): 6 bảo vật, 2 trang phục đổi sang mua vàng, 3 huy hiệu mới và mua nhân vật / khung / cờ / danh hiệu', async () => {
-    // 1. 6 bảo vật Cửa hàng Đông A (084) + 2 trang phục đổi sang mua bằng vàng (085: giap-da 120v, chien-bao-vang 380v)
+  it('bộ 60 tài nguyên mở rộng (migration 087 + 088): 6 bảo vật, 2 trang phục đổi sang mua vàng, 3 huy hiệu mới và mua nhân vật / khung / cờ / danh hiệu', async () => {
+    // 1. 6 bảo vật Cửa hàng Đông A (087) + 2 trang phục đổi sang mua bằng vàng (088: giap-da 120v, chien-bao-vang 380v)
     const shopRes = await api('GET', '/api/game/shop', undefined, f.S1.token);
     expect(shopRes.status).toBe(200);
     const outfits = shopRes.body.items.filter((i: any) => i.kind === 'outfit');
@@ -793,7 +793,7 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect((await api('PUT', '/api/game/appearance', { banner_id: mapItem.id }, f.S1.token)).status).toBe(200);
     expect((await api('GET', '/api/saga/home', undefined, f.S1.token)).body.equipment?.banner?.code).toBe('ban-do-song');
 
-    // 2. 3 huy hiệu thành tựu mới (migration 084) có trong /api/game/badges
+    // 2. 3 huy hiệu thành tựu mới (migration 087) có trong /api/game/badges
     const badgesRes = await api('GET', '/api/game/badges', undefined, f.S1.token);
     expect(badgesRes.status).toBe(200);
     expect(badgesRes.body.map((b: any) => b.code)).toEqual(
@@ -813,7 +813,7 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
       title: { code: 'tieng-trong-dien-hong' },
     });
 
-    // 4. Migration 086: nhiệm vụ hằng ngày tăng lên 6 nhiệm vụ & nhiệm vụ tuần tăng lên 5 nhiệm vụ
+    // 4. Migration 089: nhiệm vụ hằng ngày tăng lên 6 nhiệm vụ & nhiệm vụ tuần tăng lên 5 nhiệm vụ
     const questsRes = await api('GET', '/api/game/quests', undefined, f.S1.token);
     expect(questsRes.status).toBe(200);
     expect(questsRes.body.daily).toHaveLength(6);

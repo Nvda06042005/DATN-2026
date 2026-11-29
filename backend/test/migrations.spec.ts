@@ -468,11 +468,12 @@ describe('file migration', () => {
     await m.applyMigrations(url, dir);
     expect(await sql(url, 'SELECT level, xp_required FROM hk_levels ORDER BY level')).toEqual([0, 100, 250, 450, 700, 1000, 1400, 1900, 2500, 3200].map((xp, i) => ({ level: i + 1, xp_required: xp })));
     expect((await sql<{ code: string }>(url, 'SELECT code FROM hk_character_classes ORDER BY sort_order')).map((r) => r.code)).toEqual(['tuong_quan', 'quan_su', 'luong_y']);
-    expect(await count('SELECT count(*) AS n FROM hk_shop_items')).toBe(25); // 14 (021) + 5 vũ khí (083) + 6 bảo vật (084)
+    expect(await count('SELECT count(*) AS n FROM hk_shop_items')).toBe(25); // 14 (021) + 5 vũ khí (086) + 6 bảo vật (087)
     expect(await count("SELECT count(*) AS n FROM hk_shop_items WHERE kind IN ('outfit', 'weapon', 'banner') AND price = 0 AND min_level = 1")).toBe(3); // mỗi loại một đồ mặc định miễn phí
-    expect(await count('SELECT count(*) AS n FROM hk_quest_templates')).toBe(20); // 8 (021) + 12 (086)
-    expect(await count("SELECT count(*) AS n FROM hk_quest_templates WHERE period = 'daily'")).toBe(10);
-    expect(await count('SELECT count(*) AS n FROM hk_badges WHERE rule IS NOT NULL')).toBe(15); // 12 (021) + 3 (084)
+    expect(await count('SELECT count(*) AS n FROM hk_quest_templates')).toBe(22); // 8 (021) + 2 (083 của main, tắt ở 090) + 12 (089)
+    expect(await count("SELECT count(*) AS n FROM hk_quest_templates WHERE period = 'daily'")).toBe(12);
+    expect(await count("SELECT count(*) AS n FROM hk_quest_templates WHERE period = 'daily' AND is_active")).toBe(10); // 090 mở lại mẫu 021, tắt hai mẫu của main
+    expect(await count('SELECT count(*) AS n FROM hk_badges WHERE rule IS NOT NULL')).toBe(15); // 12 (021) + 3 (087)
     expect(await count("SELECT count(*) AS n FROM hk_badges WHERE rule->>'type' = 'campaign_complete' AND (rule->>'campaign_id') IS NOT NULL")).toBe(3);
     expect(await count('SELECT count(*) AS n FROM hk_cards')).toBe(17); // 13 thẻ tướng (021) + 4 thẻ chiến thuật (029)
     expect(await count("SELECT count(*) AS n FROM hk_cards WHERE figure_id IS NULL AND kind = 'general'")).toBe(0); // thẻ tướng đều gắn nhân vật; thẻ chiến thuật (029) gắn sự kiện nên không có nhân vật

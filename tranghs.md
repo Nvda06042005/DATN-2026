@@ -341,7 +341,7 @@ Từ các nền tảng học tập gamified tiêu biểu (**Quizizz**, **Duoling
   - `SagaLook.tsx` (`AvatarEquipmentStage` và `WardrobeSheet`) và `StudentQuestsShop.tsx` (xem trước khung trong Cửa hàng).
 
 ### 12.2. Bổ sung 5 vũ khí đặc trưng nhà Trần và cho chọn vũ khí trực tiếp trong bước Xuất trận
-- **Migration PostgreSQL mới:** `database/migrations/083_them_vu_khi_dong_a.sql` (cập nhật kèm `database/migrations/README.md` và `AGENTS.md`):
+- **Migration PostgreSQL mới:** `database/migrations/086_them_vu_khi_dong_a.sql` (trước là 083, đổi số ngày 29/11/2026 khi lên main) (cập nhật kèm `database/migrations/README.md` và `AGENTS.md`):
   - Chèn idempotent (`ON CONFLICT (code) WHERE school_id IS NULL DO NOTHING`, chia sẻ theo RLS `039_school_workspaces.sql`) 5 vũ khí mới vào `hk_shop_items` nâng tổng kho vũ khí từ 3 lên **8 vũ khí**:
     1. `truong-thuong` — **Trường thương Đông A** (`120 vàng`, cấp 1): đâm xa, xuyên hàng địch.
     2. `dai-dao` — **Đại đao Sát Thát** (`150 vàng`, cấp 2): chém vòng cung rộng, sát thương cao (+38%).
@@ -400,7 +400,7 @@ Từ các nền tảng học tập gamified tiêu biểu (**Quizizz**, **Duoling
   - **+18 dải danh hiệu vẽ tay** (`titles/` → 20 dải danh hiệu vẽ tay / tổng 25 danh hiệu): `hoc-tro-dong-a` (có sẵn miễn phí), `nguoi-chep-su`, `nguoi-doc-ban-do`, `ban-dong-hoc`, `nguoi-xau-chuoi-su-kien`, `hoa-tieu-van-don`, `nguoi-ke-chuyen-su`, `nguoi-giu-ben`, `su-gia-thang-long`, `nguoi-giu-lua`, `tieng-trong-dien-hong`, `canh-hac-bach-hac`, `nguoi-qua-ai-chi-lang`, `canh-buom-chuong-duong`, `nguoi-giu-thu-kho`, `nguoi-doc-con-nuoc`, `su-gia-dai-viet`, `tinh-anh-dong-a`.
 
 ### 14.2. Migration PostgreSQL & tích hợp đồng bộ Backend / Frontend
-- **Migration mới:** `database/migrations/084_bo_sung_60_vat_pham_huy_hieu_dong_a.sql` (cập nhật kèm `database/migrations/README.md` và `AGENTS.md`), chèn idempotent 6 bảo vật mới vào `hk_shop_items` (`kind = 'banner'`, `school_id IS NULL`) và 3 huy hiệu thành tựu mới vào `hk_badges` (`scope = 'system'`).
+- **Migration mới:** `database/migrations/087_bo_sung_60_vat_pham_huy_hieu_dong_a.sql` (trước là 084) (cập nhật kèm `database/migrations/README.md` và `AGENTS.md`), chèn idempotent 6 bảo vật mới vào `hk_shop_items` (`kind = 'banner'`, `school_id IS NULL`) và 3 huy hiệu thành tựu mới vào `hk_badges` (`scope = 'system'`).
 - **Backend (`backend/src/saga/saga.service.ts`):** mở rộng danh mục chuẩn `FRAMES` (20), `FLAGS` (20), `AVATARS` (19) và bổ sung `EXTRA_TITLES` (18 dải danh hiệu mới) — toàn bộ vừa mở miễn phí theo tiến trình chơi vừa đổi được bằng vàng qua `/api/saga/cosmetics/buy` và trang bị ngay qua `/api/saga/cosmetics/equip`.
 - **Frontend (`StudentPackMedia.ts`, `SagaLook.tsx`, `StudentQuestsShop.tsx`):** đăng ký đủ 155 tài nguyên tĩnh, bổ sung màu quầng sáng cho 12 khung ảnh mới & tên 7 nhân vật mới trong `AVATAR_PRESETS`, mở rộng mục **Cờ hiệu & Bảo vật** trong Cửa hàng và ưu tiên trưng bày trọn 20 dải danh hiệu vẽ tay.
 
@@ -415,7 +415,7 @@ Từ các nền tảng học tập gamified tiêu biểu (**Quizizz**, **Duoling
 ## 15. Chuyển toàn bộ trang bị & trang trí sang mua bằng vàng và bỏ nhãn "mẫu" trong Cửa hàng (29/11/2026)
 
 ### 15.1. Giảm tối đa trang bị miễn phí, đồng nhất cơ chế đổi bằng vàng
-- **Migration mới:** `database/migrations/085_doi_trang_bi_mua_bang_vang.sql` (cập nhật kèm `database/migrations/README.md` và `AGENTS.md`) — chuyển 2 trang phục từng mở miễn phí theo cấp là `giap-da` (**120 vàng**) và `chien-bao-vang` (**380 vàng**) sang mua bằng vàng (`min_level = 1`), chỉ giữ 3 trang bị khởi đầu mặc định (`ao-dan-binh`, `gay-tre`, `co-dong-a`).
+- **Migration mới:** `database/migrations/088_doi_trang_bi_mua_bang_vang.sql` (trước là 085) (cập nhật kèm `database/migrations/README.md` và `AGENTS.md`) — chuyển 2 trang phục từng mở miễn phí theo cấp là `giap-da` (**120 vàng**) và `chien-bao-vang` (**380 vàng**) sang mua bằng vàng (`min_level = 1`), chỉ giữ 3 trang bị khởi đầu mặc định (`ao-dan-binh`, `gay-tre`, `co-dong-a`).
 - **Backend (`backend/src/saga/saga.service.ts`, `saga.controller.ts`):**
   - Thêm loại `need: { kind: 'shop' }` và chuyển toàn bộ **20 khung ảnh**, **20 logo cờ hiệu góc ảnh**, **18 dải danh hiệu vẽ tay mới** và **18/19 ảnh đại diện nhân vật** (chỉ giữ 1 Rồng Con vui vẻ mặc định `rong-con-vui` cùng `Ảnh của em`) sang **mua bằng vàng** tại Cửa hàng.
   - Mở rộng `POST /api/saga/cosmetics/buy` hỗ trợ `kind: 'avatar'` (trừ vàng qua `hk_gold_ledger`, lưu vào `saga_owned_cosmetics` và trang bị ngay) và `POST /api/saga/cosmetics/equip` chặn trang bị nhân vật chưa mua (`409`).
@@ -433,7 +433,7 @@ Từ các nền tảng học tập gamified tiêu biểu (**Quizizz**, **Duoling
 
 ## 16. Tăng số lượng Nhiệm vụ hằng ngày (3 → 6) và Nhiệm vụ tuần (2 → 5) (29/11/2026)
 
-- **Migration mới:** `database/migrations/086_bo_sung_nhiem_vu_ngay_tuan.sql` (cập nhật kèm `database/migrations/README.md` và `AGENTS.md`) — bổ sung 6 mẫu nhiệm vụ ngày (`ngay-5-cau-dung`, `ngay-20-cau-dung`, `ngay-1-bai-hoc`, `ngay-1-tran-danh`, `ngay-200-diem`, `ngay-2-chang`) và 6 mẫu nhiệm vụ tuần (`tuan-30-cau`, `tuan-100-cau`, `tuan-3-tran`, `tuan-500-diem`, `tuan-1000-diem`, `tuan-3-hoan-hao`) vào `hk_quest_templates` (tổng 20 mẫu: 10 ngày + 10 tuần).
+- **Migration mới:** `database/migrations/089_bo_sung_nhiem_vu_ngay_tuan.sql` (trước là 086) (cập nhật kèm `database/migrations/README.md` và `AGENTS.md`) — bổ sung 6 mẫu nhiệm vụ ngày (`ngay-5-cau-dung`, `ngay-20-cau-dung`, `ngay-1-bai-hoc`, `ngay-1-tran-danh`, `ngay-200-diem`, `ngay-2-chang`) và 6 mẫu nhiệm vụ tuần (`tuan-30-cau`, `tuan-100-cau`, `tuan-3-tran`, `tuan-500-diem`, `tuan-1000-diem`, `tuan-3-hoan-hao`) vào `hk_quest_templates` (tổng 20 mẫu: 10 ngày + 10 tuần).
 - **Backend (`backend/src/game/game.service.ts`, `backend/src/saga/saga.service.ts`):**
   - `ensureQuests()` tăng mức giao từ `3` ngày / `2` tuần lên **6 nhiệm vụ hằng ngày** và **5 nhiệm vụ tuần**, đồng thời tự động bổ sung đủ số lượng ngay trong ngày/tuần hiện tại cho học sinh đã đăng nhập trước đó mà vẫn giữ nguyên tiến độ các nhiệm vụ cũ.
   - `SagaService.actPractice()` ghi nhận thêm `perfect_quizzes` khi học sinh đạt 100% ở bước Hội đồng quân sự.

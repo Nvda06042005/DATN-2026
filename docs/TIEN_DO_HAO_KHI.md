@@ -1591,3 +1591,23 @@ Sửa tiếp cùng ngày (3 ý): (1) **Phân công lớp chỉ phân công giáo
 ## Trang học sinh "Sắc Việt" kiểu trò chơi học tập (23/11/2026)
 
 Người dùng: "giao diện hiện giờ quá xấu… làm na ná Duolingo, mang đậm tính tự tôn dân tộc, bản sắc Việt Nam" (kèm ảnh mẫu nhân vật chibi trang phục Việt, bảng xếp hạng sân khấu); chọn chỉ tham khảo – tự vẽ mới, làm lại toàn bộ trang học sinh, đường đi kiểu Duolingo (bản đồ gốc mở bằng "Xem bản đồ"), giữ dải nút trên cùng (điện thoại có thanh mục dưới đáy). Đã làm: bảng màu giấy dó – đỏ son – vàng – xanh tre, nút / thẻ khối dày, 7 nhân vật chibi + trống đồng + 3 cảnh nền + phông sân khấu tự vẽ (`StudentArt.tsx`), thanh đầu và dải nút có huy hiệu màu, thanh mục dưới đáy trên điện thoại (`StudentWorkspace.tsx`), danh sách lớp có biển lớp kiểu hoành phi (`StudentClasses.tsx`), lộ trình uốn lượn cả ba phần trên trang chủ + bảng chặng ngay trên trang, trang Hành trình hai kiểu xem Lộ trình / Bản đồ gốc (`SagaHome.tsx`), bảng vàng sân khấu (`StudentHall.tsx`), nút đáp án khối (`SagaKit.tsx`). Không đổi API / cơ sở dữ liệu (không migration). Chi tiết `docs/GIAO_DIEN_HOC_SINH.md`.
+
+## main thay bằng nhánh feat/giao_dien_hs_than_thien (29/11/2026)
+
+Người dùng: "lấy nhánh feat/giao_dien_hs_than_thien bỏ vô nhánh fuctionlist và lên main; AI Gemma E4B bỏ đi; nhánh feat/giao_dien_hs_than_thien có bao nhiêu thì bỏ vô hết, nhánh main và fuctionlist có gì thì bỏ hết".
+
+- Mã nguồn = nhánh `feat/giao_dien_hs_than_thien` (268911c). Mã của main sau 24/11 đã bỏ, vẫn còn trong lịch sử Git (commit gộp có cả hai nhánh làm cha):
+  - trang học sinh "Binh thư Sát Thát";
+  - các sửa trang chủ 26–27/11;
+  - Đổi tướng hiệu;
+  - Gemma 4 trên GPU máy giáo viên, bỏ giới hạn lượt khi dùng Gemma.
+- Migration:
+  - Supabase đã chạy 083–085 của main nên ba tệp đó giữ nguyên.
+  - Bốn migration của nhánh đổi số 083–086 → 086–089.
+  - `090_tro_ve_noi_dung_nhanh_giao_dien_hs.sql` đưa dữ liệu nội dung mà 083 của main đã đổi về trạng thái nhánh dùng, không xóa dòng: 5 chặng theo khối về bản nháp, thứ tự 13 chặng như 066, bỏ trận hội đồng ở 3 chặng, 13 câu trở lại luyện tập, nhiệm vụ ngày như 021 + 089.
+- Thử trên bản sao cơ sở dữ liệu đã chạy 001–085 của main (giống Supabase):
+  - trình chạy migration nhận 086–090, `schema_version` 90;
+  - API học sinh trả 3 phần với 3 + 6 + 4 chặng, giữ tiến độ cũ;
+  - 6 nhiệm vụ ngày và 5 nhiệm vụ tuần;
+  - trang học sinh mở bình thường, không lỗi console.
+- Gemma trên máy giáo viên: đã tắt tác vụ tự chạy "DongA Gemma 4". Ollama, mô hình và biến `GEMMA_WORKER_KEY` trên Render còn đó; mã mới không dùng tới.
