@@ -464,7 +464,8 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect(home.next).toMatchObject({ stage_id: stageId['vuon-khong-nha-trong'] });
     expect(home.hud.xp).toBeGreaterThanOrEqual(210);
     const cards = (await api('GET', '/api/saga/cards', undefined, login.body.token)).body;
-    expect([cards.total, cards.owned, cards.latest_code]).toEqual([13, 1, 'le-phu-tran']);
+    // 13 thẻ của 066 + thẻ Ngô Quyền do 083 của main thêm (Supabase đã chạy; chặng Bạch Đằng 938 về bản nháp ở 090, thẻ giữ lại để không mất thẻ học sinh đã nhận)
+    expect([cards.total, cards.owned, cards.latest_code]).toEqual([14, 1, 'le-phu-tran']);
     expect(cards.cards.find((c: any) => c.code === 'le-phu-tran')).toMatchObject({ owned: true });
     expect(cards.cards.find((c: any) => c.code === 'le-phu-tran').intro.length).toBeGreaterThan(20);
     const hidden = cards.cards.find((c: any) => c.code === 'tran-hung-dao');
@@ -631,7 +632,7 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
       expect(Number((await scoped(f.B.schoolId, f.TB.id, 'SELECT count(*) AS n FROM hk_saga_progress'))[0].n)).toBe(0);
       expect(Number((await scoped(f.B.schoolId, f.TB.id, 'SELECT count(*) AS n FROM hk_saga_sessions'))[0].n)).toBe(0);
       expect(Number((await scoped(f.B.schoolId, f.TB.id, 'SELECT count(*) AS n FROM hk_saga_answers'))[0].n)).toBe(0);
-      expect(Number((await scoped(f.B.schoolId, f.TB.id, 'SELECT count(*) AS n FROM hk_saga_stages'))[0].n)).toBe(13); // nội dung mẫu đọc được ở mọi trường
+      expect(Number((await scoped(f.B.schoolId, f.TB.id, 'SELECT count(*) AS n FROM hk_saga_stages'))[0].n)).toBe(18); // nội dung mẫu đọc được ở mọi trường: 13 chặng + 5 chặng bản nháp của 083 (main)
       await expect(scoped(f.B.schoolId, f.TB.id, "UPDATE hk_saga_stages SET title = 'x'")).rejects.toThrow(/permission denied/);
       await expect(scoped(f.B.schoolId, f.TB.id, `INSERT INTO hk_saga_progress (user_id, stage_id) VALUES (${f.S1.id}, ${stageId['tay-ket']})`)).rejects.toThrow();
     } finally { await client.end(); }
