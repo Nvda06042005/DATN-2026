@@ -183,7 +183,8 @@ async function playWorld(code: string, token: string, opts: { classId?: number }
     expect(() => normalizeWorldMap({ ...raw, zones: [{ id: 'z', name: 'Vùng thử', rect: [30, 22, 4, 1], kind: 'build', accepts: ['coc'], on: ',', cap: 4 }] })).toThrow(/nhỏ hơn 4 ô/);
     const withWorld = (await sql<{ code: string; campaign_no: number }>(s.url, "SELECT code, campaign_no FROM hk_saga_stages WHERE content ? 'world' ORDER BY position")).map((r) => r);
     expect(withWorld.length).toBe(13);
-    expect(Number((await sql<{ n: string }>(s.url, "SELECT count(*) AS n FROM hk_saga_stages WHERE NOT (content ? 'world')"))[0].n)).toBe(0);
+    // chặng đã công bố đều dùng thế giới khối; 5 chặng bản nháp do 083 của main thêm (về bản nháp ở 090) không có
+    expect(Number((await sql<{ n: string }>(s.url, "SELECT count(*) AS n FROM hk_saga_stages WHERE status = 'published' AND NOT (content ? 'world')"))[0].n)).toBe(0);
     const maps = Object.fromEntries(await Promise.all([1, 2, 3].map(async (no) => [no, normalizeWorldMap(await worldRaw(no))] as const)));
     // 082: hiệu lệnh luyện đội hình không dựa vào hướng (em xoay được góc nhìn) và không nhắc lá cờ không có trên sân
     const drill = (await content('dien-hong')).world.steps.find((x: any) => x.type === 'drill');
