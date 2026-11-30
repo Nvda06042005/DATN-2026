@@ -22,7 +22,7 @@ import { DrumSun } from '@/components/portal/StudentArt';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { HALL, HallTitle } from '@/components/portal/StudentHall';
 import { chapterForStageCode } from '@/lib/topdown-chapters';
-import { SUU_NHI_ART } from '@/components/portal/SagaOrder';
+import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { Btn, Chip, Inset, Segmented, Sheet, Txt, useToast } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -88,8 +88,10 @@ const PART_GUEST_SPOT: Record<number, { primary: [number, number]; alt: [number,
   3: { primary: [0.28, 0.71], alt: [0.74, 0.29] },
 };
 const clamp01 = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
-/** Vị trí Sửu Nhi trên vạch của từng phần (tỉ lệ 0..1 độ dài vạch) – nhớ trong phiên của trang */
+/** Vị trí Rồng Con trên vạch của từng phần (tỉ lệ 0..1 độ dài vạch) – nhớ trong phiên của trang */
 const SUU_POS: Record<number, number> = {};
+/** Nhân vật em điều khiển trên bản đồ: Rồng Con (ảnh có sẵn của bộ ảnh học sinh) */
+const WALKER_ART = AVATAR_ART['rong-con-vui'];
 type PathStage = { st: StageBrief; x: number; y: number; chibi: [number, number] };
 type PathChest = { box: SagaChest; x: number; y: number };
 
@@ -163,7 +165,7 @@ const PathPart: React.FC<{
     for (let i = 0; i < stList.length - 1; i += 1) {
       const a = stList[i], b = stList[i + 1];
       const mid = chestByAfter.get(i + 1);
-      // điểm mẫu dọc vạch (Sửu Nhi đi theo): đường cong qua hòm báu hoặc đoạn thẳng
+      // điểm mẫu dọc vạch (Rồng Con đi theo): đường cong qua hòm báu hoặc đoạn thẳng
       const qx = mid ? 2 * mid.x - 0.5 * (a.x + b.x) : (a.x + b.x) / 2;
       const qy = mid ? 2 * mid.y - 0.5 * (a.y + b.y) : (a.y + b.y) / 2;
       if (i === 0) { pts.push([a.x, a.y]); stageAt.push(0); }
@@ -200,7 +202,8 @@ const PathPart: React.FC<{
   }, [mapW, mapH, stages.length, guestCfg, guidePos, chibiW]);
 
 
-  // ---------------------------------------------------------------- Sửu Nhi đi theo vạch trắng (30/11/2026, người dùng chọn "tự điều khiển")
+  // ---------------------------------------------------------------- Rồng Con đi theo vạch trắng (30/11/2026, người dùng chọn "tự điều khiển";
+  // tối cùng ngày đổi nhân vật từ cậu bé Sửu Nhi sang Rồng Con theo yêu cầu "con rồng di chuyển chứ không phải bé này" – Sửu Nhi vẫn kể chuyện ở bước Quân lệnh)
   // phím mũi tên (máy tính) hoặc 4 nút dưới bản đồ: đi dọc vạch theo hướng gần với hướng bấm nhất; không đi quá chặng cuối đã mở;
   // chỉ khi đứng đúng ô chặng mới bấm vào ô (hoặc Enter) để mở bảng chặng
   const total = route.cum.length ? route.cum[route.cum.length - 1] : 0;
@@ -218,7 +221,8 @@ const PathPart: React.FC<{
     }
     return pts[pts.length - 1];
   }, [route]);
-  const kidH = Math.round(chibiH * 0.82), kidW = Math.round(kidH * 0.58);
+  // ảnh Rồng Con vuông (256 × 256, nền trong suốt)
+  const kidH = Math.round(chibiH * 0.66), kidW = kidH;
   const kidXY = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const posRef = useRef<number | null>(null);
   const facingRef = useRef<1 | -1>(1);
@@ -328,7 +332,7 @@ const PathPart: React.FC<{
     onActivate?.();
     if (st.id === atId) { onPick(st); return; }
     if (st.state === 'locked') { toast(st.lock_reason ?? 'Chặng này còn khóa.'); return; }
-    toast(`Điều khiển Sửu Nhi đi theo vạch trắng tới “${st.title}” rồi bấm vào ô chặng nhé (phím mũi tên hoặc nút bên dưới bản đồ).`);
+    toast(`Điều khiển Rồng Con đi theo vạch trắng tới “${st.title}” rồi bấm vào ô chặng nhé (phím mũi tên hoặc nút bên dưới bản đồ).`);
   };
 
   const chibiBox = (pt: { x: number; y: number }, wBox: number, hBox: number): { left: number; top: number } => ({
@@ -380,7 +384,7 @@ const PathPart: React.FC<{
         );
       })}
       {route.pts.length ? (
-        <Animated.View pointerEvents="none" testID="suu-nhi" accessibilityLabel={atStage ? `Sửu Nhi đang đứng ở chặng ${atStage.st.title}` : 'Sửu Nhi trên vạch đường'}
+        <Animated.View pointerEvents="none" testID="suu-nhi" accessibilityLabel={atStage ? `Rồng Con đang đứng ở chặng ${atStage.st.title}` : 'Rồng Con trên vạch đường'}
           style={{ position: 'absolute', left: 0, top: 0, zIndex: 6, width: kidW, height: kidH, alignItems: 'center', justifyContent: 'flex-end', transform: [{ translateX: kidXY.x }, { translateY: kidXY.y }] }}>
           {atStage && !moving ? (
             <View style={{ position: 'absolute', top: -34, left: -60, right: -60, alignItems: 'center' }}>
@@ -391,7 +395,7 @@ const PathPart: React.FC<{
           ) : null}
           <View style={{ position: 'absolute', bottom: 2, width: kidW * 0.74, height: 12, borderRadius: 999, backgroundColor: 'rgba(26,16,6,0.38)' }} />
           <Animated.View style={{ transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -6] }) }, { scaleX: facing }] }}>
-            <Image source={SUU_NHI_ART} style={{ width: kidW, height: kidH }} resizeMode="contain" accessibilityLabel="Sửu Nhi" />
+            <Image source={WALKER_ART} style={{ width: kidW, height: kidH }} resizeMode="contain" accessibilityLabel="Rồng Con" />
           </Animated.View>
         </Animated.View>
       ) : null}
@@ -419,7 +423,7 @@ const PathPart: React.FC<{
               </View>
             ) : null}
             <Pressable testID={`path-node-${st.code}`} accessibilityRole="button" onPress={() => tapNode(st)}
-              accessibilityLabel={`Chặng ${st.order}: ${st.title}, ${st.date_label}. ${STATE[st.state].label}${st.stars ? `, ${st.stars} sao` : ''}${st.lock_reason ? `. ${st.lock_reason}` : ''}${st.id === atId ? '. Sửu Nhi đang đứng đây, bấm để vào' : '. Đưa Sửu Nhi tới đây để vào'}`}
+              accessibilityLabel={`Chặng ${st.order}: ${st.title}, ${st.date_label}. ${STATE[st.state].label}${st.stars ? `, ${st.stars} sao` : ''}${st.lock_reason ? `. ${st.lock_reason}` : ''}${st.id === atId ? '. Rồng Con đang đứng đây, bấm để vào' : '. Đưa Rồng Con tới đây để vào'}`}
               style={{ width: nodeSize, height: nodeSize + 5 }}>
               {({ pressed }) => (
                 <>
@@ -459,9 +463,9 @@ const PathPart: React.FC<{
             : mapCanvas) : <View style={{ height: 420 }} />}
           {mapW > 0 && route.pts.length ? (
             <View testID={`suu-pad-${no}`} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: 10, backgroundColor: '#f8ecd6', borderTopWidth: 2, borderTopColor: '#c8a566' }}>
-              <Image source={SUU_NHI_ART} style={{ width: 30, height: 50 }} resizeMode="contain" accessibilityLabel="Sửu Nhi" />
+              <Image source={WALKER_ART} style={{ width: 44, height: 44 }} resizeMode="contain" accessibilityLabel="Rồng Con" />
               <View style={{ flexDirection: 'row', gap: 6 }}>
-                {([['left', [-1, 0], ChevronLeft, 'Sửu Nhi đi sang trái'], ['up', [0, -1], ChevronUp, 'Sửu Nhi đi lên'], ['down', [0, 1], ChevronDown, 'Sửu Nhi đi xuống'], ['right', [1, 0], ChevronRight, 'Sửu Nhi đi sang phải']] as const).map(([key, dir, Icon, label]) => (
+                {([['left', [-1, 0], ChevronLeft, 'Rồng Con đi sang trái'], ['up', [0, -1], ChevronUp, 'Rồng Con đi lên'], ['down', [0, 1], ChevronDown, 'Rồng Con đi xuống'], ['right', [1, 0], ChevronRight, 'Rồng Con đi sang phải']] as const).map(([key, dir, Icon, label]) => (
                   <Pressable key={key} testID={`suu-${key}-${no}`} accessibilityRole="button" accessibilityLabel={label}
                     onPressIn={() => startMove([dir[0], dir[1]])} onPressOut={stopMove}
                     style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? tone.main : '#ffffff', borderWidth: 2, borderBottomWidth: 4, borderColor: pressed ? PART_EDGE[no] : '#c8a566' })}>
@@ -470,7 +474,7 @@ const PathPart: React.FC<{
                 ))}
               </View>
               <View style={{ flex: 1, minWidth: 150, gap: 2 }} accessibilityLiveRegion="polite">
-                <Txt f="bold" size={13} color={S.ink} numberOfLines={2}>{atStage ? `Đang ở: ${atStage.st.order}. ${atStage.st.title}` : 'Sửu Nhi đang đi trên vạch trắng'}</Txt>
+                <Txt f="bold" size={13} color={S.ink} numberOfLines={2}>{atStage ? `Đang ở: ${atStage.st.order}. ${atStage.st.title}` : 'Rồng Con đang đi trên vạch trắng'}</Txt>
                 <Txt size={11.5} color={S.muted}>{Platform.OS === 'web' ? 'Giữ phím mũi tên hoặc nút để đi; tới ô chặng thì bấm ô (Enter)' : 'Giữ nút để đi; tới ô chặng thì bấm ô để vào'}</Txt>
               </View>
               <GameButton title="Vào chặng" icon={Play} size="sm" disabled={!atStage} onPress={openHere} testID={`suu-enter-${no}`} />

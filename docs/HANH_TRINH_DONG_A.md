@@ -211,3 +211,7 @@ Người dùng gửi ảnh bản đồ chiến dịch, bảng "Năm bước củ
 - **Dữ kiện:** đoạn tài liệu ghi nhà Lý "kéo dài 126 năm"; đã sửa thành 216 năm (1009–1225) theo Wikipedia tiếng Việt, các dữ kiện khác giữ nguyên văn.
 - **Tranh:** trang 1 dùng tranh hành quân, không dùng tranh Hoàng thành vì tranh đó có cờ đỏ sao vàng, sai thời đại.
 - **Câu chuyện đầy đủ:** Phần 1 ở migration 092, Phần 2 – 3 (mười chặng) ở migration 093 – cả 13 chặng đã có `content.story`; `storyView` chỉ còn dùng cho chặng chưa có câu chuyện.
+
+### Nhân vật trên bản đồ là Rồng Con (tối 30/11/2026)
+
+**Cập nhật tối 30/11/2026** (người dùng gửi ảnh nhân vật trên bản đồ: "đổi lại là con rồng di chuyển chứ không phải bé này"): nhân vật em điều khiển trên bản đồ chiến dịch là **Rồng Con** (ảnh `assets/student-pack/avatars/rong-con-vui.png`, `WALKER_ART` trong `SagaHome.tsx`), không còn là cậu bé Sửu Nhi; cách điều khiển, testID (`suu-nhi`, `suu-pad-*`) giữ nguyên. Sửu Nhi vẫn là người kể chuyện ở bước Quân lệnh. Các dòng ở trên nói "Sửu Nhi đi dọc vạch trắng" là cách làm cũ.

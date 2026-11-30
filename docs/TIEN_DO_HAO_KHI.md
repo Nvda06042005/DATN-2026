@@ -1690,3 +1690,7 @@ Người dùng gửi ảnh trang chủ đang chạy (khung đầu ảnh chiến 
 ## Bỏ sảnh "Trang chủ" của học sinh (30/11/2026)
 
 **Cập nhật 30/11/2026 (người dùng: "chỗ trang chủ bên trang học sinh không có nha, xóa đi – trang chủ chính là ở ngoài web"):** trang học sinh **không còn sảnh "Trang chủ" riêng** (`HallLandingScreen` và các khối Hoàng thành VÀO TRẬN, nhân vật, Bảng vàng, thư viện, hướng dẫn, thang danh hiệu của sảnh đã xóa; `StudentHall.tsx` chỉ còn bảng màu `HALL`, `HallTitle`, `RANKS` / `scholarRank`; `HALL_CHARACTERS` trong `HallMedia.ts` đã xóa). Vừa đăng nhập vào **Bảng điều khiển**; nút **Trang chủ** và logo ở thanh đầu mở **trang chủ chung của website** (`/`); đường dẫn cũ `tab=trang-chu` chuyển về Bảng điều khiển. Không thêm lại sảnh Trang chủ trong trang học sinh.
+
+## Nhân vật trên bản đồ là Rồng Con (tối 30/11/2026)
+
+**Cập nhật tối 30/11/2026** (người dùng gửi ảnh nhân vật trên bản đồ: "đổi lại là con rồng di chuyển chứ không phải bé này"): nhân vật em điều khiển trên bản đồ chiến dịch là **Rồng Con** (ảnh `assets/student-pack/avatars/rong-con-vui.png`, `WALKER_ART` trong `SagaHome.tsx`), không còn là cậu bé Sửu Nhi; cách điều khiển, testID (`suu-nhi`, `suu-pad-*`) giữ nguyên. Sửu Nhi vẫn là người kể chuyện ở bước Quân lệnh.

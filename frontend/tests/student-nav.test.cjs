@@ -492,8 +492,12 @@ test('30/11/2026: vòng chặng mới – Sửu Nhi tự điều khiển trên v
   const learn = read('components', 'portal', 'SagaLearn.tsx');
   const app = read('components', 'portal', 'StudentApp.tsx');
   const api = read('lib', 'saga-api.ts');
-  // bản đồ: Sửu Nhi dùng ảnh chibi có sẵn, đi theo phím mũi tên / 4 nút giữ; chỉ đứng đúng ô chặng mới mở được bảng chặng
+  // bản đồ: nhân vật em điều khiển là Rồng Con (tối 30/11/2026, thay cậu bé Sửu Nhi), đi theo phím mũi tên / 4 nút giữ; chỉ đứng đúng ô chặng mới mở được bảng chặng
+  // Sửu Nhi (ảnh chibi có sẵn) vẫn là người kể chuyện ở bước Quân lệnh
   assert.match(order, /export const SUU_NHI_ART: ImageSourcePropType = HALL_ART\.chibiHocTroNam;/);
+  assert.match(home, /const WALKER_ART = AVATAR_ART\['rong-con-vui'\];/);
+  assert.match(home, /<Image source=\{WALKER_ART\} style=\{\{ width: kidW, height: kidH \}\} resizeMode="contain" accessibilityLabel="Rồng Con" \/>/);
+  assert.doesNotMatch(home, /SUU_NHI_ART/);
   for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) assert.ok(home.includes(k), k);
   assert.match(home, /onPressIn=\{\(\) => startMove\(\[dir\[0\], dir\[1\]\]\)\} onPressOut=\{stopMove\}/);
   assert.match(home, /if \(st\.id === atId\) \{ onPick\(st\); return; \}/);
