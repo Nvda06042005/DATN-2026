@@ -58,6 +58,28 @@ const PART_GUEST_ART: Record<number, { src: ImageSourcePropType; label: string }
   2: { src: HALL_ART.chibiThamHoaNu, label: 'Nữ Thám hoa đồng hành Phần 2' },
   3: { src: HALL_ART.chibiTrangNguyenNu, label: 'Nữ Trạng nguyên đồng hành Phần 3' },
 };
+/**
+ * Ba bậc Khoa bảng còn lại của mỗi bản đồ (tối 30/11/2026, người dùng: "tôi có 5 nhân vật mà vô bản đồ chỉ còn 3", chọn "đủ 5 bậc trên mỗi bản đồ"):
+ * cùng nhân vật dẫn đường và đồng hành, bản đồ nào cũng có đủ Học trò, Thái học sinh, Thám hoa, Bảng nhãn, Trạng nguyên.
+ * Đứng ở chỗ trống cố định (tỉ lệ 0..1), không trùng ô chặng, nhãn chặng, hòm báu, khung chú thích hay chỗ của nhân vật dẫn đường / đồng hành.
+ */
+const PART_EXTRA_ART: Record<number, ReadonlyArray<{ src: ImageSourcePropType; label: string; at: [number, number] }>> = {
+  1: [
+    { src: HALL_ART.chibiThamHoaNu, label: 'Nữ Thám hoa trên bản đồ Phần 1', at: [0.92, 0.14] },
+    { src: HALL_ART.chibiBangNhanNam, label: 'Bảng nhãn trên bản đồ Phần 1', at: [0.93, 0.40] },
+    { src: HALL_ART.chibiTrangNguyenNu, label: 'Nữ Trạng nguyên trên bản đồ Phần 1', at: [0.33, 0.86] },
+  ],
+  2: [
+    { src: HALL_ART.chibiHocTroNam, label: 'Học trò trên bản đồ Phần 2', at: [0.95, 0.08] },
+    { src: HALL_ART.chibiBangNhanNam, label: 'Bảng nhãn trên bản đồ Phần 2', at: [0.07, 0.49] },
+    { src: HALL_ART.chibiTrangNguyenNu, label: 'Nữ Trạng nguyên trên bản đồ Phần 2', at: [0.06, 0.66] },
+  ],
+  3: [
+    { src: HALL_ART.chibiHocTroNam, label: 'Học trò trên bản đồ Phần 3', at: [0.08, 0.33] },
+    { src: HALL_ART.chibiThaiHocNu, label: 'Nữ Thái học sinh trên bản đồ Phần 3', at: [0.20, 0.90] },
+    { src: HALL_ART.chibiThamHoaNu, label: 'Nữ Thám hoa trên bản đồ Phần 3', at: [0.47, 0.86] },
+  ],
+};
 /** 3 bản đồ minh họa chiến dịch cho lộ trình học tập (Phần 1: 1258, Phần 2: 1285, Phần 3: 1287–1288) */
 const PATH_MAP: Record<number, { src: ImageSourcePropType; w: number; h: number }> = {
   1: { src: HALL_ART.map1, w: 1024, h: 717 },
@@ -374,6 +396,16 @@ const PathPart: React.FC<{
           </View>
         );
       })() : null}
+      {(PART_EXTRA_ART[no] ?? []).map((ex, i) => {
+        const eh = Math.round(chibiH * 0.9), ew = Math.round(chibiW * 0.9);
+        const pos = chibiBox({ x: ex.at[0] * mapW, y: ex.at[1] * mapH }, ew, eh);
+        return (
+          <View key={`rank-${i}`} pointerEvents="none" testID={`path-rank-${no}-${i + 1}`} style={{ position: 'absolute', zIndex: 3, width: ew, height: eh, alignItems: 'center', justifyContent: 'flex-end', ...pos }}>
+            <View style={{ position: 'absolute', bottom: 2, width: ew * 0.72, height: 12, borderRadius: 999, backgroundColor: 'rgba(26,16,6,0.34)' }} />
+            <Image source={ex.src} style={{ width: ew, height: eh }} resizeMode="contain" accessibilityLabel={ex.label} />
+          </View>
+        );
+      })}
       {guidePos ? (() => {
         const pos = chibiBox(guidePos, chibiW, chibiH);
         return (

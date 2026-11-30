@@ -157,6 +157,17 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   for (const id of ['home-units', 'duo-path', 'suu-nhi', 'path-guide', 'unit-continue']) assert.ok(home.includes(`testID="${id}"`), id);
   for (const [n, art] of [[1, 'chibiHocTroNam'], [2, 'chibiThaiHocNam'], [3, 'chibiBangNhanNam']]) assert.match(home, new RegExp(`${n}: \\{ src: HALL_ART\\.${art}, label: '[^']+ dẫn đường Phần ${n}' \\}`), art);
   for (const [n, art] of [[1, 'chibiThaiHocNu'], [2, 'chibiThamHoaNu'], [3, 'chibiTrangNguyenNu']]) assert.match(home, new RegExp(`${n}: \\{ src: HALL_ART\\.${art}, label: 'Nữ [^']+ đồng hành Phần ${n}' \\}`), art);
+  // tối 30/11/2026 ("tôi có 5 nhân vật mà vô bản đồ chỉ còn 3", chọn "đủ 5 bậc trên mỗi bản đồ"): dẫn đường + đồng hành + 3 nhân vật thêm = đủ 5 bậc Khoa bảng mỗi phần
+  const block = (name) => { const at = home.indexOf(`const ${name}:`); return home.slice(at, home.indexOf('\n};', at)); };
+  const extraArt = block('PART_EXTRA_ART');
+  for (const n of [1, 2, 3]) {
+    const one = (b) => (b.match(new RegExp(`  ${n}: \\{ src: HALL_ART\\.chibi(\\w+?)(?:Nam|Nu)\\b`)) || [])[1];
+    const from = extraArt.indexOf(`  ${n}: [`);
+    const part = extraArt.slice(from, extraArt.indexOf('  ],', from));
+    const ranks = [one(block('PART_GUIDE_ART')), one(block('PART_GUEST_ART')), ...[...part.matchAll(/HALL_ART\.chibi(\w+?)(?:Nam|Nu)\b/g)].map((m) => m[1])];
+    assert.deepEqual([...ranks].sort(), ['BangNhan', 'HocTro', 'ThaiHoc', 'ThamHoa', 'TrangNguyen'], `Phần ${n}: ${ranks.join(', ')}`);
+  }
+  assert.match(home, /testID=\{`path-rank-\$\{no\}-\$\{i \+ 1\}`\}/);
   assert.ok(!home.includes('testID="my-class"'));
   // 17/11/2026: hòm báu trên lộ trình (máy chủ mở, thưởng một lần) và cột bên phải (chỉ số, cấp độ, giải đấu tuần, nhiệm vụ hằng ngày có hòm báu)
   assert.match(home, /testID=\{`path-chest-\$\{box\.key\}`\}/);
