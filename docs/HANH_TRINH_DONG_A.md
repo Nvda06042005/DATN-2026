@@ -210,4 +210,4 @@ Người dùng gửi ảnh bản đồ chiến dịch, bảng "Năm bước củ
 - **Bước 5 · Sử quan tổng kết**: dải đầu đỏ có sao, tổng điểm (Hội đồng + Xuất trận), bảng Quyết định – Của em – Lịch sử, nhận xét của Tiểu Tướng, phần thưởng.
 - **Dữ kiện:** đoạn tài liệu ghi nhà Lý "kéo dài 126 năm"; đã sửa thành 216 năm (1009–1225) theo Wikipedia tiếng Việt, các dữ kiện khác giữ nguyên văn.
 - **Tranh:** trang 1 dùng tranh hành quân, không dùng tranh Hoàng thành vì tranh đó có cờ đỏ sao vàng, sai thời đại.
-- **Còn chờ:** người dùng gửi bản PDF nguồn gốc đầy đủ để viết câu chuyện cho các chặng còn lại (migration mới, số 092 trở đi).
+- **Câu chuyện đầy đủ:** Phần 1 ở migration 092, Phần 2 – 3 (mười chặng) ở migration 093 – cả 13 chặng đã có `content.story`; `storyView` chỉ còn dùng cho chặng chưa có câu chuyện.

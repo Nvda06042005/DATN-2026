@@ -245,7 +245,7 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect((await api('GET', `/api/saga/stages/999999`)).status).toBe(404);
   });
 
-  it('Quân lệnh: Sửu Nhi kể nguồn gốc (chặng 1 có tài liệu, chặng khác dùng tóm tắt); câu cá 3 lượt, mỗi lượt một gợi ý khác nhau; chưa câu đủ thì chưa học thẻ', async () => {
+  it('Quân lệnh: Sửu Nhi kể nguồn gốc (13 chặng có câu chuyện đầy đủ, chặng chưa có thì dùng tóm tắt); câu cá 3 lượt, mỗi lượt một gợi ý khác nhau; chưa câu đủ thì chưa học thẻ', async () => {
     const id = stageId['binh-le-nguyen'];
     const d0 = (await api('GET', `/api/saga/stages/${id}`)).body;
     expect(d0.steps).toMatchObject({ order: 'ready', lesson: 'locked', next: 'order' });
@@ -259,13 +259,28 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect(d0.quan_lenh.story.pages.map((x: any) => x.text).join(' ')).toMatch(/17 tháng 1 năm 1258/);
     expect(d0.quan_lenh.story.source).not.toMatch(/PDF|pdf/);
     expect(d0.council).toEqual({ target: 6, limit_s: 10 });
-    // ba chặng Phần 1 có câu chuyện đầy đủ (092); chặng chưa có tài liệu thì Sửu Nhi kể tóm tắt
-    for (const [code, n] of [['vuon-khong-nha-trong', 7], ['dong-bo-dau', 6]] as const) {
+    // ba chặng Phần 1 (092) và mười chặng Phần 2 – 3 (093) đều có câu chuyện đầy đủ; dòng nguồn không nêu tên tệp
+    const full: Array<[string, number]> = [['vuon-khong-nha-trong', 7], ['dong-bo-dau', 6], ['binh-than', 8], ['dien-hong', 7], ['rut-lui-1285', 8], ['ham-tu', 7],
+      ['chuong-duong', 7], ['tay-ket', 7], ['chuan-bi-1287', 7], ['van-don', 7], ['van-kiep-1288', 8], ['bach-dang', 8]];
+    const texts: Record<string, string> = {};
+    for (const [code, n] of full) {
       const st = (await api('GET', `/api/saga/stages/${stageId[code]}`)).body.quan_lenh.story;
-      expect([code, st.fallback, st.pages.length]).toEqual([code, false, n]);
+      expect([code, st.fallback, st.pages.length, /PDF|pdf/.test(st.source)]).toEqual([code, false, n, false]);
+      texts[code] = st.pages.map((x: any) => x.text).join(' ');
     }
-    const other = (await api('GET', `/api/saga/stages/${stageId['binh-than']}`)).body;
+    expect(await sql(s.url, "SELECT code FROM hk_saga_stages WHERE status = 'published' AND NOT content ? 'story'")).toEqual([]);
+    // 093: chỗ sách tranh ghi khác thì theo thẻ Binh thư / sử liệu
+    expect(texts['rut-lui-1285']).toMatch(/Ta thà làm ma nước Nam/);
+    expect(texts['rut-lui-1285']).toMatch(/bãi Đà Mạc/);
+    expect(texts['tay-ket']).toMatch(/24 tháng 6 năm 1285/);
+    expect(texts['bach-dang']).toMatch(/9 tháng 4 năm 1288/);
+    expect(texts['dien-hong']).not.toMatch(/50 vạn/);
+    // chặng chưa có câu chuyện thì Sửu Nhi kể tóm tắt của chặng
+    const [{ story: kept }] = await sql<{ story: unknown }>(s.url, "SELECT content->'story' AS story FROM hk_saga_stages WHERE code = 'bach-dang'");
+    await sql(s.url, "UPDATE hk_saga_stages SET content = content - 'story' WHERE code = 'bach-dang'");
+    const other = (await api('GET', `/api/saga/stages/${stageId['bach-dang']}`)).body;
     expect(other.quan_lenh.story).toMatchObject({ fallback: true });
+    await sql(s.url, "UPDATE hk_saga_stages SET content = jsonb_set(content, '{story}', $1::jsonb) WHERE code = 'bach-dang'", [JSON.stringify(kept)]);
     // chưa câu cá thì chưa học thẻ
     const ids0 = (await api('GET', `/api/saga/stages/${id}/lesson`)).body.cards.map((c: any) => c.id);
     const early = await api('POST', `/api/saga/stages/${id}/lore/${ids0[0]}`, {});

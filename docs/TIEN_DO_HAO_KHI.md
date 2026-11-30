@@ -1642,7 +1642,7 @@ Người dùng gửi ảnh bản đồ chiến dịch, bảng "Năm bước củ
 - **Bước 5 · Sử quan tổng kết**: dải đầu đỏ có sao, tổng điểm (Hội đồng + Xuất trận), bảng Quyết định – Của em – Lịch sử, nhận xét của Tiểu Tướng, phần thưởng.
 - **Dữ kiện:** đoạn tài liệu ghi nhà Lý "kéo dài 126 năm"; đã sửa thành 216 năm (1009–1225) theo Wikipedia tiếng Việt, các dữ kiện khác giữ nguyên văn.
 - **Tranh:** trang 1 dùng tranh hành quân, không dùng tranh Hoàng thành vì tranh đó có cờ đỏ sao vàng, sai thời đại.
-- **Còn chờ:** người dùng gửi bản PDF nguồn gốc đầy đủ để viết câu chuyện cho các chặng còn lại (migration mới, số 092 trở đi).
+- **Câu chuyện đầy đủ:** Phần 1 ở migration 092, Phần 2 – 3 (mười chặng) ở migration 093 – cả 13 chặng đã có `content.story`; `storyView` chỉ còn dùng cho chặng chưa có câu chuyện.
 
 ## Câu chuyện Quân lệnh đầy đủ cho ba chặng Phần 1 (30/11/2026)
 
@@ -1654,5 +1654,23 @@ Người dùng gửi sách tranh "Nhà Trần thắng giặc Nguyên Mông" (b�
   - Đông Bộ Đầu 6 trang: thời cơ → lâu thuyền ngược sông đêm 28/1/1258 → trận Đông Bộ Đầu → phục binh Quy Hóa (Hà Bổng, "giặc Phật") → ngày vui trở về (tìm lại ấn, Lê Phụ Trần) → vì sao ta thắng.
 - Dòng nguồn chỉ một câu chung ("Kể theo sử sách…"), không nhắc file.
 - Ngày tháng và tên thống nhất với thẻ Binh thư; chỗ sách khác Wikipedia / thẻ: nhà Lý 216 năm (sách in 126), Thái úy Trần Nhật Hiệu (sách ghi Nhật Hạo).
-- Phần 2, Phần 3 (10 chặng) vẫn dùng tóm tắt chặng cho tới khi người dùng yêu cầu.
+- Phần 2, Phần 3 (10 chặng): làm tiếp cùng ngày ở migration 093 (mục dưới).
 - CI của 2d5e954 đỏ do một bài kiểm thử frontend của chính bản này (đổi `void answer({})` thành `void answer({}, true)` sau khi chạy kiểm thử); đã sửa trong cùng đợt.
+
+## Câu chuyện Quân lệnh đầy đủ cho Phần 2 và Phần 3 (30/11/2026)
+
+Người dùng: "làm tiếp phần 2 và phần 3 theo sách pdf luôn mà theo đầy đủ không phải tóm tắt".
+
+- Migration 093, lời kể viết lại cho học sinh (không chép nguyên văn sách), mỗi chặng 7–8 trang:
+  - Bình Than 8 trang: sáu điều Hốt Tất Liệt đòi (1267), đặt quốc hiệu Đại Nguyên → mềm mỏng mà không khuất phục (cống voi, cột đồng Mã Viện, tổ chức quân – đô) → vua Nhân Tông và Sài Thung → Trần Di Ái làm vua bù nhìn → giặc đòi mượn đường đánh Chiêm Thành → hội nghị tháng 10/1282 → Trần Khánh Dư trên thuyền than → quả cam và lá cờ sáu chữ.
+  - Diên Hồng 7 trang: Quốc công Tiết chế, Thượng tướng Thái sư → nồi nước thơm → Hịch tướng sĩ, "Sát Thát" → Thoát Hoan Trấn Nam vương → bô lão về điện Diên Hồng → "Đánh!" → lệnh truyền khắp nước.
+  - Rút lui chiến lược 8 trang: giặc qua biên giới, Nội Bàng 2/2, Yết Kiêu giữ thuyền → "chém đầu thần trước rồi hãy hàng", câu thơ Cối Kê → Vạn Kiếp 11 và 14/2, vì sao lui binh → Đỗ Khắc Chung chiều 17/2 → rời Thăng Long 17–18/2 → Trần Bình Trọng ở Đà Mạc → "thà làm ma nước Nam" (26/2/1285) → gọng kìm Toa Đô, An Tư, thuyền nghi binh vào Thanh Hóa.
+  - Hàm Tử 7 trang: Ích Tắc, Trần Kiện hàng giặc, Nguyễn Địa Lô ở Ma Lục, dân binh → mùa hè của quân Nguyên → thời cơ phản công, đồn A Lỗ → Trần Nhật Duật → người Tống, Triệu Trung → trận Hàm Tử (tên gắn giấy) → bàn đạp về Thăng Long.
+  - Chương Dương 7 trang: toàn quân ra bắc → Phạm Ngũ Lão đan sọt → đánh bến Chương Dương → vây kinh thành, 10/6/1285 → giải phóng kinh thành → "Tụng giá hoàn kinh sư" → Trần Quốc Toản (cái chết chỉ ghi "nhiều sách kể").
+  - Tây Kết 7 trang: đạo quân Toa Đô → không hay biết, sông Thiên Mạc → trận Tây Kết 24/6/1285 (Trương Hiển, Ô Mã Nhi thoát) → Như Nguyệt, sông Sách, Vĩnh Bình, ống đồng "tương truyền" → Hà Đặc người khổng lồ bằng tre → vua về kinh 9/7/1285 → vì sao ta thắng lần hai.
+  - Thế giặc năm nay dễ phá 7 trang: sau chiến thắng, Hốt Tất Liệt dừng đánh Nhật Bản → Ích Tắc "An Nam quốc vương" → nỗi khổ dân phương Bắc, lương đi đường biển → ba đường tiến quân → "Thế giặc năm nay dễ phá", đại xá → đánh trên bộ / dưới biển → Trần Khánh Dư giữ Vân Đồn (nón Ma Lôi).
+  - Vân Đồn 7 trang: hạm đội vào cửa biển (Trần Gia ở mũi Ngọc) → xin khất vài ngày → đoàn thuyền lương nặng nề → trận Vân Đồn – Lục Thủy → thả tù binh báo tin → bước ngoặt (Cương mục) → bài học.
+  - Giặc cạn lương ở Vạn Kiếp 8 trang: căn cứ Vạn Kiếp → kinh thành vắng tanh (2/1288) → lời đe dọa của Ô Mã Nhi, phá Chiêu lăng → đói giữa kinh thành → kế trá hàng (Trần Tung) → Ô Mã Nhi tìm thuyền lương (Văn Úc 10/2/1288) → "Quân có thể về, không thể giữ" → hai đường rút quân.
+  - Bạch Đằng 8 trang: dòng sông của Ngô Quyền, nghi binh các nhánh → hỏi con nước (bến đò Rừng, sông Hóa – "tương truyền") → bãi cọc ngầm (khảo cổ) → con nước buổi sớm 9/4/1288 → nước rút, cọc nhô → bè lửa, trống trận → chiến thắng (Đỗ Hành, Phàn Tiếp, hơn 400 thuyền, A Bát Xích, Tư Minh 19/4) → "Xã tắc lưỡng hồi lao thạch mã", đốt biểu xin hàng, xét công 1289.
+- Chỗ sách tranh khác thẻ / Wikipedia: Trần Bình Trọng ở bãi Đà Mạc (sách: Mạn Trò – ghi "có sách chép"), câu "ma nước Nam" theo thẻ; công chúa An Tư là em út của Thượng hoàng **Thánh Tông** (sách ghi Thái Tông – đã mất năm 1277), đưa sang trại giặc khi vua ở Thiên Trường; Toa Đô tử trận ở Tây Kết (sách có chỗ ghi Hàm Tử); số quân Nguyên lần 2 ghi "hàng chục vạn, các sách chép khác nhau" thay "50 vạn"; Vân Đồn không ghi "thu được lương" (Trương Văn Hổ đổ thóc xuống biển); không chép bốn câu văn tế Trần Quốc Toản trong sách (Toàn thư chỉ ghi vua tự làm văn tế) và chuyện khắc chữ vào mặt tù binh vì không thấy trong sử liệu đối chiếu.
+- Dòng nguồn một câu chung ("Kể theo sử sách về …"), không nhắc file. Kiểm thử `saga.spec.ts`: 13 chặng đã công bố đều có câu chuyện, kiểm dữ kiện Đà Mạc, 24/6/1285, 9/4/1288, không có "50 vạn"; luồng tóm tắt dự phòng thử bằng cách tạm bỏ câu chuyện của một chặng trong cơ sở dữ liệu thử.
