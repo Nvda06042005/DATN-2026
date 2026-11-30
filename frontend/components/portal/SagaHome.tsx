@@ -48,16 +48,18 @@ const PART_EDGE: Record<number, string> = { 1: '#0f5e2c', 2: '#8f300a', 3: '#7f1
 /**
  * Năm nhân vật chibi Khoa bảng (tách nền từ bộ 5 bậc danh hiệu) nhận dần theo tiến độ – tối 30/11/2026, người dùng: "chia mỗi nơi học đến đâu mới
  * được nhận, chứ không phải cố định 5 nhân vật chung 1 bản đồ". Mỗi nhân vật đứng ở nơi em đạt bậc đó và chỉ hiện khi đã đạt (thang danh hiệu
- * lib/scholar-rank.ts, tính từ số phần đã xong và số sao máy chủ trả về): Học trò ở chặng đầu Phần 1 ngay từ đầu; Thái học sinh cạnh Đông Bộ Đầu khi
+ * lib/scholar-rank.ts, tính từ số phần đã xong và số sao máy chủ trả về): Học trò ở chặng đầu Phần 1 ngay từ đầu; Thái học sinh ở bờ sông giữa Phù Lỗ và Đông Bộ Đầu khi
  * xong Phần 1; Thám hoa trên bản đồ Phần 2 khi xong Phần 2; Bảng nhãn gần Bạch Đằng khi xong Phần 3; Trạng nguyên về Thăng Long khi đủ sao cả ba phần.
  * Chỗ đứng (tỉ lệ 0..1) không trùng ô chặng, nhãn chặng, hòm báu hay khung chú thích. Rồng Con em điều khiển là nhân vật riêng, đi trên vạch trắng.
+ * Sau đó cùng đêm (người dùng: "cũng phải có hiện diện trên bản đồ để có động lực chơi"): nhân vật chưa nhận vẫn đứng sẵn ở chỗ của mình nhưng mờ xám,
+ * có ổ khóa và điều kiện nhận; nhân vật kế tiếp em sắp nhận nảy nhẹ với nhãn "Sắp nhận"; đã nhận thì đủ màu, nhãn "Đã nhận".
  */
-const RANK_ON_MAP: ReadonlyArray<{ level: number; part: number; key: string; name: string; src: ImageSourcePropType; at: [number, number]; when: string }> = [
-  { level: 0, part: 1, key: 'hoc-tro', name: 'Học trò', src: HALL_ART.chibiHocTroNam, at: [0.75, 0.24], when: 'bắt đầu hành trình' },
-  { level: 1, part: 1, key: 'thai-hoc-sinh', name: 'Thái học sinh', src: HALL_ART.chibiThaiHocNu, at: [0.93, 0.70], when: 'hoàn thành Phần 1 · 1258' },
-  { level: 2, part: 2, key: 'tham-hoa', name: 'Thám hoa', src: HALL_ART.chibiThamHoaNu, at: [0.18, 0.71], when: 'hoàn thành Phần 2 · 1285' },
-  { level: 3, part: 3, key: 'bang-nhan', name: 'Bảng nhãn', src: HALL_ART.chibiBangNhanNam, at: [0.47, 0.86], when: 'hoàn thành Phần 3 · 1287–1288' },
-  { level: 4, part: 3, key: 'trang-nguyen', name: 'Trạng nguyên', src: HALL_ART.chibiTrangNguyenNu, at: [0.28, 0.71], when: 'đạt đủ sao ở cả ba phần' },
+const RANK_ON_MAP: ReadonlyArray<{ level: number; part: number; key: string; name: string; src: ImageSourcePropType; at: [number, number]; when: string; short: string }> = [
+  { level: 0, part: 1, key: 'hoc-tro', name: 'Học trò', src: HALL_ART.chibiHocTroNam, at: [0.75, 0.24], when: 'bắt đầu hành trình', short: 'Bắt đầu' },
+  { level: 1, part: 1, key: 'thai-hoc-sinh', name: 'Thái học sinh', src: HALL_ART.chibiThaiHocNu, at: [0.95, 0.38], when: 'hoàn thành Phần 1 · 1258', short: 'Xong Phần 1' },
+  { level: 2, part: 2, key: 'tham-hoa', name: 'Thám hoa', src: HALL_ART.chibiThamHoaNu, at: [0.18, 0.71], when: 'hoàn thành Phần 2 · 1285', short: 'Xong Phần 2' },
+  { level: 3, part: 3, key: 'bang-nhan', name: 'Bảng nhãn', src: HALL_ART.chibiBangNhanNam, at: [0.47, 0.86], when: 'hoàn thành Phần 3 · 1287–1288', short: 'Xong Phần 3' },
+  { level: 4, part: 3, key: 'trang-nguyen', name: 'Trạng nguyên', src: HALL_ART.chibiTrangNguyenNu, at: [0.28, 0.71], when: 'đạt đủ sao ở cả ba phần', short: 'Đủ sao 3 phần' },
 ];
 /** 3 bản đồ minh họa chiến dịch cho lộ trình học tập (Phần 1: 1258, Phần 2: 1285, Phần 3: 1287–1288) */
 const PATH_MAP: Record<number, { src: ImageSourcePropType; w: number; h: number }> = {
@@ -194,8 +196,8 @@ const PathPart: React.FC<{
   }, [view, mapW, mapH, no]);
 
   const curIdx = stages.findIndex((it) => it.st.id === currentId);
-  // nhân vật Khoa bảng em đã nhận, đứng trên bản đồ phần này (chưa đạt bậc thì chưa hiện)
-  const ranksHere = RANK_ON_MAP.filter((r) => r.part === no && r.level <= rankLevel);
+  // nhân vật Khoa bảng của phần này: đã nhận thì đủ màu, chưa nhận thì mờ xám có khóa (vẫn hiện để em thấy phần thưởng phía trước)
+  const ranksHere = RANK_ON_MAP.filter((r) => r.part === no);
 
 
   // ---------------------------------------------------------------- Rồng Con đi theo vạch trắng (30/11/2026, người dùng chọn "tự điều khiển";
@@ -350,15 +352,29 @@ const PathPart: React.FC<{
         </Svg>
       ) : null}
       {ranksHere.map((r) => {
+        const got = r.level <= rankLevel, next = r.level === rankLevel + 1;
         const pos = chibiBox({ x: r.at[0] * mapW, y: r.at[1] * mapH }, chibiW, chibiH);
+        // nhãn sát mép bản đồ thì canh về phía trong để không bị cắt
+        const tagSide = r.at[0] > 0.85 ? { right: -2, left: -100, alignItems: 'flex-end' as const } : r.at[0] < 0.15 ? { left: -2, right: -100, alignItems: 'flex-start' as const } : { left: -50, right: -50, alignItems: 'center' as const };
+        const figure = (
+          <Image source={r.src} style={{ width: chibiW, height: chibiH, opacity: got ? 1 : next ? 0.82 : 0.6, ...(!got && Platform.OS === 'web' ? { filter: next ? 'grayscale(0.7)' : 'grayscale(1)' } as object : {}) }}
+            resizeMode="contain" accessibilityLabel={r.name} />
+        );
         return (
-          <View key={r.key} pointerEvents="none" testID={`path-rank-${r.key}`} accessible accessibilityLabel={`${r.name} – em đã nhận khi ${r.when}`}
+          <View key={r.key} pointerEvents="none" testID={`path-rank-${r.key}`} accessible
+            accessibilityLabel={got ? `${r.name} – em đã nhận (${r.when})` : `${r.name} – chưa nhận, ${r.when} để nhận${next ? ' (sắp nhận)' : ''}`}
             style={{ position: 'absolute', zIndex: 4, width: chibiW, height: chibiH, alignItems: 'center', justifyContent: 'flex-end', ...pos }}>
             <View style={{ position: 'absolute', bottom: 2, width: chibiW * 0.74, height: 13, borderRadius: 999, backgroundColor: 'rgba(26,16,6,0.38)' }} />
-            <Image source={r.src} style={{ width: chibiW, height: chibiH }} resizeMode="contain" accessibilityLabel={r.name} />
-            <View style={{ position: 'absolute', bottom: -12, left: -40, right: -40, alignItems: 'center' }}>
-              <View style={{ backgroundColor: 'rgba(255,252,244,0.96)', borderRadius: 10, borderWidth: 2, borderColor: '#b8860b', paddingHorizontal: 7, paddingVertical: 1 }}>
-                <Txt f="heavy" size={11} color={S.ink} numberOfLines={1}>{r.name}</Txt>
+            {next ? <Bounce>{figure}</Bounce> : figure}
+            {!got ? (
+              <View style={{ position: 'absolute', top: 2, right: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: next ? tone.main : '#5c4b34', borderWidth: 2, borderColor: '#ffffff', alignItems: 'center', justifyContent: 'center' }}>
+                <Lock size={13} color="#ffffff" strokeWidth={2.8} />
+              </View>
+            ) : null}
+            <View style={{ position: 'absolute', bottom: -22, ...tagSide }}>
+              <View style={{ backgroundColor: got ? 'rgba(255,252,244,0.97)' : 'rgba(250,246,238,0.94)', borderRadius: 10, borderWidth: 2, borderColor: got ? '#b8860b' : next ? tone.main : '#9a8a72', paddingHorizontal: 7, paddingVertical: 1, alignItems: 'center' }}>
+                <Txt f="heavy" size={11} color={got ? S.ink : '#5c4b34'} numberOfLines={1}>{r.name}</Txt>
+                <Txt f="bold" size={9.5} color={got ? '#8a6a12' : next ? tone.text : '#6b5b44'} numberOfLines={1}>{got ? 'Đã nhận' : next ? `Sắp nhận · ${r.short}` : r.short}</Txt>
               </View>
             </View>
           </View>

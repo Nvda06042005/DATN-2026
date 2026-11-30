@@ -155,7 +155,8 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   // 30/11/2026: thêm nhân vật em điều khiển đi trên vạch trắng (testID suu-nhi; tối cùng ngày là Rồng Con)
   for (const id of ['home-units', 'duo-path', 'suu-nhi', 'unit-continue']) assert.ok(home.includes(`testID="${id}"`), id);
   // khuya 30/11/2026 ("chia mỗi nơi học đến đâu mới được nhận, chứ không phải cố định 5 nhân vật chung 1 bản đồ"): 5 nhân vật Khoa bảng
-  // nhận dần theo thang danh hiệu, mỗi nhân vật đứng ở nơi đạt bậc đó; chưa đạt thì chưa hiện; không còn nhân vật dẫn đường / đồng hành / thêm cố định
+  // nhận dần theo thang danh hiệu, mỗi nhân vật đứng ở nơi đạt bậc đó; không còn nhân vật dẫn đường / đồng hành / thêm cố định.
+  // Sau đó ("cũng phải có hiện diện trên bản đồ để có động lực chơi"): chưa nhận vẫn hiện sẵn nhưng mờ xám + ổ khóa + điều kiện; kế tiếp nảy nhẹ "Sắp nhận"
   for (const gone of ['PART_GUIDE_ART', 'PART_GUEST_ART', 'PART_EXTRA_ART', 'PART_GUEST_SPOT', 'testID="path-guide"']) assert.ok(!home.includes(gone), gone);
   const rankRows = [...home.slice(home.indexOf('const RANK_ON_MAP:'), home.indexOf('\n];', home.indexOf('const RANK_ON_MAP:'))).matchAll(/\{ level: (\d), part: (\d), key: '([a-z-]+)', name: '([^']+)', src: HALL_ART\.(chibi\w+),/g)]
     .map((m) => [Number(m[1]), Number(m[2]), m[3], m[4], m[5]]);
@@ -166,7 +167,12 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   // khóa / tên khớp thang danh hiệu chung và điều kiện máy chủ trả về (lib/scholar-rank.ts)
   const rankLib = read('lib', 'scholar-rank.ts');
   for (const [, , key, name] of rankRows) assert.match(rankLib, new RegExp(`key: '${key}', name: '${name}'`), key);
-  assert.match(home, /const ranksHere = RANK_ON_MAP\.filter\(\(r\) => r\.part === no && r\.level <= rankLevel\);/);
+  assert.match(home, /const ranksHere = RANK_ON_MAP\.filter\(\(r\) => r\.part === no\);/);
+  assert.match(home, /const got = r\.level <= rankLevel, next = r\.level === rankLevel \+ 1;/);
+  assert.match(home, /\{next \? <Bounce>\{figure\}<\/Bounce> : figure\}/);
+  assert.match(home, /\{got \? 'Đã nhận' : next \? `Sắp nhận · \$\{r\.short\}` : r\.short\}/);
+  assert.match(home, /`\$\{r\.name\} – chưa nhận, \$\{r\.when\} để nhận/);
+  for (const short of ['Bắt đầu', 'Xong Phần 1', 'Xong Phần 2', 'Xong Phần 3', 'Đủ sao 3 phần']) assert.ok(home.includes(`short: '${short}'`), short);
   assert.match(home, /rankLevel=\{scholarRank\(home\.campaigns\)\.level\}/);
   assert.match(home, /rankLevel=\{scholarRank\(nav\.home\?\.campaigns\)\.level\}/);
   assert.match(home, /testID=\{`path-rank-\$\{r\.key\}`\}/);
