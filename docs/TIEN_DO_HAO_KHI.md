@@ -1643,3 +1643,16 @@ Người dùng gửi ảnh bản đồ chiến dịch, bảng "Năm bước củ
 - **Dữ kiện:** đoạn tài liệu ghi nhà Lý "kéo dài 126 năm"; đã sửa thành 216 năm (1009–1225) theo Wikipedia tiếng Việt, các dữ kiện khác giữ nguyên văn.
 - **Tranh:** trang 1 dùng tranh hành quân, không dùng tranh Hoàng thành vì tranh đó có cờ đỏ sao vàng, sai thời đại.
 - **Còn chờ:** người dùng gửi bản PDF nguồn gốc đầy đủ để viết câu chuyện cho các chặng còn lại (migration mới, số 092 trở đi).
+
+## Câu chuyện Quân lệnh đầy đủ cho ba chặng Phần 1 (30/11/2026)
+
+Người dùng gửi sách tranh "Nhà Trần thắng giặc Nguyên Mông" (bản PDF) và yêu cầu làm đầy đủ ba chặng: viết đầy đủ câu chuyện cho từng chặng, không kể tóm tắt, không cần ghi rõ nguồn hay tên file.
+
+- Migration 092, lời kể viết lại cho học sinh, không chép nguyên văn sách:
+  - Bình Lệ Nguyên 8 trang: cuối thời Lý → nhà Trần ra đời → vua Thái Tông và Thái sư Trần Thủ Độ → vó ngựa Mông Cổ → sứ giả đòi "mượn đường", Trần Quốc Tuấn giữ biên giới → giặc vượt biên, chọn Bình Lệ Nguyên → trận 17/1/1258 → tấm ván che tên và quyết định lui quân.
+  - Vườn không nhà trống 7 trang: phá cầu Phù Lỗ → rời kinh thành (bà Linh Từ) → Thăng Long vắng lặng → hai chữ "nhập Tống" → "Đầu thần chưa rơi xuống đất" → cả nước góp sức → giặc đói giữa kinh thành.
+  - Đông Bộ Đầu 6 trang: thời cơ → lâu thuyền ngược sông đêm 28/1/1258 → trận Đông Bộ Đầu → phục binh Quy Hóa (Hà Bổng, "giặc Phật") → ngày vui trở về (tìm lại ấn, Lê Phụ Trần) → vì sao ta thắng.
+- Dòng nguồn chỉ một câu chung ("Kể theo sử sách…"), không nhắc file.
+- Ngày tháng và tên thống nhất với thẻ Binh thư; chỗ sách khác Wikipedia / thẻ: nhà Lý 216 năm (sách in 126), Thái úy Trần Nhật Hiệu (sách ghi Nhật Hạo).
+- Phần 2, Phần 3 (10 chặng) vẫn dùng tóm tắt chặng cho tới khi người dùng yêu cầu.
+- CI của 2d5e954 đỏ do một bài kiểm thử frontend của chính bản này (đổi `void answer({})` thành `void answer({}, true)` sau khi chạy kiểm thử); đã sửa trong cùng đợt.

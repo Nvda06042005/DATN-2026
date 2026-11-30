@@ -521,7 +521,7 @@ test('30/11/2026: vòng chặng mới – Sửu Nhi tự điều khiển trên v
   for (const id of ['flash-card', 'flash-flip', 'flash-remember', 'flash-later', 'lesson-need-order']) assert.ok(learn.includes(`testID="${id}"`), id);
   // Hội đồng: đếm ngược 10 giây, báo "ready" khi câu hiện lên, hết giờ tự nộp câu trả lời rỗng, túi gợi ý câu cá
   assert.match(learn, /type: 'ready', item_id: item\.id/);
-  assert.match(learn, /void answer\(\{\}\);/);
+  assert.match(learn, /void answer\(\{\}, true\);/); // báo máy chủ hết giờ (timeout: true)
   assert.match(learn, /<StudyAidBar mode="council" item=\{item\} boosters=\{boosters\.data\} bag=\{sess\.bag\}/);
   assert.ok(learn.includes('testID="council-timer"'));
   // tổng kết: dải đầu có sao, tổng điểm, bảng Quyết định – Của em – Lịch sử

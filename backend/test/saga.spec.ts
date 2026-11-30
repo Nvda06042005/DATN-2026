@@ -252,10 +252,19 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect(d0.quan_lenh).toMatchObject({ total: 3, done: false, casts: [] });
     expect(d0.quan_lenh.story).toMatchObject({ fallback: false });
     expect(d0.quan_lenh.story.greeting).toMatch(/Xin chào/);
-    expect(d0.quan_lenh.story.pages.map((x: any) => x.art)).toEqual(['march', 'tran-thu-do', 'vua-tran']);
+    // 092: câu chuyện đầy đủ 8 trang (nhà Trần ra đời → Mông Cổ → sứ giả → trận Bình Lệ Nguyên)
+    expect(d0.quan_lenh.story.pages).toHaveLength(8);
+    expect(d0.quan_lenh.story.pages.slice(0, 3).map((x: any) => x.art)).toEqual(['march', 'tran-thu-do', 'vua-tran']);
     expect(d0.quan_lenh.story.pages[1].text).toMatch(/216 năm/);
+    expect(d0.quan_lenh.story.pages.map((x: any) => x.text).join(' ')).toMatch(/17 tháng 1 năm 1258/);
+    expect(d0.quan_lenh.story.source).not.toMatch(/PDF|pdf/);
     expect(d0.council).toEqual({ target: 6, limit_s: 10 });
-    const other = (await api('GET', `/api/saga/stages/${stageId['dong-bo-dau']}`)).body;
+    // ba chặng Phần 1 có câu chuyện đầy đủ (092); chặng chưa có tài liệu thì Sửu Nhi kể tóm tắt
+    for (const [code, n] of [['vuon-khong-nha-trong', 7], ['dong-bo-dau', 6]] as const) {
+      const st = (await api('GET', `/api/saga/stages/${stageId[code]}`)).body.quan_lenh.story;
+      expect([code, st.fallback, st.pages.length]).toEqual([code, false, n]);
+    }
+    const other = (await api('GET', `/api/saga/stages/${stageId['binh-than']}`)).body;
     expect(other.quan_lenh.story).toMatchObject({ fallback: true });
     // chưa câu cá thì chưa học thẻ
     const ids0 = (await api('GET', `/api/saga/stages/${id}/lesson`)).body.cards.map((c: any) => c.id);

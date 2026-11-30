@@ -35,7 +35,7 @@ const STORY_ART: Record<string, ImageSourcePropType> = {
 };
 const MAP_ART: Record<number, ImageSourcePropType> = { 1: HALL_ART.map1, 2: HALL_ART.map2, 3: HALL_ART.map3 };
 /** Tranh chân dung (dọc): hiện trọn hình trên nền giấy thay vì cắt khung ngang */
-const PORTRAIT_ART = new Set(['tran-thu-do', 'vua-tran', 'tran-hung-dao', 'tran-nhan-tong', 'tran-quang-khai', 'tran-khanh-du', 'tran-nhat-duat', 'yet-kieu', 'tuong-nguyen-mong']);
+const PORTRAIT_ART = new Set(['tran-thu-do', 'vua-tran', 'tran-hung-dao', 'tran-nhan-tong', 'tran-quang-khai', 'tran-khanh-du', 'tran-nhat-duat', 'yet-kieu', 'tuong-nguyen-mong', 'map-1', 'map-2', 'map-3']); // chân dung và bản đồ: hiện trọn hình
 
 type Phase = 'hello' | 'story' | 'order' | 'fish' | 'bag';
 
