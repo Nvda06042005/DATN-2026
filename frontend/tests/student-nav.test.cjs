@@ -152,8 +152,11 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   // đợt 7: trang bản đồ = ba phần nối nhau khi cuộn, mỗi phần một bản đồ gốc kiểu sa bàn; Rồng Con đi trên bản đồ tới chặng đang học;
   // bỏ lộ trình uốn lượn, thẻ phần có ảnh thu nhỏ "Bản đồ bên dưới" và dòng ghi nguồn dưới bản đồ (ghi công ở trang Thông tin hình ảnh)
   const home = read('components', 'portal', 'SagaHome.tsx');
-  // 30/11/2026: nhân vật dẫn đường đứng yên đổi thành Sửu Nhi đi được trên vạch trắng (testID suu-nhi)
-  for (const id of ['home-units', 'duo-path', 'suu-nhi', 'unit-continue']) assert.ok(home.includes(`testID="${id}"`), id);
+  // 30/11/2026: thêm nhân vật em điều khiển đi trên vạch trắng (testID suu-nhi; tối cùng ngày là Rồng Con); nhân vật chibi dẫn đường (nam, theo phần)
+  // vẫn đứng cạnh chặng đang học và nhân vật đồng hành (nữ) ở góc riêng như trước – tối 30/11 khôi phục path-guide theo yêu cầu "đưa về đúng vị trí cũ"
+  for (const id of ['home-units', 'duo-path', 'suu-nhi', 'path-guide', 'unit-continue']) assert.ok(home.includes(`testID="${id}"`), id);
+  for (const [n, art] of [[1, 'chibiHocTroNam'], [2, 'chibiThaiHocNam'], [3, 'chibiBangNhanNam']]) assert.match(home, new RegExp(`${n}: \\{ src: HALL_ART\\.${art}, label: '[^']+ dẫn đường Phần ${n}' \\}`), art);
+  for (const [n, art] of [[1, 'chibiThaiHocNu'], [2, 'chibiThamHoaNu'], [3, 'chibiTrangNguyenNu']]) assert.match(home, new RegExp(`${n}: \\{ src: HALL_ART\\.${art}, label: 'Nữ [^']+ đồng hành Phần ${n}' \\}`), art);
   assert.ok(!home.includes('testID="my-class"'));
   // 17/11/2026: hòm báu trên lộ trình (máy chủ mở, thưởng một lần) và cột bên phải (chỉ số, cấp độ, giải đấu tuần, nhiệm vụ hằng ngày có hòm báu)
   assert.match(home, /testID=\{`path-chest-\$\{box\.key\}`\}/);

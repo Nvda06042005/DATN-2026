@@ -44,7 +44,15 @@ type MyClass = Awaited<ReturnType<typeof authApi.myClasses>>[number];
  * Trạng thái, sao, hòm do máy chủ trả về; bấm chặng mở bảng thông tin chặng ngay trên trang.
  */
 const PART_EDGE: Record<number, string> = { 1: '#0f5e2c', 2: '#8f300a', 3: '#7f1d1d' };
-/** Nhân vật chibi khoa bảng mới (tách nền từ bộ 5 bậc danh hiệu Học trò → Trạng nguyên) đứng trên 3 bản đồ chiến dịch */
+/** Nhân vật chibi khoa bảng mới (tách nền từ bộ 5 bậc danh hiệu Học trò → Trạng nguyên) đứng trên 3 bản đồ chiến dịch:
+ * nhân vật dẫn đường (nam) đứng cạnh chặng đang học, nhân vật đồng hành (nữ) đứng ở góc riêng của mỗi bản đồ.
+ * Tối 30/11/2026 đưa nhân vật dẫn đường về đúng chỗ cũ (người dùng: "những chương đó thiếu ảnh số 2, đưa về đúng vị trí cũ") –
+ * Rồng Con em điều khiển đi trên vạch trắng là nhân vật riêng, không thay nhân vật dẫn đường. */
+const PART_GUIDE_ART: Record<number, { src: ImageSourcePropType; label: string }> = {
+  1: { src: HALL_ART.chibiHocTroNam, label: 'Học trò dẫn đường Phần 1' },
+  2: { src: HALL_ART.chibiThaiHocNam, label: 'Thái học sinh dẫn đường Phần 2' },
+  3: { src: HALL_ART.chibiBangNhanNam, label: 'Bảng nhãn dẫn đường Phần 3' },
+};
 const PART_GUEST_ART: Record<number, { src: ImageSourcePropType; label: string }> = {
   1: { src: HALL_ART.chibiThaiHocNu, label: 'Nữ Thái học sinh đồng hành Phần 1' },
   2: { src: HALL_ART.chibiThamHoaNu, label: 'Nữ Thám hoa đồng hành Phần 2' },
@@ -340,6 +348,7 @@ const PathPart: React.FC<{
     top: Math.max(24, Math.min(mapH - hBox - 6, pt.y - hBox / 2)),
   });
 
+  const guideArt = PART_GUIDE_ART[no] ?? PART_GUIDE_ART[1];
   const guestArt = PART_GUEST_ART[no] ?? PART_GUEST_ART[1];
   const mapCanvas = (
     <View style={{ width: mapW, height: mapH, position: 'relative', overflow: 'hidden' }}>
@@ -362,6 +371,15 @@ const PathPart: React.FC<{
           <View pointerEvents="none" style={{ position: 'absolute', zIndex: 3, width: gw, height: gh, alignItems: 'center', justifyContent: 'flex-end', ...pos }}>
             <View style={{ position: 'absolute', bottom: 2, width: gw * 0.72, height: 12, borderRadius: 999, backgroundColor: 'rgba(26,16,6,0.34)' }} />
             <Image source={guestArt.src} style={{ width: gw, height: gh }} resizeMode="contain" accessibilityLabel={guestArt.label} />
+          </View>
+        );
+      })() : null}
+      {guidePos ? (() => {
+        const pos = chibiBox(guidePos, chibiW, chibiH);
+        return (
+          <View pointerEvents="none" testID="path-guide" style={{ position: 'absolute', zIndex: 4, width: chibiW, height: chibiH, alignItems: 'center', justifyContent: 'flex-end', ...pos }}>
+            <View style={{ position: 'absolute', bottom: 2, width: chibiW * 0.74, height: 13, borderRadius: 999, backgroundColor: 'rgba(26,16,6,0.38)' }} />
+            <Image source={guideArt.src} style={{ width: chibiW, height: chibiH }} resizeMode="contain" accessibilityLabel={guideArt.label} />
           </View>
         );
       })() : null}

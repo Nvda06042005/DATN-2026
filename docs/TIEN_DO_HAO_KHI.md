@@ -1694,3 +1694,5 @@ Người dùng gửi ảnh trang chủ đang chạy (khung đầu ảnh chiến 
 ## Nhân vật trên bản đồ là Rồng Con (tối 30/11/2026)
 
 **Cập nhật tối 30/11/2026** (người dùng gửi ảnh nhân vật trên bản đồ: "đổi lại là con rồng di chuyển chứ không phải bé này"): nhân vật em điều khiển trên bản đồ chiến dịch là **Rồng Con** (ảnh `assets/student-pack/avatars/rong-con-vui.png`, `WALKER_ART` trong `SagaHome.tsx`), không còn là cậu bé Sửu Nhi; cách điều khiển, testID (`suu-nhi`, `suu-pad-*`) giữ nguyên. Sửu Nhi vẫn là người kể chuyện ở bước Quân lệnh.
+
+- Cùng tối (người dùng gửi ảnh bản đồ và bộ tranh 5 bậc Khoa bảng: "những chương đó thiếu ảnh số 2, đưa về đúng vị trí cũ"): khôi phục nhân vật chibi **dẫn đường** của từng phần (Phần 1 Học trò, Phần 2 Thái học sinh, Phần 3 Bảng nhãn – `PART_GUIDE_ART`, testID `path-guide`) đứng ở vị trí cũ cạnh chặng đang học (`STAGE_SPOT[...].chibi`), bị bỏ khi thêm nhân vật tự điều khiển; nhân vật **đồng hành** nữ (nữ Thái học sinh, nữ Thám hoa, nữ Trạng nguyên) giữ nguyên. Rồng Con em điều khiển là nhân vật thứ ba, đi trên vạch.
