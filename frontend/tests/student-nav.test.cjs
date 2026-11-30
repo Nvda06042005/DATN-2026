@@ -488,7 +488,8 @@ test('Bộ 155 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   assert.match(kit, /export const mapSpotPos/);
   assert.doesNotMatch(kit, /ban-do-khang-chien-[123]\.webp/);
   assert.doesNotMatch(pubHome, /ban-do-khang-chien-[123]\.webp/);
-  assert.match(pubHome, /HALL_ART\.map1/);
+  // 30/11/2026: trang chủ khôi phục bản 27/11 – khối Ba lần kháng chiến dùng tranh bản đồ minh họa người dùng gửi (ban-do-minh-hoa-1..3.jpg)
+  assert.match(pubHome, /ban-do-minh-hoa-1\.jpg/);
   assert.match(learn, /mapSpotPos\(/);
   // 30/11/2026: bước 2 không còn nhặt thẻ trên bản đồ mà lật thẻ kiểu flashcard
   assert.match(learn, /const FlipCard: React\.FC/);
