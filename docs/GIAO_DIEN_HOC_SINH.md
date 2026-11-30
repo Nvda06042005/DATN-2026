@@ -45,3 +45,7 @@ Yêu cầu của người dùng: "giao diện hiện giờ quá xấu… làm na
 - Không đổi API, cơ sở dữ liệu, luật chấm điểm, điều hướng URL hay bản đồ gốc; nhân vật đứng yên khi bật giảm chuyển động; âm thanh vẫn tắt.
 
 Kiểm tra: `npm run typecheck`, `npm test` (thêm bài "Sắc Việt" trong `tests/student-nav.test.cjs`), chụp bản web xuất (Chrome CDP, 1366 × 860 và 390 × 844) với học sinh đang học dở và học sinh đã xong 13 chặng: danh sách lớp, trang chủ, lộ trình ba phần (13 nút chặng, 13 hòm, nhân vật dẫn đường), bảng chặng trên trang chủ, bảng vàng, trang Hành trình hai kiểu xem, thanh mục dưới đáy và bảng "Thêm", các mục Nhập vai / Câu hỏi ôn tập / luyện tập.
+
+## Bỏ sảnh "Trang chủ" của học sinh (30/11/2026)
+
+**Cập nhật 30/11/2026 (người dùng: "chỗ trang chủ bên trang học sinh không có nha, xóa đi – trang chủ chính là ở ngoài web"):** trang học sinh **không còn sảnh "Trang chủ" riêng** (`HallLandingScreen` và các khối Hoàng thành VÀO TRẬN, nhân vật, Bảng vàng, thư viện, hướng dẫn, thang danh hiệu của sảnh đã xóa; `StudentHall.tsx` chỉ còn bảng màu `HALL`, `HallTitle`, `RANKS` / `scholarRank`; `HALL_CHARACTERS` trong `HallMedia.ts` đã xóa). Vừa đăng nhập vào **Bảng điều khiển**; nút **Trang chủ** và logo ở thanh đầu mở **trang chủ chung của website** (`/`); đường dẫn cũ `tab=trang-chu` chuyển về Bảng điều khiển. Không thêm lại sảnh Trang chủ trong trang học sinh. Các đoạn ở trên nói về sảnh trong lớp, `HallBoard`, thư viện tranh của `StudentHall.tsx` là lịch sử.

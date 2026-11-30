@@ -37,7 +37,6 @@ import { LessonScreen, PracticeScreen, SummaryScreen } from '@/components/portal
 import { BattleScreen, ExploreScreen } from '@/components/portal/SagaPlay';
 import { QuanLenhScreen } from '@/components/portal/SagaOrder';
 import { StudentAiHub } from '@/components/ai/StudentAiHub';
-import { HallLandingScreen } from '@/components/portal/StudentHall';
 import { StudentWorkspace, type PrimarySection } from '@/components/portal/StudentWorkspace';
 import { STUDENT_PALETTE } from '@/components/portal/StudentDesign';
 import { AdminUiContext, Btn, Sheet, Txt, useToast } from '@/components/ui';
@@ -47,8 +46,11 @@ import { play, setSound, soundEnabled } from '@/lib/saga-sound';
 import type { Prefs } from '@/types/platform';
 import type { Completion, SagaHome } from '@/types/saga';
 
-/** `trang-chu` là sảnh mở đầu ngay sau khi đăng nhập; bấm VÀO CHƠI mở Bảng điều khiển; thanh đầu trang gồm 6 mục (Trang chủ · Bảng điều khiển · Khóa học của tôi · Hỏi Tiểu Tướng · Hồ sơ của em · Trợ giúp) */
-const TABS: readonly SagaTab[] = ['trang-chu', 'bang-dieu-khien', 'chien-dich', 'nhiem-vu', 'cua-hang', 'cau-hoi', 'ky-thi', 'tu-lieu', 'bo-the', 'ho-so', 'hoi', 'lop-hoc', 'tin-nhan', 'tro-giup'];
+/**
+ * Vừa đăng nhập thì vào Bảng điều khiển. Thanh đầu trang gồm 6 mục (Trang chủ · Bảng điều khiển · Khóa học của tôi · Hỏi Tiểu Tướng · Hồ sơ của em · Trợ giúp);
+ * 30/11/2026: trang học sinh không còn sảnh "Trang chủ" riêng – nút Trang chủ và logo mở trang chủ chung của website (/).
+ */
+const TABS: readonly SagaTab[] = ['bang-dieu-khien', 'chien-dich', 'nhiem-vu', 'cua-hang', 'cau-hoi', 'ky-thi', 'tu-lieu', 'bo-the', 'ho-so', 'hoi', 'lop-hoc', 'tin-nhan', 'tro-giup'];
 /** Các mục nằm trên thanh đầu trang (không thuộc thanh con bên trong Khóa học của tôi) */
 const HEADER_TABS: readonly SagaTab[] = ['bang-dieu-khien', 'hoi', 'ho-so', 'tro-giup'];
 /** Chưa vào lớp nào: chỉ có Học (danh sách lớp, đăng ký bằng mã), Tin nhắn (mã lớp thầy cô gửi), Trợ giúp (16/11/2026) */
@@ -126,13 +128,18 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   const params = useLocalSearchParams<{ tab?: string | string[]; c?: string | string[]; s?: string | string[]; v?: string | string[]; embed?: string | string[] }>();
   // ứng dụng điện thoại gốc nhúng trang này trong WebView (embed=1): chỉ hiện nội dung, không thanh đầu / nút mục; chuyển màn giữ embed
   const embed = Platform.OS === 'web' && one(params.embed) === '1';
-  const [tab, setTab] = usePortalTab<SagaTab>(embed ? 'chien-dich' : 'trang-chu', TABS);
+  const [tab, setTab] = usePortalTab<SagaTab>(embed ? 'chien-dich' : 'bang-dieu-khien', TABS);
+  // đường dẫn cũ: tab=ai → Hỏi Tiểu Tướng; tab=trang-chu (sảnh học sinh đã xóa 30/11/2026) → Bảng điều khiển
   useEffect(() => {
-    if (one(params.tab) === 'ai') {
+    const old = one(params.tab);
+    const to = old === 'ai' ? 'hoi' : old === 'trang-chu' ? 'bang-dieu-khien' : null;
+    if (to) {
       const keep = Object.fromEntries(Object.entries(params as Record<string, unknown>).filter(([k, val]) => k !== 'school' && k !== 'tab' && val !== undefined));
-      router.replace({ pathname, params: { ...keep, tab: 'hoi' } } as Href);
+      router.replace({ pathname, params: { ...keep, tab: to } } as Href);
     }
   }, [params, pathname, router]);
+  // nút Trang chủ / logo ở thanh đầu: trang chủ chung của website
+  const goSiteHome = useCallback(() => { router.push('/' as Href); }, [router]);
   const focused = useIsFocused();
   const navigation = useNavigation();
   const home = useHome(session, focused);
@@ -298,23 +305,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
     <AdminUiContext.Provider value={false}>
       <View style={{ flex: 1 }} testID="student-app">
         {embed ? <View style={{ flex: 1, minHeight: 0, backgroundColor: c.giay }} testID="student-embed">{body}</View> : (
-          route.tab === 'trang-chu' ? (
-            <HallLandingScreen
-              session={session}
-              home={home.data}
-              loading={home.loading}
-              error={home.error}
-              onRetry={home.reload}
-              classId={cls?.id ?? (myClasses.data ?? []).find((k) => k.is_active)?.id ?? null}
-              className={cls?.name ?? (myClasses.data ?? []).find((k) => k.is_active)?.name ?? null}
-              schoolName={profile.data?.school?.name}
-              avatar={topAvatar}
-              profileAvatar={profAvatar}
-              profileExtra={profExtra}
-              onPlay={() => pick('bang-dieu-khien')}
-            />
-          ) : (
-            <StudentWorkspace session={session} nav={navItems} active={route.tab === 'lop-hoc' ? 'chien-dich' : route.tab} onSelect={pick} onHome={() => pick('trang-chu')}
+            <StudentWorkspace session={session} nav={navItems} active={route.tab === 'lop-hoc' ? 'chien-dich' : route.tab} onSelect={pick} onHome={goSiteHome}
               onDashboard={() => pick('bang-dieu-khien')} onCourses={openCourses} onAsk={() => pick('hoi')} onProfilePage={() => pick('ho-so')} onHelp={() => pick('tro-giup')} primaryActive={primaryActive} showSubNav={showSubNav}
               home={home.data}
               avatar={topAvatar}
@@ -323,7 +314,6 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
               roleLine={home.data?.look?.title ? <TitleBadge title={home.data.look.title} testID="top-title" /> : undefined} schoolName={profile.data?.school?.name} extra={extra}>
               {body}
             </StudentWorkspace>
-          )
         )}
         {levelUp && !reward ? (
           <Sheet open onClose={() => setLevelUp(null)} title={`Lên cấp ${levelUp.level}`} subtitle={levelUp.title || undefined} footer={<Btn title="Tiếp tục" tone="son" full onPress={() => setLevelUp(null)} testID="level-up-close" />}>

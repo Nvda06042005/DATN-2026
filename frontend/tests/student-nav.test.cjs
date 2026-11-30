@@ -14,7 +14,7 @@ const walk = (dir) => fs.readdirSync(path.join(root, dir), { withFileTypes: true
 test('trang học sinh: khung game riêng giữ các mục học tập, điều hướng URL, quyền theo lớp và quản lý phiên', () => {
   const app = read('components', 'portal', 'StudentApp.tsx');
   assert.match(read('app', 'hoc-sinh.tsx'), /<StudentApp session=\{session\} \/>/);
-  assert.match(app, /usePortalTab<SagaTab>\(embed \? 'chien-dich' : 'trang-chu', TABS\)/);
+  assert.match(app, /usePortalTab<SagaTab>\(embed \? 'chien-dich' : 'bang-dieu-khien', TABS\)/);
   for (const [id, label] of [['chien-dich', 'Học'], ['nhiem-vu', 'Nhiệm vụ'], ['cua-hang', 'Cửa hàng'], ['cau-hoi', 'Câu hỏi ôn tập'], ['tu-lieu', 'Tư liệu'], ['bo-the', 'Bộ thẻ'], ['tin-nhan', 'Tin nhắn']]) assert.ok(app.includes(`{ id: '${id}', label: '${label}'`), id);
   for (const topId of ['hoi', 'ho-so', 'tro-giup']) assert.ok(!app.includes(`{ id: '${topId}', label:`), topId);
   assert.ok(!app.includes("id: 'nhap-vai'"));
@@ -28,7 +28,7 @@ test('trang học sinh: khung game riêng giữ các mục học tập, điều 
   // Chỉ học sinh dùng bảng màu và nút game; không đổi ThemeContext toàn ứng dụng hay khung của giáo viên / quản trị.
   assert.match(app, /<AdminUiContext\.Provider value=\{false\}>/);
   assert.match(app, /<ThemeContext\.Provider value=\{\{ c: STUDENT_PALETTE, dark: false \}\}>/);
-  assert.match(app, /<StudentWorkspace session=\{session\} nav=\{navItems\} active=\{route\.tab === 'lop-hoc' \? 'chien-dich' : route\.tab\} onSelect=\{pick\} onHome=\{\(\) => pick\('trang-chu'\)\}/);
+  assert.match(app, /<StudentWorkspace session=\{session\} nav=\{navItems\} active=\{route\.tab === 'lop-hoc' \? 'chien-dich' : route\.tab\} onSelect=\{pick\} onHome=\{goSiteHome\}/);
   for (const gone of ['RoundIcon', 'student-hud', 'ask-tieu-tuong', 'account-menu', 'PALETTES.dark']) assert.ok(!app.includes(gone), gone);
   // bước của chặng: học, luyện tập, nhập vai, trận đánh, tổng kết
   // 30/11/2026: thêm bước 1 Quân lệnh (v=lenh: Sửu Nhi kể nguồn gốc, nhận lệnh, câu cá gợi ý)
@@ -230,41 +230,33 @@ test('16/11/2026: tạo phòng thi đấu ở trang riêng (không còn hộp th
   assert.doesNotMatch(host, /join\.qr|quét mã QR|<Image /);
 });
 
-test('20/11/2026: sảnh học sinh cuộn dọc – mở đầu VÀO TRẬN, giới thiệu, thang danh hiệu thời Trần, bảng vàng, thư viện tranh; hình tự vẽ, số liệu từ máy chủ', () => {
-  const home = read('components', 'portal', 'SagaHome.tsx');
+test('30/11/2026: trang học sinh không còn sảnh "Trang chủ" riêng – nút Trang chủ / logo mở trang chủ chung của website, đăng nhập xong vào Bảng điều khiển', () => {
+  const app = read('components', 'portal', 'StudentApp.tsx');
   const hall = read('components', 'portal', 'StudentHall.tsx');
+  const ws = read('components', 'portal', 'StudentWorkspace.tsx');
   const art = read('components', 'portal', 'StudentArt.tsx');
   const rank = read('lib', 'scholar-rank.ts');
-  // 24/11/2026: sảnh mở đầu độc lập (HallLandingScreen, hiện ngay khi vừa đăng nhập, không có dải 9 tab) gồm Hoàng thành VÀO TRẬN → giới thiệu → 9 nhân vật → bảng vàng → thư viện → hướng dẫn → chân trang
-  const landing = hall.slice(hall.indexOf('export const HallLandingScreen'));
-  const order = ['<HallHero ', '<HallSteps ', '<HallCharacters ', '<HallBoard ', '<HallGallery ', '<HallTutorial ', '<HallFooter '].map((t) => landing.indexOf(t));
-  assert.ok(order.every((at, k) => at > 0 && (k === 0 || at > order[k - 1])), String(order));
-  for (const id of ['hall-landing', 'hall-anchor-bar', 'hall-hero', 'hall-play', 'hall-intro', 'hall-characters', 'hall-board', 'board-podium', 'board-list', 'hall-gallery', 'hall-tutorial', 'rank-ladder', 'rank-detail', 'hall-footer']) assert.ok(hall.includes(`testID="${id}"`), id);
-  // VÀO CHƠI mở Bảng điều khiển; thanh đầu trang gồm 3 mục (Trang chủ · Bảng điều khiển · Khóa học của tôi); bảng vàng dùng API bảng xếp hạng sẵn có
-  const appSrc = read('components', 'portal', 'StudentApp.tsx');
-  assert.match(appSrc, /onPlay=\{\(\) => pick\('bang-dieu-khien'\)\}/);
-  assert.match(appSrc, /<StudentDashboard/);
-  const wsSrc = read('components', 'portal', 'StudentWorkspace.tsx');
-  for (const t of ["label: 'Trang chủ'", "label: 'Bảng điều khiển'", "label: 'Khóa học của tôi'", "label: 'Hỏi Tiểu Tướng'", "label: 'Hồ sơ của em'", "label: 'Trợ giúp'", 'testID="student-class-subnav"']) assert.ok(wsSrc.includes(t), t);
-  const dashSrc = read('components', 'portal', 'StudentDashboard.tsx');
-  assert.match(dashSrc, /scholarRank\(home\?\.campaigns\)/);
-  assert.match(hall, /game\.leaderboard\(t, scope === 'class' \? \{ scope, period, class_id: classId \?\? undefined \} : \{ scope \}\)/);
+  const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  // sảnh cũ (Hoàng thành VÀO TRẬN, nhân vật, Bảng vàng, thư viện, hướng dẫn) đã xóa; StudentHall chỉ còn bảng màu HALL, HallTitle và thang danh hiệu
+  for (const gone of ['HallLandingScreen', 'HallHero', 'HallSteps', 'HallCharacters', 'HallBoard', 'HallGallery', 'HallTutorial', 'HallFooter', 'HallAnchorBar', 'RankLadder', 'hall-landing']) assert.ok(!code(hall).includes(gone), gone);
+  assert.ok(!code(app).includes('HallLandingScreen'));
+  for (const keep of ['export const HALL = {', 'export const HallTitle', 'export { RANKS, scholarRank, type RankState };']) assert.ok(hall.includes(keep), keep);
+  assert.doesNotMatch(read('components', 'portal', 'HallMedia.ts'), /HALL_CHARACTERS/);
+  assert.doesNotMatch(read('components', 'portal', 'SagaKit.tsx'), /export type SagaTab = [^\n]*'trang-chu'/);
+  // không còn tab trang-chu; đường dẫn cũ tab=trang-chu chuyển về Bảng điều khiển; nút Trang chủ và logo mở trang chủ website (/)
+  assert.match(app, /const TABS: readonly SagaTab\[\] = \['bang-dieu-khien', /);
+  assert.match(app, /old === 'trang-chu' \? 'bang-dieu-khien'/);
+  assert.match(app, /const goSiteHome = useCallback\(\(\) => \{ router\.push\('\/' as Href\); \}, \[router\]\);/);
+  assert.match(ws, /accessibilityLabel="Về trang chủ Đông A" onPress=\{onHome\} testID="student-go-home"/);
+  for (const t of ["label: 'Trang chủ'", "label: 'Bảng điều khiển'", "label: 'Khóa học của tôi'", "label: 'Hỏi Tiểu Tướng'", "label: 'Hồ sơ của em'", "label: 'Trợ giúp'", 'testID="student-class-subnav"']) assert.ok(ws.includes(t), t);
+  assert.match(app, /<StudentDashboard/);
+  assert.match(read('components', 'portal', 'StudentDashboard.tsx'), /scholarRank\(home\?\.campaigns\)/);
+  // thang danh hiệu: dữ kiện lịch sử có nguồn; hình SVG tự vẽ, không tải ảnh ngoài; áo Trạng nguyên đỏ son
   for (const f of [hall, art, rank]) assert.doesNotMatch(f, /localStorage|sessionStorage|awardXp|addGold|saga\.act|apiRequest/);
-  // hình vẽ SVG tự làm: không tải ảnh ngoài; không dùng tên trang mẫu trên giao diện; áo Trạng nguyên đỏ son, không vàng hoàng bào
   assert.doesNotMatch(art, /require\(|uri:|https?:\/\//);
-  for (const f of [hall, art, rank]) assert.doesNotMatch(f.replace(/\/\*[\s\S]*?\*\//g, ''), /VL[- ]?LEGEND/i);
+  for (const f of [hall, art, rank]) assert.doesNotMatch(code(f), /VL[- ]?LEGEND/i);
   assert.match(art, /\{ robe: '#b8261b', [^\n]*flower: true \}/);
   for (const t of ['Học trò', 'Thái học sinh', 'Thám hoa', 'Bảng nhãn', 'Trạng nguyên', '1232', '1247', 'Lê Văn Hưu', 'Nguyễn Hiền', 'Đặng Ma La', '12 hoặc 13 tuổi']) assert.ok(rank.includes(t), t);
-  assert.doesNotMatch(hall, /Thời xưa chỉ nam giới được dự thi/);
-  // nhân vật trang trí đứng yên khi bật giảm chuyển động; nút đủ vùng chạm 44; tranh thư viện chỉ để xem (không bấm mở chi tiết)
-  assert.match(hall, /AccessibilityInfo\.isReduceMotionEnabled\(\)/);
-  assert.match(hall, /minHeight: 44, paddingHorizontal: 16, borderRadius: 22/);
-  assert.match(hall, /<View testID=\{`gallery-\$\{p\.key\}`\} accessible/);
-  assert.doesNotMatch(hall, /testID="gallery-view"/);
-  // 3 bản đồ minh họa trong thư viện tranh dùng bộ tranh bản đồ hoạt hình mới (giữ nguyên bản đồ gốc Wikipedia ở màn Chiến dịch)
-  assert.match(hall, /HALL_ART\.map1/);
-  assert.match(hall, /HALL_ART\.map2/);
-  assert.match(hall, /HALL_ART\.map3/);
 });
 
 test('thang danh hiệu: phần xong liên tiếp từ Phần 1, đủ sao cả ba phần mới là Trạng nguyên, kèm tiến độ tới bậc sau', () => {
@@ -316,10 +308,8 @@ test('23/11/2026 "Sắc Việt": trang học sinh kiểu trò chơi học tập 
   const order = ['{units}{rail}', '© 2026 · Bản quyền thuộc quản lý Đông A'].map((t) => home.indexOf(t));
   assert.ok(order.every((at, k) => at > 0 && (k === 0 || at > order[k - 1])), String(order));
   assert.doesNotMatch(home, /<RankLadder /);
-  // bảng vàng là sân khấu (tường cam, rèm, đèn lồng) với hai nhân vật cầm quạt hai bên
-  assert.match(hall, /<StageBackdrop /);
-  assert.match(hall, /<Chibi kind="quan" /);
-  assert.match(hall, /<Chibi kind="phu-nhan" /);
+  // 30/11/2026: sân khấu Bảng vàng của sảnh học sinh đã xóa cùng sảnh; Bảng vàng sân khấu nằm ở trang chủ website (home-hall.test.cjs)
+  assert.doesNotMatch(hall, /<StageBackdrop |<Chibi /);
 });
 
 test('Hồ sơ của em, Danh hiệu, Logo cờ hiệu và Huy hiệu tương thích hoàn toàn với Hành trình Đông A 3 phần (không kéo mã Khối 6–9 hay đổi theme xung đột)', () => {

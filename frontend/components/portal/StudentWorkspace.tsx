@@ -80,7 +80,8 @@ export function StudentWorkspace<T extends string>({
     </View>
   ) : null);
 
-  // Áp dụng nền kết hợp hoa văn Đông A (ảnh 1) + vách gỗ dọc (ảnh 3) cho toàn bộ không gian học tập (Bảng điều khiển, Khóa học của tôi, Hỏi Tiểu Tướng, Hồ sơ của em, Trợ giúp)
+  // Áp dụng nền kết hợp hoa văn Đông A (ảnh 1) + vách gỗ dọc (ảnh 3) cho toàn bộ không gian học tập (Bảng điều khiển, Khóa học của tôi, Hỏi Tiểu Tướng, Hồ sơ của em, Trợ giúp).
+  // "Trang chủ" (30/11/2026) là liên kết sang trang chủ chung của website, không phải một mục của trang học sinh nên không bao giờ là mục đang mở.
   const useDongAWoodBg = primaryActive !== 'trang-chu';
 
   useEffect(() => {
@@ -135,7 +136,7 @@ export function StudentWorkspace<T extends string>({
       <View testID="student-topbar" accessibilityLabel={schoolName ?? 'Không gian học sinh Đông A'} style={{ backgroundColor: S.white, borderBottomWidth: useDongAWoodBg ? 0 : 2, borderBottomColor: S.line }}>
         <View style={{ minHeight: phone ? 62 : 68, paddingVertical: 6, paddingHorizontal: wide ? 18 : 10, flexDirection: 'row', alignItems: 'center', gap: wide ? 10 : 6 }}>
           {onHome ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Về Sảnh mở đầu" onPress={onHome} testID="student-go-landing" style={{ flexShrink: 0 }}>
+            <Pressable accessibilityRole="link" accessibilityLabel="Về trang chủ Đông A" onPress={onHome} testID="student-go-home" style={{ flexShrink: 0 }}>
               <BrandLogo compact={width < 1240} brand={brand} />
             </Pressable>
           ) : (

@@ -1685,3 +1685,8 @@ Người dùng gửi ảnh trang chủ đang chạy (khung đầu ảnh chiến 
 - Nén lại 21 tranh `assets/student-hall` như đợt 3a39bfb (cùng hình, ảnh tải khi cuộn hết trang 9,4 → 5,7 MB); trang học sinh dùng chung các tranh này.
 - Trang học sinh giữ nguyên của nhánh: hai kiểm thử trong `home-hall.test.cjs` nói về trang học sinh (bản đồ gốc Wikipedia, `HALL_CHARACTERS`) đã bỏ; `student-nav.test.cjs` kiểm trang chủ dùng `ban-do-minh-hoa-1.jpg`.
 - Cùng ngày (người dùng: "thay cờ đỏ sao vàng bằng thời nhà Trần"): tranh Hoàng thành `hoang-thanh-thang-long.png` (khung đầu trang chủ, thư viện tranh trang chủ, sảnh học sinh) và bản gốc `Đoan Môn và hai lá cờ.png` có lá cờ đỏ sao vàng – cờ hiện đại. Đã thay bằng cờ ngũ sắc (lấy chính lá cờ ngũ sắc bên trái của tranh, thu nhỏ, đặt sau cột cờ), cùng kiểu cờ quân Trần ở các tranh hành quân, đoàn thuyền, Bạch Đằng. Chỉ vùng lá cờ đổi, phần còn lại giữ nguyên từng điểm ảnh. Biểu tượng chọn ngôn ngữ Tiếng Việt ở thanh đầu không phải tranh lịch sử nên giữ.
+
+
+## Bỏ sảnh "Trang chủ" của học sinh (30/11/2026)
+
+**Cập nhật 30/11/2026 (người dùng: "chỗ trang chủ bên trang học sinh không có nha, xóa đi – trang chủ chính là ở ngoài web"):** trang học sinh **không còn sảnh "Trang chủ" riêng** (`HallLandingScreen` và các khối Hoàng thành VÀO TRẬN, nhân vật, Bảng vàng, thư viện, hướng dẫn, thang danh hiệu của sảnh đã xóa; `StudentHall.tsx` chỉ còn bảng màu `HALL`, `HallTitle`, `RANKS` / `scholarRank`; `HALL_CHARACTERS` trong `HallMedia.ts` đã xóa). Vừa đăng nhập vào **Bảng điều khiển**; nút **Trang chủ** và logo ở thanh đầu mở **trang chủ chung của website** (`/`); đường dẫn cũ `tab=trang-chu` chuyển về Bảng điều khiển. Không thêm lại sảnh Trang chủ trong trang học sinh.
