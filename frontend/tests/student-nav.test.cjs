@@ -152,22 +152,24 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   // đợt 7: trang bản đồ = ba phần nối nhau khi cuộn, mỗi phần một bản đồ gốc kiểu sa bàn; Rồng Con đi trên bản đồ tới chặng đang học;
   // bỏ lộ trình uốn lượn, thẻ phần có ảnh thu nhỏ "Bản đồ bên dưới" và dòng ghi nguồn dưới bản đồ (ghi công ở trang Thông tin hình ảnh)
   const home = read('components', 'portal', 'SagaHome.tsx');
-  // 30/11/2026: thêm nhân vật em điều khiển đi trên vạch trắng (testID suu-nhi; tối cùng ngày là Rồng Con); nhân vật chibi dẫn đường (nam, theo phần)
-  // vẫn đứng cạnh chặng đang học và nhân vật đồng hành (nữ) ở góc riêng như trước – tối 30/11 khôi phục path-guide theo yêu cầu "đưa về đúng vị trí cũ"
-  for (const id of ['home-units', 'duo-path', 'suu-nhi', 'path-guide', 'unit-continue']) assert.ok(home.includes(`testID="${id}"`), id);
-  for (const [n, art] of [[1, 'chibiHocTroNam'], [2, 'chibiThaiHocNam'], [3, 'chibiBangNhanNam']]) assert.match(home, new RegExp(`${n}: \\{ src: HALL_ART\\.${art}, label: '[^']+ dẫn đường Phần ${n}' \\}`), art);
-  for (const [n, art] of [[1, 'chibiThaiHocNu'], [2, 'chibiThamHoaNu'], [3, 'chibiTrangNguyenNu']]) assert.match(home, new RegExp(`${n}: \\{ src: HALL_ART\\.${art}, label: 'Nữ [^']+ đồng hành Phần ${n}' \\}`), art);
-  // tối 30/11/2026 ("tôi có 5 nhân vật mà vô bản đồ chỉ còn 3", chọn "đủ 5 bậc trên mỗi bản đồ"): dẫn đường + đồng hành + 3 nhân vật thêm = đủ 5 bậc Khoa bảng mỗi phần
-  const block = (name) => { const at = home.indexOf(`const ${name}:`); return home.slice(at, home.indexOf('\n};', at)); };
-  const extraArt = block('PART_EXTRA_ART');
-  for (const n of [1, 2, 3]) {
-    const one = (b) => (b.match(new RegExp(`  ${n}: \\{ src: HALL_ART\\.chibi(\\w+?)(?:Nam|Nu)\\b`)) || [])[1];
-    const from = extraArt.indexOf(`  ${n}: [`);
-    const part = extraArt.slice(from, extraArt.indexOf('  ],', from));
-    const ranks = [one(block('PART_GUIDE_ART')), one(block('PART_GUEST_ART')), ...[...part.matchAll(/HALL_ART\.chibi(\w+?)(?:Nam|Nu)\b/g)].map((m) => m[1])];
-    assert.deepEqual([...ranks].sort(), ['BangNhan', 'HocTro', 'ThaiHoc', 'ThamHoa', 'TrangNguyen'], `Phần ${n}: ${ranks.join(', ')}`);
-  }
-  assert.match(home, /testID=\{`path-rank-\$\{no\}-\$\{i \+ 1\}`\}/);
+  // 30/11/2026: thêm nhân vật em điều khiển đi trên vạch trắng (testID suu-nhi; tối cùng ngày là Rồng Con)
+  for (const id of ['home-units', 'duo-path', 'suu-nhi', 'unit-continue']) assert.ok(home.includes(`testID="${id}"`), id);
+  // khuya 30/11/2026 ("chia mỗi nơi học đến đâu mới được nhận, chứ không phải cố định 5 nhân vật chung 1 bản đồ"): 5 nhân vật Khoa bảng
+  // nhận dần theo thang danh hiệu, mỗi nhân vật đứng ở nơi đạt bậc đó; chưa đạt thì chưa hiện; không còn nhân vật dẫn đường / đồng hành / thêm cố định
+  for (const gone of ['PART_GUIDE_ART', 'PART_GUEST_ART', 'PART_EXTRA_ART', 'PART_GUEST_SPOT', 'testID="path-guide"']) assert.ok(!home.includes(gone), gone);
+  const rankRows = [...home.slice(home.indexOf('const RANK_ON_MAP:'), home.indexOf('\n];', home.indexOf('const RANK_ON_MAP:'))).matchAll(/\{ level: (\d), part: (\d), key: '([a-z-]+)', name: '([^']+)', src: HALL_ART\.(chibi\w+),/g)]
+    .map((m) => [Number(m[1]), Number(m[2]), m[3], m[4], m[5]]);
+  assert.deepEqual(rankRows, [
+    [0, 1, 'hoc-tro', 'Học trò', 'chibiHocTroNam'], [1, 1, 'thai-hoc-sinh', 'Thái học sinh', 'chibiThaiHocNu'], [2, 2, 'tham-hoa', 'Thám hoa', 'chibiThamHoaNu'],
+    [3, 3, 'bang-nhan', 'Bảng nhãn', 'chibiBangNhanNam'], [4, 3, 'trang-nguyen', 'Trạng nguyên', 'chibiTrangNguyenNu'],
+  ]);
+  // khóa / tên khớp thang danh hiệu chung và điều kiện máy chủ trả về (lib/scholar-rank.ts)
+  const rankLib = read('lib', 'scholar-rank.ts');
+  for (const [, , key, name] of rankRows) assert.match(rankLib, new RegExp(`key: '${key}', name: '${name}'`), key);
+  assert.match(home, /const ranksHere = RANK_ON_MAP\.filter\(\(r\) => r\.part === no && r\.level <= rankLevel\);/);
+  assert.match(home, /rankLevel=\{scholarRank\(home\.campaigns\)\.level\}/);
+  assert.match(home, /rankLevel=\{scholarRank\(nav\.home\?\.campaigns\)\.level\}/);
+  assert.match(home, /testID=\{`path-rank-\$\{r\.key\}`\}/);
   assert.ok(!home.includes('testID="my-class"'));
   // 17/11/2026: hòm báu trên lộ trình (máy chủ mở, thưởng một lần) và cột bên phải (chỉ số, cấp độ, giải đấu tuần, nhiệm vụ hằng ngày có hòm báu)
   assert.match(home, /testID=\{`path-chest-\$\{box\.key\}`\}/);

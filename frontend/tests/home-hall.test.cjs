@@ -73,7 +73,10 @@ test('Bảng vàng trên trang công khai là ví dụ, không gọi API xếp h
   assert.match(hall, /Biệt danh trong bảng là ví dụ/);
   assert.match(hall, /import \{ HERO_PROFILE \} from '@\/constants\/heroes'/);
   assert.ok(!/Diên Hồng \(1284\)/.test(hall.slice(hall.indexOf('const CAST'))), 'dữ liệu nhân vật không ghi Hội nghị Diên Hồng năm 1284');
-  assert.match(hall, /Hoàn thành chiến dịch Khối 9 và đạt đủ sao ở cả bốn khối/);
+  // 30/11/2026: điều kiện 5 bậc theo luật 3 phần của trò chơi hiện tại (lib/scholar-rank.ts), không còn "Khối 6 – 9 / bốn khối" của bản cũ
+  assert.match(hall, /import \{ RANKS \} from '@\/lib\/scholar-rank';/);
+  assert.doesNotMatch(hall, /Khối [6-9]|bốn khối/);
+  assert.match(read('lib', 'scholar-rank.ts'), /need: 'Đạt đủ sao ở cả ba phần'/);
 });
 
 test('nền khung video là tranh bàn kế trận Bạch Đằng; lời mời cuối trang là tranh pixel', () => {

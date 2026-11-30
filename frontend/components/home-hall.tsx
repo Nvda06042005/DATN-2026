@@ -23,6 +23,7 @@ import { HALL_ART, HALL_RANK_ART } from '@/components/portal/HallMedia';
 import { DrumSun } from '@/components/portal/StudentArt';
 import { Txt } from '@/components/ui';
 import { HERO_PROFILE } from '@/constants/heroes';
+import { RANKS } from '@/lib/scholar-rank';
 import { useBob, useReduceMotion } from '@/hooks/use-motion';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -85,7 +86,7 @@ function useCycle(live: boolean, ms: number): Animated.Value {
 
 // ---------------------------------------------------------------------- 1. Muốn làm Trạng nguyên?
 const FEATURES: ReadonlyArray<{ image: ImageSourcePropType; title: string; text: string }> = [
-  { image: HALL_ART.featureGame, title: 'HỌC QUA TRÒ CHƠI', text: 'Vượt các chặng của chiến dịch Khối 6 – 9, mở hòm báu, tích sao để thăng bậc Khoa bảng từ Học trò tới Trạng nguyên.' },
+  { image: HALL_ART.featureGame, title: 'HỌC QUA TRÒ CHƠI', text: 'Vượt các chặng của ba cuộc kháng chiến 1258 · 1285 · 1287–1288, mở hòm báu, tích sao để thăng bậc Khoa bảng từ Học trò tới Trạng nguyên.' },
   { image: HALL_ART.featureMap, title: 'NHẬP VAI & BẢN ĐỒ', text: 'Trải nghiệm thế giới 3D, nhận quân lệnh, dàn trận cọc Bạch Đằng và đối chiếu trên bản đồ lịch sử.' },
   { image: HALL_ART.featureAi, title: 'ÔN TẬP & TRỢ LÝ AI', text: 'Chấm điểm tức thì, luyện lại câu hay sai, thi đấu cùng lớp và hỏi đáp sử liệu cùng Tiểu Tướng mọi lúc.' },
 ];
@@ -126,14 +127,7 @@ export const TrangNguyenSection: React.FC<{ wide: boolean }> = ({ wide }) => {
 };
 
 // ---------------------------------------------------------------------- 2. Bậc danh hiệu (5) & Nhân vật thời Trần (9)
-/** Năm bậc Khoa bảng theo luật hiện tại; dữ kiện khoa cử theo Wikipedia tiếng Việt (Thái học sinh 1232; Tam khôi 1247) */
-const RANKS: ReadonlyArray<{ key: string; name: string; need: string; note: string }> = [
-  { key: 'hoc-tro', name: 'Học trò', need: 'Bắt đầu hành trình', note: 'Người theo đèn sách, chuẩn bị lều chõng đi thi. Mọi bạn bắt đầu hành trình từ đây.' },
-  { key: 'thai-hoc-sinh', name: 'Thái học sinh', need: 'Hoàn thành chiến dịch Khối 6', note: 'Học vị thời Trần cấp cho người đỗ kỳ thi Hội, có từ khoa thi Nhâm Thìn (1232) đời Trần Thái Tông.' },
-  { key: 'tham-hoa', name: 'Thám hoa', need: 'Hoàn thành chiến dịch Khối 7', note: 'Người đỗ thứ ba trong Tam khôi. Tam khôi được đặt lần đầu năm 1247 thời Trần; Thám hoa khoa thi ấy là Đặng Ma La.' },
-  { key: 'bang-nhan', name: 'Bảng nhãn', need: 'Hoàn thành chiến dịch Khối 8', note: 'Người đỗ thứ hai trong Tam khôi. Bảng nhãn khoa 1247 là Lê Văn Hưu – người về sau soạn bộ Đại Việt sử ký, hoàn thành năm 1272.' },
-  { key: 'trang-nguyen', name: 'Trạng nguyên', need: 'Hoàn thành chiến dịch Khối 9 và đạt đủ sao ở cả bốn khối', note: 'Người đỗ đầu trong Tam khôi. Trạng nguyên khoa 1247 là Nguyễn Hiền, được coi là trạng nguyên trẻ nhất lịch sử khoa cử Việt Nam (các nguồn chép 12 hoặc 13 tuổi).' },
-];
+/** Năm bậc Khoa bảng: dùng chung thang danh hiệu của trò chơi (lib/scholar-rank.ts – Phần 1 · 1258, Phần 2 · 1285, Phần 3 · 1287–1288; 30/11/2026 bỏ bản sao cũ ghi điều kiện theo khối lớp của trang học sinh trước) */
 
 interface CastMember { key: string; name: string; short: string; title: string; era: string; image: ImageSourcePropType; backdrop: string; bio: string; deed: string; quote?: string }
 const P = HERO_PROFILE;

@@ -21,6 +21,7 @@ import { BlockCard, GameButton, LearnerStats, STUDENT as S } from '@/components/
 import { DrumSun } from '@/components/portal/StudentArt';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { HALL, HallTitle } from '@/components/portal/StudentHall';
+import { scholarRank } from '@/lib/scholar-rank';
 import { chapterForStageCode } from '@/lib/topdown-chapters';
 import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
 import { useReduceMotion } from '@/hooks/use-motion';
@@ -40,46 +41,24 @@ type MyClass = Awaited<ReturnType<typeof authApi.myClasses>>[number];
 /**
  * Lộ trình Sắc Việt: mỗi phần là một dải tiêu đề màu (tên cuộc kháng chiến, tiến độ chặng và sao)
  * và lộ trình minh họa qua các chặng – nút tròn khối theo trạng thái (vàng: đã xong, màu của phần: đang mở, cam: cần ôn, be: còn khóa), hòm báu nằm giữa
- * hai chặng, bóng chữ "BẮT ĐẦU / HỌC TIẾP" và nhân vật chibi đứng cạnh chặng đang chờ.
+ * hai chặng, bóng chữ "BẮT ĐẦU / HỌC TIẾP", Rồng Con em điều khiển và các nhân vật Khoa bảng em đã nhận (RANK_ON_MAP).
  * Trạng thái, sao, hòm do máy chủ trả về; bấm chặng mở bảng thông tin chặng ngay trên trang.
  */
 const PART_EDGE: Record<number, string> = { 1: '#0f5e2c', 2: '#8f300a', 3: '#7f1d1d' };
-/** Nhân vật chibi khoa bảng mới (tách nền từ bộ 5 bậc danh hiệu Học trò → Trạng nguyên) đứng trên 3 bản đồ chiến dịch:
- * nhân vật dẫn đường (nam) đứng cạnh chặng đang học, nhân vật đồng hành (nữ) đứng ở góc riêng của mỗi bản đồ.
- * Tối 30/11/2026 đưa nhân vật dẫn đường về đúng chỗ cũ (người dùng: "những chương đó thiếu ảnh số 2, đưa về đúng vị trí cũ") –
- * Rồng Con em điều khiển đi trên vạch trắng là nhân vật riêng, không thay nhân vật dẫn đường. */
-const PART_GUIDE_ART: Record<number, { src: ImageSourcePropType; label: string }> = {
-  1: { src: HALL_ART.chibiHocTroNam, label: 'Học trò dẫn đường Phần 1' },
-  2: { src: HALL_ART.chibiThaiHocNam, label: 'Thái học sinh dẫn đường Phần 2' },
-  3: { src: HALL_ART.chibiBangNhanNam, label: 'Bảng nhãn dẫn đường Phần 3' },
-};
-const PART_GUEST_ART: Record<number, { src: ImageSourcePropType; label: string }> = {
-  1: { src: HALL_ART.chibiThaiHocNu, label: 'Nữ Thái học sinh đồng hành Phần 1' },
-  2: { src: HALL_ART.chibiThamHoaNu, label: 'Nữ Thám hoa đồng hành Phần 2' },
-  3: { src: HALL_ART.chibiTrangNguyenNu, label: 'Nữ Trạng nguyên đồng hành Phần 3' },
-};
 /**
- * Ba bậc Khoa bảng còn lại của mỗi bản đồ (tối 30/11/2026, người dùng: "tôi có 5 nhân vật mà vô bản đồ chỉ còn 3", chọn "đủ 5 bậc trên mỗi bản đồ"):
- * cùng nhân vật dẫn đường và đồng hành, bản đồ nào cũng có đủ Học trò, Thái học sinh, Thám hoa, Bảng nhãn, Trạng nguyên.
- * Đứng ở chỗ trống cố định (tỉ lệ 0..1), không trùng ô chặng, nhãn chặng, hòm báu, khung chú thích hay chỗ của nhân vật dẫn đường / đồng hành.
+ * Năm nhân vật chibi Khoa bảng (tách nền từ bộ 5 bậc danh hiệu) nhận dần theo tiến độ – tối 30/11/2026, người dùng: "chia mỗi nơi học đến đâu mới
+ * được nhận, chứ không phải cố định 5 nhân vật chung 1 bản đồ". Mỗi nhân vật đứng ở nơi em đạt bậc đó và chỉ hiện khi đã đạt (thang danh hiệu
+ * lib/scholar-rank.ts, tính từ số phần đã xong và số sao máy chủ trả về): Học trò ở chặng đầu Phần 1 ngay từ đầu; Thái học sinh cạnh Đông Bộ Đầu khi
+ * xong Phần 1; Thám hoa trên bản đồ Phần 2 khi xong Phần 2; Bảng nhãn gần Bạch Đằng khi xong Phần 3; Trạng nguyên về Thăng Long khi đủ sao cả ba phần.
+ * Chỗ đứng (tỉ lệ 0..1) không trùng ô chặng, nhãn chặng, hòm báu hay khung chú thích. Rồng Con em điều khiển là nhân vật riêng, đi trên vạch trắng.
  */
-const PART_EXTRA_ART: Record<number, ReadonlyArray<{ src: ImageSourcePropType; label: string; at: [number, number] }>> = {
-  1: [
-    { src: HALL_ART.chibiThamHoaNu, label: 'Nữ Thám hoa trên bản đồ Phần 1', at: [0.92, 0.14] },
-    { src: HALL_ART.chibiBangNhanNam, label: 'Bảng nhãn trên bản đồ Phần 1', at: [0.93, 0.40] },
-    { src: HALL_ART.chibiTrangNguyenNu, label: 'Nữ Trạng nguyên trên bản đồ Phần 1', at: [0.33, 0.86] },
-  ],
-  2: [
-    { src: HALL_ART.chibiHocTroNam, label: 'Học trò trên bản đồ Phần 2', at: [0.95, 0.08] },
-    { src: HALL_ART.chibiBangNhanNam, label: 'Bảng nhãn trên bản đồ Phần 2', at: [0.07, 0.49] },
-    { src: HALL_ART.chibiTrangNguyenNu, label: 'Nữ Trạng nguyên trên bản đồ Phần 2', at: [0.06, 0.66] },
-  ],
-  3: [
-    { src: HALL_ART.chibiHocTroNam, label: 'Học trò trên bản đồ Phần 3', at: [0.08, 0.33] },
-    { src: HALL_ART.chibiThaiHocNu, label: 'Nữ Thái học sinh trên bản đồ Phần 3', at: [0.20, 0.90] },
-    { src: HALL_ART.chibiThamHoaNu, label: 'Nữ Thám hoa trên bản đồ Phần 3', at: [0.47, 0.86] },
-  ],
-};
+const RANK_ON_MAP: ReadonlyArray<{ level: number; part: number; key: string; name: string; src: ImageSourcePropType; at: [number, number]; when: string }> = [
+  { level: 0, part: 1, key: 'hoc-tro', name: 'Học trò', src: HALL_ART.chibiHocTroNam, at: [0.75, 0.24], when: 'bắt đầu hành trình' },
+  { level: 1, part: 1, key: 'thai-hoc-sinh', name: 'Thái học sinh', src: HALL_ART.chibiThaiHocNu, at: [0.93, 0.70], when: 'hoàn thành Phần 1 · 1258' },
+  { level: 2, part: 2, key: 'tham-hoa', name: 'Thám hoa', src: HALL_ART.chibiThamHoaNu, at: [0.18, 0.71], when: 'hoàn thành Phần 2 · 1285' },
+  { level: 3, part: 3, key: 'bang-nhan', name: 'Bảng nhãn', src: HALL_ART.chibiBangNhanNam, at: [0.47, 0.86], when: 'hoàn thành Phần 3 · 1287–1288' },
+  { level: 4, part: 3, key: 'trang-nguyen', name: 'Trạng nguyên', src: HALL_ART.chibiTrangNguyenNu, at: [0.28, 0.71], when: 'đạt đủ sao ở cả ba phần' },
+];
 /** 3 bản đồ minh họa chiến dịch cho lộ trình học tập (Phần 1: 1258, Phần 2: 1285, Phần 3: 1287–1288) */
 const PATH_MAP: Record<number, { src: ImageSourcePropType; w: number; h: number }> = {
   1: { src: HALL_ART.map1, w: 1024, h: 717 },
@@ -111,12 +90,6 @@ const CHEST_SPOT: Record<number, Record<number, [number, number]>> = {
   2: { 1: [0.37, 0.19], 2: [0.12, 0.41], 3: [0.44, 0.56], 4: [0.75, 0.38], 5: [0.88, 0.49], 6: [0.58, 0.78] },
   3: { 1: [0.67, 0.20], 2: [0.64, 0.41], 3: [0.59, 0.62], 4: [0.91, 0.58] },
 };
-/** Vị trí nhân vật đồng hành thứ hai (mặc định + dự phòng nếu trùng vị trí nhân vật dẫn đường) */
-const PART_GUEST_SPOT: Record<number, { primary: [number, number]; alt: [number, number] }> = {
-  1: { primary: [0.16, 0.60], alt: [0.75, 0.24] },
-  2: { primary: [0.18, 0.71], alt: [0.85, 0.13] },
-  3: { primary: [0.28, 0.71], alt: [0.74, 0.29] },
-};
 const clamp01 = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 /** Vị trí Rồng Con trên vạch của từng phần (tỉ lệ 0..1 độ dài vạch) – nhớ trong phiên của trang */
 const SUU_POS: Record<number, number> = {};
@@ -138,7 +111,9 @@ const PathPart: React.FC<{
   onPick: (st: StageBrief) => void; onChest: (box: SagaChest) => void; onLayoutPart?: (y: number, h: number) => void;
   /** Phần bản đồ đang nhận phím mũi tên (trang có ba phần) và báo khi em bấm vào phần này */
   active?: boolean; onActivate?: () => void;
-}> = ({ no, camp: given, view, loading, error, onRetry, currentId, selectedId = null, onPick, onChest, onLayoutPart, active = false, onActivate }) => {
+  /** Bậc danh hiệu em đã đạt (0 = Học trò … 4 = Trạng nguyên, lib/scholar-rank.ts) – quyết định nhân vật Khoa bảng nào đã hiện trên bản đồ */
+  rankLevel?: number;
+}> = ({ no, camp: given, view, loading, error, onRetry, currentId, selectedId = null, onPick, onChest, onLayoutPart, active = false, onActivate, rankLevel = 0 }) => {
   const toast = useToast();
   const still = useReduceMotion();
   const tone = TONE[no];
@@ -219,17 +194,8 @@ const PathPart: React.FC<{
   }, [view, mapW, mapH, no]);
 
   const curIdx = stages.findIndex((it) => it.st.id === currentId);
-  const guideStage = curIdx >= 0 ? stages[curIdx] : (stages.find((it) => it.st.state !== 'locked') ?? stages[0] ?? null);
-  const guidePos = guideStage ? { x: guideStage.chibi[0], y: guideStage.chibi[1] } : null;
-  const guestCfg = PART_GUEST_SPOT[no] ?? PART_GUEST_SPOT[1];
-  const guestRaw = useMemo(() => {
-    if (!mapW || stages.length === 0) return null;
-    const p: [number, number] = [guestCfg.primary[0] * mapW, guestCfg.primary[1] * mapH];
-    const a: [number, number] = [guestCfg.alt[0] * mapW, guestCfg.alt[1] * mapH];
-    const tooClose = guidePos ? Math.hypot(p[0] - guidePos.x, p[1] - guidePos.y) < chibiW * 1.45 : false;
-    const [gx, gy] = tooClose ? a : p;
-    return { x: gx, y: gy };
-  }, [mapW, mapH, stages.length, guestCfg, guidePos, chibiW]);
+  // nhân vật Khoa bảng em đã nhận, đứng trên bản đồ phần này (chưa đạt bậc thì chưa hiện)
+  const ranksHere = RANK_ON_MAP.filter((r) => r.part === no && r.level <= rankLevel);
 
 
   // ---------------------------------------------------------------- Rồng Con đi theo vạch trắng (30/11/2026, người dùng chọn "tự điều khiển";
@@ -370,8 +336,6 @@ const PathPart: React.FC<{
     top: Math.max(24, Math.min(mapH - hBox - 6, pt.y - hBox / 2)),
   });
 
-  const guideArt = PART_GUIDE_ART[no] ?? PART_GUIDE_ART[1];
-  const guestArt = PART_GUEST_ART[no] ?? PART_GUEST_ART[1];
   const mapCanvas = (
     <View style={{ width: mapW, height: mapH, position: 'relative', overflow: 'hidden' }}>
       <Image source={art.src} style={{ width: mapW, height: mapH }} resizeMode="cover" accessibilityLabel={`Bản đồ chiến dịch ${camp.title} (${tone.years})`} />
@@ -385,36 +349,21 @@ const PathPart: React.FC<{
           ))}
         </Svg>
       ) : null}
-      {guestRaw ? (() => {
-        const gh = Math.round(chibiH * 0.94);
-        const gw = Math.round(chibiW * 0.94);
-        const pos = chibiBox(guestRaw, gw, gh);
+      {ranksHere.map((r) => {
+        const pos = chibiBox({ x: r.at[0] * mapW, y: r.at[1] * mapH }, chibiW, chibiH);
         return (
-          <View pointerEvents="none" style={{ position: 'absolute', zIndex: 3, width: gw, height: gh, alignItems: 'center', justifyContent: 'flex-end', ...pos }}>
-            <View style={{ position: 'absolute', bottom: 2, width: gw * 0.72, height: 12, borderRadius: 999, backgroundColor: 'rgba(26,16,6,0.34)' }} />
-            <Image source={guestArt.src} style={{ width: gw, height: gh }} resizeMode="contain" accessibilityLabel={guestArt.label} />
-          </View>
-        );
-      })() : null}
-      {(PART_EXTRA_ART[no] ?? []).map((ex, i) => {
-        const eh = Math.round(chibiH * 0.9), ew = Math.round(chibiW * 0.9);
-        const pos = chibiBox({ x: ex.at[0] * mapW, y: ex.at[1] * mapH }, ew, eh);
-        return (
-          <View key={`rank-${i}`} pointerEvents="none" testID={`path-rank-${no}-${i + 1}`} style={{ position: 'absolute', zIndex: 3, width: ew, height: eh, alignItems: 'center', justifyContent: 'flex-end', ...pos }}>
-            <View style={{ position: 'absolute', bottom: 2, width: ew * 0.72, height: 12, borderRadius: 999, backgroundColor: 'rgba(26,16,6,0.34)' }} />
-            <Image source={ex.src} style={{ width: ew, height: eh }} resizeMode="contain" accessibilityLabel={ex.label} />
+          <View key={r.key} pointerEvents="none" testID={`path-rank-${r.key}`} accessible accessibilityLabel={`${r.name} – em đã nhận khi ${r.when}`}
+            style={{ position: 'absolute', zIndex: 4, width: chibiW, height: chibiH, alignItems: 'center', justifyContent: 'flex-end', ...pos }}>
+            <View style={{ position: 'absolute', bottom: 2, width: chibiW * 0.74, height: 13, borderRadius: 999, backgroundColor: 'rgba(26,16,6,0.38)' }} />
+            <Image source={r.src} style={{ width: chibiW, height: chibiH }} resizeMode="contain" accessibilityLabel={r.name} />
+            <View style={{ position: 'absolute', bottom: -12, left: -40, right: -40, alignItems: 'center' }}>
+              <View style={{ backgroundColor: 'rgba(255,252,244,0.96)', borderRadius: 10, borderWidth: 2, borderColor: '#b8860b', paddingHorizontal: 7, paddingVertical: 1 }}>
+                <Txt f="heavy" size={11} color={S.ink} numberOfLines={1}>{r.name}</Txt>
+              </View>
+            </View>
           </View>
         );
       })}
-      {guidePos ? (() => {
-        const pos = chibiBox(guidePos, chibiW, chibiH);
-        return (
-          <View pointerEvents="none" testID="path-guide" style={{ position: 'absolute', zIndex: 4, width: chibiW, height: chibiH, alignItems: 'center', justifyContent: 'flex-end', ...pos }}>
-            <View style={{ position: 'absolute', bottom: 2, width: chibiW * 0.74, height: 13, borderRadius: 999, backgroundColor: 'rgba(26,16,6,0.38)' }} />
-            <Image source={guideArt.src} style={{ width: chibiW, height: chibiH }} resizeMode="contain" accessibilityLabel={guideArt.label} />
-          </View>
-        );
-      })() : null}
       {chests.map((it) => {
         const box = it.box;
         const ready = box.state === 'ready';
@@ -573,7 +522,8 @@ export const HomeScreen: React.FC<{ session: Session; nav: SagaNav; loading: boo
         {parts.map((p, i) => (
           <PathPart key={i + 1} no={i + 1} camp={home.campaigns.find((x) => x.campaign_no === i + 1) ?? null} view={p.data} loading={p.loading} error={p.error} onRetry={p.reload}
             currentId={next && next.campaign_no === i + 1 ? next.stage_id : null} selectedId={sheet?.id ?? null}
-            onPick={(st) => setSheet({ id: st.id, no: i + 1 })} onChest={(box) => onChest(box, i + 1)} active={activeNo === i + 1} onActivate={() => setActiveNo(i + 1)} />
+            onPick={(st) => setSheet({ id: st.id, no: i + 1 })} onChest={(box) => onChest(box, i + 1)} active={activeNo === i + 1} onActivate={() => setActiveNo(i + 1)}
+            rankLevel={scholarRank(home.campaigns).level} />
         ))}
       </View>
       <BlockCard pad={18} color="#cfe6c4" bg={S.greenSoft} style={{ gap: 12 }}>
@@ -691,7 +641,8 @@ export const CampaignScreen: React.FC<{ session: Session; nav: SagaNav; no: numb
       {parts.map((p, i) => (
         <PathPart key={i + 1} no={i + 1} camp={nav.home?.campaigns.find((x) => x.campaign_no === i + 1) ?? null} view={p.data} loading={p.loading} error={p.error} onRetry={p.reload}
           currentId={next && next.campaign_no === i + 1 ? next.stage_id : null} selectedId={open} onPick={pick} onChest={(box) => onChest(box, i + 1)}
-          onLayoutPart={(y, h) => onLayoutPart(i + 1, y, h)} active={activeNo === i + 1} onActivate={() => setActiveNo(i + 1)} />
+          onLayoutPart={(y, h) => onLayoutPart(i + 1, y, h)} active={activeNo === i + 1} onActivate={() => setActiveNo(i + 1)}
+          rankLevel={scholarRank(nav.home?.campaigns).level} />
       ))}
       {open !== null ? <StageSheet session={session} nav={nav} stageId={open} campaignNo={openNo} /> : null}
       {opening ? (
