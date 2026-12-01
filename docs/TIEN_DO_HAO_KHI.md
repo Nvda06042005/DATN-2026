@@ -1703,3 +1703,7 @@ Người dùng gửi ảnh trang chủ đang chạy (khung đầu ảnh chiến 
 ## Người kể chuyện Quân lệnh là Rồng Con (01/12/2026)
 
 - 01/12/2026 (người dùng gửi ảnh lời chào ở bước Quân lệnh: "đổi thành con rồng"): người kể chuyện của bước Quân lệnh là **Rồng Con** (ảnh `rong-con-vui.png` – `RONG_CON_ART` trong `SagaOrder.tsx`, tên "RỒNG CON", nút "Nghe Rồng Con kể", Rồng Con cầm cần câu ở cảnh câu cá), cùng nhân vật em điều khiển trên bản đồ; lời chào / dòng ghi chú phần sáng tạo của 13 câu chuyện đổi ở migration 094 ("Xin chào! Tớ là Rồng Con, linh vật của Đông A…"), lời chào dự phòng của máy chủ (`storyView`) cũng vậy. Không còn nhân vật Sửu Nhi trên giao diện.
+
+## Địa danh chỉ ghi tên cũ (01/12/2026)
+
+- 01/12/2026 (người dùng: "bỏ thuộc gì đi và bỏ luôn sáp nhập, vẫn để giống tên cũ 'Bình Lệ Nguyên'; kiểm tra coi nào giống vậy nữa thì làm tương tự"): địa danh chỉ ghi **tên cũ**, bỏ chú thích tỉnh / huyện hiện nay trong ngoặc. Cơ sở dữ liệu (migration 095): tên địa điểm 5 chặng, thẻ / câu chuyện / tổng kết / nguồn của 11 chặng, 2 lời giải thích câu hỏi. Frontend: `constants/heroes.ts` (quê quán 7 nhân vật), `lib/personalized-roadmap.ts` (3 mốc lộ trình AI), `lib/topdown-chapters.ts` (22 tên địa điểm các chương Nhập vai). Giữ "(Thăng Long)" (tên kinh đô cũ) và chú thích địa danh nước ngoài ("Đại Lý (vùng Vân Nam ngày nay)", "Kyiv nay thuộc Ukraine"). Kiểm thử: `saga.spec` (tên địa điểm + câu chuyện 13 chặng), `student-nav` (3 tệp frontend).

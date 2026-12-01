@@ -548,3 +548,11 @@ test('30/11/2026: vòng chặng mới – Sửu Nhi tự điều khiển trên v
   for (const id of ['summary-banner', 'summary-points', 'summary-compare']) assert.ok(learn.includes(`testID="${id}"`), id);
   assert.match(learn, /BƯỚC 5\/5 · SỬ QUAN TỔNG KẾT/);
 });
+
+test('01/12/2026: địa danh chỉ giữ tên cũ – không chú thích tỉnh / huyện hiện nay ("(nay thuộc …)", "(Hưng Yên)"…) vì sáp nhập 2025 làm các chú thích này dễ sai', () => {
+  const modernNote = /\((?:nay |ngày nay|hiện nay)|\([^()'\n]*(?:Vĩnh Phúc|Hưng Yên|Hải Dương|Hải Phòng|Quảng Ninh|Thái Bình|Nam Định|Ninh Bình|Hà Nội|Lạng Sơn|Phú Thọ|Yên Bái|Thanh Hóa|Thường Tín|Khoái Châu|Móng Cái)[^()'\n]*\)/;
+  for (const f of [['constants', 'heroes.ts'], ['lib', 'personalized-roadmap.ts'], ['lib', 'topdown-chapters.ts']]) assert.doesNotMatch(read(...f), modernNote, f.join('/'));
+  // tên cũ vẫn còn
+  assert.match(read('constants', 'heroes.ts'), /origin: 'Làng Phù Ủng',/);
+  assert.match(read('lib', 'topdown-chapters.ts'), /place: 'Cửa Hàm Tử',/);
+});

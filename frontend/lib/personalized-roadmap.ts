@@ -122,9 +122,9 @@ const INTRO_GUIDES: Record<PillarKey, RoadmapReadingGuide> = {
     sgkRef: 'SGK Lịch sử 7 (KNTT) - Bài 15, tr. 54–55 & ĐVSKTT Quyển V',
     overview: [
       'Tháng 1/1258, 3 vạn kị binh Mông Cổ do Ngột Lương Hợp Thai chỉ huy tràn vào Đại Việt theo đường sông Thao.',
-      'Vua Trần Thái Tông và Thái sư Trần Thủ Độ trực tiếp chỉ huy chặn giặc tại Bình Lệ Nguyên (Vĩnh Phúc), sau đó chủ động rút lui để bảo toàn lực lượng.',
+      'Vua Trần Thái Tông và Thái sư Trần Thủ Độ trực tiếp chỉ huy chặn giặc tại Bình Lệ Nguyên, sau đó chủ động rút lui để bảo toàn lực lượng.',
       'Triều đình thực hiện kế sách “Vườn không nhà trống” tại Thăng Long khiến quân Mông Cổ rơi vào cảnh thiếu lương thảo trầm trọng sau chưa đầy nửa tháng.',
-      'Ngày 29/1/1258, quân Trần mở cuộc phản công quyết định tại Đông Bộ Đầu (bến sông Hồng, Hà Nội), quét sạch quân xâm lược khỏi bờ cõi.',
+      'Ngày 29/1/1258, quân Trần mở cuộc phản công quyết định tại Đông Bộ Đầu, quét sạch quân xâm lược khỏi bờ cõi.',
     ],
     tactics: [
       'Ghi nhớ chuỗi 3 địa danh theo đúng trình tự thời gian: Bình Lệ Nguyên (chặn giặc) → Thăng Long (Vườn không nhà trống) → Đông Bộ Đầu (phản công thắng lợi).',
@@ -162,7 +162,7 @@ const INTRO_GUIDES: Record<PillarKey, RoadmapReadingGuide> = {
     sgkRef: 'SGK Lịch sử 7 (KNTT) - Bài 15, tr. 57–58 & ĐVSKTT Quyển V',
     overview: [
       'Cuối năm 1287, quân Nguyên xâm lược lần 3 kèm đoàn thuyền lương 70 vạn thạch của Trương Văn Hổ nhằm khắc phục điểm yếu thiếu lương ở 2 lần trước.',
-      'Tháng 2/1288, Nhân Huệ vương Trần Khánh Dư phục kích tiêu diệt đoàn thuyền lương giặc tại Vân Đồn (Quảng Ninh), bẻ gãy hoàn toàn hậu cần của Thoát Hoan.',
+      'Tháng 2/1288, Nhân Huệ vương Trần Khánh Dư phục kích tiêu diệt đoàn thuyền lương giặc tại Vân Đồn, bẻ gãy hoàn toàn hậu cần của Thoát Hoan.',
       'Tháng 4/1288, Trần Quốc Tuấn bố trí trận địa cọc ngầm trên sông Bạch Đằng, lợi dụng thủy triều lên xuống nhử thủy quân Ô Mã Nhi vào bẫy, bắt sống Ô Mã Nhi và Phàn Tiếp.',
     ],
     tactics: [

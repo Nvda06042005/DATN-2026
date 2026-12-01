@@ -314,7 +314,7 @@ export const HERO_PROFILE: Record<string, { years: string; rank: string; origin:
   tran_thai_tong: {
     years: '1218 – 1277',
     rank: 'Hoàng đế Đại Việt (1226 – 1258), sau là Thái thượng hoàng',
-    origin: 'Hương Tức Mặc, phủ Thiên Trường (Nam Định)',
+    origin: 'Hương Tức Mặc, phủ Thiên Trường',
     wars: 'Lần 1 (1258), trực tiếp lãnh đạo',
     summary: 'Tên thật Trần Cảnh, vị hoàng đế đầu tiên của nhà Trần. Năm 1258 ông thân chinh chống quân Mông Cổ: thất lợi ở Bình Lệ Nguyên, rút lui giữ lực lượng rồi phản công thắng ở Đông Bộ Đầu.',
     deeds: [
@@ -338,7 +338,7 @@ export const HERO_PROFILE: Record<string, { years: string; rank: string; origin:
   le_phu_tran: {
     years: 'Sử không ghi năm sinh, năm mất',
     rank: 'Ngự sử đại phu, Bảo Văn hầu; sau là Thủy quân đại tướng quân',
-    origin: 'Người Ái Châu (Thanh Hóa); có ý kiến cho là dòng dõi Lê Đại Hành',
+    origin: 'Người Ái Châu; có ý kiến cho là dòng dõi Lê Đại Hành',
     wars: 'Lần 1 (1258)',
     summary: 'Danh tướng ba đời vua Thái Tông, Thánh Tông, Nhân Tông, tên khác là Lê Tần. Ở Bình Lệ Nguyên (1258), khi quân Trần núng thế, ông một ngựa xông pha, can vua tạm lánh giặc và lấy ván thuyền che tên cho vua.',
     deeds: [
@@ -398,7 +398,7 @@ export const HERO_PROFILE: Record<string, { years: string; rank: string; origin:
   tran_binh_trong: {
     years: '1259 – 1285',
     rank: 'Bảo Nghĩa hầu; truy phong Bảo Nghĩa vương',
-    origin: 'Sinh ở xã Bảo Thái (nay thuộc Ninh Bình); dòng dõi Lê Hoàn',
+    origin: 'Sinh ở xã Bảo Thái; dòng dõi Lê Hoàn',
     wars: 'Lần 2 (1285)',
     summary: 'Danh tướng được giao giữ vùng Đà Mạc – Thiên Mạc để chặn quân Nguyên truy đuổi hai vua Trần. Bị bắt, ông không chịu khuất phục: “Ta thà làm quỷ nước Nam, chứ không thèm làm vương đất Bắc!”',
     deeds: [
@@ -414,7 +414,7 @@ export const HERO_PROFILE: Record<string, { years: string; rank: string; origin:
     wars: 'Lần 2 (1285) và lần 3 (1287 – 1288)',
     summary: 'Hoàng tử hiếu học, thông thạo tiếng Tống, tiếng Chiêm Thành và am hiểu các nước láng giềng. Năm 1285 ông đón đánh quân Nguyên ở Hàm Tử; năm 1287 – 1288 chỉ huy quân giữ mặt trận phía Việt Trì.',
     deeds: [
-      'Rút quân an toàn khỏi trại Thu Vật (Yên Bái) về Bạch Hạc, không để quân Nguyên chặn đầu (2/1285).',
+      'Rút quân an toàn khỏi trại Thu Vật về Bạch Hạc, không để quân Nguyên chặn đầu (2/1285).',
       'Năm 1285 bàn với Hưng Đạo vương rồi đón đánh quân Nguyên ở Hàm Tử, đưa cả người Tống cũ vào đội hình.',
       'Theo Nguyên sử, năm 1287 – 1288 chỉ huy 4 vạn quân ở cửa Mộc Ngột (Việt Trì), giao chiến với cánh quân Vân Nam.',
     ],
@@ -434,7 +434,7 @@ export const HERO_PROFILE: Record<string, { years: string; rank: string; origin:
   tran_khanh_du: {
     years: '1240 – 1339 (năm sinh còn nghi vấn)',
     rank: 'Nhân Huệ vương; Phó đô tướng quân trấn giữ Vân Đồn',
-    origin: 'Quê Chí Linh (Hải Dương); cháu nội Trần Thủ Độ',
+    origin: 'Quê Chí Linh; cháu nội Trần Thủ Độ',
     wars: 'Lần 2 và lần 3, nổi bật ở Vân Đồn (1287 – 1288)',
     summary: 'Tướng tài nhiều thăng trầm: từng bị tước hết quan tước, phải về Chí Linh bán than. Vua Nhân Tông gặp ông ở bến Bình Than, tha tội và phục chức; cuối năm 1287 ông tập kích đoàn thuyền lương của Trương Văn Hổ ở Vân Đồn.',
     deeds: [
@@ -446,7 +446,7 @@ export const HERO_PROFILE: Record<string, { years: string; rank: string; origin:
   yet_kieu: {
     years: '1242 – 1303',
     rank: 'Đô soái thủy quân, tước Hầu; gia tướng của Hưng Đạo Vương',
-    origin: 'Tên thật Phạm Hữu Thế, quê làng Hạ Bì (nay thuộc Hải Phòng)',
+    origin: 'Tên thật Phạm Hữu Thế, quê làng Hạ Bì',
     wars: 'Lần 2 và lần 3',
     summary: 'Gia thần trung thành của Hưng Đạo Vương, nổi tiếng bơi lặn giỏi. Toàn thư chép ông giữ thuyền ở bãi Tân chờ chủ tướng; dân gian kể ông lặn xuống đục thủng thuyền giặc trong đêm.',
     deeds: [
@@ -458,7 +458,7 @@ export const HERO_PROFILE: Record<string, { years: string; rank: string; origin:
   pham_ngu_lao: {
     years: '1255 – 1320',
     rank: 'Điện súy Thượng tướng quân, Quan nội hầu',
-    origin: 'Làng Phù Ủng (nay thuộc Hưng Yên)',
+    origin: 'Làng Phù Ủng',
     wars: 'Lần 2 (1285) và lần 3 (1287 – 1288)',
     summary: 'Giai thoại kể ông ngồi đan sọt, mải nghĩ việc binh đến nỗi bị giáo đâm vào đùi cũng không hay nên được Hưng Đạo Vương trọng dụng. Ông lập công trong cả hai cuộc kháng chiến chống Nguyên và để lại bài thơ “Thuật hoài”.',
     deeds: [

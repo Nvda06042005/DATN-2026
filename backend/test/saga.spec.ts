@@ -266,8 +266,13 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     const full: Array<[string, number]> = [['vuon-khong-nha-trong', 7], ['dong-bo-dau', 6], ['binh-than', 8], ['dien-hong', 7], ['rut-lui-1285', 8], ['ham-tu', 7],
       ['chuong-duong', 7], ['tay-ket', 7], ['chuan-bi-1287', 7], ['van-don', 7], ['van-kiep-1288', 8], ['bach-dang', 8]];
     const texts: Record<string, string> = {};
+    // 095 (01/12/2026): tên địa điểm chỉ giữ tên cũ, không chú thích tỉnh / huyện hiện nay ("(nay thuộc …)", "(Hưng Yên)"…); giữ "(Thăng Long)"
+    expect(d0.place).toBe('Bình Lệ Nguyên');
+    const modernNote = /\((?:nay |ngày nay|hiện nay)|\([^()]*(?:Vĩnh Phúc|Hưng Yên|Hải Dương|Quảng Ninh|Thái Bình|Nam Định|Ninh Bình|Lạng Sơn|Phú Thọ|Yên Bái|Thường Tín|Khoái Châu|Hà Nội)[^()]*\)/;
     for (const [code, n] of full) {
-      const st = (await api('GET', `/api/saga/stages/${stageId[code]}`)).body.quan_lenh.story;
+      const body = (await api('GET', `/api/saga/stages/${stageId[code]}`)).body;
+      const st = body.quan_lenh.story;
+      expect([code, modernNote.test(`${body.place} ${JSON.stringify(st)}`)]).toEqual([code, false]);
       expect([code, st.fallback, st.pages.length, /PDF|pdf/.test(st.source), /Sửu Nhi/.test(`${st.greeting} ${st.fiction}`), /Rồng Con/.test(st.greeting)]).toEqual([code, false, n, false, false, true]);
       texts[code] = st.pages.map((x: any) => x.text).join(' ');
     }
