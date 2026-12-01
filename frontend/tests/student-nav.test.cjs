@@ -556,3 +556,11 @@ test('01/12/2026: địa danh chỉ giữ tên cũ – không chú thích tỉnh
   assert.match(read('constants', 'heroes.ts'), /origin: 'Làng Phù Ủng',/);
   assert.match(read('lib', 'topdown-chapters.ts'), /place: 'Cửa Hàm Tử',/);
 });
+
+test('01/12/2026: ngày tháng lộ trình gợi ý khớp thẻ chặng và Wikipedia – Đông Bộ Đầu nửa đêm 28/1/1258, Vân Đồn cuối 12/1287 – đầu 1/1288', () => {
+  const r = read('lib', 'personalized-roadmap.ts');
+  assert.match(r, /'Nửa đêm 28\/1\/1258, quân Trần mở cuộc phản công quyết định tại Đông Bộ Đầu/);
+  assert.match(r, /'Cuối tháng 12\/1287 – đầu tháng 1\/1288, Nhân Huệ vương Trần Khánh Dư phục kích tiêu diệt đoàn thuyền lương giặc tại Vân Đồn/);
+  assert.doesNotMatch(r, /29\/1\/1258/);
+  assert.doesNotMatch(r, /Tháng 2\/1288, Nhân Huệ vương/);
+});
