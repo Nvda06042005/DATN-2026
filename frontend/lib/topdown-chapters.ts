@@ -371,7 +371,7 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
     stageCodes: ['vuon-khong-nha-trong'],
     title: 'Chương 2: Cầu Phù Lỗ & Vườn Không Nhà Trống',
     shortTitle: 'Phù Lỗ – Thăng Long',
-    dateLabel: '18 – 27/1/1258',
+    dateLabel: '18 – 28/1/1258',
     place: 'Cầu Phù Lỗ (sông Cà Lồ) & Kinh thành Thăng Long',
     theme: 'thang-long-phu-lo',
     gameplayMode: 'thanh-da',
@@ -476,7 +476,7 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
     handbook: {
       chapter: 2,
       title: 'Cầu Phù Lỗ, Vườn Không Nhà Trống & Khí Phách Trần Thủ Độ',
-      dateLabel: '18 – 27/1/1258',
+      dateLabel: '18 – 28/1/1258',
       place: 'Cầu Phù Lỗ (sông Cà Lồ), Thăng Long & Sông Thiên Mạc',
       summary: 'Quân Trần phá cầu Phù Lỗ lập phòng tuyến bờ nam; Phú Lương hầu hy sinh chặn địch giúp đại quân lui an toàn về Thiên Mạc. Bà Linh Từ tổ chức sơ tán hoàng gia, lo lương thảo binh khí. Thăng Long trở thành vườn không nhà trống khiến quân Mông Cổ cạn lương. Khi Trần Nhật Hạo viết "nhập Tống", Thái sư Trần Thủ Độ khẳng khái giữ vững ý chí kháng chiến.',
       keyFacts: [

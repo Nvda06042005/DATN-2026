@@ -175,8 +175,8 @@ export const PHASE_REAL: Record<string, { title: string; date: string; text: str
   },
   m1p3: {
     title: 'Đông Bộ Đầu',
-    date: 'Đêm 28/1/1258',
-    text: 'Nửa đêm, vua Trần Thái Tông cùng Thái tử Trần Hoảng ngự lâu thuyền ngược sông, bất ngờ đánh vào quân Mông Cổ đang chủ quan. Giặc thua to, bỏ Thăng Long tháo chạy về Vân Nam; trên đường rút, chúng bị chủ trại Quy Hóa là Hà Bổng tập kích dữ dội.',
+    date: '29/1/1258',
+    text: 'Ngày 24 tháng Chạp năm Đinh Tỵ, vua Trần Thái Tông cùng Thái tử Trần Hoảng ngự lâu thuyền ngược sông, bất ngờ đánh vào quân Mông Cổ đang chủ quan. Giặc thua to, bỏ Thăng Long tháo chạy về Vân Nam; trên đường rút, chúng bị chủ trại Quy Hóa là Hà Bổng tập kích dữ dội.',
   },
   m2p1: {
     title: 'Bãi Đà Mạc: chặn giặc cho triều đình rút',

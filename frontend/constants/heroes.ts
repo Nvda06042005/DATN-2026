@@ -319,7 +319,7 @@ export const HERO_PROFILE: Record<string, { years: string; rank: string; origin:
     summary: 'Tên thật Trần Cảnh, vị hoàng đế đầu tiên của nhà Trần. Năm 1258 ông thân chinh chống quân Mông Cổ: thất lợi ở Bình Lệ Nguyên, rút lui giữ lực lượng rồi phản công thắng ở Đông Bộ Đầu.',
     deeds: [
       'Thân chinh đón đánh quân Mông Cổ ở Bình Lệ Nguyên (17/1/1258), thất lợi nhưng lui quân bảo toàn lực lượng.',
-      'Đêm 28/1/1258 cùng Thái tử Trần Hoảng ngự lâu thuyền đánh vào Đông Bộ Đầu, buộc giặc bỏ Thăng Long.',
+      'Ngày 24 tháng Chạp (29/1/1258) cùng Thái tử Trần Hoảng ngự lâu thuyền đánh vào Đông Bộ Đầu, buộc giặc bỏ Thăng Long.',
       'Cùng Trần Thủ Độ cải tổ luật pháp, hành chính; là thiền sư, tác giả Khóa hư lục.',
     ],
   },

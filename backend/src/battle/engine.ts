@@ -241,7 +241,7 @@ export function normalizeMinigame(kind: MiniKind, raw: unknown): MatchParams | T
     const items = itemsRaw.map((it: unknown, i: number) => {
       if (!isObj(it)) return bad(`Sự kiện ${i + 1}: không hợp lệ`);
       const key = Number(it.key);
-      if (!Number.isFinite(key)) bad(`Sự kiện ${i + 1}: thiếu mốc sắp xếp (key, ví dụ 12580128 cho 28/1/1258)`);
+      if (!Number.isFinite(key)) bad(`Sự kiện ${i + 1}: thiếu mốc sắp xếp (key, ví dụ 12580129 cho 29/1/1258)`);
       return { id: typeof it.id === 'string' && ID.test(it.id) ? it.id : `e${i + 1}`, text: text(it.text, `Sự kiện ${i + 1} – nội dung`, 120), key, when: text(it.when, `Sự kiện ${i + 1} – thời gian hiển thị sau khi trả lời`, 40, false) };
     });
     ids(items, 'Các sự kiện');

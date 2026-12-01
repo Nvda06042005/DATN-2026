@@ -277,6 +277,14 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
       texts[code] = st.pages.map((x: any) => x.text).join(' ');
     }
     expect(await sql(s.url, "SELECT code FROM hk_saga_stages WHERE status = 'published' AND NOT content ? 'story'")).toEqual([]);
+    // 096 (01/12/2026): ngày Đông Bộ Đầu theo Toàn thư (24 tháng Chạp năm Đinh Tỵ = 29/1/1258), giống Tiểu Tướng; không còn "28/1/1258"
+    expect(texts['dong-bo-dau']).toMatch(/Ngày 24 tháng Chạp năm Đinh Tỵ \(29 tháng 1 năm 1258\), vua Trần Thái Tông/);
+    expect(await sql(s.url, "SELECT code, date_label FROM hk_saga_stages WHERE code IN ('dong-bo-dau', 'vuon-khong-nha-trong') ORDER BY code"))
+      .toEqual([{ code: 'dong-bo-dau', date_label: '29/1/1258' }, { code: 'vuon-khong-nha-trong', date_label: '18 – 28/1/1258' }]);
+    expect(await sql(s.url, `SELECT 'x' FROM hk_saga_stages WHERE concat(summary, content::text) ~ '28/1/1258|28 tháng 1 năm 1258'
+      UNION ALL SELECT 'x' FROM hk_saga_items WHERE concat(data::text, explanation) ~ '28/1/1258'
+      UNION ALL SELECT 'x' FROM hk_scenarios WHERE content::text ~ '28/1/1258' UNION ALL SELECT 'x' FROM hk_minigames WHERE params::text ~ '28/1/1258|12580128'
+      UNION ALL SELECT 'x' FROM hist_battles WHERE course ~ '28/1/1258'`)).toEqual([]);
     // 093: chỗ sách tranh ghi khác thì theo thẻ Binh thư / sử liệu
     expect(texts['rut-lui-1285']).toMatch(/Ta thà làm ma nước Nam/);
     expect(texts['rut-lui-1285']).toMatch(/bãi Đà Mạc/);

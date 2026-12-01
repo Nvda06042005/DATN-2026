@@ -124,7 +124,7 @@ const INTRO_GUIDES: Record<PillarKey, RoadmapReadingGuide> = {
       'Tháng 1/1258, 3 vạn kị binh Mông Cổ do Ngột Lương Hợp Thai chỉ huy tràn vào Đại Việt theo đường sông Thao.',
       'Vua Trần Thái Tông và Thái sư Trần Thủ Độ trực tiếp chỉ huy chặn giặc tại Bình Lệ Nguyên, sau đó chủ động rút lui để bảo toàn lực lượng.',
       'Triều đình thực hiện kế sách “Vườn không nhà trống” tại Thăng Long khiến quân Mông Cổ rơi vào cảnh thiếu lương thảo trầm trọng sau chưa đầy nửa tháng.',
-      'Nửa đêm 28/1/1258, quân Trần mở cuộc phản công quyết định tại Đông Bộ Đầu, quét sạch quân xâm lược khỏi bờ cõi.',
+      'Ngày 29/1/1258, quân Trần mở cuộc phản công quyết định tại Đông Bộ Đầu, quét sạch quân xâm lược khỏi bờ cõi.',
     ],
     tactics: [
       'Ghi nhớ chuỗi 3 địa danh theo đúng trình tự thời gian: Bình Lệ Nguyên (chặn giặc) → Thăng Long (Vườn không nhà trống) → Đông Bộ Đầu (phản công thắng lợi).',
