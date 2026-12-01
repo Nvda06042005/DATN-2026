@@ -1,9 +1,10 @@
 /**
  * Bước 1/5 · Quân lệnh (30/11/2026, theo yêu cầu người dùng):
- *   Sửu Nhi chào ("Xin chào!") → kể "nguồn gốc" từng trang kèm tranh của website (máy chủ gửi câu chuyện của chặng) → học sinh bấm nhận quân lệnh
+ *   Rồng Con chào ("Xin chào!") → kể "nguồn gốc" từng trang kèm tranh của website (máy chủ gửi câu chuyện của chặng) → học sinh bấm nhận quân lệnh
  *   → nối tiếp ngay trò câu cá: 3 lượt, lượt nào cũng dính, máy chủ chọn 3 gợi ý khác nhau (vật phẩm hỗ trợ học tập của Cửa hàng) vào túi riêng của chặng,
  *   dùng trong Hội đồng quân sự → sang bước 2 Học thẻ.
- * Sửu Nhi dùng ảnh chibi cậu học trò áo nâu có sẵn (người dùng chọn). Phần câu cá chỉ là hiệu ứng: kết quả do máy chủ quyết định khi giật cần.
+ * Người kể chuyện là Rồng Con – linh vật Đông A, cùng nhân vật em điều khiển trên bản đồ (01/12/2026, người dùng gửi ảnh: "đổi thành con rồng";
+ * trước đó là cậu bé Sửu Nhi). Phần câu cá chỉ là hiệu ứng: kết quả do máy chủ quyết định khi giật cần.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, View, type ImageSourcePropType } from 'react-native';
@@ -15,7 +16,7 @@ import type { Session } from '@/components/auth';
 import { Flash, LoadState, SagaHeader, SagaPage, useFlash, useKeys, useLoad, type SagaNav } from '@/components/portal/SagaKit';
 import { BlockCard, GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { HALL_ART } from '@/components/portal/HallMedia';
-import { SHOP_ITEM_ART } from '@/components/portal/StudentPackMedia';
+import { AVATAR_ART, SHOP_ITEM_ART } from '@/components/portal/StudentPackMedia';
 import { InfoNote, Txt } from '@/components/ui';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { play } from '@/lib/saga-sound';
@@ -23,8 +24,8 @@ import type { FishItem, FishResult, StageDetail } from '@/types/saga';
 
 type StageProps = { session: Session; nav: SagaNav; stageId: number; campaignNo: number };
 
-/** Sửu Nhi: ảnh chibi cậu học trò áo nâu có sẵn của website */
-export const SUU_NHI_ART: ImageSourcePropType = HALL_ART.chibiHocTroNam;
+/** Rồng Con: ảnh có sẵn của bộ ảnh học sinh (vuông, nền trong suốt) – cùng nhân vật đi trên bản đồ chiến dịch */
+export const RONG_CON_ART: ImageSourcePropType = AVATAR_ART['rong-con-vui'];
 
 /** Mã tranh của câu chuyện (content.story.pages[].art) → tranh của website */
 const STORY_ART: Record<string, ImageSourcePropType> = {
@@ -39,12 +40,12 @@ const PORTRAIT_ART = new Set(['tran-thu-do', 'vua-tran', 'tran-hung-dao', 'tran-
 
 type Phase = 'hello' | 'story' | 'order' | 'fish' | 'bag';
 
-/** Bong bóng lời Sửu Nhi cạnh ảnh chibi */
-const SuuNhiSays: React.FC<{ text: string; size?: number; testID?: string }> = ({ text, size = 108, testID }) => (
+/** Bong bóng lời Rồng Con cạnh ảnh */
+const RongConSays: React.FC<{ text: string; size?: number; testID?: string }> = ({ text, size = 108, testID }) => (
   <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }} testID={testID}>
-    <Image source={SUU_NHI_ART} style={{ width: Math.round(size * 0.62), height: size }} resizeMode="contain" accessibilityLabel="Sửu Nhi" />
+    <Image source={RONG_CON_ART} style={{ width: Math.round(size * 0.86), height: Math.round(size * 0.86) }} resizeMode="contain" accessibilityLabel="Rồng Con" />
     <View style={{ flex: 1, backgroundColor: S.white, borderRadius: 16, borderWidth: 2, borderColor: S.line2, padding: 12, marginBottom: 14 }}>
-      <Txt f="heavy" size={11.5} color={S.deep} style={{ letterSpacing: 1 }}>SỬU NHI</Txt>
+      <Txt f="heavy" size={11.5} color={S.deep} style={{ letterSpacing: 1 }}>RỒNG CON</Txt>
       <Txt size={15} color={S.ink} style={{ lineHeight: 22 }} accessibilityLiveRegion="polite">{text}</Txt>
     </View>
   </View>
@@ -65,14 +66,14 @@ const Pond: React.FC<{ width: number; cast: boolean; bite: boolean; still: boole
   }, [bob, cast, bite, still]);
   const waterTop = Math.round(h * 0.46);
   const floatX = Math.round(width * 0.66), floatY = waterTop + Math.round(h * 0.2);
-  const kidW = Math.round(h * 0.42), kidH = Math.round(h * 0.68);
+  const kidW = Math.round(h * 0.52), kidH = kidW; // ảnh Rồng Con vuông
   const kidLeft = Math.round(width * 0.06), kidTop = h - kidH - 6;
-  // tay Sửu Nhi (ảnh chibi có sẵn) ở khoảng 3/4 bề ngang và giữa thân
-  const hand = { x: kidLeft + Math.round(kidW * 0.78), y: kidTop + Math.round(kidH * 0.55) };
+  // chân trước của Rồng Con (giữa thân, ngang bụng) – cần câu vẽ dưới ảnh nên trông như rồng ôm cần
+  const hand = { x: kidLeft + Math.round(kidW * 0.56), y: kidTop + Math.round(kidH * 0.66) };
   const rodTip = { x: Math.round(Math.max(hand.x + 90, width * 0.44)), y: Math.round(h * 0.1) };
   return (
     <View style={{ width, height: h, borderRadius: 18, overflow: 'hidden', backgroundColor: '#cfe9f2' }} testID="fish-pond"
-      accessible accessibilityLabel={!cast ? 'Bờ sông, Sửu Nhi cầm cần câu' : bite ? 'Phao giật mạnh: cá đã cắn câu' : 'Phao câu đang nổi trên mặt nước'}>
+      accessible accessibilityLabel={!cast ? 'Bờ sông, Rồng Con cầm cần câu' : bite ? 'Phao giật mạnh: cá đã cắn câu' : 'Phao câu đang nổi trên mặt nước'}>
       <Svg width={width} height={h} style={{ position: 'absolute', left: 0, top: 0 }}>
         <Path d={`M0 ${waterTop - 30} Q ${width * 0.3} ${waterTop - 64} ${width * 0.55} ${waterTop - 34} T ${width} ${waterTop - 40} L ${width} ${waterTop} L 0 ${waterTop} Z`} fill="#8fbf7a" />
         <Path d={`M0 ${waterTop} L ${width} ${waterTop} L ${width} ${h} L 0 ${h} Z`} fill="#3f8fb0" />
@@ -92,7 +93,7 @@ const Pond: React.FC<{ width: number; cast: boolean; bite: boolean; still: boole
           <Svg width={16} height={26}><Circle cx={8} cy={8} r={7} fill="#d6281e" stroke="#ffffff" strokeWidth={2} /><Line x1={8} y1={15} x2={8} y2={25} stroke="#ffffff" strokeWidth={2} /></Svg>
         </Animated.View>
       ) : null}
-      <Image source={SUU_NHI_ART} style={{ position: 'absolute', left: kidLeft, top: kidTop, width: kidW, height: kidH }} resizeMode="contain" accessibilityLabel="Sửu Nhi đang câu cá" />
+      <Image source={RONG_CON_ART} style={{ position: 'absolute', left: kidLeft, top: kidTop, width: kidW, height: kidH }} resizeMode="contain" accessibilityLabel="Rồng Con đang câu cá" />
     </View>
   );
 };
@@ -215,8 +216,8 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
 
           {phase === 'hello' ? (
             <BlockCard pad={16} style={{ gap: 14 }} testID="order-hello">
-              <SuuNhiSays text={story.greeting} size={150} />
-              <GameButton title="Nghe Sửu Nhi kể" icon={BookOpen} size="lg" onPress={() => { setPage(0); setPhase('story'); play('tap'); }} style={{ alignSelf: 'stretch' }} testID="order-listen" />
+              <RongConSays text={story.greeting} size={150} />
+              <GameButton title="Nghe Rồng Con kể" icon={BookOpen} size="lg" onPress={() => { setPage(0); setPhase('story'); play('tap'); }} style={{ alignSelf: 'stretch' }} testID="order-listen" />
             </BlockCard>
           ) : null}
 
@@ -270,7 +271,7 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
                   <GameButton title="Bấm nhận quân lệnh" icon={Stamp} size="lg" onPress={accept} style={{ alignSelf: 'stretch' }} testID="order-accept" />
                 )}
               </View>
-              <SuuNhiSays text={stamped ? 'Tuân lệnh! Tớ ra bờ sông câu gợi ý cho Hội đồng quân sự đây – đi cùng tớ nhé!' : 'Đọc kỹ nhiệm vụ rồi bấm nhận lệnh nha!'} size={90} />
+              <RongConSays text={stamped ? 'Tuân lệnh! Tớ ra bờ sông câu gợi ý cho Hội đồng quân sự đây – đi cùng tớ nhé!' : 'Đọc kỹ nhiệm vụ rồi bấm nhận lệnh nha!'} size={90} />
             </BlockCard>
           ) : null}
 
@@ -289,7 +290,7 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
               <View onLayout={(e) => setPondW(Math.round(e.nativeEvent.layout.width))} style={{ alignSelf: 'stretch' }}>
                 {pondW > 0 ? <Pond width={pondW} cast={cast} bite={bite} still={still} /> : <View style={{ height: 220 }} />}
               </View>
-              <SuuNhiSays text={sayFish} size={84} />
+              <RongConSays text={sayFish} size={84} />
               <Flash text={flash} />
               {lastCatch ? <CatchCard key={`${lastCatch.code}${casts.length}`} item={lastCatch} fresh /> : null}
               <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>

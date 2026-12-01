@@ -17,7 +17,7 @@ export interface StageCard { id: string; kind: CardKind; title: string; body: st
 export interface StageDebrief { title: string; paragraphs: string[]; sources: string[]; fiction: string }
 export type BattleScenario = TacticsScenario | BdScenario;
 /**
- * Bước 1 · Quân lệnh (30/11/2026): Sửu Nhi chào rồi kể "nguồn gốc" của chặng theo từng trang có tranh minh họa của website.
+ * Bước 1 · Quân lệnh (30/11/2026): Rồng Con (01/12/2026 thay cậu bé Sửu Nhi) chào rồi kể "nguồn gốc" của chặng theo từng trang có tranh minh họa của website.
  * `art` là mã tranh phía giao diện (citadel, tran-thu-do, vua-tran…); `source` ghi tài liệu gốc, `fiction` ghi phần lời thoại sáng tạo.
  */
 export interface StoryPage { title: string; text: string; art: string | null }
@@ -90,15 +90,15 @@ export function normalizeStage(raw: unknown): StageContent {
 
 /**
  * Câu chuyện gửi cho bước Quân lệnh: chặng có `story` (nguồn gốc do giáo viên cung cấp) thì dùng nguyên văn,
- * chặng chưa có thì Sửu Nhi kể tóm tắt chặng và lời dẫn của cảnh khám phá (đã có nguồn trong thẻ Binh thư / tổng kết).
+ * chặng chưa có thì Rồng Con kể tóm tắt chặng và lời dẫn của cảnh khám phá (đã có nguồn trong thẻ Binh thư / tổng kết).
  */
 export function storyView(c: StageContent, stage: { title: string; summary: string; date_label: string }): StageStory & { fallback: boolean } {
   if (c.story) return { ...c.story, fallback: false };
   const pages: StoryPage[] = [{ title: `${stage.title} · ${stage.date_label}`, text: stage.summary, art: null }];
   if (c.explore?.intro && c.explore.intro !== stage.summary) pages.push({ title: 'Tình thế lúc ấy', text: c.explore.intro, art: null });
   return {
-    greeting: `Xin chào! Tớ là Sửu Nhi. Chặng “${stage.title}” sắp bắt đầu – nghe tớ kể bối cảnh rồi nhận quân lệnh nhé!`,
-    pages, source: 'Tóm tắt của chặng (dữ kiện và nguồn ghi ở thẻ Binh thư, phần tổng kết)', fiction: 'Sửu Nhi và lời chào là nhân vật, lời thoại sáng tạo của trò chơi.', fallback: true,
+    greeting: `Xin chào! Tớ là Rồng Con. Chặng “${stage.title}” sắp bắt đầu – nghe tớ kể bối cảnh rồi nhận quân lệnh nhé!`,
+    pages, source: 'Tóm tắt của chặng (dữ kiện và nguồn ghi ở thẻ Binh thư, phần tổng kết)', fiction: 'Rồng Con và lời chào là nhân vật, lời thoại sáng tạo của trò chơi.', fallback: true,
   };
 }
 

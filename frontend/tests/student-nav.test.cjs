@@ -515,8 +515,11 @@ test('30/11/2026: vòng chặng mới – Sửu Nhi tự điều khiển trên v
   const app = read('components', 'portal', 'StudentApp.tsx');
   const api = read('lib', 'saga-api.ts');
   // bản đồ: nhân vật em điều khiển là Rồng Con (tối 30/11/2026, thay cậu bé Sửu Nhi), đi theo phím mũi tên / 4 nút giữ; chỉ đứng đúng ô chặng mới mở được bảng chặng
-  // Sửu Nhi (ảnh chibi có sẵn) vẫn là người kể chuyện ở bước Quân lệnh
-  assert.match(order, /export const SUU_NHI_ART: ImageSourcePropType = HALL_ART\.chibiHocTroNam;/);
+  // 01/12/2026 ("đổi thành con rồng"): người kể chuyện ở bước Quân lệnh cũng là Rồng Con (ảnh, tên, nút, cảnh câu cá); lời chào trong câu chuyện đổi ở migration 094
+  assert.match(order, /export const RONG_CON_ART: ImageSourcePropType = AVATAR_ART\['rong-con-vui'\];/);
+  for (const t of ['>RỒNG CON</Txt>', 'title="Nghe Rồng Con kể"', 'accessibilityLabel="Rồng Con đang câu cá"', '<RongConSays text={story.greeting}']) assert.ok(order.includes(t), t);
+  const codeOnly = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  for (const [name, src] of [['SagaOrder', order], ['SagaHome', home], ['SagaLearn', read('components', 'portal', 'SagaLearn.tsx')]]) assert.doesNotMatch(codeOnly(src), /Sửu Nhi|SUU_NHI|SuuNhi/, name);
   assert.match(home, /const WALKER_ART = AVATAR_ART\['rong-con-vui'\];/);
   assert.match(home, /<Image source=\{WALKER_ART\} style=\{\{ width: kidW, height: kidH \}\} resizeMode="contain" accessibilityLabel="Rồng Con" \/>/);
   assert.doesNotMatch(home, /SUU_NHI_ART/);

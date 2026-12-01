@@ -408,7 +408,7 @@ export class SagaService {
    * → 4. Xuất trận (nếu chặng có trận) → 5. Sử quan tổng kết. Thế giới khối 3D là phần khám phá thêm, không bắt buộc.
    */
   private steps(stage: StageBrief, p: ProgressRow | undefined, locked: boolean, fished = false) {
-    // 30/11/2026: bước 1 Quân lệnh = nghe Sửu Nhi kể nguồn gốc, nhận lệnh rồi câu đủ 3 gợi ý; xong mới học thẻ (chặng đã học trước đó coi như đã nhận lệnh)
+    // 30/11/2026: bước 1 Quân lệnh = nghe Rồng Con (trước là Sửu Nhi) kể nguồn gốc, nhận lệnh rồi câu đủ 3 gợi ý; xong mới học thẻ (chặng đã học trước đó coi như đã nhận lệnh)
     const order = locked ? 'locked' : fished || p?.lesson_done_at || p?.completed_at ? 'done' : 'ready';
     const lesson = p?.lesson_done_at ? 'done' : locked || order !== 'done' ? 'locked' : 'ready';
     const practice = p?.practice_passed_at ? 'done' : lesson === 'done' ? 'ready' : 'locked';

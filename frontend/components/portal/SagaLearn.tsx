@@ -179,7 +179,7 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
       {!view ? <LoadState loading={data.loading} error={data.error} onRetry={data.reload} /> : !ordered && !done ? (
         <Card flat pad={18} style={{ borderRadius: 16, gap: 10 }} testID="lesson-need-order">
           <Txt f="displayHeavy" size={19} color={c.logoInk}>Nhận Quân lệnh trước đã!</Txt>
-          <Txt size={14.5} color={c.muc2} style={{ lineHeight: 21 }}>Nghe Sửu Nhi kể nguồn gốc, bấm nhận lệnh và câu đủ 3 gợi ý cho Hội đồng quân sự rồi mới học thẻ nhé.</Txt>
+          <Txt size={14.5} color={c.muc2} style={{ lineHeight: 21 }}>Nghe Rồng Con kể nguồn gốc, bấm nhận lệnh và câu đủ 3 gợi ý cho Hội đồng quân sự rồi mới học thẻ nhé.</Txt>
           <Btn title="Về bước 1: Quân lệnh" icon={ScrollText} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'lenh' }, 'replace')} testID="lesson-to-order" style={{ alignSelf: 'flex-start' }} />
         </Card>
       ) : (

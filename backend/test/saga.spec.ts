@@ -245,13 +245,16 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect((await api('GET', `/api/saga/stages/999999`)).status).toBe(404);
   });
 
-  it('Quân lệnh: Sửu Nhi kể nguồn gốc (13 chặng có câu chuyện đầy đủ, chặng chưa có thì dùng tóm tắt); câu cá 3 lượt, mỗi lượt một gợi ý khác nhau; chưa câu đủ thì chưa học thẻ', async () => {
+  it('Quân lệnh: Rồng Con kể nguồn gốc (13 chặng có câu chuyện đầy đủ, chặng chưa có thì dùng tóm tắt); câu cá 3 lượt, mỗi lượt một gợi ý khác nhau; chưa câu đủ thì chưa học thẻ', async () => {
     const id = stageId['binh-le-nguyen'];
     const d0 = (await api('GET', `/api/saga/stages/${id}`)).body;
     expect(d0.steps).toMatchObject({ order: 'ready', lesson: 'locked', next: 'order' });
     expect(d0.quan_lenh).toMatchObject({ total: 3, done: false, casts: [] });
     expect(d0.quan_lenh.story).toMatchObject({ fallback: false });
     expect(d0.quan_lenh.story.greeting).toMatch(/Xin chào/);
+    // 094 (01/12/2026): người kể chuyện là Rồng Con, không còn cậu bé Sửu Nhi
+    expect(d0.quan_lenh.story.greeting).toMatch(/^Xin chào! Tớ là Rồng Con, linh vật của Đông A\./);
+    expect(d0.quan_lenh.story.fiction).toMatch(/^Rồng Con và lời kể là phần sáng tạo/);
     // 092: câu chuyện đầy đủ 8 trang (nhà Trần ra đời → Mông Cổ → sứ giả → trận Bình Lệ Nguyên)
     expect(d0.quan_lenh.story.pages).toHaveLength(8);
     expect(d0.quan_lenh.story.pages.slice(0, 3).map((x: any) => x.art)).toEqual(['march', 'tran-thu-do', 'vua-tran']);
@@ -265,7 +268,7 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     const texts: Record<string, string> = {};
     for (const [code, n] of full) {
       const st = (await api('GET', `/api/saga/stages/${stageId[code]}`)).body.quan_lenh.story;
-      expect([code, st.fallback, st.pages.length, /PDF|pdf/.test(st.source)]).toEqual([code, false, n, false]);
+      expect([code, st.fallback, st.pages.length, /PDF|pdf/.test(st.source), /Sửu Nhi/.test(`${st.greeting} ${st.fiction}`), /Rồng Con/.test(st.greeting)]).toEqual([code, false, n, false, false, true]);
       texts[code] = st.pages.map((x: any) => x.text).join(' ');
     }
     expect(await sql(s.url, "SELECT code FROM hk_saga_stages WHERE status = 'published' AND NOT content ? 'story'")).toEqual([]);
@@ -275,11 +278,12 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect(texts['tay-ket']).toMatch(/24 tháng 6 năm 1285/);
     expect(texts['bach-dang']).toMatch(/9 tháng 4 năm 1288/);
     expect(texts['dien-hong']).not.toMatch(/50 vạn/);
-    // chặng chưa có câu chuyện thì Sửu Nhi kể tóm tắt của chặng
+    // chặng chưa có câu chuyện thì Rồng Con kể tóm tắt của chặng
     const [{ story: kept }] = await sql<{ story: unknown }>(s.url, "SELECT content->'story' AS story FROM hk_saga_stages WHERE code = 'bach-dang'");
     await sql(s.url, "UPDATE hk_saga_stages SET content = content - 'story' WHERE code = 'bach-dang'");
     const other = (await api('GET', `/api/saga/stages/${stageId['bach-dang']}`)).body;
     expect(other.quan_lenh.story).toMatchObject({ fallback: true });
+    expect(other.quan_lenh.story.greeting).toMatch(/^Xin chào! Tớ là Rồng Con\./);
     await sql(s.url, "UPDATE hk_saga_stages SET content = jsonb_set(content, '{story}', $1::jsonb) WHERE code = 'bach-dang'", [JSON.stringify(kept)]);
     // chưa câu cá thì chưa học thẻ
     const ids0 = (await api('GET', `/api/saga/stages/${id}/lesson`)).body.cards.map((c: any) => c.id);

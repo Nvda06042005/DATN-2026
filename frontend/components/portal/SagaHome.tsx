@@ -201,7 +201,7 @@ const PathPart: React.FC<{
 
 
   // ---------------------------------------------------------------- Rồng Con đi theo vạch trắng (30/11/2026, người dùng chọn "tự điều khiển";
-  // tối cùng ngày đổi nhân vật từ cậu bé Sửu Nhi sang Rồng Con theo yêu cầu "con rồng di chuyển chứ không phải bé này" – Sửu Nhi vẫn kể chuyện ở bước Quân lệnh)
+  // tối cùng ngày đổi nhân vật từ cậu bé Sửu Nhi sang Rồng Con theo yêu cầu "con rồng di chuyển chứ không phải bé này" – 01/12/2026 người kể chuyện ở bước Quân lệnh cũng là Rồng Con)
   // phím mũi tên (máy tính) hoặc 4 nút dưới bản đồ: đi dọc vạch theo hướng gần với hướng bấm nhất; không đi quá chặng cuối đã mở;
   // chỉ khi đứng đúng ô chặng mới bấm vào ô (hoặc Enter) để mở bảng chặng
   const total = route.cum.length ? route.cum[route.cum.length - 1] : 0;
@@ -704,7 +704,7 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
   const stepNote = (k: (typeof STAGE_STEPS)[number]['key']): string => {
     if (!d) return '';
     switch (k) {
-      case 'order': return `Sửu Nhi kể nguồn gốc · nhận lệnh · câu ${Math.min(d.quan_lenh?.casts.length ?? 0, d.quan_lenh?.total ?? 3)}/${d.quan_lenh?.total ?? 3} gợi ý cho Hội đồng`;
+      case 'order': return `Rồng Con kể nguồn gốc · nhận lệnh · câu ${Math.min(d.quan_lenh?.casts.length ?? 0, d.quan_lenh?.total ?? 3)}/${d.quan_lenh?.total ?? 3} gợi ý cho Hội đồng`;
       case 'lesson': return `Lật ${loreTotal} thẻ ghi nhớ (đã nhớ ${loreHave})`;
       case 'practice': return `Đúng đủ ${d.council?.target ?? 6} câu · mỗi câu ${d.council?.limit_s ?? 10} giây · sai thì có câu mới${d.practice.tries ? ` · chính xác tốt nhất ${d.practice.best}%` : ''}`;
       case 'battle': {
