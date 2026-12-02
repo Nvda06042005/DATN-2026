@@ -594,9 +594,9 @@ test('01/12/2026: bước Quân lệnh mở bằng video "Rồng Con kể chuy�
   assert.match(video, /if \(status === 'ended' \|\| status === 'poster'\) \{ seek\(0\); prime\(0, 0\); setStatus\('playing'\); return; \}/);
   // phụ đề cắt đúng chữ gốc theo mốc câu; chữ đổi mà chưa đọc lại thì không phát giọng cũ (khóa FNV-1a như tệp Python)
   assert.match(voice, /const ok = clip && clip\.key === textKey\(display\) \? clip : null;/);
-  assert.match(voice, /h \^= ch\.codePointAt\(0\) \?\? 0;\n    h = Math\.imul\(h, 0x01000193\) >>> 0;/);
+  assert.match(voice, /h \^= ch\.codePointAt\(0\) \?\? 0;\r?\n    h = Math\.imul\(h, 0x01000193\) >>> 0;/);
   const py = fs.readFileSync(path.join(root, '..', 'scripts', 'build-story-voice.py'), 'utf8');
-  assert.match(py, /h \^= ord\(ch\)\n        h = \(h \* 0x01000193\) & 0xFFFFFFFF/);
+  assert.match(py, /h \^= ord\(ch\)\r?\n        h = \(h \* 0x01000193\) & 0xFFFFFFFF/);
   const key = (s) => { let h = 0x811c9dc5; for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
   const index = JSON.parse(read('assets', 'story-voice', 'index.json'));
   assert.equal(index.clips['ket-thuc'].key, key(index.outro_text));
