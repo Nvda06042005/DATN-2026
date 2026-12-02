@@ -5,11 +5,14 @@
  *   dùng trong Hội đồng quân sự → sang bước 2 Học thẻ.
  * Người kể chuyện là Rồng Con – linh vật Đông A, cùng nhân vật em điều khiển trên bản đồ (01/12/2026, người dùng gửi ảnh: "đổi thành con rồng";
  * trước đó là cậu bé Sửu Nhi). Phần câu cá chỉ là hiệu ứng: kết quả do máy chủ quyết định khi giật cần.
+ * Cùng ngày (người dùng gửi video mẫu có robot hướng dẫn + 8 tranh câu chuyện: "làm thành video tương tự nhưng là con rồng, chi tiết, có thể skip"):
+ * vào bước 1 là video "Rồng Con kể chuyện" (`SagaStoryVideo.tsx`) – Rồng Con đọc đủ nguyên văn từng trang kèm tranh chuyển động và phụ đề, bỏ qua được;
+ * "Đọc từng trang" vẫn mở bản đọc như cũ.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, View, type ImageSourcePropType } from 'react-native';
 import Svg, { Ellipse, Line, Path, Circle } from 'react-native-svg';
-import { BookOpen, Check, ChevronLeft, ChevronRight, Fish, RotateCcw, ScrollText, Stamp } from 'lucide-react-native';
+import { Check, ChevronLeft, ChevronRight, Fish, Play, RotateCcw, ScrollText, Stamp } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
@@ -17,10 +20,11 @@ import { Flash, LoadState, SagaHeader, SagaPage, useFlash, useKeys, useLoad, typ
 import { BlockCard, GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { AVATAR_ART, SHOP_ITEM_ART } from '@/components/portal/StudentPackMedia';
+import { StoryVideo, type StoryArt } from '@/components/portal/SagaStoryVideo';
 import { InfoNote, Txt } from '@/components/ui';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { play } from '@/lib/saga-sound';
-import type { FishItem, FishResult, StageDetail } from '@/types/saga';
+import type { FishItem, FishResult, StageDetail, StoryPage } from '@/types/saga';
 
 type StageProps = { session: Session; nav: SagaNav; stageId: number; campaignNo: number };
 
@@ -37,6 +41,17 @@ const STORY_ART: Record<string, ImageSourcePropType> = {
 const MAP_ART: Record<number, ImageSourcePropType> = { 1: HALL_ART.map1, 2: HALL_ART.map2, 3: HALL_ART.map3 };
 /** Tranh chân dung (dọc): hiện trọn hình trên nền giấy thay vì cắt khung ngang */
 const PORTRAIT_ART = new Set(['tran-thu-do', 'vua-tran', 'tran-hung-dao', 'tran-nhan-tong', 'tran-quang-khai', 'tran-khanh-du', 'tran-nhat-duat', 'yet-kieu', 'tuong-nguyen-mong', 'map-1', 'map-2', 'map-3']); // chân dung và bản đồ: hiện trọn hình
+/** Tỉ lệ rộng / cao của tranh (đo từ tệp ảnh) – video dùng để lia máy: tranh cảnh dọc 4:5, tranh Hoàng thành toàn cảnh 3:1, chân dung 2:3 */
+const STORY_ASPECT: Record<string, number> = { citadel: 3.003, 'bach-dang': 0.8, river: 0.8, march: 0.8, fleet: 0.8, 'map-1': 1.427, 'map-2': 0.675, 'map-3': 1.336 };
+const MAP_ASPECT: Record<number, number> = { 1: 1.427, 2: 0.675, 3: 1.336 };
+/** Tranh của một trang cho video: tranh cảnh lấp khung, chân dung nền trong suốt đứng cạnh Rồng Con, bản đồ hiện trọn */
+function storyArt(p: StoryPage, campaignNo: number): StoryArt {
+  const key = p.art && STORY_ART[p.art] ? p.art : null;
+  if (!key) return MAP_ART[campaignNo] ? { src: MAP_ART[campaignNo], fit: 'map', aspect: MAP_ASPECT[campaignNo] } : { src: HALL_ART.sceneMarch, fit: 'scene', aspect: 0.8 };
+  if (key.startsWith('map-')) return { src: STORY_ART[key], fit: 'map', aspect: STORY_ASPECT[key] ?? 1.4 };
+  if (PORTRAIT_ART.has(key)) return { src: STORY_ART[key], fit: 'portrait', aspect: 0.667 };
+  return { src: STORY_ART[key], fit: 'scene', aspect: STORY_ASPECT[key] ?? 0.8 };
+}
 
 type Phase = 'hello' | 'story' | 'order' | 'fish' | 'bag';
 
@@ -207,7 +222,7 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
       {!d || !story ? <LoadState loading={data.loading} error={data.error ?? (d && !story ? 'Chặng này chưa có Quân lệnh – tải lại trang giúp tớ nhé.' : null)} onRetry={data.reload} /> : (
         <View style={{ gap: 14 }}>
           {/* thanh tiến trình nhỏ của bước 1 */}
-          <View style={{ flexDirection: 'row', gap: 6 }} accessibilityLabel={`Bước 1: ${phase === 'hello' ? 'chào' : phase === 'story' ? 'kể chuyện' : phase === 'order' ? 'nhận lệnh' : 'câu cá'}`}>
+          <View style={{ flexDirection: 'row', gap: 6 }} accessibilityLabel={`Bước 1: ${phase === 'hello' ? 'xem Rồng Con kể chuyện' : phase === 'story' ? 'đọc từng trang' : phase === 'order' ? 'nhận lệnh' : 'câu cá'}`}>
             {(['hello', 'story', 'order', 'fish'] as const).map((k, i) => {
               const at = ['hello', 'story', 'order', 'fish', 'bag'].indexOf(phase);
               return <View key={k} style={{ flex: 1, height: 6, borderRadius: 99, backgroundColor: i <= at ? S.red : S.line }} />;
@@ -215,16 +230,16 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
           </View>
 
           {phase === 'hello' ? (
-            <BlockCard pad={16} style={{ gap: 14 }} testID="order-hello">
-              <RongConSays text={story.greeting} size={150} />
-              <GameButton title="Nghe Rồng Con kể" icon={BookOpen} size="lg" onPress={() => { setPage(0); setPhase('story'); play('tap'); }} style={{ alignSelf: 'stretch' }} testID="order-listen" />
+            <BlockCard pad={0} style={{ overflow: 'hidden' }} testID="order-hello">
+              <StoryVideo code={d.code} story={story} stageTitle={d.title} place={d.place} dateLabel={d.date_label} order={d.order} campaignNo={campaignNo}
+                artOf={(p) => storyArt(p, campaignNo)} onDone={() => { setPhase('order'); play('step'); }} onRead={() => { setPage(0); setPhase('story'); play('tap'); }} />
             </BlockCard>
           ) : null}
 
           {phase === 'story' && pages[page] ? (
             <BlockCard pad={0} style={{ overflow: 'hidden' }} testID="order-story">
               <View style={{ width: '100%', aspectRatio: 16 / 9, backgroundColor: S.paper2 }}>
-                <Image source={(pages[page].art && STORY_ART[pages[page].art!]) || MAP_ART[campaignNo] || HALL_ART.sceneMarch} style={{ width: '100%', height: '100%' }}
+                <Image source={storyArt(pages[page], campaignNo).src} style={{ width: '100%', height: '100%' }}
                   resizeMode={pages[page].art && PORTRAIT_ART.has(pages[page].art!) ? 'contain' : 'cover'}
                   accessibilityLabel={`Tranh minh họa: ${pages[page].title}`} />
                 <View style={{ position: 'absolute', left: 12, top: 12, backgroundColor: 'rgba(43,29,18,0.78)', borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 }}>
@@ -235,6 +250,7 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
                 <Txt f="displayHeavy" size={21} color={S.ink} accessibilityRole="header">{pages[page].title}</Txt>
                 <Txt f="serif" size={17} color={S.ink} style={{ lineHeight: 28 }}>{pages[page].text}</Txt>
                 <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
+                  <GameButton title="Xem video" icon={Play} tone="paper" size="sm" onPress={() => setPhase('hello')} testID="story-video-back" />
                   <GameButton title="Trang trước" icon={ChevronLeft} tone="paper" size="sm" disabled={page === 0} onPress={() => setPage((n) => Math.max(0, n - 1))} testID="story-prev" />
                   {page + 1 < pages.length
                     ? <GameButton title="Trang sau" icon={ChevronRight} size="sm" onPress={() => { setPage((n) => n + 1); play('tap'); }} testID="story-next" />

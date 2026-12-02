@@ -5,6 +5,8 @@
  * Đáp án lấy thẳng từ cơ sở dữ liệu (học sinh không bao giờ nhận được dữ liệu này qua API).
  */
 import { randomUUID } from 'crypto';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { call, hasPostgres, sql, Started, startApp } from './harness';
 import { bootstrap, Fixture, PW } from './fixture';
 import type { GameClock } from '../src/game/clock';
@@ -269,12 +271,23 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     // 095 (01/12/2026): tên địa điểm chỉ giữ tên cũ, không chú thích tỉnh / huyện hiện nay ("(nay thuộc …)", "(Hưng Yên)"…); giữ "(Thăng Long)"
     expect(d0.place).toBe('Bình Lệ Nguyên');
     const modernNote = /\((?:nay |ngày nay|hiện nay)|\([^()]*(?:Vĩnh Phúc|Hưng Yên|Hải Dương|Quảng Ninh|Thái Bình|Nam Định|Ninh Bình|Lạng Sơn|Phú Thọ|Yên Bái|Thường Tín|Khoái Châu|Hà Nội)[^()]*\)/;
+    // Video "Rồng Con kể chuyện" (01/12/2026): giọng đọc tạo sẵn phải khớp chữ của câu chuyện sau mọi migration. Migration mới đổi chữ câu chuyện mà
+    // test này đỏ thì chạy lại `python scripts/build-story-voice.py <cơ sở dữ liệu>` (trang học sinh không phát giọng cũ, chỉ chạy phụ đề).
+    const voice = JSON.parse(readFileSync(join(__dirname, '..', '..', 'frontend', 'assets', 'story-voice', 'index.json'), 'utf8')) as { clips: Record<string, { key: string }> };
+    const textKey = (x: string): string => { let h = 0x811c9dc5; for (const ch of x) { h ^= ch.codePointAt(0) ?? 0; h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
+    const display = (p: { title: string; text: string }): string => `${p.title.trim()}${/[.!?…]$/.test(p.title.trim()) ? ' ' : '. '}${p.text.trim()}`;
+    const voiceOk = (code: string, st: any): void => {
+      const want = [st.greeting.trim(), ...st.pages.map(display)].map((x: string, i: number) => [`${code}/${String(i).padStart(2, '0')}`, textKey(x)]);
+      expect(want.map(([k]) => [k, voice.clips[k]?.key ?? null])).toEqual(want);
+    };
+    voiceOk('binh-le-nguyen', d0.quan_lenh.story);
     for (const [code, n] of full) {
       const body = (await api('GET', `/api/saga/stages/${stageId[code]}`)).body;
       const st = body.quan_lenh.story;
       expect([code, modernNote.test(`${body.place} ${JSON.stringify(st)}`)]).toEqual([code, false]);
       expect([code, st.fallback, st.pages.length, /PDF|pdf/.test(st.source), /Sửu Nhi/.test(`${st.greeting} ${st.fiction}`), /Rồng Con/.test(st.greeting)]).toEqual([code, false, n, false, false, true]);
       texts[code] = st.pages.map((x: any) => x.text).join(' ');
+      voiceOk(code, st);
     }
     expect(await sql(s.url, "SELECT code FROM hk_saga_stages WHERE status = 'published' AND NOT content ? 'story'")).toEqual([]);
     // 096 (01/12/2026): ngày Đông Bộ Đầu theo Toàn thư (24 tháng Chạp năm Đinh Tỵ = 29/1/1258), giống Tiểu Tướng; không còn "28/1/1258"

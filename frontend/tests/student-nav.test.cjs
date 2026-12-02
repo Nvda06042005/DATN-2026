@@ -517,7 +517,8 @@ test('30/11/2026: vòng chặng mới – Sửu Nhi tự điều khiển trên v
   // bản đồ: nhân vật em điều khiển là Rồng Con (tối 30/11/2026, thay cậu bé Sửu Nhi), đi theo phím mũi tên / 4 nút giữ; chỉ đứng đúng ô chặng mới mở được bảng chặng
   // 01/12/2026 ("đổi thành con rồng"): người kể chuyện ở bước Quân lệnh cũng là Rồng Con (ảnh, tên, nút, cảnh câu cá); lời chào trong câu chuyện đổi ở migration 094
   assert.match(order, /export const RONG_CON_ART: ImageSourcePropType = AVATAR_ART\['rong-con-vui'\];/);
-  for (const t of ['>RỒNG CON</Txt>', 'title="Nghe Rồng Con kể"', 'accessibilityLabel="Rồng Con đang câu cá"', '<RongConSays text={story.greeting}']) assert.ok(order.includes(t), t);
+  // 01/12/2026 (video mẫu): lời chào + nút "Nghe Rồng Con kể" thay bằng video "Rồng Con kể chuyện" – Rồng Con đọc lời chào ở phần mở đầu video
+  for (const t of ['>RỒNG CON</Txt>', 'accessibilityLabel="Rồng Con đang câu cá"', '<StoryVideo code={d.code} story={story}']) assert.ok(order.includes(t), t);
   const codeOnly = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   for (const [name, src] of [['SagaOrder', order], ['SagaHome', home], ['SagaLearn', read('components', 'portal', 'SagaLearn.tsx')]]) assert.doesNotMatch(codeOnly(src), /Sửu Nhi|SUU_NHI|SuuNhi/, name);
   assert.match(home, /const WALKER_ART = AVATAR_ART\['rong-con-vui'\];/);
@@ -569,4 +570,44 @@ test('01/12/2026: Đông Bộ Đầu ghi theo Toàn thư như Tiểu Tướng �
   assert.match(read('constants', 'campaigns.ts'), /date: '29\/1\/1258',\s*text: 'Ngày 24 tháng Chạp năm Đinh Tỵ, vua Trần Thái Tông/);
   assert.match(read('components', 'home.tsx'), /ngày 24 tháng Chạp \(29\/1\/1258\) phản công/);
   assert.match(read('constants', 'heroes.ts'), /'Ngày 24 tháng Chạp \(29\/1\/1258\) cùng Thái tử Trần Hoảng/);
+});
+
+test('01/12/2026: bước Quân lệnh mở bằng video "Rồng Con kể chuyện" (như video mẫu nhưng nhân vật là con rồng) – đọc đủ, có phụ đề, bỏ qua được', () => {
+  const order = read('components', 'portal', 'SagaOrder.tsx');
+  const video = read('components', 'portal', 'SagaStoryVideo.tsx');
+  const voice = read('lib', 'story-voice.ts');
+  const data = read('lib', 'story-voice-data.ts');
+  // vào bước 1 là video; Bỏ qua / hết video → nhận quân lệnh; "Đọc từng trang" vẫn mở bản đọc cũ và quay lại được video
+  assert.match(order, /<StoryVideo code=\{d\.code\} story=\{story\}/);
+  assert.match(order, /onDone=\{\(\) => \{ setPhase\('order'\); play\('step'\); \}\}/);
+  assert.match(order, /onRead=\{\(\) => \{ setPage\(0\); setPhase\('story'\); play\('tap'\); \}\}/);
+  assert.ok(order.includes('testID="story-video-back"'));
+  for (const id of ['story-video', 'video-frame', 'video-play', 'video-big-play', 'video-skip', 'video-skip-start', 'video-read', 'video-toggle', 'video-prev', 'video-next',
+    'video-mute', 'video-cc', 'video-progress', 'video-done', 'video-replay', 'video-subtitle']) assert.ok(video.includes(`testID="${id}"`), id);
+  // nhân vật là Rồng Con (ảnh có sẵn), không phải người khác; chân dung đứng cạnh Rồng Con, tranh cảnh lia chậm, bản đồ hiện trọn
+  assert.match(video, /vui: AVATAR_ART\['rong-con-vui'\], raTran: AVATAR_ART\['rong-con-ra-tran'\], hocGia: AVATAR_ART\['rong-con-hoc-gia'\], dangYeu: AVATAR_ART\['rong-con-dang-yeu'\]/);
+  assert.doesNotMatch(video, /Sửu Nhi|SUU_NHI/);
+  assert.match(order, /if \(PORTRAIT_ART\.has\(key\)\) return \{ src: STORY_ART\[key\], fit: 'portrait', aspect: 0\.667 \};/);
+  // giảm chuyển động: không lia, không bay; âm thanh chỉ bắt đầu từ thao tác bấm (prime) – không tự phát khi vào trang
+  assert.match(video, /const still = useReduceMotion\(\);/);
+  assert.match(video, /const \[status, setStatus\] = useState<Status>\('poster'\);/);
+  assert.match(video, /if \(status === 'ended' \|\| status === 'poster'\) \{ seek\(0\); prime\(0, 0\); setStatus\('playing'\); return; \}/);
+  // phụ đề cắt đúng chữ gốc theo mốc câu; chữ đổi mà chưa đọc lại thì không phát giọng cũ (khóa FNV-1a như tệp Python)
+  assert.match(voice, /const ok = clip && clip\.key === textKey\(display\) \? clip : null;/);
+  assert.match(voice, /h \^= ch\.codePointAt\(0\) \?\? 0;\n    h = Math\.imul\(h, 0x01000193\) >>> 0;/);
+  const py = fs.readFileSync(path.join(root, '..', 'scripts', 'build-story-voice.py'), 'utf8');
+  assert.match(py, /h \^= ord\(ch\)\n        h = \(h \* 0x01000193\) & 0xFFFFFFFF/);
+  const key = (s) => { let h = 0x811c9dc5; for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
+  const index = JSON.parse(read('assets', 'story-voice', 'index.json'));
+  assert.equal(index.clips['ket-thuc'].key, key(index.outro_text));
+  // đủ 13 chặng: lời chào + mọi trang, tệp MP3 có thật, mốc câu tăng dần và nằm trong độ dài đoạn
+  const stages = [...data.matchAll(/^  '([a-z0-9-]+)': \{$/gm)].map((m) => m[1]);
+  assert.equal(stages.length, 13);
+  const files = [...data.matchAll(/require\('@\/assets\/story-voice\/([^']+\.mp3)'\)/g)].map((m) => m[1]);
+  for (const f of files) assert.ok(exists('assets', 'story-voice', ...f.split('/')), f);
+  for (const s of stages) assert.ok(files.includes(`${s}/00.mp3`) && files.includes(`${s}/01.mp3`), s);
+  for (const [name, c] of Object.entries(index.clips)) {
+    assert.ok(c.ms > 1000 && c.at.length === c.end.length && c.at.length >= 1, name);
+    for (let i = 1; i < c.at.length; i += 1) assert.ok(c.at[i] > c.at[i - 1] && c.at[i] < c.ms && c.end[i] > c.end[i - 1], `${name} câu ${i}`);
+  }
 });
