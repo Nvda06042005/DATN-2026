@@ -21,9 +21,8 @@ export const buyBooster = (token: string, code: StudyBoosterCode) => apiRequest<
 export const activateBooster = (token: string, code: StudyBoosterCode) => apiRequest<StudyBoostersView>('/api/saga/boosters/activate', { token, body: { code } });
 export const stage = (token: string, id: number) => apiRequest<StageDetail>(`/api/saga/stages/${id}`, { token });
 export const lesson = (token: string, id: number) => apiRequest<LessonView>(`/api/saga/stages/${id}/lesson`, { token });
-/** Nhặt một thẻ Binh thư trong bước Thám sử; nhặt đủ thẻ của chặng sẽ mở Hội đồng quân sự */
-export const collectLore = (token: string, id: number, card: string) => apiRequest<LoreCollect>(`/api/saga/stages/${id}/lore/${encodeURIComponent(card)}`, { token, body: {} });
-export const completeLesson = (token: string, id: number) => apiRequest<{ done: boolean; first: boolean; xp: number }>(`/api/saga/stages/${id}/lesson/complete`, { token, body: {} });
+/** Khắc ấn một thẻ Binh thư: máy chủ chấm chữ em điền; đủ thẻ của chặng sẽ mở Hội đồng quân sự */
+export const collectLore = (token: string, id: number, card: string, answer?: string) => apiRequest<LoreCollect>(`/api/saga/stages/${id}/lore/${encodeURIComponent(card)}`, { token, body: answer ? { answer } : {} });
 /** Bước 1 · Quân lệnh: câu cá một lượt (máy chủ chọn gợi ý); `fresh` = lượt đầu của một lần nhận lệnh mới */
 export const fish = (token: string, id: number, fresh = false) => apiRequest<FishResult>(`/api/saga/stages/${id}/fish`, { token, body: { fresh } });
 export const startPractice = (token: string, id: number, restart = false) => apiRequest<PracticeSession>(`/api/saga/stages/${id}/practice`, { token, body: { restart } });

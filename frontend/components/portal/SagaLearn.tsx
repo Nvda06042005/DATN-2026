@@ -1,59 +1,41 @@
 /**
  * Hành trình Đông A – các bước học chính của vòng 5 bước trong mỗi chặng:
- *   - Bước 2/5 · Học thẻ Binh thư (LessonScreen, 30/11/2026: dạng flashcard): lật từng thẻ (Nhân vật, Địa thế, Thời cơ, Thế trận, Kế sách) kèm nguồn,
- *     "Đã nhớ" / "Xem lại sau". Nhớ đủ thẻ thì Hội đồng quân sự mở. Chỉ học được sau khi nhận Quân lệnh và câu đủ 3 gợi ý.
+ *   - Bước 2/5 · Học thẻ Binh thư: trò "Khắc ấn Binh thư" ở SagaSeal.tsx (03/12/2026, thay thẻ lật tự bấm "Đã nhớ").
  *   - Bước 3/5 · Hội đồng quân sự (PracticeScreen, 30/11/2026): mỗi câu đếm ngược 10 giây (máy chủ giữ giờ), sai / hết giờ thì máy chủ bổ sung câu mới,
  *     đúng đủ 6 câu là xong (không còn ngưỡng 70%); dùng túi gợi ý câu được ở bước Quân lệnh trước, rồi tới vật phẩm trong kho.
  *   - Bước 5/5 · Sử quan tổng kết (SummaryScreen): dải đầu có sao, tổng điểm (Hội đồng + Xuất trận), bảng Quyết định – Của em – Lịch sử, nhận xét của
  *     Tiểu Tướng, phần thưởng, sử quan chép kèm nguồn và chặng tiếp.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, Pressable, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
+import { Animated, Image, Pressable, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import {
-  ArrowDown, ArrowUp, BookOpen, Box, Check, ChevronRight, Coins, Compass, Hourglass, Lightbulb, Map as MapIcon, MapPin, MessageSquareText, Play, RotateCcw, ScrollText, Sparkles, Swords, Target, Users, X,
+  ArrowDown, ArrowUp, BookOpen, Box, Check, ChevronRight, Coins, Lightbulb, Map as MapIcon, Play, RotateCcw, ScrollText, Sparkles, Swords, Target, Users, X,
 } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import { DashboardMetric as Metric } from '@/components/admin/DashboardMetric';
 import type { Session } from '@/components/auth';
 import {
-  BlockTitle, Flash, LoadState, Medal, Meter, OptionButton, Portrait, RARITY, SagaHeader, SagaPage, SourceLine, StarRow, mapSize, mapSource, mapSpotPos, num, useFlash, useKeys, useLoad, type OptionMark, type SagaNav,
+  BlockTitle, Flash, LoadState, Medal, OptionButton, Portrait, RARITY, SagaHeader, SagaPage, SourceLine, StarRow, mapSize, mapSource, mapSpotPos, num, useFlash, useKeys, useLoad, type OptionMark, type SagaNav,
 } from '@/components/portal/SagaKit';
 import { SHOP_ITEM_ART } from '@/components/portal/StudentPackMedia';
-import { Btn, Card, Chip, InfoNote, Inset, Sheet, Txt, useToast } from '@/components/ui';
+import { Btn, Card, Chip, InfoNote, Inset, Sheet, Txt } from '@/components/ui';
 import { useReduceMotion, useShake } from '@/hooks/use-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { play } from '@/lib/saga-sound';
-import type { IconType } from '@/types/game';
-import type { AnswerOutcome, Choice, Completion, FishCode, LessonCard, LessonView, LoreCollect, PracticeFinished, PracticeItem, PracticeSession, SagaMapInfo, StageDetail, StageSummary, StudyBoosterCode, StudyBoostersView } from '@/types/saga';
+import type { AnswerOutcome, Choice, Completion, FishCode, LessonCard, LessonView, PracticeFinished, PracticeItem, PracticeSession, SagaMapInfo, StageDetail, StageSummary, StudyBoosterCode, StudyBoostersView } from '@/types/saga';
 
 type StageProps = { session: Session; nav: SagaNav; stageId: number; campaignNo: number };
 const backToStage = (nav: SagaNav, campaignNo: number, stageId: number) => ({ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.back('chien-dich', { c: campaignNo, s: stageId, v: null }) });
 
-// ---------------------------------------------------------------------- Bước 2/5 · Thám sử (nhặt thẻ Binh thư)
-const LORE_ICON: Record<LessonCard['kind'], IconType> = { who: Users, where: MapPin, when: Hourglass, why: Compass, how: Swords };
+// ---------------------------------------------------------------------- xem lại thẻ Binh thư trong Hội đồng
 const LORE_TAG_FALLBACK: Record<LessonCard['kind'], string> = { who: 'Nhân vật', where: 'Địa thế', when: 'Thời cơ', why: 'Thế trận', how: 'Kế sách' };
-/** Hộp chi tiết một thẻ Binh thư: nội dung, dữ kiện, mục tiêu, nguồn, nhận thẻ vào Binh thư */
-const LoreSheet: React.FC<{ card: LessonCard; got: boolean; busy: boolean; readOnly?: boolean; onClose: () => void; onCollect?: () => void; onNext?: (() => void) | null; onAsk?: () => void }> = ({
-  card, got, busy, readOnly = false, onClose, onCollect, onNext, onAsk,
-}) => {
+/** Hộp chi tiết một thẻ Binh thư: nội dung, dữ kiện, mục tiêu, nguồn */
+const LoreSheet: React.FC<{ card: LessonCard; onClose: () => void }> = ({ card, onClose }) => {
   const { c } = useTheme();
   const tag = card.tag ?? LORE_TAG_FALLBACK[card.kind] ?? card.kind_label;
   return (
-    <Sheet open onClose={onClose} title={card.title} subtitle={`${tag} · ${card.kind_label}`}
-      footer={readOnly ? <Btn title="Đóng" tone="giay" full onPress={onClose} /> : (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-          {got ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, flexGrow: 1 }}>
-              <Check size={17} color="#1f7a3e" strokeWidth={2.8} />
-              <Txt f="bold" size={14} color="#1f7a3e">Đã có trong Binh thư</Txt>
-            </View>
-          ) : (
-            <Btn title="Nhận thẻ vào Binh thư" icon={BookOpen} tone="son" loading={busy} onPress={() => onCollect?.()} style={{ flexGrow: 1 }} testID="lore-collect" />
-          )}
-          {onNext ? <Btn title="Thẻ kế" iconRight={ChevronRight} tone="giay" disabled={busy} onPress={onNext} testID="lore-next" /> : null}
-        </View>
-      )}>
+    <Sheet open onClose={onClose} title={card.title} subtitle={`${tag} · ${card.kind_label}`} footer={<Btn title="Đóng" tone="giay" full onPress={onClose} />}>
       <View style={{ gap: 12 }} testID="lore-sheet">
         <Txt size={15.5} style={{ lineHeight: 24 }}>{card.body}</Txt>
         {card.facts.length ? (
@@ -70,182 +52,8 @@ const LoreSheet: React.FC<{ card: LessonCard; got: boolean; busy: boolean; readO
           <View style={{ flexDirection: 'row', gap: 8 }}><Target size={15} color={c.son} style={{ marginTop: 3 }} /><Txt size={13.5} color={c.muc2} style={{ flex: 1 }}>Mục tiêu: {card.objective_text}</Txt></View>
         ) : null}
         {card.source ? <Inset><SourceLine source={card.source} /></Inset> : null}
-        {onAsk ? <Btn title="Hỏi Tiểu Tướng về thẻ này" icon={MessageSquareText} tone="giay" size="sm" onPress={onAsk} style={{ alignSelf: 'flex-start' }} testID="lore-ask" /> : null}
       </View>
     </Sheet>
-  );
-};
-
-/** Thẻ lật kiểu flashcard: mặt trước là loại thẻ + tiêu đề, mặt sau là nội dung, dữ kiện, nguồn (30/11/2026: bước 2 học giống flashcard) */
-const FlipCard: React.FC<{ card: LessonCard; flipped: boolean; onFlip: () => void; still: boolean }> = ({ card, flipped, onFlip, still }) => {
-  const { c } = useTheme();
-  const turn = useRef(new Animated.Value(flipped ? 1 : 0)).current;
-  useEffect(() => {
-    if (still) { turn.setValue(flipped ? 1 : 0); return; }
-    Animated.timing(turn, { toValue: flipped ? 1 : 0, duration: 380, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
-  }, [flipped, still, turn]);
-  const Icon = LORE_ICON[card.kind] ?? BookOpen;
-  const tag = card.tag ?? LORE_TAG_FALLBACK[card.kind] ?? card.kind_label;
-  const front = turn.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 0] });
-  const back = turn.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0, 1] });
-  const spin = turn.interpolate({ inputRange: [0, 0.5, 1], outputRange: ['0deg', '90deg', '0deg'] });
-  return (
-    <Pressable onPress={onFlip} accessibilityRole="button" testID="flash-card" accessibilityState={{ expanded: flipped }}
-      accessibilityLabel={flipped ? `Mặt sau thẻ ${card.title}. Bấm để lật lại` : `Thẻ ${tag}: ${card.title}. Bấm để lật xem nội dung`}>
-      <Animated.View style={{ transform: [{ perspective: 900 }, { rotateY: spin }], minHeight: 300 }}>
-        <Animated.View pointerEvents={flipped ? 'none' : 'auto'} style={{ opacity: front, position: flipped ? 'absolute' : 'relative', left: 0, right: 0, top: 0 }}>
-          <View style={{ minHeight: 300, borderRadius: 22, padding: 22, backgroundColor: '#8b1e1e', borderWidth: 3, borderBottomWidth: 7, borderColor: '#5e1212', alignItems: 'center', justifyContent: 'center', gap: 14 }}>
-            <View style={{ width: 74, height: 74, borderRadius: 37, backgroundColor: '#f5cf7b', alignItems: 'center', justifyContent: 'center' }}><Icon size={36} color="#5e1212" strokeWidth={2.4} /></View>
-            <Txt f="heavy" size={13} color="#f5cf7b" style={{ letterSpacing: 2 }}>{tag.toUpperCase()}</Txt>
-            <Txt f="displayHeavy" size={26} color="#ffffff" center style={{ lineHeight: 34 }}>{card.title}</Txt>
-            <Txt size={13} color="#f9e6d8">Chạm để lật thẻ</Txt>
-          </View>
-        </Animated.View>
-        <Animated.View pointerEvents={flipped ? 'auto' : 'none'} style={{ opacity: back, position: flipped ? 'relative' : 'absolute', left: 0, right: 0, top: 0 }}>
-          <View style={{ minHeight: 300, borderRadius: 22, padding: 18, backgroundColor: '#fffdf6', borderWidth: 3, borderBottomWidth: 7, borderColor: '#d9c49e', gap: 10 }}>
-            <Txt f="heavy" size={12} color={c.son} style={{ letterSpacing: 1.5 }}>{tag.toUpperCase()} · {card.title}</Txt>
-            <Txt f="serif" size={17} style={{ lineHeight: 27 }}>{card.body}</Txt>
-            {card.facts.length ? (
-              <View style={{ borderRadius: 12, borderWidth: 1, borderColor: c.adminLine, overflow: 'hidden' }}>
-                {card.facts.map((f, idx) => (
-                  <View key={`${f.label}${idx}`} style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: idx ? 1 : 0, borderTopColor: c.adminLine, backgroundColor: idx % 2 ? c.the : '#faf6ee' }}>
-                    <Txt f="bold" size={13} color={c.muc2} style={{ width: 112 }}>{f.label}</Txt>
-                    <Txt f="semibold" size={13.5} style={{ flex: 1 }}>{f.value}</Txt>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-            {card.source ? <SourceLine source={card.source} /> : null}
-          </View>
-        </Animated.View>
-      </Animated.View>
-    </Pressable>
-  );
-};
-
-export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, campaignNo }) => {
-  const { c } = useTheme();
-  const toast = useToast();
-  const still = useReduceMotion();
-  const { width } = useWindowDimensions();
-  const wide = width >= 880;
-  const data = useLoad<LessonView>(session, (t) => saga.lesson(t, stageId), [stageId]);
-  const detail = useLoad<StageDetail>(session, (t) => saga.stage(t, stageId), [stageId]);
-  const [have, setHave] = useState<Set<string> | null>(null);
-  const [deck, setDeck] = useState<string[] | null>(null);
-  const [flipped, setFlipped] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [flash, setFlash] = useFlash();
-  const view = data.data;
-  const owned = useMemo(() => have ?? new Set(view?.lore ?? (view?.done ? view.cards.map((x) => x.id) : [])), [have, view]);
-  const total = view?.cards.length ?? 0;
-  const done = Boolean(view) && (view!.done || (total > 0 && view!.cards.every((card) => owned.has(card.id))));
-  const ordered = detail.data ? (detail.data.steps.order ?? 'done') === 'done' : true;
-  // chồng thẻ: thẻ chưa nhớ theo thứ tự; "Chưa nhớ" đưa thẻ xuống cuối chồng
-  const queue = deck ?? (view ? view.cards.filter((x) => !owned.has(x.id)).map((x) => x.id) : []);
-  const card = view?.cards.find((x) => x.id === queue[0]) ?? null;
-  useKeys((k) => { if ((k === ' ' || k === 'Enter') && card && !busy) setFlipped((f) => !f); }, Boolean(card));
-
-  const later = (): void => {
-    if (!card) return;
-    setDeck([...queue.slice(1), card.id]);
-    setFlipped(false);
-    play('tap');
-  };
-  const remember = async (): Promise<void> => {
-    if (!card || busy) return;
-    setBusy(true);
-    try {
-      const res: LoreCollect = await saga.collectLore(session.token, stageId, card.id);
-      setHave(new Set(res.lore));
-      setDeck(queue.slice(1).filter((id) => !res.lore.includes(id)));
-      setFlipped(false);
-      play('reward');
-      if (res.first_done) { toast(`Đã nhớ đủ ${res.total} thẻ!${res.xp ? ` +${res.xp} KN.` : ''} Hội đồng quân sự đã mở.`); nav.refresh(); }
-    } catch (e) {
-      if ((e as { status?: number }).status === 401) session.expired();
-      setFlash(errorMessage(e));
-    } finally { setBusy(false); }
-  };
-
-  return (
-    <SagaPage testID="saga-lesson" max={1120}>
-      <SagaHeader
-        title={view ? view.stage.title : 'Học thẻ Binh thư'}
-        subtitle={view ? `Bước 2/5 · Học thẻ Binh thư · ${view.stage.place} · ${view.stage.date_label}` : 'Bước 2/5 · Học thẻ Binh thư'}
-        back={backToStage(nav, campaignNo, stageId)}
-        actions={view ? <Chip text={`Đã nhớ ${owned.size}/${total} thẻ`} icon={BookOpen} bg={done ? c.mocNhat : c.vangNhat} fg={done ? c.mocChu : c.vangChu} /> : undefined}
-      />
-      {!view ? <LoadState loading={data.loading} error={data.error} onRetry={data.reload} /> : !ordered && !done ? (
-        <Card flat pad={18} style={{ borderRadius: 16, gap: 10 }} testID="lesson-need-order">
-          <Txt f="displayHeavy" size={19} color={c.logoInk}>Nhận Quân lệnh trước đã!</Txt>
-          <Txt size={14.5} color={c.muc2} style={{ lineHeight: 21 }}>Nghe Rồng Con kể nguồn gốc, bấm nhận lệnh và câu đủ 3 gợi ý cho Hội đồng quân sự rồi mới học thẻ nhé.</Txt>
-          <Btn title="Về bước 1: Quân lệnh" icon={ScrollText} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'lenh' }, 'replace')} testID="lesson-to-order" style={{ alignSelf: 'flex-start' }} />
-        </Card>
-      ) : (
-        <View style={{ flexDirection: wide ? 'row' : 'column', gap: 16, alignItems: 'flex-start' }}>
-          <View style={{ flex: wide ? 1.35 : undefined, alignSelf: 'stretch', gap: 12 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Meter value={total ? owned.size / total : 0} color="#1f8a4c" label={`Đã nhớ ${owned.size}/${total} thẻ`} style={{ flex: 1 }} />
-              <Txt f="bold" size={13} color={done ? '#1f7a3e' : c.muc2}>{owned.size}/{total} thẻ</Txt>
-            </View>
-            {card ? (
-              <>
-                <Txt size={14} color={c.muc2} style={{ lineHeight: 20 }}>Lật thẻ, đọc kỹ rồi tự hỏi mình còn nhớ không. Nhớ rồi bấm “Đã nhớ”; chưa chắc thì “Xem lại sau”, thẻ quay về cuối chồng.</Txt>
-                <FlipCard key={card.id} card={card} flipped={flipped} onFlip={() => setFlipped((f) => !f)} still={still} />
-                <Flash text={flash} />
-                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-                  {!flipped ? (
-                    <Btn title="Lật thẻ" icon={RotateCcw} tone="son" full onPress={() => setFlipped(true)} testID="flash-flip" />
-                  ) : (
-                    <>
-                      <Btn title="Xem lại sau" icon={RotateCcw} tone="giay" disabled={busy || queue.length < 2} onPress={later} testID="flash-later" style={{ flexGrow: 1 }} />
-                      <Btn title="Đã nhớ" icon={Check} tone="son" loading={busy} onPress={() => { void remember(); }} testID="flash-remember" style={{ flexGrow: 1 }} />
-                    </>
-                  )}
-                </View>
-                <Txt size={12.5} color={c.muc3}>Còn {queue.length} thẻ trong chồng · phím Space / Enter để lật thẻ</Txt>
-              </>
-            ) : null}
-            {done ? (
-              <Card flat pad={16} style={{ borderRadius: 14, gap: 10, backgroundColor: '#8d1919', borderColor: '#731414' }} testID="lesson-done">
-                <Txt f="bold" size={11.5} color="#f5cf7b" upper>Đã nhớ đủ thẻ Binh thư</Txt>
-                <Txt f="displayHeavy" size={20} color="#ffffff">Hội đồng quân sự đang chờ em</Txt>
-                <Txt size={13.5} color="#f9e6d8" style={{ lineHeight: 20 }}>Trả lời đúng đủ 6 câu, mỗi câu 10 giây. Câu sai sẽ có câu mới thay vào – dùng gợi ý vừa câu được nếu cần!</Txt>
-                <Btn title="Vào bước 3: Hội đồng quân sự" iconRight={ChevronRight} tone="giay" full onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'luyen' }, 'replace')} testID="lesson-finish" />
-              </Card>
-            ) : null}
-          </View>
-          <View style={{ flex: wide ? 1 : undefined, alignSelf: 'stretch', gap: 12 }}>
-            <Card flat pad={14} style={{ borderRadius: 14, gap: 8 }} testID="lesson-objectives">
-              <BlockTitle title="Mục tiêu của chặng" icon={Target} />
-              {view.objectives.map((o) => (
-                <View key={o.id} style={{ flexDirection: 'row', gap: 8 }}>
-                  <Target size={15} color={c.son} style={{ marginTop: 3 }} />
-                  <Txt size={14} style={{ flex: 1, lineHeight: 20 }}>{o.text}</Txt>
-                </View>
-              ))}
-            </Card>
-            <View style={{ gap: 8 }} testID="lore-list">
-              {view.cards.map((x) => {
-                const got = owned.has(x.id);
-                const Icon = LORE_ICON[x.kind] ?? BookOpen;
-                return (
-                  <View key={x.id} testID={`lore-card-${x.id}`} accessibilityLabel={`${x.title}${got ? ', đã nhớ' : ', chưa học'}`}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: got ? '#1f8a4c' : c.adminLine, backgroundColor: got ? '#eef9f1' : c.the }}>
-                    <View style={{ width: 34, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: got ? '#1f8a4c' : c.vangNhat }}>
-                      {got ? <Check size={16} color="#ffffff" strokeWidth={3} /> : <Icon size={16} color={c.vangChu} />}
-                    </View>
-                    <Txt f="bold" size={13.5} color={c.logoInk} numberOfLines={2} style={{ flex: 1 }}>{x.title}</Txt>
-                  </View>
-                );
-              })}
-            </View>
-            <InfoNote>Mỗi thẻ ghi rõ nguồn sử liệu. Hội đồng quân sự sẽ hỏi đúng các dữ kiện trong thẻ – có câu còn hỏi “dữ kiện này nằm trong thẻ nào?”.</InfoNote>
-          </View>
-        </View>
-      )}
-    </SagaPage>
   );
 };
 
@@ -889,7 +697,7 @@ export const PracticeScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
           ) : null}
         </>
       )}
-      {peekCard ? <LoreSheet card={peekCard} got busy={false} readOnly onClose={() => setPeekCard(null)} /> : null}
+      {peekCard ? <LoreSheet card={peekCard} onClose={() => setPeekCard(null)} /> : null}
     </SagaPage>
   );
 };

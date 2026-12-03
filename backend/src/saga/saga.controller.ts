@@ -12,6 +12,8 @@ class StartDto {
 }
 /** Câu cá ở bước Quân lệnh: `fresh` = lượt câu đầu của một lần nhận lệnh mới */
 class FishDto { @IsOptional() @IsBoolean() fresh?: boolean; }
+/** Khắc ấn thẻ Binh thư: mã lựa chọn em điền vào chỗ trống */
+class SealDto { @IsOptional() @Matches(/^[a-z0-9-]{1,30}$/) answer?: string; }
 /** Thứ tự sự kiện em xếp cho trang Sổ sử Đông A */
 class BookDto { @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) @Matches(/^[a-z0-9_]{1,24}$/, { each: true }) order: string[]; }
 /** Tự tạo nhân vật trong thế giới khối (21/11/2026) */
@@ -79,11 +81,11 @@ export class SagaController {
   @Post('chests/:key/open') @Roles('student') @HttpCode(200) openChest(@CurrentUser() user: UserRow, @Param('key') key: string) { return this.saga.openChest(user, key); }
   @Get('stages/:id') @Roles('student') stage(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.saga.stageDetail(user, id); }
   @Get('stages/:id/lesson') @Roles('student') lesson(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.saga.lesson(user, id); }
-  /** Nhặt một thẻ Binh thư trong bước Thám sử */
+  /** Khắc ấn một thẻ Binh thư (bước 2): máy chủ chấm chữ em điền */
   @Post('stages/:id/lore/:card') @Roles('student') @HttpCode(200)
-  collectLore(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Param('card') card: string) {
+  collectLore(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Param('card') card: string, @Body() body: SealDto) {
     if (!/^[a-z0-9-]{1,30}$/.test(card)) throw new NotFoundException('Không tìm thấy thẻ Binh thư');
-    return this.saga.collectLore(user, id, card);
+    return this.saga.collectLore(user, id, card, body.answer);
   }
   @Post('stages/:id/lesson/complete') @Roles('student') @HttpCode(200) lessonDone(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.saga.completeLesson(user, id); }
   /** Bước 1 · Quân lệnh: câu cá 3 lượt, mỗi lượt máy chủ trao một gợi ý khác nhau dùng trong Hội đồng quân sự của chặng (30/11/2026) */

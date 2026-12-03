@@ -59,6 +59,8 @@ const STAGE_COLS = `s.id, s.code, s.campaign_no, s.position, s.title, s.place, s
   (jsonb_typeof(s.content->'battle') = 'object') AS has_battle, s.content->'battle'->>'mode' AS battle_mode,
   (s.content ? 'world' AND jsonb_typeof(s.content->'world') = 'object') AS has_world, jsonb_array_length(s.content->'cards')::int AS cards_total`;
 const SESSION_COLS = 'id::int AS id, user_id, stage_id, kind, status, seq, state, result, started_at';
+/** Ấn của một thẻ Binh thư đang lưu cho học sinh */
+interface SealMark { s?: 'vang' | 'son'; m?: 1 }
 const XP = { lesson: 10, practice: 30, explore: 20, battle: 50, review: 5 };
 const COUNCIL_TARGET = 6;
 const COUNCIL_LIMIT_S = 10;
@@ -362,6 +364,18 @@ export class SagaService {
     return out;
   }
 
+  /**
+   * Ấn của từng thẻ ở một chặng (hk_players.appearance.saga_seals): `s` = ấn đã đóng (vàng: đúng ngay lần đầu; son: đúng sau khi đọc lại),
+   * `m` = lần này đã chọn sai, nên chọn đúng tiếp theo chỉ được ấn son
+   */
+  private async sealMarks(q: Q, userId: number, stageId: number): Promise<Record<string, SealMark>> {
+    const all = ((await q<{ appearance: Record<string, any> }>('SELECT appearance FROM hk_players WHERE user_id = $1', [userId]))[0]?.appearance ?? {}).saga_seals;
+    const raw = isObj(all) ? all[String(stageId)] : null;
+    const out: Record<string, SealMark> = {};
+    if (isObj(raw)) for (const [card, v] of Object.entries(raw)) if (isObj(v)) out[card] = { ...(v.s === 'vang' || v.s === 'son' ? { s: v.s } : {}), ...(v.m ? { m: 1 } : {}) };
+    return out;
+  }
+
   /** Lượt câu cá của lần nhận Quân lệnh gần nhất ở từng chặng (hk_players.appearance.saga_fish) */
   private parseFish(raw: unknown): Record<string, FishRun> {
     const out: Record<string, FishRun> = {};
@@ -404,7 +418,7 @@ export class SagaService {
   }
 
   /**
-   * Vòng 5 bước của một chặng: 1. Quân lệnh → 2. Thám sử (nhặt thẻ Binh thư) → 3. Hội đồng quân sự (luyện tập đạt ngưỡng)
+   * Vòng 5 bước của một chặng: 1. Quân lệnh → 2. Học thẻ Binh thư (khắc ấn) → 3. Hội đồng quân sự (đúng đủ số câu)
    * → 4. Xuất trận (nếu chặng có trận) → 5. Sử quan tổng kết. Thế giới khối 3D là phần khám phá thêm, không bắt buộc.
    */
   private steps(stage: StageBrief, p: ProgressRow | undefined, locked: boolean, fished = false) {
@@ -1022,17 +1036,21 @@ export class SagaService {
     };
   }
 
-  // ------------------------------------------------------------------ Thám sử (nhặt thẻ Binh thư = học ngắn)
+  // ------------------------------------------------------------------ Học thẻ Binh thư (khắc ấn)
   async lesson(user: UserRow, stageId: number) {
     const { stage, progress } = await this.openStage(this.read, user, stageId);
     const map = await this.loreMap(this.read, user.id);
     const validIds = stage.content.cards.map((c) => c.id);
     const lore = progress?.lesson_done_at ? validIds : (map.get(stage.id) ?? []).filter((id) => validIds.includes(id));
     await logEvent(this.db, user, 'view_lesson', 'saga_stage', stage.id);
-    return { stage: { id: stage.id, title: stage.title, place: stage.place, date_label: stage.date_label, campaign_no: stage.campaign_no }, ...lessonView(stage.content), lore, world: stage.has_world, done: Boolean(progress?.lesson_done_at) };
+    const marks = await this.sealMarks(this.read, user.id, stage.id);
+    return {
+      stage: { id: stage.id, title: stage.title, place: stage.place, date_label: stage.date_label, campaign_no: stage.campaign_no }, ...lessonView(stage.content), lore, world: stage.has_world, done: Boolean(progress?.lesson_done_at),
+      seals: Object.fromEntries(validIds.map((id) => [id, marks[id]?.s ?? null])), reward_xp: XP.lesson,
+    };
   }
 
-  /** Hoàn thành bước Thám sử: đánh dấu lesson_done_at và thưởng điểm kinh nghiệm một lần */
+  /** Hoàn thành bước học thẻ: đánh dấu lesson_done_at và thưởng điểm kinh nghiệm một lần */
   private async finishLesson(q: Q, user: UserRow, stage: StageRow, p: ProgressRow): Promise<number> {
     if (p.lesson_done_at) return 0;
     await q('UPDATE hk_saga_progress SET lesson_done_at = now(), updated_at = now() WHERE user_id = $1 AND stage_id = $2', [user.id, stage.id]);
@@ -1041,31 +1059,45 @@ export class SagaService {
     return (await this.game.awardXp(q, user, XP.lesson, 'lesson', `hq:lesson:${stage.id}`)) ? XP.lesson : 0;
   }
 
-  /** Ghi danh sách mã thẻ Binh thư đã nhặt của chặng vào hk_players.appearance.saga_lore */
-  private async saveStageLore(q: Q, user: UserRow, stageId: number, ids: string[]): Promise<void> {
+  /** Ghi dữ liệu học thẻ của một chặng vào hk_players.appearance: danh sách thẻ đã xong (saga_lore) hoặc ấn của từng thẻ (saga_seals) */
+  private async saveStageCards(q: Q, user: UserRow, key: 'saga_lore' | 'saga_seals', stageId: number, value: unknown): Promise<void> {
     await this.game.fresh(q, user);
     const row = (await q<{ appearance: Record<string, any> }>('SELECT appearance FROM hk_players WHERE user_id = $1 FOR UPDATE', [user.id]))[0];
     const appearance = isObj(row?.appearance) ? row.appearance : {};
-    const prev = isObj(appearance.saga_lore) ? appearance.saga_lore : {};
-    const next = { ...prev, [String(stageId)]: ids };
-    await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [user.id, JSON.stringify({ saga_lore: next })]);
+    const prev = isObj(appearance[key]) ? appearance[key] : {};
+    await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [user.id, JSON.stringify({ [key]: { ...prev, [String(stageId)]: value } })]);
   }
 
-  /** Nhặt một thẻ Binh thư ở bước Thám sử; nhặt đủ thẻ của chặng thì hoàn thành bước và mở Hội đồng quân sự */
-  async collectLore(user: UserRow, stageId: number, cardId: string) {
+  /**
+   * Khắc ấn một thẻ Binh thư (bước 2, 03/12/2026): chọn đúng chữ còn thiếu thì thẻ được đóng ấn – đúng ngay lần đầu là ấn vàng, sai rồi mới đúng là ấn son
+   * (khắc lại sau đó vẫn lấy được ấn vàng). Chọn sai chỉ ghi nhận, em đọc lại thẻ rồi chọn tiếp. Đủ thẻ thì xong bước và mở Hội đồng quân sự.
+   */
+  async collectLore(user: UserRow, stageId: number, cardId: string, answer?: string) {
     return this.db.tx(async (q) => {
       const { stage } = await this.openStage(q, user, stageId);
       const validIds = stage.content.cards.map((c) => c.id);
-      if (!validIds.includes(cardId)) throw notFound('thẻ Binh thư');
+      const card = stage.content.cards.find((c) => c.id === cardId);
+      if (!card) throw notFound('thẻ Binh thư');
       const p = await this.lockProgress(q, user, stage.id);
       await this.assertOrdered(q, user, stage.id, p);
       const existing = p.lesson_done_at ? validIds : ((await this.loreMap(q, user.id)).get(stage.id) ?? []).filter((id) => validIds.includes(id));
+      const marks = await this.sealMarks(q, user.id, stage.id);
+      const old = marks[cardId] ?? {};
+      if (card.seal) {
+        if (!card.seal.options.some((o) => o.id === answer)) throw new BadRequestException('Bước học thẻ đã có cách chơi mới. Em tải lại trang rồi chọn một đáp án nhé.');
+        if (answer !== card.seal.correct) {
+          if (!old.m) await this.saveStageCards(q, user, 'saga_seals', stage.id, { ...marks, [cardId]: { ...old, m: 1 } });
+          return { card: cardId, correct: false, seal: old.s ?? null, fresh: false, lore: existing, total: validIds.length, done: Boolean(p.lesson_done_at), first_done: false, xp: 0 };
+        }
+      }
+      const seal = old.s === 'vang' || !old.m ? 'vang' : 'son';
+      if (old.s !== seal || old.m) await this.saveStageCards(q, user, 'saga_seals', stage.id, { ...marks, [cardId]: { s: seal } });
       const fresh = !existing.includes(cardId);
       const lore = fresh ? [...existing, cardId] : existing;
-      if (fresh) await this.saveStageLore(q, user, stage.id, lore);
+      if (fresh) await this.saveStageCards(q, user, 'saga_lore', stage.id, lore);
       const complete = validIds.every((id) => lore.includes(id));
       const xp = complete ? await this.finishLesson(q, user, stage, p) : 0;
-      return { card: cardId, fresh, lore, total: validIds.length, done: complete, first_done: xp > 0, xp };
+      return { card: cardId, correct: true, seal, fresh, lore, total: validIds.length, done: complete, first_done: xp > 0, xp };
     });
   }
 
@@ -1074,8 +1106,9 @@ export class SagaService {
       const { stage } = await this.openStage(q, user, stageId);
       const p = await this.lockProgress(q, user, stage.id);
       await this.assertOrdered(q, user, stage.id, p);
-      const allIds = stage.content.cards.map((c) => c.id);
-      await this.saveStageLore(q, user, stage.id, allIds);
+      // bước học thẻ chỉ xong khi mọi thẻ đã đóng ấn (collectLore); không có đường tắt bỏ qua câu hỏi
+      const have = (await this.loreMap(q, user.id)).get(stage.id) ?? [];
+      if (!p.lesson_done_at && !stage.content.cards.every((c) => have.includes(c.id))) throw new ConflictException('Còn thẻ Binh thư chưa đóng ấn');
       const xp = await this.finishLesson(q, user, stage, p);
       return { done: true, first: !p.lesson_done_at, xp };
     });

@@ -152,7 +152,13 @@ async function playExplore(code: string, token: string, opts: { battle?: (start:
 async function learn(code: string, token: string): Promise<void> {
   await fishAll(code, token);
   expect((await api('GET', `/api/saga/stages/${stageId[code]}/lesson`, undefined, token)).status).toBe(200);
-  expect((await api('POST', `/api/saga/stages/${stageId[code]}/lesson/complete`, {}, token)).status).toBe(200);
+  expect((await sealAll(code, token)).body).toMatchObject({ done: true });
+}
+/** Bước 2 · Khắc ấn Binh thư (03/12/2026): trả lời đúng câu điền của từng thẻ (đáp án đọc trong cơ sở dữ liệu) */
+async function sealAll(code: string, token?: string): Promise<any> {
+  let res: any = null;
+  for (const c of (await content(code)).cards) res = await api('POST', `/api/saga/stages/${stageId[code]}/lore/${c.id}`, { answer: c.seal.correct }, token);
+  return res;
 }
 /** Bước 1 · Quân lệnh: câu cá đủ 3 lượt (30/11/2026) */
 async function fishAll(code: string, token: string): Promise<any> {
@@ -332,24 +338,59 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect(d1.quan_lenh.casts.map((x: any) => x.code).sort()).toEqual([...seen].sort());
   });
 
-  it('Thám sử: 3–5 thẻ Binh thư kèm nguồn; nhặt từng thẻ cho đến khi đủ thì xong bước và chỉ thưởng một lần', async () => {
+  it('Khắc ấn Binh thư: đọc thẻ rồi điền chỗ trống; đúng ngay lần đầu ấn vàng, sai rồi mới đúng ấn son, khắc lại lấy được ấn vàng; đủ thẻ thì xong bước và chỉ thưởng một lần', async () => {
     const id = stageId['binh-le-nguyen'];
     const lesson = await api('GET', `/api/saga/stages/${id}/lesson`);
     expect(lesson.body.cards).toHaveLength(4);
-    expect(lesson.body.lore).toEqual([]);
-    for (const c of lesson.body.cards) { expect(c.source.url).toMatch(/^https:\/\//); expect(typeof c.objective_text).toBe('string'); expect(typeof c.tag).toBe('string'); }
-    const ids = lesson.body.cards.map((c: any) => c.id);
-    const one = await api('POST', `/api/saga/stages/${id}/lore/${ids[0]}`, {});
-    expect(one.status).toBe(200);
-    expect(one.body).toMatchObject({ fresh: true, done: false, lore: [ids[0]], total: 4, xp: 0 });
-    expect((await api('POST', `/api/saga/stages/${id}/lore/${ids[0]}`, {})).body).toMatchObject({ fresh: false, lore: [ids[0]] });
-    expect((await api('POST', `/api/saga/stages/${id}/lore/khong-co`, {})).status).toBe(404);
-    expect((await api('POST', `/api/saga/stages/${id}/lore/SAI!`, {})).status).toBe(404);
-    let last: any = null;
-    for (const c of ids.slice(1)) last = (await api('POST', `/api/saga/stages/${id}/lore/${c}`, {})).body;
-    expect(last).toMatchObject({ done: true, first_done: true, xp: 10, total: 4 });
+    expect(lesson.body).toMatchObject({ lore: [], reward_xp: 10, seals: { c1: null, c2: null, c3: null, c4: null } });
+    expect(keysOf(lesson.body).has('correct')).toBe(false); // đáp án không gửi về trình duyệt
+    for (const c of lesson.body.cards) {
+      expect(c.source.url).toMatch(/^https:\/\//); expect(typeof c.objective_text).toBe('string');
+      expect(c.seal.options).toHaveLength(3); expect(typeof c.pic).toBe('string');
+    }
+    const answers: Record<string, string> = Object.fromEntries((await content('binh-le-nguyen')).cards.map((c: any) => [c.id, c.seal.correct]));
+    const seal = (card: string, answer?: string) => api('POST', `/api/saga/stages/${id}/lore/${card}`, answer === undefined ? {} : { answer });
+    const bad = (card: string) => ['a', 'b', 'c'].find((x) => x !== answers[card])!;
+    // trang cũ còn mở (không gửi đáp án) hoặc lựa chọn lạ: báo tải lại, không cho qua
+    expect((await seal('c1')).status).toBe(400);
+    expect((await seal('c1', 'zz')).status).toBe(400);
+    expect((await seal('khong-co', 'a')).status).toBe(404);
+    expect((await seal('SAI!', 'a')).status).toBe(404);
+    expect((await seal('c1', answers.c1)).body).toMatchObject({ correct: true, seal: 'vang', fresh: true, done: false, lore: ['c1'], total: 4, xp: 0 });
+    expect((await seal('c1', answers.c1)).body).toMatchObject({ correct: true, seal: 'vang', fresh: false, lore: ['c1'] });
+    // chọn sai: chưa qua thẻ; chọn đúng sau đó chỉ được ấn son
+    expect((await seal('c2', bad('c2'))).body).toMatchObject({ correct: false, seal: null, lore: ['c1'], done: false, xp: 0 });
+    expect((await seal('c2', answers.c2)).body).toMatchObject({ correct: true, seal: 'son', lore: ['c1', 'c2'] });
+    // không có đường tắt bỏ qua câu hỏi
+    expect((await api('POST', `/api/saga/stages/${id}/lesson/complete`, {})).status).toBe(409);
+    await seal('c3', answers.c3);
+    expect((await seal('c4', answers.c4)).body).toMatchObject({ done: true, first_done: true, xp: 10, total: 4 });
+    // khắc lại: đúng ngay thì ấn son lên vàng; sai thì ấn vàng đã có vẫn giữ
+    expect((await seal('c2', answers.c2)).body).toMatchObject({ seal: 'vang', first_done: false, xp: 0 });
+    expect((await seal('c1', bad('c1'))).body).toMatchObject({ correct: false, seal: 'vang', done: true });
+    expect((await seal('c1', answers.c1)).body.seal).toBe('vang');
+    expect((await api('GET', `/api/saga/stages/${id}/lesson`)).body).toMatchObject({ done: true, seals: { c1: 'vang', c2: 'vang', c3: 'vang', c4: 'vang' } });
     expect((await api('POST', `/api/saga/stages/${id}/lesson/complete`, {})).body).toMatchObject({ done: true, first: false, xp: 0 });
     expect(await count("SELECT count(*) AS n FROM hk_points WHERE user_id = $1 AND ref_key = $2", [f.S1.id, `hq:lesson:${id}`])).toBe(1);
+  });
+
+  it('097: cả 13 chặng có câu điền cho mọi thẻ – ba lựa chọn khác nhau, đáp án lấy từ chính thẻ, không lộ ở tên chặng / địa điểm đầu trang', async () => {
+    const { normalizeStage } = await import('../src/saga/content');
+    const rows = await sql<{ code: string; title: string; place: string; content: any }>(s.url, "SELECT code, title, place, content FROM hk_saga_stages WHERE status = 'published'");
+    expect(rows).toHaveLength(13);
+    let n = 0;
+    for (const r of rows) {
+      const cards = normalizeStage(r.content).cards; // đúng cấu trúc
+      for (const c of cards) {
+        n += 1;
+        const right = c.seal!.options.find((o) => o.id === c.seal!.correct)!.text;
+        expect([r.code, c.id, new Set(c.seal!.options.map((o) => o.text)).size, typeof c.pic]).toEqual([r.code, c.id, 3, 'string']);
+        expect([r.code, c.id, `${r.title} ${r.place}`.toLowerCase().includes(right.toLowerCase().replace(/!$/, ''))]).toEqual([r.code, c.id, false]);
+        const text = `${c.title} ${c.body} ${c.facts.map((x) => x.value).join(' ')}`.toLowerCase();
+        if (right !== 'về nước') expect([r.code, c.id, text.includes(right.toLowerCase())]).toEqual([r.code, c.id, true]);
+      }
+    }
+    expect(n).toBe(53);
   });
 
   it('Hội đồng quân sự: 6 câu, mỗi câu 10 giây; sai hoặc hết giờ thì bổ sung câu mới (cả câu tự sinh từ thẻ Binh thư) tới khi đúng đủ 6 câu; gợi ý câu cá dùng trước', async () => {

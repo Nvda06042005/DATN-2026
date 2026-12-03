@@ -13,7 +13,12 @@ export interface StageSource { key: string; title: string; publisher: string; ur
 export const CARD_KINDS = ['who', 'where', 'when', 'why', 'how'] as const;
 export type CardKind = (typeof CARD_KINDS)[number];
 export const CARD_KIND_LABEL: Record<CardKind, string> = { who: 'Nhân vật', where: 'Địa điểm', when: 'Mốc thời gian', why: 'Nguyên nhân – kết quả', how: 'Diễn biến' };
-export interface StageCard { id: string; kind: CardKind; title: string; body: string; facts: Array<{ label: string; value: string }>; objective: string; source: string; art: string | null }
+/**
+ * "Khắc ấn Binh thư" (bước 2, 03/12/2026): đọc thẻ xong thẻ úp lại, em điền một chỗ trống của câu tóm ý thẻ. `correct` chỉ ở máy chủ (lessonView bỏ ra).
+ */
+export interface CardSeal { before: string; after: string; options: Array<{ id: string; text: string }>; correct: string }
+/** `pic`: mã tranh của website cho thẻ (cùng bộ mã với câu chuyện Quân lệnh); `seal` trống thì thẻ chỉ cần đọc */
+export interface StageCard { id: string; kind: CardKind; title: string; body: string; facts: Array<{ label: string; value: string }>; objective: string; source: string; art: string | null; pic?: string | null; seal?: CardSeal | null }
 export interface StageDebrief { title: string; paragraphs: string[]; sources: string[]; fiction: string }
 export type BattleScenario = TacticsScenario | BdScenario;
 /**
@@ -41,6 +46,15 @@ const text = (v: unknown, label: string, max: number): string => {
 const list = (v: unknown, label: string, min: number, max: number): any[] => (Array.isArray(v) && v.length >= min && v.length <= max ? v : bad(`${label}: cần từ ${min} đến ${max} mục`));
 const unique = (keys: string[], label: string): void => { if (new Set(keys).size !== keys.length) bad(`${label}: mã bị trùng`); };
 
+function normalizeSeal(raw: unknown, label: string): CardSeal | null {
+  if (raw === undefined || raw === null) return null;
+  const s = isObj(raw) ? raw : bad(`${label}: câu điền không hợp lệ`);
+  const options = list(s.options, `${label}: lựa chọn của câu điền`, 3, 4).map((o, i) => ({ id: KEY.test(String(o?.id)) ? String(o.id) : bad(`${label}: mã lựa chọn ${i + 1} không hợp lệ`), text: text(o?.text, `${label}: lựa chọn ${i + 1}`, 60) }));
+  unique(options.map((o) => o.id), `${label}: lựa chọn`);
+  const part = (v: unknown): string => (typeof v === 'string' && v.length <= 160 ? v : bad(`${label}: câu điền quá dài hoặc thiếu`));
+  return { before: part(s.before), after: part(s.after), options, correct: options.some((o) => o.id === s.correct) ? String(s.correct) : bad(`${label}: đáp án của câu điền không nằm trong lựa chọn`) };
+}
+
 /** Kiểm tra và chuẩn hóa toàn bộ nội dung một chặng; ném 400 kèm thông báo tiếng Việt khi sai cấu trúc */
 export function normalizeStage(raw: unknown): StageContent {
   if (!isObj(raw)) return bad('Nội dung chặng không hợp lệ');
@@ -59,6 +73,7 @@ export function normalizeStage(raw: unknown): StageContent {
     title: text(c?.title, `Thẻ ${i + 1}: tiêu đề`, 80), body: text(c?.body, `Thẻ ${i + 1}: nội dung`, 520),
     facts: (Array.isArray(c?.facts) ? c.facts : []).slice(0, 4).map((f: any) => ({ label: text(f?.label, 'Nhãn dữ kiện', 30), value: text(f?.value, 'Dữ kiện', 80) })),
     objective: hasObjective(c?.objective, `Thẻ ${i + 1}`), source: hasSource(c?.source, `Thẻ ${i + 1}`), art: c?.art ? text(c.art, 'Hình minh họa', 30) : null,
+    ...(c?.pic ? { pic: KEY.test(String(c.pic)) ? String(c.pic) : bad(`Thẻ ${i + 1}: mã tranh không hợp lệ`) } : {}), ...(c?.seal ? { seal: normalizeSeal(c.seal, `Thẻ ${i + 1}`) } : {}),
   }));
   unique(cards.map((c) => c.id), 'Thẻ kiến thức');
   for (const o of objectives) if (!cards.some((c) => c.objective === o.id)) bad(`Mục tiêu "${o.text}" chưa có thẻ kiến thức nào`);
@@ -110,7 +125,7 @@ export function lessonView(c: StageContent): Record<string, unknown> {
   const source = (key: string): StageSource | null => c.sources.find((s) => s.key === key) ?? null;
   return {
     objectives: c.objectives,
-    cards: c.cards.map((card) => ({ ...card, kind_label: CARD_KIND_LABEL[card.kind], tag: LORE_TAG[card.kind], objective_text: c.objectives.find((o) => o.id === card.objective)?.text ?? null, source: source(card.source) })),
+    cards: c.cards.map((card) => ({ ...card, pic: card.pic ?? null, seal: card.seal ? { before: card.seal.before, after: card.seal.after, options: card.seal.options } : null, kind_label: CARD_KIND_LABEL[card.kind], tag: LORE_TAG[card.kind], objective_text: c.objectives.find((o) => o.id === card.objective)?.text ?? null, source: source(card.source) })),
     sources: c.sources,
   };
 }

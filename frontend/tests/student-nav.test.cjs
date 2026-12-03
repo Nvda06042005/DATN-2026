@@ -503,12 +503,12 @@ test('Bộ 155 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   // 30/11/2026: trang chủ khôi phục bản 27/11 – khối Ba lần kháng chiến dùng tranh bản đồ minh họa người dùng gửi (ban-do-minh-hoa-1..3.jpg)
   assert.match(pubHome, /ban-do-minh-hoa-1\.jpg/);
   assert.match(learn, /mapSpotPos\(/);
-  // 30/11/2026: bước 2 không còn nhặt thẻ trên bản đồ mà lật thẻ kiểu flashcard
-  assert.match(learn, /const FlipCard: React\.FC/);
+  // bước 2 không còn nhặt thẻ trên bản đồ (30/11/2026) và không còn thẻ lật tự bấm "Đã nhớ" (03/12/2026, xem bài "Khắc ấn Binh thư")
+  assert.doesNotMatch(learn, /FlipCard|flash-remember/);
   assert.match(quizPlayer, /DongAInteractiveMap/);
 });
 
-test('30/11/2026: vòng chặng mới – Sửu Nhi tự điều khiển trên vạch trắng, Quân lệnh kể nguồn gốc + câu cá 3 gợi ý, học thẻ lật, Hội đồng 10 giây đúng đủ 6 câu, tổng kết có điểm', () => {
+test('30/11/2026: vòng chặng mới – Sửu Nhi tự điều khiển trên vạch trắng, Quân lệnh kể nguồn gốc + câu cá 3 gợi ý, học thẻ, Hội đồng 10 giây đúng đủ 6 câu, tổng kết có điểm', () => {
   const home = read('components', 'portal', 'SagaHome.tsx');
   const order = read('components', 'portal', 'SagaOrder.tsx');
   const learn = read('components', 'portal', 'SagaLearn.tsx');
@@ -538,8 +538,8 @@ test('30/11/2026: vòng chặng mới – Sửu Nhi tự điều khiển trên v
   for (const id of ['order-hello', 'order-story', 'order-accept', 'order-fish', 'fish-cast', 'fish-pull', 'order-bag', 'order-to-lesson']) assert.ok(order.includes(`testID="${id}"`), id);
   assert.match(order, /saga\.fish\(session\.token, stageId,/);
   assert.match(api, /export const fish = \(token: string, id: number, fresh = false\) => apiRequest<FishResult>\(`\/api\/saga\/stages\/\$\{id\}\/fish`/);
-  // học thẻ lật: Đã nhớ / Xem lại sau, chưa nhận lệnh thì quay về bước 1
-  for (const id of ['flash-card', 'flash-flip', 'flash-remember', 'flash-later', 'lesson-need-order']) assert.ok(learn.includes(`testID="${id}"`), id);
+  // học thẻ: chưa nhận lệnh thì quay về bước 1
+  for (const id of ['lesson-need-order', 'lesson-to-order']) assert.ok(read('components', 'portal', 'SagaSeal.tsx').includes(`testID="${id}"`), id);
   // Hội đồng: đếm ngược 10 giây, báo "ready" khi câu hiện lên, hết giờ tự nộp câu trả lời rỗng, túi gợi ý câu cá
   assert.match(learn, /type: 'ready', item_id: item\.id/);
   assert.match(learn, /void answer\(\{\}, true\);/); // báo máy chủ hết giờ (timeout: true)
@@ -548,6 +548,27 @@ test('30/11/2026: vòng chặng mới – Sửu Nhi tự điều khiển trên v
   // tổng kết: dải đầu có sao, tổng điểm, bảng Quyết định – Của em – Lịch sử
   for (const id of ['summary-banner', 'summary-points', 'summary-compare']) assert.ok(learn.includes(`testID="${id}"`), id);
   assert.match(learn, /BƯỚC 5\/5 · SỬ QUAN TỔNG KẾT/);
+});
+
+test('03/12/2026: bước 2 là trò "Khắc ấn Binh thư" – đọc thẻ, thẻ úp lại, điền chỗ trống, đóng ấn vàng / ấn son, màn hoàn thành mở lại được thẻ và khắc lại được', () => {
+  const seal = read('components', 'portal', 'SagaSeal.tsx');
+  const types = read('types', 'saga.ts');
+  assert.match(read('components', 'portal', 'StudentApp.tsx'), /import \{ LessonScreen \} from '@\/components\/portal\/SagaSeal';/);
+  for (const id of ['saga-lesson', 'seal-card', 'seal-panel', 'seal-sentence', 'seal-start', 'seal-next', 'seal-reread', 'lesson-done', 'seal-book', 'seal-open-card', 'seal-stars', 'lesson-finish', 'seal-again']) assert.ok(seal.includes(`testID="${id}"`), id);
+  // máy chủ chấm: gửi phương án em chọn, chỉ đóng ấn khi máy chủ trả về; đáp án không có trong dữ liệu gửi học sinh
+  assert.match(seal, /saga\.collectLore\(session\.token, stageId, card\.id, answer\)/);
+  assert.match(seal, /if \(res\.correct === false\) \{ setWrong\(/);
+  // em đã xem đủ thẻ theo kiểu cũ nhưng máy chủ chưa ghi xong bước: khắc ấn từ thẻ đầu, không kẹt ở màn hoàn thành
+  assert.match(seal, /queue \?\? \(todo\.length \|\| view\?\.done \? todo : cards\)\.map/);
+  assert.match(types, /seal\?: \{ before: string; after: string; options: Choice\[\] \} \| null \}/);
+  // lúc thử sức giấu cả tiêu đề (tiêu đề có thể lộ đáp án); điện thoại giữ thẻ gấp, chữ cần đọc lại hiện trong khung câu hỏi
+  assert.match(seal, /const folded = step !== 'read' && \(!wide \|\| \(step === 'try' && !wrong\.length\)\);/);
+  assert.match(seal, /\{step === 'sealed' \? card\.title : 'Thẻ đã úp lại'\}/);
+  // không tính giờ ở bước học; nguồn chỉ là một nút, không in tên tệp
+  assert.doesNotMatch(seal, /setInterval|countdown|SourceLine/i);
+  // màn hoàn thành: 3 sao = ấn vàng mọi thẻ, khắc lại các thẻ chưa có ấn vàng
+  assert.match(seal, /const stars = gold === n \? 3 : gold \* 2 >= n \? 2 : sealed \? 1 : 0;/);
+  assert.match(seal, /setQueue\(cards\.filter\(\(x\) => marks\[x\.id\] !== 'vang'\)\.map\(\(x\) => x\.id\)\)/);
 });
 
 test('01/12/2026: địa danh chỉ giữ tên cũ – không chú thích tỉnh / huyện hiện nay ("(nay thuộc …)", "(Hưng Yên)"…) vì sáp nhập 2025 làm các chú thích này dễ sai', () => {

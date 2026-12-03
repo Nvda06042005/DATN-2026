@@ -198,9 +198,14 @@ Người dùng gửi ảnh bản đồ chiến dịch, bảng "Năm bước củ
   - Gợi ý vào túi riêng của chặng (`hk_players.appearance.saga_fish`). Túi chỉ dùng trong Hội đồng của chặng đó, dùng trước vật phẩm trong kho, xong lượt Hội đồng thì bỏ phần còn thừa.
   - Chặng chưa có tài liệu nguồn gốc thì Sửu Nhi kể tóm tắt chặng (`storyView`).
   - Câu cá đủ 3 lượt mới học được bước 2 (chặng đã học trước đó coi như đã nhận lệnh).
-- **Bước 2 · Học thẻ Binh thư** (`LessonScreen`):
-  - Thẻ lật kiểu flashcard, bấm "Đã nhớ" hoặc "Xem lại sau".
-  - Bỏ cảnh nhặt thẻ trên bản đồ; vẫn dùng API nhặt thẻ cũ.
+- **Bước 2 · Học thẻ Binh thư** là trò **"Khắc ấn Binh thư"** (`LessonScreen` trong `SagaSeal.tsx`, migration 097, 03/12/2026 – thay thẻ lật tự bấm "Đã nhớ"):
+  - Em đọc thẻ, thẻ úp lại (giấu cả tiêu đề vì tiêu đề có thể lộ đáp án), rồi điền một chỗ trống trong ba lựa chọn. Không tính giờ.
+  - Đúng ngay lần đầu: ấn vàng. Sai: thẻ mở lại để đọc rồi chọn tiếp, đúng thì được ấn son.
+  - Đủ thẻ: màn hoàn thành có sao (3 sao = ấn vàng mọi thẻ, 2 sao = từ một nửa), kinh nghiệm, gợi ý mang theo, quyển Binh thư mở lại được từng thẻ, nút khắc lại để lấy ấn vàng và nút vào Hội đồng quân sự. Khắc lại không cộng thêm kinh nghiệm.
+  - Máy chủ chấm: `POST /api/saga/stages/:id/lore/:cardId` với `{ answer }`; ấn lưu ở `hk_players.appearance.saga_seals`; dữ liệu gửi học sinh không có đáp án. Bước chỉ xong khi mọi thẻ đã đóng ấn.
+  - Em học xong trước ngày này vẫn giữ tiến độ, có thể khắc ấn thêm. Em đã xem đủ thẻ nhưng chưa bấm hoàn thành thì khắc ấn từ thẻ đầu.
+  - Điện thoại: thẻ nằm trên khung câu hỏi nên giữ gấp; chữ cần đọc lại hiện ngay trong khung câu hỏi.
+  - Thêm thẻ mới cho một chặng (bằng migration) phải có `seal` và `pic`; câu điền lấy ý từ chính nội dung thẻ.
 - **Bước 3 · Hội đồng quân sự** (state `v: 2` trong `hk_saga_sessions`):
   - Mỗi câu 10 giây do máy chủ giữ giờ (lệnh `ready`, `timeout`).
   - Sai hoặc hết giờ thì bổ sung câu mới, theo thứ tự: câu chưa hỏi của chặng → câu tự sinh "Dữ kiện … nằm trong thẻ Binh thư nào?" từ thẻ đã học (`cardQuizzes`) → hỏi lại câu đã sai, đổi thứ tự phương án.

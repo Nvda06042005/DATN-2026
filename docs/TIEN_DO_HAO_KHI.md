@@ -1709,3 +1709,19 @@ Người dùng gửi ảnh trang chủ đang chạy (khung đầu ảnh chiến 
 - 01/12/2026 (người dùng: "bỏ thuộc gì đi và bỏ luôn sáp nhập, vẫn để giống tên cũ 'Bình Lệ Nguyên'; kiểm tra coi nào giống vậy nữa thì làm tương tự"): địa danh chỉ ghi **tên cũ**, bỏ chú thích tỉnh / huyện hiện nay trong ngoặc. Cơ sở dữ liệu (migration 095): tên địa điểm 5 chặng, thẻ / câu chuyện / tổng kết / nguồn của 11 chặng, 2 lời giải thích câu hỏi. Frontend: `constants/heroes.ts` (quê quán 7 nhân vật), `lib/personalized-roadmap.ts` (3 mốc lộ trình AI), `lib/topdown-chapters.ts` (22 tên địa điểm các chương Nhập vai). Giữ "(Thăng Long)" (tên kinh đô cũ) và chú thích địa danh nước ngoài ("Đại Lý (vùng Vân Nam ngày nay)", "Kyiv nay thuộc Ukraine"). Kiểm thử: `saga.spec` (tên địa điểm + câu chuyện 13 chặng), `student-nav` (3 tệp frontend).
 - 01/12/2026 (người dùng: "thống nhất theo sách Toàn thư theo cơ chế hỏi Tiểu Tướng"): ngày trận **Đông Bộ Đầu** ghi theo Đại Việt sử ký toàn thư – "ngày 24 tháng Chạp năm Đinh Tỵ" = **29/1/1258**, giống dữ liệu Tiểu Tướng (`ai/data`) và SGK; không còn "(nửa) đêm 28/1/1258" (cách ghi theo Wikipedia). Khoảng vườn không nhà trống: **18 – 28/1/1258**. Cơ sở dữ liệu (migration 096): nhãn thời gian chặng `dong-bo-dau` / `vuon-khong-nha-trong`, thẻ / câu chuyện / câu hỏi chặng, kịch bản 1258, mini-game ghép cặp / sắp xếp (khóa 12580129), kho trận đánh; giữ chi tiết tập kích ban đêm. Frontend: `components/home.tsx`, `constants/campaigns.ts`, `constants/heroes.ts`, `lib/personalized-roadmap.ts`, `lib/topdown-chapters.ts`. Cùng ngày: lộ trình gợi ý ghi Vân Đồn **cuối 12/1287 – đầu 1/1288** (trước ghi tháng 2/1288 – đó là lần mất thuyền lương thứ hai ở cửa An Bang).
 - 01/12/2026 (người dùng gửi video mẫu YouTube có robot hướng dẫn + 8 tranh câu chuyện chặng Bình Lệ Nguyên: "làm thành video tương tự nhưng là con rồng, video chi tiết, có thể skip"): bước 1 · Quân lệnh mở bằng **video "Rồng Con kể chuyện"** dựng trên trang (`SagaStoryVideo.tsx`) cho cả 13 chặng – mở đầu trời mây Rồng Con bay vào, mỗi trang một chương (thẻ tiêu đề → tranh lia chậm / chân dung cạnh Rồng Con / bản đồ), Rồng Con đọc đủ nguyên văn, phụ đề theo câu, kết có Nhận quân lệnh / Xem lại; nút Bỏ qua, tạm dừng, chương trước / sau, thanh tiến độ theo chương, tắt tiếng, tắt phụ đề, Đọc từng trang. Giọng: 109 tệp MP3 tạo bằng `scripts/build-story-voice.py` (vi-VN-HoaiMyNeural) ở `frontend/assets/story-voice/`, bảng tra `lib/story-voice-data.ts`; đổi chữ câu chuyện thì chạy lại script (saga.spec so khóa chữ). Không đổi API, cơ sở dữ liệu. Chi tiết `docs/HANH_TRINH_DONG_A.md` mục 15.
+
+## Giữ đăng nhập và mã xác thực của quản trị tổng (03/12/2026)
+
+Người dùng: "mỗi lần test chức năng nó hay bị văng ra rồi phải bắt đăng nhập lại, áp dụng sửa cho toàn bộ quản trị tổng, quản trị trường, học sinh và giáo viên"; "email phụ chưa thấy mã gửi về hoặc thấy rất lâu".
+
+- Phiên đăng nhập dài 30 ngày (trước 12 giờ). Mở lại trang, bấm "Vào học ngay" hoặc tải lại lúc máy chủ đang khởi động đều vào thẳng tài khoản còn phiên; chỉ bị mời đăng nhập lại khi máy chủ xác nhận phiên hết hạn, đổi mật khẩu hoặc bị khóa.
+- Mã xác thực gửi song song tới email chính và email khôi phục, có mã ngay trong tiêu đề thư, màn nhập mã ghi rõ đã gửi tới hộp thư nào, gửi lại được sau 30 giây.
+- Chi tiết `docs/DANG_NHAP_VA_DIEU_HUONG.md`.
+
+## Bước 2 thành trò "Khắc ấn Binh thư" (03/12/2026)
+
+Người dùng xem bản phác ba phương án cho bước 2 ("chỉnh sao cho nó dạng học gamification") và nhắn "ok này được nè áp dụng đi theo này", không nêu số; làm phương án 1 (được đề xuất) cho cả 13 chặng. Hai phương án còn lại chưa làm.
+
+- Migration 097: 53 thẻ có câu điền chỗ trống và tranh. Giao diện `SagaSeal.tsx`, máy chủ chấm trong `collectLore`.
+- Chi tiết luật chơi: `docs/HANH_TRINH_DONG_A.md` mục 15, Bước 2.
+- Đã chơi thử trên trình duyệt: máy tính và điện thoại, đúng / sai / khắc lại, em học dở theo kiểu cũ, bàn phím, ảnh thẻ của cả 13 chặng.

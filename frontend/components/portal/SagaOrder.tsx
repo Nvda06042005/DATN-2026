@@ -44,8 +44,8 @@ const PORTRAIT_ART = new Set(['tran-thu-do', 'vua-tran', 'tran-hung-dao', 'tran-
 /** Tỉ lệ rộng / cao của tranh (đo từ tệp ảnh) – video dùng để lia máy: tranh cảnh dọc 4:5, tranh Hoàng thành toàn cảnh 3:1, chân dung 2:3 */
 const STORY_ASPECT: Record<string, number> = { citadel: 3.003, 'bach-dang': 0.8, river: 0.8, march: 0.8, fleet: 0.8, 'map-1': 1.427, 'map-2': 0.675, 'map-3': 1.336 };
 const MAP_ASPECT: Record<number, number> = { 1: 1.427, 2: 0.675, 3: 1.336 };
-/** Tranh của một trang cho video: tranh cảnh lấp khung, chân dung nền trong suốt đứng cạnh Rồng Con, bản đồ hiện trọn */
-function storyArt(p: StoryPage, campaignNo: number): StoryArt {
+/** Tranh của một trang (video Quân lệnh) hoặc một thẻ Binh thư: tranh cảnh lấp khung, chân dung nền trong suốt, bản đồ hiện trọn */
+export function storyArt(p: Pick<StoryPage, 'art'>, campaignNo: number): StoryArt {
   const key = p.art && STORY_ART[p.art] ? p.art : null;
   if (!key) return MAP_ART[campaignNo] ? { src: MAP_ART[campaignNo], fit: 'map', aspect: MAP_ASPECT[campaignNo] } : { src: HALL_ART.sceneMarch, fit: 'scene', aspect: 0.8 };
   if (key.startsWith('map-')) return { src: STORY_ART[key], fit: 'map', aspect: STORY_ASPECT[key] ?? 1.4 };

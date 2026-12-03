@@ -705,7 +705,7 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
     if (!d) return '';
     switch (k) {
       case 'order': return `Rồng Con kể nguồn gốc · nhận lệnh · câu ${Math.min(d.quan_lenh?.casts.length ?? 0, d.quan_lenh?.total ?? 3)}/${d.quan_lenh?.total ?? 3} gợi ý cho Hội đồng`;
-      case 'lesson': return `Lật ${loreTotal} thẻ ghi nhớ (đã nhớ ${loreHave})`;
+      case 'lesson': return `Đọc và khắc ấn ${loreTotal} thẻ Binh thư (đã xong ${loreHave})`;
       case 'practice': return `Đúng đủ ${d.council?.target ?? 6} câu · mỗi câu ${d.council?.limit_s ?? 10} giây · sai thì có câu mới${d.practice.tries ? ` · chính xác tốt nhất ${d.practice.best}%` : ''}`;
       case 'battle': {
         const chText = topDownChapter ? `${topDownChapter.title} · Game 2D Top-Down & Sổ Tay Sử Việt` : 'Chiến dịch 2D Top-Down';

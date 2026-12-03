@@ -111,9 +111,13 @@ export interface FishItem { code: FishCode; name: string; badge: string; descrip
 export interface FishResult { cast: number; total: number; item: FishItem; caught: FishItem[]; bag: Partial<Record<FishCode, number>>; done: boolean }
 
 export interface SourceRef { key: string; title: string; publisher: string; url: string | null; note: string | null }
-export interface LessonCard { id: string; kind: 'who' | 'where' | 'when' | 'why' | 'how'; kind_label: string; tag?: string; title: string; body: string; facts: Array<{ label: string; value: string }>; objective: string; objective_text: string | null; source: SourceRef | null; art: string | null }
-export interface LessonView { stage: StageRef; objectives: Array<{ id: string; text: string }>; cards: LessonCard[]; sources: SourceRef[]; lore?: string[]; world?: boolean; done: boolean }
-export interface LoreCollect { card: string; fresh: boolean; lore: string[]; total: number; done: boolean; first_done: boolean; xp: number }
+export interface LessonCard { id: string; kind: 'who' | 'where' | 'when' | 'why' | 'how'; kind_label: string; tag?: string; title: string; body: string; facts: Array<{ label: string; value: string }>; objective: string; objective_text: string | null; source: SourceRef | null; art: string | null;
+  /** Khắc ấn Binh thư (03/12/2026): mã tranh của thẻ và câu điền chỗ trống (không kèm đáp án) */
+  pic?: string | null; seal?: { before: string; after: string; options: Choice[] } | null }
+/** Ấn của thẻ: vàng = đúng ngay lần đầu, son = đúng sau khi đọc lại */
+export type CardSealMark = 'vang' | 'son';
+export interface LessonView { stage: StageRef; objectives: Array<{ id: string; text: string }>; cards: LessonCard[]; sources: SourceRef[]; lore?: string[]; world?: boolean; done: boolean; seals?: Record<string, CardSealMark | null>; reward_xp?: number }
+export interface LoreCollect { card: string; correct: boolean; seal: CardSealMark | null; fresh: boolean; lore: string[]; total: number; done: boolean; first_done: boolean; xp: number }
 export interface StageRef { id: number; title: string; place: string; date_label: string; campaign_no: number }
 
 // ---------------------------------------------------------------------- luyện tập và ôn tập
