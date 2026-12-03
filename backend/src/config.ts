@@ -14,7 +14,9 @@ export const config = {
   /** Khóa ký token đăng nhập; để trống thì sinh tạm mỗi lần khởi động (mọi phiên mất hiệu lực khi restart) */
   authSecret: secret || randomBytes(32).toString('hex'),
   authSecretFromEnv: Boolean(secret),
-  tokenTtlHours: Number(env('TOKEN_TTL_HOURS', '12')) || 12,
+  /** Phiên đăng nhập giữ 30 ngày cho cả bốn vai trò (03/12/2026, người dùng: "đăng nhập vô là vẫn bên trong tài khoản"); trước đó 12 giờ là phải đăng nhập lại.
+   *  Đăng xuất, đổi mật khẩu, khóa tài khoản vẫn làm phiên mất hiệu lực ngay. */
+  tokenTtlHours: Number(env('TOKEN_TTL_HOURS', '720')) || 720,
   /** Tài khoản quản trị tổng được tạo ở lần chạy đầu tiên – đăng nhập tại trang /admin */
   adminUsername: env('ADMIN_USERNAME', 'admin').toLowerCase(),
   adminPassword: process.env.ADMIN_PASSWORD ?? 'admin@123',

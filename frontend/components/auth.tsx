@@ -10,6 +10,7 @@ import { AlertTriangle, Eye, EyeOff, KeyRound, LogOut, User } from 'lucide-react
 import * as authApi from '@/api/authApi';
 import { ApiError, errorMessage } from '@/api/client';
 import { AdminLogin } from '@/components/admin/AdminLogin';
+import { SessionWaiting } from '@/components/saved-accounts';
 import { SchoolLogin } from '@/components/school-login';
 import { SchoolBadge, type SchoolBrandInfo } from '@/components/school-brand';
 import type { SchoolRole } from '@/lib/school-portal';
@@ -74,6 +75,9 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
   const verification = useRef(0);
   const [changing, setChanging] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // còn phiên nhưng máy chủ chưa trả lời (đang khởi động lại, mất mạng): chờ và tự nối lại, không hiện form đăng nhập (03/12/2026)
+  const [offline, setOffline] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const updateUser = useCallback((updated: AuthUser) => {
     if (token) rememberVerifiedUser(token, updated);
     setUser(updated);
@@ -92,13 +96,14 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
       if (!current()) return;
       if (!saved) {
         if (visibleToken.current) forgetVerifiedUser(visibleToken.current);
-        setToken(null); setUser(null); return;
+        setToken(null); setUser(null); setOffline(null); return;
       }
       // Đổi tài khoản/token ở tab khác: không giữ dữ liệu của phiên trước khi chờ xác minh phiên mới.
       if (saved !== visibleToken.current) { setToken(null); setUser(null); }
       try {
         const u = await authApi.getMe(saved, force);
         if (!current()) return;
+        setOffline(null);
         if (u.role === portal && (!school || u.school_code === school.school_code)) {
           if (school) await saveToken(portal, saved, school.school_code);
           if (!current()) return;
@@ -110,8 +115,9 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
         }
       } catch (err) {
         if (!current()) return;
-        if (err instanceof ApiError && err.status === 0) setNotice(err.message);
-        else if (err instanceof ApiError && err.status === 401) {
+        if (!(err instanceof ApiError) || err.status !== 401) setOffline(errorMessage(err));
+        else {
+          setOffline(null);
           const code = scoped ? school?.school_code : undefined;
           if (await readToken(portal, code) === saved) await saveToken(portal, null, code);
           if (!current()) return;
@@ -140,7 +146,13 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
         window.removeEventListener('storage', storageChanged);
       }
     };
-  }, [portal, school?.school_code]));
+  }, [portal, school?.school_code, attempt]));
+  const reconnecting = Boolean(offline) && (!token || !user);
+  useEffect(() => {
+    if (!reconnecting) return undefined;
+    const t = setTimeout(() => setAttempt((n) => n + 1), 5000);
+    return () => clearTimeout(t);
+  }, [reconnecting, attempt]);
 
   const start = useCallback(
     (t: string, u: AuthUser) => {
@@ -182,6 +194,20 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
     }
   }, [token, end, portal, toast]);
 
+  /** Một chức năng báo 401: hỏi lại máy chủ trước; chỉ đăng xuất khi phiên thật sự hết hiệu lực */
+  const expired = useCallback(() => {
+    if (!token) return;
+    authApi.getMe(token, true).catch((err) => { if (err instanceof ApiError && err.status === 401) end('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.'); });
+  }, [token, end]);
+
+  if (reconnecting) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: isAdminPortal(portal) ? c.the : undefined }}>
+        {isAdminPortal(portal) ? null : <PaperBg />}
+        <SessionWaiting message={offline!} onRetry={() => setAttempt((n) => n + 1)} />
+      </View>
+    );
+  }
   if (checking && (!token || !user)) {
     // Cổng quản trị: chỉ một vòng chờ trên nền trắng, cùng nền với trang đăng nhập sắp hiện
     if (isAdminPortal(portal)) {
@@ -242,7 +268,7 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
         token,
         user,
         logout: message => { void logout(message); },
-        expired: () => end('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.'),
+        expired,
         changePassword: () => setChanging(true),
         updateUser,
       })}

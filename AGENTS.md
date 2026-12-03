@@ -32,6 +32,10 @@ Ngày 31/10/2026 dự án từng được rút gọn còn trang chủ, Điều k
   - Chi tiết `docs/HANH_TRINH_DONG_A.md` mục 15.
 - Kiểm tra giao diện bằng `cd frontend`, `npm run typecheck`, `npm test`, `npm run build`; thay đổi cổng quản trị nên chụp thử trên bản web (xem ghi chú dự án về Chrome CDP).
 
+# Đăng nhập
+
+**03/12/2026 (người dùng: "đăng nhập vô là vẫn bên trong tài khoản", cả bốn vai trò):** phiên giữ 30 ngày; `/portal` vào thẳng tài khoản còn phiên (`saved-accounts.tsx`); chỉ mã 401 của `/api/auth/me` mới được đăng xuất người dùng – máy chủ khởi động lại / mất mạng thì chờ và tự nối lại. Không đưa lại việc hiện form đăng nhập khi gọi máy chủ lỗi. API không trả 401 cho lỗi nhập liệu của người đã đăng nhập. Thư mã xác thực có mã ở đầu tiêu đề, gửi song song hai hộp thư. Chi tiết `docs/DANG_NHAP_VA_DIEU_HUONG.md`.
+
 # Database migrations
 
 Cập nhật 07/11/2026: đường dẫn `donga_*` là cả cổng đăng nhập và khu vực làm việc của trường, dùng `role=school_admin|teacher|student` và `tab` trong URL. Mở link trường không có role chọn sẵn Quản trị trường; các thư tài khoản đặt role rõ. `/school-manager-admin` chỉ chuyển tiếp dấu trang cũ về link chuẩn của trường, không dựng trang quản trị tại địa chỉ đó. Đổi mật khẩu tạm giữ nguyên link trường. `PortalApp` xác minh lại phiên khi trang được focus; phiên riêng theo vai trò/mã trường, không nhận token của trường khác. Menu cả bốn vai trò dùng `usePortalTab` để Back/Forward/tải lại giữ đúng mục. Xem `docs/DANG_NHAP_VA_DIEU_HUONG.md`.

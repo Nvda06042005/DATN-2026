@@ -248,7 +248,7 @@ describe('Danh mục trường và quy tắc đặt tên đường dẫn', () =>
     const before = sent.length; // mail.sent là danh sách dùng chung: thư mới được thêm vào cuối
     // vô hiệu hóa trường ở bài trước đã thu hồi phiên cũ nên đăng nhập lại
     const token = (await api('POST', '/api/auth/login', { username: admin.user.username, password: PW, portal: 'school_admin' }, '')).body.token as string;
-    expect((await api('POST', '/api/platform/2fa/setup', { method: 'email' }, token)).body.sent_to).toMatch(/^q\*\*\*@example\.edu\.vn$/);
+    expect((await api('POST', '/api/platform/2fa/setup', { method: 'email' }, token)).body.sent_to).toMatch(/^q\*\*\*.?@example\.edu\.vn$/);
     const code = /Mã xác thực của bạn là: (\d{6})/.exec(sent[sent.length - 1].text)![1];
     expect(sent.length).toBe(before + 1);
     expect((await api('POST', '/api/platform/2fa/enable', { code }, token)).body.backup_codes).toHaveLength(8);

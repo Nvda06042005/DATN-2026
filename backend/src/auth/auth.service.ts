@@ -183,9 +183,10 @@ export class AuthService {
   private async twoFactorChallenge(user: UserRow, portal: Portal, schoolCode?: string | null) {
     const second = await this.twofa.requirement(user);
     if (!second) return null;
-    if (second.method === 'email') await this.twofa.sendEmailCode(user);
+    // gửi thư hỏng (cả hai hộp thư) vẫn sang bước nhập mã: còn mã dự phòng và nút Gửi lại mã; `sent_to` rỗng để giao diện báo rõ
+    const sentTo = second.method === 'email' ? await this.twofa.sendEmailCode(user).catch(() => '') : null;
     const challenge = this.jwt.sign({ sub: user.id, purpose: '2fa', portal, ...(schoolCode ? { sc: schoolCode } : {}), pfp: passwordFingerprint(user.password_hash) }, { expiresIn: '5m' });
-    return { two_factor: true as const, method: second.method, challenge, expires_in: 300 };
+    return { two_factor: true as const, method: second.method, challenge, expires_in: 300, ...(sentTo === null ? {} : { sent_to: sentTo }) };
   }
 
   /**
@@ -324,7 +325,9 @@ export class AuthService {
     const otp = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await this.db.createPasswordReset(user.id, hashOtp(user.id, otp), OTP_TTL_MIN);
     const to = [...new Set([user.email, user.recovery_email].filter((e): e is string => Boolean(e)).map((e) => e.toLowerCase()))];
-    for (const email of to) await this.mail.sendPasswordOtp(email, user.full_name, otp, OTP_TTL_MIN);
+    const results = await Promise.allSettled(to.map((email) => this.mail.sendPasswordOtp(email, user.full_name, otp, OTP_TTL_MIN)));
+    const failed = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
+    if (failed && results.every((r) => r.status === 'rejected')) throw failed.reason;
   }
 
   /**

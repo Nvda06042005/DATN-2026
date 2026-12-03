@@ -48,7 +48,8 @@ export interface Paged<T> { total: number; page: number; limit: number; items: T
 
 // ---------------------------------------------------------------------- hai lớp
 export interface TwoFactorStatus { eligible: boolean; enabled: boolean; method: 'email' | 'totp' | null; pending?: boolean; backup_codes_left: number; has_email: boolean; totp_available: boolean }
-export interface TwoFactorChallenge { two_factor: true; method: 'email' | 'totp'; challenge: string; expires_in: number }
+/** `sent_to`: hộp thư đã nhận mã (che bớt); chuỗi rỗng = chưa gửi được thư nào, dùng mã dự phòng hoặc bấm gửi lại */
+export interface TwoFactorChallenge { two_factor: true; method: 'email' | 'totp'; challenge: string; expires_in: number; sent_to?: string }
 
 // ---------------------------------------------------------------------- nghiên cứu
 export interface ExperimentGroup { can_edit?:boolean; id: number; name: string; description: string | null; gamification: boolean; ai: boolean; classes: number; students: number }

@@ -1,3 +1,6 @@
+/** Tình trạng gửi thư giả cho AppController */
+const MAIL = { health: () => ({ via: 'relay', quota_left: 88, last_ok_at: null, last_ms: null, last_error: null }) } as any;
+
 describe('public deployment identity', () => {
   let previous: string | undefined;
   beforeEach(() => { previous = process.env.RENDER_GIT_COMMIT; });
@@ -7,7 +10,7 @@ describe('public deployment identity', () => {
   });
   test('reports only a valid public Git commit, never arbitrary environment contents', async () => {
     const { AppController } = await import('../src/app.controller');
-    const controller = new AppController({} as any, { warm: () => false } as any);
+    const controller = new AppController({} as any, { warm: () => false } as any, MAIL);
     process.env.RENDER_GIT_COMMIT = 'a'.repeat(40);
     expect(controller.health()).toMatchObject({ status: 'healthy', commit: 'a'.repeat(40) });
     process.env.RENDER_GIT_COMMIT = 'not-a-public-commit';
@@ -16,15 +19,22 @@ describe('public deployment identity', () => {
 
   test('ai_engine: cho biết trợ lý AI dùng mô hình Python hay chế độ dự phòng, kèm lý do và bộ nhớ; không lộ đường dẫn máy chủ', async () => {
     const { AppController } = await import('../src/app.controller');
-    const health = new AppController({} as any, { warm: () => false } as any).health() as { ai_engine: Record<string, unknown> };
+    const health = new AppController({} as any, { warm: () => false } as any, MAIL).health() as { ai_engine: Record<string, unknown> };
     expect(health.ai_engine).toMatchObject({ mode: 'fallback', status: 'idle', reason: null, memory_mb: { node: expect.any(Number) } });
     expect(Object.keys(health.ai_engine).sort()).toEqual(['memory_mb', 'mode', 'python', 'ready_seconds', 'reason', 'since', 'status']);
+  });
+
+  test('session_hours, mail (03/12/2026): phiên đăng nhập giữ 30 ngày; tình trạng gửi thư không lộ địa chỉ hay khóa', async () => {
+    const { AppController } = await import('../src/app.controller');
+    const health = new AppController({} as any, { warm: () => false } as any, MAIL).health() as Record<string, any>;
+    expect(health.session_hours).toBe(720);
+    expect(health.mail).toEqual({ via: 'relay', quota_left: 88, last_ok_at: null, last_ms: null, last_error: null });
   });
 
   test('lịch keep-alive gọi /api/health?warm=ai: nạp lại mô hình AI (không chờ), không có tham số thì không đụng tới mô hình', async () => {
     const { AppController } = await import('../src/app.controller');
     let calls = 0;
-    const controller = new AppController({} as any, { warm: () => { calls += 1; return true; } } as any);
+    const controller = new AppController({} as any, { warm: () => { calls += 1; return true; } } as any, MAIL);
     expect(controller.health()).not.toHaveProperty('warming');
     expect(calls).toBe(0);
     expect(controller.health('ai')).toMatchObject({ status: 'healthy', warming: true });

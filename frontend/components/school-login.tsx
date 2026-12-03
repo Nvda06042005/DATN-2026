@@ -49,6 +49,10 @@ export function SchoolLogin({ initialRole, onLogin, notice, onForgotPassword, sc
   const [resent, setResent] = useState(false);
   // mã email hết hạn sau expires_in giây (5 phút): từ đó hiện nút "Gửi lại mã"
   const codeExpired = useExpired(challenge?.method === 'email' ? challenge.challenge : null, challenge?.expires_in ?? 300);
+  // 30 giây chưa thấy thư là gửi lại được (03/12/2026, trước đó phải chờ mã hết hạn 5 phút); thư gửi hỏng thì gửi lại ngay
+  const waited = useExpired(challenge?.method === 'email' ? challenge.challenge : null, 30);
+  const mailFailed = challenge?.method === 'email' && challenge.sent_to === '';
+  const canResend = challenge?.method === 'email' && (waited || codeExpired || mailFailed);
   const passwordRef = useRef<TextInputInstance>(null);
   const shake = useShake(error ? tries : null);
   const copy = ROLE_COPY[role];
@@ -142,11 +146,11 @@ export function SchoolLogin({ initialRole, onLogin, notice, onForgotPassword, sc
       {notice && <Inset style={{ backgroundColor: c.thuyNhat }}><Txt size={14} color={c.thuyChu} accessibilityLiveRegion="polite">{notice}</Txt></Inset>}
       {challenge ? <View style={{ gap: 14 }}>
         <View style={{ flexDirection: 'row', gap: 8 }}><KeyRound size={20} color={c.logoRed} /><Txt f="bold" color={c.logoInk}>Xác thực hai lớp</Txt></View>
-        <Txt size={14} color={c.muc2}>{challenge.method === 'email' ? 'Nhập mã đã gửi tới email chính và email khôi phục (nếu có) của bạn.' : 'Nhập mã từ ứng dụng xác thực hoặc mã dự phòng.'}</Txt>
+        <Txt size={14} color={mailFailed ? c.sonChu : c.muc2}>{mailFailed ? 'Chưa gửi được mã qua email. Bấm Gửi lại mã, hoặc nhập mã dự phòng.' : challenge.method === 'email' ? `Mã 6 chữ số đã gửi tới ${challenge.sent_to || 'email của tài khoản'}, mã nằm ngay ở tiêu đề thư. Hiệu lực 5 phút; chưa thấy thư thì xem cả mục Thư rác.` : 'Nhập mã từ ứng dụng xác thực hoặc mã dự phòng.'}</Txt>
         <LoginInput nativeID="login-two-factor" label="Mã xác thực" value={code} onChangeText={setCode} autoComplete="one-time-code" autoCapitalize="none" autoCorrect={false} returnKeyType="go" onSubmitEditing={() => { void submit(); }} />
         {challenge.method === 'email' && codeExpired ? <Inset style={{ backgroundColor: c.sonNhat }}><Txt size={14} color={c.sonChu} accessibilityLiveRegion="polite">Mã gửi qua email đã hết hạn (quá 5 phút). Bấm Gửi lại mã để nhận mã mới.</Txt></Inset> : null}
-        {challenge.method === 'email' && resent && !codeExpired ? <Inset style={{ backgroundColor: c.mocNhat }}><Txt size={14} color={c.mocChu} accessibilityLiveRegion="polite">Đã gửi mã mới tới email của bạn.</Txt></Inset> : null}
-        {challenge.method === 'email' && codeExpired ? <Btn title={resending ? 'Đang gửi…' : 'Gửi lại mã'} icon={MailCheck} tone="giay" loading={resending} disabled={loading} onPress={() => { void resend(); }} testID="school-2fa-resend" /> : null}
+        {challenge.method === 'email' && resent && !codeExpired && !mailFailed ? <Inset style={{ backgroundColor: c.mocNhat }}><Txt size={14} color={c.mocChu} accessibilityLiveRegion="polite">{`Đã gửi lại mã tới ${challenge.sent_to || 'email của bạn'}.`}</Txt></Inset> : null}
+        {canResend ? <Btn title={resending ? 'Đang gửi…' : 'Gửi lại mã'} icon={MailCheck} tone="giay" loading={resending} disabled={loading} onPress={() => { void resend(); }} testID="school-2fa-resend" /> : null}
         <Btn title="Quay lại đăng nhập" icon={ArrowLeft} tone="ghost" size="sm" disabled={loading} onPress={() => { setChallenge(null); setCode(''); setError(null); setResent(false); }} />
       </View> : <View style={{ gap: dense ? 10 : 14 }}>
         <LoginInput nativeID="login-username" label={role === 'student' ? 'Tên đăng nhập, email hoặc mã học sinh' : 'Tên đăng nhập hoặc email'} placeholder={copy.hint} value={username} onChangeText={setUsername} autoComplete="username" textContentType="username" autoCapitalize="none" autoCorrect={false} editable={!loading} returnKeyType="next" onSubmitEditing={() => passwordRef.current?.focus()} />

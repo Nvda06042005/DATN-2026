@@ -106,16 +106,21 @@ test('API: gửi lại mã đi vào /api/auth/2fa/resend với phiếu và cổn
   assert.doesNotMatch(api.slice(api.indexOf('export const resendTwoFactor')).split('\n')[0], /token/);
 });
 
-test('trang quản trị tổng: nút Gửi lại mã chỉ hiện khi mã email hết hạn, đổi sang phiếu mới và xóa ô mã; có thông báo', () => {
+test('trang quản trị tổng: 30 giây chưa thấy thư là có nút Gửi lại mã (03/12/2026), đổi sang phiếu mới và xóa ô mã; ghi rõ hộp thư đã nhận', () => {
   const src = read('components', 'admin', 'AdminLogin.tsx');
   assert.match(src, /import \{ useExpired \} from '@\/hooks\/use-expired';/);
   assert.match(src, /useState<TwoFactorChallenge \| null>\(null\)/);
   assert.match(src, /const codeExpired = useExpired\(challenge\?\.method === 'email' \? challenge\.challenge : null, challenge\?\.expires_in \?\? 300\);/);
   assert.match(src, /const next = await authApi\.resendTwoFactor\(challenge\.challenge, portal\);\s*setChallenge\(next\);\s*setCode\(''\);\s*setResent\(true\);/);
-  assert.match(src, /\{challenge\.method === 'email' && codeExpired \? <OutlineButton title=\{resending \? 'Đang gửi…' : 'Gửi lại mã'\}[\s\S]*?testID="login-2fa-resend" \/> : null\}/);
+  assert.match(src, /\{canResend \? <OutlineButton title=\{resending \? 'Đang gửi…' : 'Gửi lại mã'\}[\s\S]*?testID="login-2fa-resend" \/> : null\}/);
+  assert.match(src, /const waited = useExpired\(challenge\?\.method === 'email' \? challenge\.challenge : null, 30\);/);
+  assert.match(src, /const canResend = challenge\?\.method === 'email' && \(waited \|\| codeExpired \|\| mailFailed\);/);
+  // biết mã gửi tới hộp thư nào; gửi hỏng thì nói rõ thay vì để người dùng chờ
+  assert.match(src, /Mã 6 chữ số đã gửi tới \$\{challenge\.sent_to \|\| 'email của tài khoản'\}/);
+  assert.match(src, /const mailFailed = challenge\?\.method === 'email' && challenge\.sent_to === '';/);
   assert.match(src, /Mã gửi qua email đã hết hạn \(quá 5 phút\)\. Bấm Gửi lại mã để nhận mã mới\./);
   // mã từ ứng dụng xác thực không có gì để gửi lại: nút chỉ cho phương thức email
-  assert.equal([...src.matchAll(/challenge\.method === 'email' && codeExpired/g)].length, 2); // biểu ngữ hết hạn và nút
+  assert.equal([...src.matchAll(/challenge\.method === 'email' && codeExpired/g)].length, 1); // biểu ngữ hết hạn
   // phiếu mới từ đăng nhập (mật khẩu hoặc Google) làm mới trạng thái "đã gửi lại"
   assert.equal([...src.matchAll(/setChallenge\(res\);\s*setResent\(false\);/g)].length, 2);
   // Xác nhận và Quay lại vẫn còn (mã dự phòng không hết hạn)
@@ -123,11 +128,12 @@ test('trang quản trị tổng: nút Gửi lại mã chỉ hiện khi mã email
   assert.match(src, /<TextLink title="Quay lại" onPress=\{\(\) => \{ setChallenge\(null\); setCode\(''\); setError\(null\); setResent\(false\); \}\} \/>/);
 });
 
-test('trang đăng nhập theo trường (quản trị trường): cùng nút Gửi lại mã khi mã email hết hạn', () => {
+test('trang đăng nhập theo trường (quản trị trường): cùng nút Gửi lại mã sau 30 giây', () => {
   const src = read('components', 'school-login.tsx');
   assert.match(src, /import \{ useExpired \} from '@\/hooks\/use-expired';/);
   assert.match(src, /const codeExpired = useExpired\(challenge\?\.method === 'email' \? challenge\.challenge : null, challenge\?\.expires_in \?\? 300\);/);
   assert.match(src, /setChallenge\(await authApi\.resendTwoFactor\(challenge\.challenge, role\)\);\s*setCode\(''\);\s*setResent\(true\);/);
-  assert.match(src, /\{challenge\.method === 'email' && codeExpired \? <Btn title=\{resending \? 'Đang gửi…' : 'Gửi lại mã'\}[\s\S]*?testID="school-2fa-resend" \/> : null\}/);
+  assert.match(src, /\{canResend \? <Btn title=\{resending \? 'Đang gửi…' : 'Gửi lại mã'\}[\s\S]*?testID="school-2fa-resend" \/> : null\}/);
+  assert.match(src, /const canResend = challenge\?\.method === 'email' && \(waited \|\| codeExpired \|\| mailFailed\);/);
   assert.match(src, /setChallenge\(result\);\s*setResent\(false\);/);
 });

@@ -54,10 +54,17 @@ interface Row { user_id: number; method: 'email' | 'totp'; totp_secret_enc: stri
 export const loginMailboxes = (user: Pick<UserRow, 'email' | 'recovery_email'>): string[] =>
   [...new Set([user.email, user.recovery_email].filter((e): e is string => Boolean(e)).map((e) => e.toLowerCase()))];
 
+/** Địa chỉ che bớt để người đăng nhập biết mã gửi tới hộp thư nào: t***6@gmail.com */
+export const maskEmail = (email: string): string => email.replace(/^(.)(.*?)(.?)(@.*)$/, (_all, a: string, mid: string, z: string, at: string) => `${a}***${mid ? z : ''}${at}`);
+/** Đăng nhập lại khi mã cũ còn hạn thì gửi lại đúng mã đó (tối đa 5 phút kể từ lần gửi đầu): thư tới chậm thì mã ở thư nào cũng dùng được */
+const SAME_CODE_MS = 5 * 60_000;
+
 @Injectable()
 export class TwoFactorService {
   private readonly key = createHash('sha256').update(`dong-a-2fa:${config.authSecret}`).digest();
   private readonly failed = new Map<number, { fails: number; since: number }>();
+  /** Mã email đang hiệu lực, chỉ giữ trong bộ nhớ (cơ sở dữ liệu vẫn chỉ lưu băm); máy chủ khởi động lại thì lần sau tạo mã mới */
+  private readonly live = new Map<number, { code: string; since: number }>();
 
   constructor(private readonly db: DatabaseService, private readonly mail: MailService) {}
 
@@ -102,8 +109,7 @@ export class TwoFactorService {
       if (!user.email) throw new BadRequestException('Tài khoản chưa có email trong hồ sơ nên không nhận được mã');
       if (!this.mail.configured) throw new ServiceUnavailableException('Máy chủ chưa cấu hình gửi thư nên chưa dùng được mã qua email');
       await this.db.query(`INSERT INTO hk_two_factor (user_id, method, enabled) VALUES ($1, 'email', false) ON CONFLICT (user_id) DO UPDATE SET method = 'email', totp_secret_enc = NULL, enabled = false`, [user.id]);
-      await this.sendEmailCode(user, true);
-      return { method, sent_to: loginMailboxes(user).map((e) => e.replace(/^(.).*(@.*)$/, '$1***$2')).join(' và ') };
+      return { method, sent_to: await this.sendEmailCode(user, true) };
     }
     if (method === 'totp') {
       if (!config.authSecretFromEnv) throw new ServiceUnavailableException('Máy chủ chưa đặt AUTH_SECRET_KEY cố định nên chưa bật được ứng dụng xác thực');
@@ -131,7 +137,7 @@ export class TwoFactorService {
   async disable(user: UserRow, password: string, code: string) {
     const r = await this.row(user.id);
     if (!r) return { enabled: false };
-    if (!(await verifyPassword(String(password ?? ''), user.password_hash))) throw new UnauthorizedException('Mật khẩu hiện tại không đúng');
+    if (!(await verifyPassword(String(password ?? ''), user.password_hash))) throw new BadRequestException('Mật khẩu hiện tại không đúng'); // không dùng 401: giao diện sẽ hiểu là hết phiên và đăng xuất
     if (r.enabled && !(await this.verify(user, code))) throw new BadRequestException('Mã không đúng hoặc đã hết hạn');
     await this.db.query('DELETE FROM hk_two_factor WHERE user_id = $1', [user.id]);
     return { enabled: false };
@@ -161,16 +167,33 @@ export class TwoFactorService {
   }
 
   // ---------------------------------------------------------------------- mã qua email
-  async sendEmailCode(user: UserRow, force = false): Promise<void> {
+  /**
+   * Gửi mã tới email chính và email khôi phục (yêu cầu 14/11/2026: ai giữ một trong hai hộp thư đều đăng nhập được). Trả về các địa chỉ đã nhận thư, che bớt.
+   * 03/12/2026 ("email phụ chưa thấy mã hoặc thấy rất lâu"): hai thư gửi song song, một hộp thư lỗi không chặn hộp thư kia; cả hai lỗi mới báo lỗi.
+   */
+  async sendEmailCode(user: UserRow, force = false): Promise<string> {
     if (!user.email) throw new BadRequestException('Tài khoản chưa có email');
-    const last = (await this.db.query<{ age: number }>('SELECT EXTRACT(EPOCH FROM now() - created_at)::int AS age FROM hk_two_factor_codes WHERE user_id = $1', [user.id]))[0];
-    if (last && last.age < 30 && !force) return;
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const boxes = loginMailboxes(user);
+    const last = (await this.db.query<{ age: number; ok: boolean; attempts: number; code_hash: string }>(
+      'SELECT EXTRACT(EPOCH FROM now() - created_at)::int AS age, expires_at > now() AS ok, attempts, code_hash FROM hk_two_factor_codes WHERE user_id = $1', [user.id]))[0];
+    if (last && last.age < 30 && !force) return boxes.map(maskEmail).join(' và ');
+    const kept = this.live.get(user.id);
+    const again = !force && last?.ok && last.attempts < 5 && kept && Date.now() - kept.since < SAME_CODE_MS && same(last.code_hash, sha(`${user.id}:${kept.code}`)) ? kept : null;
+    const code = again?.code ?? String(randomInt(0, 1_000_000)).padStart(6, '0');
+    // gửi lại đúng mã cũ thì giữ số lần nhập sai (không thể xin gửi lại để được đoán thêm)
     await this.db.query(
-      `INSERT INTO hk_two_factor_codes (user_id, code_hash, expires_at, attempts, created_at) VALUES ($1, $2, now() + ($3 || ' minutes')::interval, 0, now())
-       ON CONFLICT (user_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, attempts = 0, created_at = now()`, [user.id, sha(`${user.id}:${code}`), String(EMAIL_TTL_MIN)]);
-    // một mã, gửi cùng lúc tới email chính và email khôi phục (yêu cầu 14/11/2026): ai giữ một trong hai hộp thư đều đăng nhập được
-    for (const to of loginMailboxes(user)) await this.mail.sendPasswordOtp(to, user.full_name, code, EMAIL_TTL_MIN, 'login');
+      `INSERT INTO hk_two_factor_codes (user_id, code_hash, expires_at, attempts, created_at) VALUES ($1, $2, now() + ($3 || ' minutes')::interval, $4, now())
+       ON CONFLICT (user_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, attempts = EXCLUDED.attempts, created_at = now()`,
+      [user.id, sha(`${user.id}:${code}`), String(EMAIL_TTL_MIN), again ? last!.attempts : 0]);
+    if (!again) this.live.set(user.id, { code, since: Date.now() });
+    const results = await Promise.allSettled(boxes.map((to) => this.mail.sendPasswordOtp(to, user.full_name, code, EMAIL_TTL_MIN, 'login')));
+    const sent = boxes.filter((_to, i) => results[i].status === 'fulfilled');
+    if (!sent.length) {
+      // chưa hộp thư nào nhận được: bỏ giãn cách 30 giây để bấm gửi lại được ngay
+      await this.db.query("UPDATE hk_two_factor_codes SET created_at = now() - interval '1 minute' WHERE user_id = $1", [user.id]);
+      throw new ServiceUnavailableException('Chưa gửi được mã qua email. Bấm Gửi lại mã sau ít phút, hoặc dùng mã dự phòng.');
+    }
+    return sent.map(maskEmail).join(' và ');
   }
 
   // ---------------------------------------------------------------------- kiểm tra mã khi đăng nhập
@@ -200,6 +223,7 @@ export class TwoFactorService {
     if (!row || !row.ok || row.attempts >= 5) return false;
     if (same(row.code_hash, sha(`${user.id}:${code}`))) {
       await this.db.query('DELETE FROM hk_two_factor_codes WHERE user_id = $1', [user.id]);
+      this.live.delete(user.id);
       return true;
     }
     await this.db.query('UPDATE hk_two_factor_codes SET attempts = attempts + 1 WHERE user_id = $1', [user.id]);

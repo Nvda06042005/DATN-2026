@@ -11,7 +11,8 @@ export const TEMPLATE_KEYS: TemplateKey[] = ['otp', 'temp_password', 'reminder',
 export const DEFAULT_TEMPLATES: Record<TemplateKey, TemplateDef> = {
   otp: {
     key: 'otp', label: 'Mã OTP', description: 'Thư chứa mã xác thực khi quên mật khẩu, đăng ký tự học và đăng nhập hai lớp của quản trị.',
-    subject: '[Đông A EDU] Mã xác thực {{muc_dich}}',
+    // mã đứng đầu tiêu đề (03/12/2026): thấy ngay ở thông báo và danh sách thư; tiêu đề giống nhau thì Gmail gộp mọi mã vào một chuỗi thư, dễ tưởng chưa có thư mới
+    subject: '{{ma}} là mã xác thực {{muc_dich}} – Đông A EDU',
     body: 'Chào {{ten}},\n\nĐông A EDU nhận được yêu cầu {{yeu_cau}}.\nMã xác thực của bạn là: {{ma}}\nMã có hiệu lực {{phut}} phút và chỉ dùng được một lần. Đừng chia sẻ mã này với bất kỳ ai.\n\n{{luu_y}}',
     vars: [{ name: 'ten', hint: 'Họ tên người nhận' }, { name: 'ma', hint: 'Mã 6 chữ số (bắt buộc có trong nội dung)' }, { name: 'phut', hint: 'Số phút hiệu lực' }, { name: 'muc_dich', hint: 'đặt lại mật khẩu / đăng ký tài khoản tự học / đăng nhập quản trị' }, { name: 'yeu_cau', hint: 'Câu mô tả yêu cầu' }, { name: 'luu_y', hint: 'Câu nhắc bỏ qua nếu không phải bạn' }],
   },

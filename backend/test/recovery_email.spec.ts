@@ -3,7 +3,7 @@
  * cùng email chính quản lý tài khoản. Quên mật khẩu: gõ email chính hoặc email khôi phục đều được, mã gửi tới cả hai email.
  * Giáo viên / học sinh không có ô này. Cột app_users.recovery_email ở migration 061.
  */
-import { activate, adminLogin, call, hasPostgres, Started, startApp } from './harness';
+import { activate, adminLogin, call, hasPostgres, sql, Started, startApp } from './harness';
 import { PW } from './fixture';
 import type { MailService } from '../src/admin/mail.service';
 
@@ -79,7 +79,7 @@ import type { MailService } from '../src/admin/mail.service';
     const last = async (to: string) => otpFor(to).catch(() => '');
     const [m0, r0] = [await last(main), await last(recovery)];
     const setup = await api('POST', '/api/platform/2fa/setup', { method: 'email' }, token);
-    expect(setup.body.sent_to).toMatch(/^.\*\*\*@.+ và k\*\*\*@example\.invalid$/);
+    expect(setup.body.sent_to).toMatch(/^.\*\*\*.?@.+ và k\*\*\*g@example\.invalid$/);
     const code1 = await otpFor(recovery, r0);
     expect(await otpFor(main, m0)).toBe(code1);
     expect((await api('POST', '/api/platform/2fa/enable', { code: code1 }, token)).status).toBe(200);
@@ -90,5 +90,34 @@ import type { MailService } from '../src/admin/mail.service';
     const verified = await api('POST', '/api/auth/2fa/verify', { challenge: step.body.challenge, code: toRecovery, portal: 'root_admin' }, '');
     expect(verified.status).toBe(200);
     expect(verified.body.token).toBeTruthy();
+
+    // 03/12/2026 "email phụ chưa thấy mã hoặc thấy rất lâu": một hộp thư lỗi không chặn hộp thư kia, màn nhập mã ghi đúng nơi đã nhận thư
+    const real = mail.sendPasswordOtp.bind(mail);
+    const spy = jest.spyOn(mail, 'sendPasswordOtp').mockImplementation(async (to, ...rest) => { if (to === main) throw Object.assign(new Error('hỏng'), { code: 'ERELAYSEND' }); return real(to, ...rest); });
+    const half = await login();
+    expect(half.body).toMatchObject({ two_factor: true, sent_to: 'k***g@example.invalid' });
+    const code2 = await otpFor(recovery, toRecovery);
+    // đăng nhập lại khi mã còn hạn (quá 30 giây): gửi lại đúng mã cũ, thư tới chậm vẫn dùng được; số lần nhập sai giữ nguyên
+    expect((await api('POST', '/api/auth/2fa/verify', { challenge: half.body.challenge, code: '000000', portal: 'root_admin' }, '')).status).toBe(401);
+    const ago = () => sql(s.url, "UPDATE hk_two_factor_codes SET created_at = now() - interval '40 seconds'");
+    await ago();
+    spy.mockImplementation(real);
+    const mails = mail.sent.length;
+    const again = await login();
+    expect(again.body.sent_to).toMatch(/ và k\*\*\*g@example\.invalid$/);
+    expect(mail.sent.slice(mails).map((m) => /là: (\d{6})/.exec(m.text)![1])).toEqual([code2, code2]);
+    expect((await sql<{ attempts: number }>(s.url, 'SELECT attempts FROM hk_two_factor_codes'))[0].attempts).toBe(1);
+    // cả hai hộp thư đều lỗi: vẫn vào bước nhập mã (còn mã dự phòng), sent_to rỗng; bấm gửi lại được ngay
+    await ago();
+    spy.mockRejectedValue(Object.assign(new Error('hết lượt'), { code: 'ERELAYSEND' }));
+    const none = await login();
+    expect(none.body).toMatchObject({ two_factor: true, method: 'email', sent_to: '' });
+    spy.mockRestore();
+    expect((await api('POST', '/api/auth/2fa/resend', { challenge: none.body.challenge, portal: 'root_admin' }, '')).body.sent_to).toMatch(/ và k\*\*\*g@/);
+    const entered = await api('POST', '/api/auth/2fa/verify', { challenge: none.body.challenge, code: code2, portal: 'root_admin' }, '');
+    expect(entered.status).toBe(200);
+    // phiên giữ 30 ngày
+    const claims = JSON.parse(Buffer.from(entered.body.token.split('.')[1], 'base64url').toString('utf8'));
+    expect(claims.exp - claims.iat).toBe(30 * 24 * 3600);
   });
 });

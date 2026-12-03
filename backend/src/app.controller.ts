@@ -1,4 +1,5 @@
 import { Controller, Get, Query, ServiceUnavailableException } from '@nestjs/common';
+import { MailService } from './admin/mail.service';
 import { AiTutorService } from './ai/ai-tutor.service';
 import { keepAliveState } from './platform/keep-alive';
 import { engineHealth } from './ai/python-runtime';
@@ -7,7 +8,7 @@ import { DatabaseService } from './database/database.service';
 
 @Controller()
 export class AppController {
-  constructor(private readonly db: DatabaseService, private readonly tutor: AiTutorService) {}
+  constructor(private readonly db: DatabaseService, private readonly tutor: AiTutorService, private readonly mail: MailService) {}
 
   @Get()
   root() {
@@ -20,7 +21,11 @@ export class AppController {
     // `?warm=ai` (lịch keep-alive của GitHub Actions, 17/11/2026): nạp lại mô hình AI Python nếu đang tắt – không chờ, không cần đăng nhập
     const warming = warm === 'ai' ? this.tutor.warm() : false;
     // ai_engine: trợ lý AI đang dùng mô hình Python (mode "python") hay chế độ dự phòng, kèm lý do và bộ nhớ (python-runtime.ts)
-    return { status: 'healthy', commit: /^[a-f0-9]{40}$/.test(commit ?? '') ? commit : null, ai_engine: engineHealth(), keep_alive: keepAliveState(), ...(warm === 'ai' ? { warming } : {}) };
+    // session_hours, mail: tra nhanh hạn phiên đăng nhập và tình trạng gửi thư trên máy chủ thật (không có địa chỉ, khóa hay nội dung thư)
+    return {
+      status: 'healthy', commit: /^[a-f0-9]{40}$/.test(commit ?? '') ? commit : null, session_hours: config.tokenTtlHours, mail: this.mail.health(),
+      ai_engine: engineHealth(), keep_alive: keepAliveState(), ...(warm === 'ai' ? { warming } : {}),
+    };
   }
 
   /** Kiểm tra kết nối PostgreSQL (Supabase); migration chạy khi khởi động */

@@ -131,6 +131,10 @@ const LoginForm: React.FC<{ portal: AdminPortal; onLogin: (token: string, user: 
   const [resent, setResent] = useState(false);
   // mã email hết hạn sau expires_in giây (5 phút): từ đó hiện nút "Gửi lại mã"
   const codeExpired = useExpired(challenge?.method === 'email' ? challenge.challenge : null, challenge?.expires_in ?? 300);
+  // 30 giây chưa thấy thư là gửi lại được (03/12/2026, trước đó phải chờ mã hết hạn 5 phút); thư gửi hỏng thì gửi lại ngay
+  const waited = useExpired(challenge?.method === 'email' ? challenge.challenge : null, 30);
+  const mailFailed = challenge?.method === 'email' && challenge.sent_to === '';
+  const canResend = challenge?.method === 'email' && (waited || codeExpired || mailFailed);
   const passwordRef = useRef<TextInputInstance>(null);
   const shake = useShake(error ? tries : null);
 
@@ -211,15 +215,16 @@ const LoginForm: React.FC<{ portal: AdminPortal; onLogin: (token: string, user: 
     return (
       <>
         <Heading title="Xác thực hai lớp" />
-        <Banner tone="info" text={challenge.method === 'email' ? 'Mã 6 chữ số đã được gửi tới email chính và email khôi phục (nếu có) của tài khoản (hiệu lực 5 phút).' : 'Mở ứng dụng xác thực và nhập mã 6 chữ số của tài khoản này.'} />
+        {mailFailed ? <Banner tone="error" text="Chưa gửi được mã qua email. Bấm Gửi lại mã, hoặc nhập mã dự phòng." />
+          : <Banner tone="info" text={challenge.method === 'email' ? `Mã 6 chữ số đã gửi tới ${challenge.sent_to || 'email của tài khoản'}, mã nằm ngay ở tiêu đề thư. Hiệu lực 5 phút; chưa thấy thư thì xem cả mục Thư rác.` : 'Mở ứng dụng xác thực và nhập mã 6 chữ số của tài khoản này.'} />}
         <AuthInput label="Mã xác thực hoặc mã dự phòng" nativeID="admin-2fa-code" value={code} onChangeText={setCode} invalid={Boolean(error)} autoCapitalize="none" autoCorrect={false} autoComplete="one-time-code" textContentType="oneTimeCode"
           returnKeyType="go" onSubmitEditing={verify} autoFocus={Platform.OS === 'web'} />
         {challenge.method === 'email' && codeExpired ? <Banner tone="error" text="Mã gửi qua email đã hết hạn (quá 5 phút). Bấm Gửi lại mã để nhận mã mới." /> : null}
-        {challenge.method === 'email' && resent && !codeExpired ? <Banner tone="success" text="Đã gửi mã mới tới email chính và email khôi phục (nếu có) của tài khoản." /> : null}
+        {challenge.method === 'email' && resent && !codeExpired && !mailFailed ? <Banner tone="success" text={`Đã gửi lại mã tới ${challenge.sent_to || 'email của tài khoản'}.`} /> : null}
         {error ? <Animated.View style={shake}><Banner tone="error" text={error} /></Animated.View> : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 24, rowGap: 8 }}>
           <SubmitButton title={loading ? 'Đang xác thực…' : 'Xác nhận'} loading={loading} onPress={verify} testID="login-2fa-submit" />
-          {challenge.method === 'email' && codeExpired ? <OutlineButton title={resending ? 'Đang gửi…' : 'Gửi lại mã'} icon={MailCheck} loading={resending} onPress={resend} testID="login-2fa-resend" /> : null}
+          {canResend ? <OutlineButton title={resending ? 'Đang gửi…' : 'Gửi lại mã'} icon={MailCheck} loading={resending} onPress={resend} testID="login-2fa-resend" /> : null}
           <TextLink title="Quay lại" onPress={() => { setChallenge(null); setCode(''); setError(null); setResent(false); }} />
         </View>
       </>

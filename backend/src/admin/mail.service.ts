@@ -45,7 +45,7 @@ const relayError = (code: string): Error => Object.assign(new Error('Cầu gửi
  * POST nội dung thư tới Web App của chủ Gmail và script gửi bằng MailApp (thư đi từ Gmail đó). Là transport tùy biến của Nodemailer để mọi chỗ
  * gọi sendMail/verify giữ nguyên. Lỗi chỉ mang mã (ERELAYCONNECT/ERELAYRESPONSE/ERELAYAUTH/ERELAYSEND/ERELAYRECIPIENT), không kèm phản hồi thô.
  */
-function relayTransport(url: string, secret: string, from: string): Transport {
+function relayTransport(url: string, secret: string, from: string, onQuota: (left: number) => void): Transport {
   const call = async (payload: Record<string, unknown>): Promise<void> => {
     let res: Response;
     try {
@@ -53,12 +53,13 @@ function relayTransport(url: string, secret: string, from: string): Transport {
     } catch {
       throw relayError('ERELAYCONNECT');
     }
-    let body: { ok?: boolean; error?: string } | null = null;
+    let body: { ok?: boolean; error?: string; quota?: number } | null = null;
     try {
-      body = (await res.json()) as { ok?: boolean; error?: string };
+      body = (await res.json()) as { ok?: boolean; error?: string; quota?: number };
     } catch {
       throw relayError('ERELAYRESPONSE');
     }
+    if (typeof body?.quota === 'number') onQuota(body.quota); // số người nhận còn gửi được trong ngày (Gmail cá nhân khoảng 100)
     if (!res.ok || !body?.ok) throw relayError(body?.error === 'unauthorized' ? 'ERELAYAUTH' : 'ERELAYSEND');
   };
   return {
@@ -88,6 +89,9 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
   private timer: NodeJS.Timeout | null = null;
   private running = false;
   private nextTestAt = 0;
+  /** Tình trạng gửi thư để tra nhanh ở /api/health (không có địa chỉ, khóa hay nội dung thư) */
+  private readonly state: { via: 'relay' | 'smtp' | 'json' | null; quota_left: number | null; last_ok_at: string | null; last_ms: number | null; last_error: string | null } =
+    { via: null, quota_left: null, last_ok_at: null, last_ms: null, last_error: null };
   /** Khóa mã hóa nội dung thư, suy ra từ AUTH_SECRET_KEY (không cần thêm biến bí mật) */
   private readonly key = createHash('sha256').update(`dong-a-outbox:${config.authSecret}`).digest();
   /** Thư đã "gửi" khi MAIL_TRANSPORT=json (kiểm thử, chạy thử trên máy) */
@@ -130,6 +134,22 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
     return this.transport !== null;
   }
 
+  health() {
+    return { ...this.state };
+  }
+
+  /** Gửi một thư và ghi lại thời gian / lỗi gần nhất; lỗi chỉ giữ mã ngắn */
+  private async deliver(message: { from: string; to: string; subject: string; text: string; html: string }): Promise<void> {
+    const started = Date.now();
+    try {
+      await this.transport!.sendMail(message);
+      Object.assign(this.state, { last_ok_at: new Date().toISOString(), last_ms: Date.now() - started, last_error: null });
+    } catch (exc) {
+      this.state.last_error = String((exc as { code?: string })?.code ?? 'UNKNOWN').replace(/[^A-Z0-9_]/g, '').slice(0, 30) || 'UNKNOWN';
+      throw exc;
+    }
+  }
+
   get workerEnabled(): boolean {
     return this.configured && config.mailWorker;
   }
@@ -143,7 +163,7 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
     const smtpOptions = { requireTLS: true, connectionTimeout: 20_000, greetingTimeout: 15_000, socketTimeout: 60_000 };
     const relay = config.mailTransport !== 'json' && Boolean(config.mailRelayUrl && config.mailRelaySecret);
     if (config.mailTransport === 'json') this.transport = createTransport({ jsonTransport: true });
-    else if (relay) this.transport = createTransport(relayTransport(config.mailRelayUrl, config.mailRelaySecret, config.mailFrom));
+    else if (relay) this.transport = createTransport(relayTransport(config.mailRelayUrl, config.mailRelaySecret, config.mailFrom, (left) => { this.state.quota_left = left; }));
     else if (config.smtpUrl) this.transport = createTransport({ url: config.smtpUrl, ...smtpOptions });
     else if (config.smtpHost) {
       this.transport = createTransport({
@@ -158,6 +178,7 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
       this.logger.warn('Chưa cấu hình gửi thư (SMTP hoặc MAIL_RELAY_URL) – thư tài khoản nằm trong hàng đợi, tải danh sách CSV ở trang quản trị để phát tay');
       return;
     }
+    this.state.via = config.mailTransport === 'json' ? 'json' : relay ? 'relay' : 'smtp';
     if (config.mailTransport !== 'json') {
       try {
         // verify chỉ kiểm tra DNS/TCP/TLS và xác thực (hoặc địa chỉ và khóa của cầu gửi thư), không gửi email hay lấy thư khỏi hàng đợi.
@@ -166,6 +187,7 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
       } catch (exc) {
         const code = String((exc as { code?: string })?.code ?? 'UNKNOWN');
         const safe = /^[A-Z0-9_]+$/.test(code) ? code : 'UNKNOWN';
+        this.state.last_error = safe;
         // Không ghi lỗi thô vì có thể chứa thông tin máy chủ, tài khoản SMTP hoặc khóa của cầu gửi thư.
         this.logger.warn(relay ? `Cầu gửi thư chưa xác thực được (${safe}); kiểm tra MAIL_RELAY_URL, MAIL_RELAY_SECRET và bản triển khai Apps Script` : `SMTP chưa xác thực được (${safe}); kiểm tra cấu hình gửi thư trên Render`);
       }
@@ -213,12 +235,13 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
     }[purpose];
     const tpl = (await this.overrides()).otp ?? DEFAULT_TEMPLATES.otp;
     const vars = { ten: fullName, ma: otp, phut: minutes, ...text };
-    const subject = fill(tpl.subject, vars);
+    const title = fill(tpl.subject, vars);
+    const subject = title.includes(otp) ? title : `${otp} – ${title}`; // mẫu quản trị đã chỉnh mà tiêu đề không có mã: thêm mã lên đầu
     const lines = fill(tpl.body, vars).split('\n');
     const html = lines.map((l) => (l.includes(otp) ? `<p>${escapeHtml(l).replace(escapeHtml(otp), `<b style="font-size:20px;letter-spacing:3px">${escapeHtml(otp)}</b>`)}</p>` : l ? `<p>${escapeHtml(l)}</p>` : '')).join('');
     const from = await this.fromAddress();
     try {
-      await this.transport.sendMail({ from, to, subject, text: lines.join('\n'), html });
+      await this.deliver({ from, to, subject, text: lines.join('\n'), html });
     } catch (exc) {
       await this.logFailure(`Gửi thư mã xác thực thất bại (${String((exc as { code?: string })?.code ?? 'UNKNOWN').replace(/[^A-Z0-9_]/g, '').slice(0, 30) || 'UNKNOWN'})`);
       throw exc;
@@ -301,7 +324,7 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
         }
         const { text, html } = this.render(payload, await this.overrides());
         try {
-          await this.transport.sendMail({ from: await this.fromAddress(), to: job.to_email, subject: job.subject, text, html });
+          await this.deliver({ from: await this.fromAddress(), to: job.to_email, subject: job.subject, text, html });
           if (config.mailTransport === 'json') this.sent.push({ to: job.to_email, subject: job.subject, text });
           await this.db.query("UPDATE app_email_outbox SET status = 'sent', sent_at = now(), body_encrypted = NULL, last_error = NULL, locked_at = NULL WHERE id = $1", [job.id]);
           sent += 1;

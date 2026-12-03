@@ -89,7 +89,7 @@ describe('Kiểm tra SMTP trước khi gửi thư', () => {
 
     beforeEach(async () => {
       hits = [];
-      respond = (hit) => JSON.stringify(hit.secret === SECRET ? { ok: true } : { ok: false, error: 'unauthorized' });
+      respond = (hit) => JSON.stringify(hit.secret === SECRET ? { ok: true, quota: 97 } : { ok: false, error: 'unauthorized' });
       server = createHttpServer((req, res) => {
         let raw = '';
         req.on('data', (chunk) => (raw += chunk));
@@ -122,10 +122,14 @@ describe('Kiểm tra SMTP trước khi gửi thư', () => {
 
       await mail.sendPasswordOtp('quan.tri@example.test', 'Quản Trị', '482915', 5);
       expect(hits).toHaveLength(2);
-      expect(hits[1]).toMatchObject({ secret: SECRET, to: 'quan.tri@example.test', subject: '[Đông A EDU] Mã xác thực đặt lại mật khẩu', name: 'Đông A EDU' });
+      expect(hits[1]).toMatchObject({ secret: SECRET, to: 'quan.tri@example.test', subject: '482915 là mã xác thực đặt lại mật khẩu – Đông A EDU', name: 'Đông A EDU' });
       expect(hits[1].text).toContain('Mã xác thực của bạn là: 482915');
       expect(hits[1].text).toContain('5 phút');
       expect(hits[1].html).toContain('>482915</b>');
+
+      // /api/health: gửi qua cầu nào, còn gửi được bao nhiêu thư trong ngày, lần gửi gần nhất
+      expect(mail.health()).toMatchObject({ via: 'relay', quota_left: 97, last_ok_at: expect.any(String), last_ms: expect.any(Number), last_error: null });
+      expect(JSON.stringify(mail.health())).not.toContain('quan.tri');
 
       // Thư kiểm tra gửi về "Tên <địa chỉ>": cầu nhận địa chỉ trần
       await mail.sendTest();

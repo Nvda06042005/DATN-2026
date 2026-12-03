@@ -646,7 +646,7 @@ const mailSent = async () => s.moduleRef.get((await import('../src/admin/mail.se
     expect((await login('admin', 'admin@123', 'root_admin')).body.token).toBeTruthy();
     delete process.env.TWO_FACTOR_BYPASS;
     // tắt cần mật khẩu và mã
-    expect((await root('POST', '/api/platform/2fa/disable', { password: 'sai', code: totp(secret, now()) })).status).toBe(401);
+    expect((await root('POST', '/api/platform/2fa/disable', { password: 'sai', code: totp(secret, now()) })).status).toBe(400); // gõ sai mật khẩu không phải là hết phiên
     expect((await root('POST', '/api/platform/2fa/disable', { password: 'admin@123', code: '111111' })).status).toBe(400);
     expect((await root('POST', '/api/platform/2fa/disable', { password: 'admin@123', code: totp(secret, now()) })).body.enabled).toBe(false);
     expect((await login('admin', 'admin@123', 'root_admin')).body.token).toBeTruthy();
@@ -657,13 +657,13 @@ const mailSent = async () => s.moduleRef.get((await import('../src/admin/mail.se
     const toA = () => sent.filter((m) => m.to === 'qt8201@example.edu.vn');
     const countA = () => toA().length, lastA = () => toA()[countA() - 1];
     const before = countA();
-    expect((await as(f.A)('POST', '/api/platform/2fa/setup', { method: 'email' })).body.sent_to).toMatch(/^q\*\*\*@example\.edu\.vn$/);
+    expect((await as(f.A)('POST', '/api/platform/2fa/setup', { method: 'email' })).body.sent_to).toMatch(/^q\*\*\*1@example\.edu\.vn$/);
     const code1 = /Mã xác thực của bạn là: (\d{6})/.exec(lastA().text)![1];
     expect(countA()).toBe(before + 1);
-    expect(lastA().subject).toBe('[Đông A EDU] Mã xác thực đăng nhập quản trị');
+    expect(lastA().subject).toBe(`${code1} là mã xác thực đăng nhập quản trị – Đông A EDU`); // mã ở ngay tiêu đề
     expect((await as(f.A)('POST', '/api/platform/2fa/enable', { code: code1 })).body.backup_codes).toHaveLength(8);
     const stepA = await login(adminA, PW, 'school_admin');
-    expect(stepA.body).toMatchObject({ two_factor: true, method: 'email' });
+    expect(stepA.body).toMatchObject({ two_factor: true, method: 'email', sent_to: 'q***1@example.edu.vn' });
     const code2 = /Mã xác thực của bạn là: (\d{6})/.exec(lastA().text)![1];
     expect((await verify('000000', 'school_admin', stepA.body.challenge)).status).toBe(401);
     expect((await verify(code2, 'school_admin', stepA.body.challenge)).status).toBe(200);
@@ -679,7 +679,6 @@ const mailSent = async () => s.moduleRef.get((await import('../src/admin/mail.se
     expect(r1.body).toMatchObject({ two_factor: true, method: 'email', challenge: expect.any(String), expires_in: 300 });
     expect(r1.body.token).toBeUndefined();
     expect(countA()).toBe(mails + 1);
-    expect(lastA().subject).toBe('[Đông A EDU] Mã xác thực đăng nhập quản trị');
     const code3 = /Mã xác thực của bạn là: (\d{6})/.exec(lastA().text)![1];
     expect((await resend(stepA.body.challenge)).status).toBe(200); // bấm liên tiếp: thư giãn 30 giây, không gửi thêm
     expect(countA()).toBe(mails + 1);
