@@ -35,15 +35,17 @@ export class GameService {
 
   // ------------------------------------------------------------------ người chơi, tim, chuỗi ngày
   async ensurePlayer(q: Q, user: UserRow): Promise<PlayerRow> {
+    const read = async (): Promise<PlayerRow | undefined> => (await q<PlayerRow>('SELECT * FROM hk_players WHERE user_id = $1 FOR UPDATE', [user.id]))[0];
+    const kept = await read();
+    if (kept) return kept;
     const s = await this.settings.get();
     await q('INSERT INTO hk_players (user_id, hearts, daily_goal, hearts_at) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [user.id, s.hearts.max, s.daily_goal.default, this.clock.now()]);
-    return (await q<PlayerRow>('SELECT * FROM hk_players WHERE user_id = $1 FOR UPDATE', [user.id]))[0];
+    return (await read())!;
   }
 
   /** Người chơi đã cập nhật chuỗi ngày (bù các ngày đã qua) và tim (hồi theo thời gian); khóa dòng để thao tác tiếp theo an toàn */
   async fresh(q: Q, user: UserRow): Promise<PlayerRow> {
-    const p = await this.ensurePlayer(q, user);
-    const s = await this.settings.get();
+    const [p, s, max] = await Promise.all([this.ensurePlayer(q, user), this.settings.get(), this.heartsMax(q, user.id)]);
     const now = this.clock.now();
     const today = dayKey(now);
     const patch: Partial<PlayerRow> = {};
@@ -58,14 +60,13 @@ export class GameService {
     }
 
     // Tim: hồi một tim mỗi `regen_hours` giờ, không vượt tối đa (giáo viên có thể đặt HP tối đa thấp hơn cho lớp)
-    const max = await this.heartsMax(q, user.id);
     const interval = s.hearts.regen_hours * 3600_000;
     let hearts = Math.min(p.hearts, max);
     let at = new Date(p.hearts_at).getTime();
     if (hearts < max) {
       const gained = Math.floor((now.getTime() - at) / interval);
       if (gained > 0) { hearts = Math.min(max, hearts + gained); at = hearts >= max ? now.getTime() : at + gained * interval; }
-    } else at = now.getTime();
+    } else if (Math.abs(now.getTime() - at) > 60_000) at = now.getTime(); // tim đang đầy: mốc hồi chỉ cần đúng tới phút, đỡ một lần ghi ở mỗi lệnh
     if (hearts !== p.hearts) patch.hearts = hearts;
     if (at !== new Date(p.hearts_at).getTime()) patch.hearts_at = new Date(at);
 
@@ -77,27 +78,27 @@ export class GameService {
 
   /** Lớp của học sinh có tắt cơ chế tim không (giáo viên cấu hình, HK.HS.047): chỉ cần một lớp tắt là tắt */
   async heartsEnabled(q: Q, userId: number): Promise<boolean> {
-    if (!(await this.settings.get()).hearts.enabled) return false;
-    // cờ tính năng của quản trị tổng (HK.AD.071): tắt "hearts" thì không ai bị giới hạn bởi tim
-    const flag = (await q<{ enabled: boolean }>("SELECT enabled FROM hk_feature_flags WHERE key = 'hearts'"))[0];
-    if (flag && !flag.enabled) return false;
-    const row = (await q<{ ok: boolean | null }>(
-      `SELECT bool_and(COALESCE(cs.hearts_enabled, true)) AS ok FROM app_class_members m LEFT JOIN hk_class_settings cs ON cs.class_id = m.class_id WHERE m.user_id = $1`, [userId]))[0];
-    return row?.ok ?? true;
+    const [s, flags, rows] = await Promise.all([
+      this.settings.get(),
+      // cờ tính năng của quản trị tổng (HK.AD.071): tắt "hearts" thì không ai bị giới hạn bởi tim
+      q<{ enabled: boolean }>("SELECT enabled FROM hk_feature_flags WHERE key = 'hearts'"),
+      q<{ ok: boolean | null }>(`SELECT bool_and(COALESCE(cs.hearts_enabled, true)) AS ok FROM app_class_members m LEFT JOIN hk_class_settings cs ON cs.class_id = m.class_id WHERE m.user_id = $1`, [userId]),
+    ]);
+    if (!s.hearts.enabled || (flags[0] && !flags[0].enabled)) return false;
+    return rows[0]?.ok ?? true;
   }
 
   /** HP tối đa của học sinh: mặc định chung, hoặc mức thấp nhất mà giáo viên đặt ở các lớp của em (HK.GV.060) */
   async heartsMax(q: Q, userId: number): Promise<number> {
-    const base = (await this.settings.get()).hearts.max;
-    const row = (await q<{ m: number | null }>(
-      'SELECT min(cs.hearts_max) AS m FROM app_class_members m JOIN hk_class_settings cs ON cs.class_id = m.class_id WHERE m.user_id = $1 AND cs.hearts_max IS NOT NULL', [userId]))[0];
-    return row?.m ? Math.min(base, Number(row.m)) : base;
+    const [s, rows] = await Promise.all([
+      this.settings.get(),
+      q<{ m: number | null }>('SELECT min(cs.hearts_max) AS m FROM app_class_members m JOIN hk_class_settings cs ON cs.class_id = m.class_id WHERE m.user_id = $1 AND cs.hearts_max IS NOT NULL', [userId]),
+    ]);
+    return rows[0]?.m ? Math.min(s.hearts.max, Number(rows[0].m)) : s.hearts.max;
   }
 
   async heartsInfo(q: Q, user: UserRow, p: PlayerRow) {
-    const s = await this.settings.get();
-    const enabled = await this.heartsEnabled(q, user.id);
-    const max = await this.heartsMax(q, user.id);
+    const [s, enabled, max] = await Promise.all([this.settings.get(), this.heartsEnabled(q, user.id), this.heartsMax(q, user.id)]);
     const interval = s.hearts.regen_hours * 3600_000;
     const next = enabled && p.hearts < max ? Math.max(0, interval - (this.clock.now().getTime() - new Date(p.hearts_at).getTime())) : null;
     return { current: enabled ? Math.min(p.hearts, max) : max, max, enabled, next_in_ms: next, regen_hours: s.hearts.regen_hours };
@@ -308,8 +309,10 @@ export class GameService {
   /** Ghi điểm tuần vào nhóm giải đấu của học sinh (tạo chỗ trong nhóm cùng hạng còn trống nếu là lần đầu trong tuần) */
   async leagueAdd(q: Q, user: UserRow, points: number, now: Date): Promise<void> {
     const week = (await this.settings.leagueWeek(q, now)).key;
-    const p = (await q<PlayerRow>('SELECT league_tier FROM hk_players WHERE user_id = $1', [user.id]))[0];
-    const upd = await q('UPDATE hk_league_members SET xp = xp + $3 WHERE week_key = $1 AND user_id = $2 RETURNING user_id', [week, user.id, points]);
+    const [[p], upd] = await Promise.all([
+      q<PlayerRow>('SELECT league_tier FROM hk_players WHERE user_id = $1', [user.id]),
+      q('UPDATE hk_league_members SET xp = xp + $3 WHERE week_key = $1 AND user_id = $2 RETURNING user_id', [week, user.id, points]),
+    ]);
     if (upd.length) return;
     const s = await this.settings.get();
     const tier = tierIndex(s.league.tiers, p.league_tier); // quản trị giảm số hạng: người ở hạng cao hơn được xếp vào hạng cao nhất còn lại
@@ -322,15 +325,17 @@ export class GameService {
   // ------------------------------------------------------------------ nhiệm vụ hằng ngày (làm mới mỗi 24h lúc 00:00 VN) / tuần (làm mới đúng Chủ nhật 18:00 VN) (HK.HS.024)
   async ensureQuests(q: Q, user: UserRow): Promise<void> {
     const now = this.clock.now();
-    for (const [period, key, count] of [['daily', dayKey(now), 6], ['weekly', questWeekKey(now), 5]] as const) {
-      const existing = await q<{ template_id: number }>(
-        'SELECT uq.template_id FROM hk_user_quests uq JOIN hk_quest_templates t ON t.id = uq.template_id WHERE uq.user_id = $1 AND uq.period_key = $2 AND t.period = $3',
-        [user.id, key, period],
-      );
-      const templates = await q<{ id: number; title: string; metric: string; target: number; reward_xp: number; reward_gold: number }>(
-        'SELECT id, title, metric, target, reward_xp, reward_gold FROM hk_quest_templates WHERE period = $1 AND is_active ORDER BY sort_order, id',
-        [period],
-      );
+    const periods = await Promise.all(([['daily', dayKey(now), 6], ['weekly', questWeekKey(now), 5]] as const).map(async ([period, key, count]) => {
+      const [existing, templates] = await Promise.all([
+        q<{ template_id: number }>(
+          'SELECT uq.template_id FROM hk_user_quests uq JOIN hk_quest_templates t ON t.id = uq.template_id WHERE uq.user_id = $1 AND uq.period_key = $2 AND t.period = $3',
+          [user.id, key, period]),
+        q<{ id: number; title: string; metric: string; target: number; reward_xp: number; reward_gold: number }>(
+          'SELECT id, title, metric, target, reward_xp, reward_gold FROM hk_quest_templates WHERE period = $1 AND is_active ORDER BY sort_order, id', [period]),
+      ]);
+      return { key, count, existing, templates };
+    }));
+    for (const { key, count, existing, templates } of periods) {
       const want = Math.min(count, templates.length);
       if (!want || existing.length >= want) continue;
       const haveIds = new Set(existing.map((r) => r.template_id));
@@ -398,14 +403,13 @@ export class GameService {
       const today = dayKey(now);
       const week = questWeekKey(now);
       const monthStartAt = dayStart(`${monthKey(now)}-01`);
-      const rows = await q<Record<string, any>>(
-        `SELECT uq.id, uq.title, uq.metric, uq.target, uq.progress, uq.reward_xp, uq.reward_gold, uq.completed_at, t.period, uq.period_key
-         FROM hk_user_quests uq JOIN hk_quest_templates t ON t.id = uq.template_id
-         WHERE uq.user_id = $1 AND ((t.period = 'daily' AND uq.period_key = $2) OR (t.period = 'weekly' AND uq.period_key = $3)) ORDER BY t.period, uq.id`, [user.id, today, week]);
-      const monthRows = await q<{ n: string }>(
-        'SELECT count(*)::text AS n FROM hk_user_quests WHERE user_id = $1 AND completed_at IS NOT NULL AND completed_at >= $2',
-        [user.id, monthStartAt],
-      );
+      const [rows, monthRows] = await Promise.all([
+        q<Record<string, any>>(
+          `SELECT uq.id, uq.title, uq.metric, uq.target, uq.progress, uq.reward_xp, uq.reward_gold, uq.completed_at, t.period, uq.period_key
+           FROM hk_user_quests uq JOIN hk_quest_templates t ON t.id = uq.template_id
+           WHERE uq.user_id = $1 AND ((t.period = 'daily' AND uq.period_key = $2) OR (t.period = 'weekly' AND uq.period_key = $3)) ORDER BY t.period, uq.id`, [user.id, today, week]),
+        q<{ n: string }>('SELECT count(*)::text AS n FROM hk_user_quests WHERE user_id = $1 AND completed_at IS NOT NULL AND completed_at >= $2', [user.id, monthStartAt]),
+      ]);
       const monthlyCompleted = Number(monthRows[0]?.n ?? 0);
       return {
         daily: rows.filter((r) => r.period === 'daily'),
@@ -633,15 +637,13 @@ export class GameService {
   }
 
   private async appearance(q: Q, p: PlayerRow) {
-    const out: Record<string, any> = {};
-    for (const [kind, key] of SLOTS) {
+    return Object.fromEntries(await Promise.all(SLOTS.map(async ([kind, key]) => {
       const chosen = p.appearance?.[key];
       let item = chosen ? (await q<ItemRow>('SELECT * FROM hk_shop_items WHERE id = $1', [chosen]))[0] : undefined;
       if (item && !(await this.ownsItem(q, p.user_id, item, p.level))) item = undefined;
       if (!item) item = (await q<ItemRow>('SELECT * FROM hk_shop_items WHERE kind = $1 AND price = 0 AND min_level = 1 AND is_active ORDER BY sort_order, id LIMIT 1', [kind]))[0];
-      out[kind] = item ? { id: item.id, code: item.code, name: item.name, icon: item.icon, color: item.color } : null;
-    }
-    return out;
+      return [kind, item ? { id: item.id, code: item.code, name: item.name, icon: item.icon, color: item.color } : null];
+    }))) as Record<string, any>;
   }
 
   async setAppearance(user: UserRow, body: { outfit_id?: number | null; weapon_id?: number | null; banner_id?: number | null }) {
@@ -696,24 +698,28 @@ export class GameService {
     }
     return this.db.tx(async (q) => {
       const p = await this.refreshAp(q, user);
-      const s = await this.settings.get();
       const now = this.clock.now();
       const today = dayKey(now);
-      const levels = await this.levels(q);
+      const count = async (sql: string): Promise<number> => Number((await q<{ n: string }>(sql, [user.id]))[0].n);
+      const [s, levels, days, classes, hints, drops, unseen, appearance, hearts] = await Promise.all([
+        this.settings.get(), this.levels(q),
+        q<{ xp: number; goal: number; reached: boolean }>('SELECT xp, goal, reached FROM hk_daily WHERE user_id = $1 AND day = $2', [user.id, today]),
+        p.class_id ? q<Record<string, any>>('SELECT id, code, name, description, icon, color, stats, skills FROM hk_character_classes WHERE id = $1', [p.class_id]) : [],
+        count("SELECT COALESCE(sum(i.qty), 0) AS n FROM hk_inventory i JOIN hk_shop_items s ON s.id = i.item_id WHERE i.user_id = $1 AND s.kind = 'hint'"),
+        count('SELECT count(*) AS n FROM hk_card_drops WHERE user_id = $1 AND flipped_at IS NULL'),
+        count('SELECT count(*) AS n FROM hk_celebrations WHERE user_id = $1 AND seen_at IS NULL'),
+        this.appearance(q, p), this.heartsInfo(q, user, p),
+      ]);
+      const cls = classes[0] ?? null, day = days[0];
       const cur = levels.filter((l) => l.xp_required <= p.xp).pop() ?? levels[0];
       const next = levels.find((l) => l.level === (cur?.level ?? 0) + 1) ?? null;
-      const day = (await q<{ xp: number; goal: number; reached: boolean }>('SELECT xp, goal, reached FROM hk_daily WHERE user_id = $1 AND day = $2', [user.id, today]))[0];
-      const cls = p.class_id ? (await q<Record<string, any>>('SELECT id, code, name, description, icon, color, stats, skills FROM hk_character_classes WHERE id = $1', [p.class_id]))[0] ?? null : null;
-      const hints = Number((await q<{ n: string }>("SELECT COALESCE(sum(i.qty), 0) AS n FROM hk_inventory i JOIN hk_shop_items s ON s.id = i.item_id WHERE i.user_id = $1 AND s.kind = 'hint'", [user.id]))[0].n);
-      const drops = Number((await q<{ n: string }>('SELECT count(*) AS n FROM hk_card_drops WHERE user_id = $1 AND flipped_at IS NULL', [user.id]))[0].n);
-      const unseen = Number((await q<{ n: string }>('SELECT count(*) AS n FROM hk_celebrations WHERE user_id = $1 AND seen_at IS NULL', [user.id]))[0].n);
       const active = Boolean(p.streak_last_day) && p.streak_current > 0;
       return {
         user: { id: user.id, name: user.nickname || user.full_name },
-        class: cls, has_character: Boolean(p.class_id), appearance: await this.appearance(q, p), gold: p.gold, binh_thu: p.binh_thu, xp: p.xp, hints, pending_drops: drops, unseen_celebrations: unseen,
+        class: cls, has_character: Boolean(p.class_id), appearance, gold: p.gold, binh_thu: p.binh_thu, xp: p.xp, hints, pending_drops: drops, unseen_celebrations: unseen,
         level: { level: cur?.level ?? 1, title: cur?.title ?? '', xp: p.xp, floor: cur?.xp_required ?? 0, next_xp: next?.xp_required ?? null, next_title: next?.title ?? null,
           progress: next ? Math.round(((p.xp - (cur?.xp_required ?? 0)) / Math.max(1, next.xp_required - (cur?.xp_required ?? 0))) * 100) : 100 },
-        hearts: await this.heartsInfo(q, user, p),
+        hearts,
         streak: { current: active ? p.streak_current : 0, longest: p.streak_longest, freezes: p.freezes, freeze_max: s.streak.freeze_max, last_day: p.streak_last_day, at_risk: active && p.streak_last_day !== today },
         daily: { day: today, xp: day?.xp ?? 0, goal: day?.goal ?? p.daily_goal, reached: day?.reached ?? false, options: [...DAILY_GOALS], selected: p.daily_goal },
         league: { tier: tierIndex(s.league.tiers, p.league_tier), name: s.league.tiers[tierIndex(s.league.tiers, p.league_tier)] },

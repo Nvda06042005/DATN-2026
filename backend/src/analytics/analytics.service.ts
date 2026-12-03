@@ -6,6 +6,7 @@
  */
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { notFound } from '../content/access';
+import { together } from '../database/batch';
 import { DatabaseService, Q, UserRow } from '../database/database.service';
 import { activeJourneys, nodesWithState } from '../student/progress';
 import { PdfSchool, schoolPdfLogo } from '../admin/pdf';
@@ -106,25 +107,25 @@ export class AnalyticsService {
     const ids = people.map((p) => p.id);
     if (!ids.length) return [];
     const from = startOf(period.from), to = endOf(period.to);
-    const prog = await this.progressOf(q, ids);
-    const players = new Map((await q<{ user_id: number; xp: number; level: number; streak_current: number }>('SELECT user_id, xp, level, streak_current FROM hk_players WHERE user_id = ANY($1)', [ids])).map((r) => [r.user_id, r]));
+    const byUser = <R extends { user_id: number }>(rows: R[]): Map<number, R> => new Map(rows.map((r) => [r.user_id, r]));
     const range = (col: string, params: unknown[]): string => `${from ? (params.push(from), ` AND ${col} >= $${params.length}`) : ''}${to ? (params.push(to), ` AND ${col} <= $${params.length}`) : ''}`;
-    const p1: unknown[] = [ids];
-    const att = new Map((await q<{ user_id: number; avg: number | null; attempts: number }>(
+    const p1: unknown[] = [ids], p2: unknown[] = [ids], p3: unknown[] = [ids];
+    const [prog, players, att, ans, act, saga] = await Promise.all([
+      this.progressOf(q, ids),
+      q<{ user_id: number; xp: number; level: number; streak_current: number }>('SELECT user_id, xp, level, streak_current FROM hk_players WHERE user_id = ANY($1)', [ids]).then(byUser),
+      q<{ user_id: number; avg: number | null; attempts: number }>(
       `SELECT x.user_id, round(avg(x.v))::int AS avg, sum(x.n)::int AS attempts FROM (
          SELECT t.user_id, t.percent AS v, 1 AS n FROM hk_attempts t WHERE t.user_id = ANY($1) AND t.status = 'done' AND t.mode <> 'preview'${range('t.finished_at', p1)}
          UNION ALL
          SELECT p.user_id, p.practice_best, p.practice_tries FROM hk_saga_progress p WHERE p.user_id = ANY($1) AND p.practice_tries > 0${range('p.updated_at', p1)}
-       ) x GROUP BY x.user_id`, p1)).map((r) => [r.user_id, r]));
-    const p2: unknown[] = [ids];
-    const ans = new Map((await q<{ user_id: number; answered: number; correct: number }>(
+       ) x GROUP BY x.user_id`, p1).then(byUser),
+      q<{ user_id: number; answered: number; correct: number }>(
       `SELECT x.user_id, count(*)::int AS answered, count(*) FILTER (WHERE x.correct)::int AS correct FROM (
          SELECT t.user_id, a.correct FROM hk_attempt_answers a JOIN hk_attempts t ON t.id = a.attempt_id WHERE t.user_id = ANY($1) AND t.mode <> 'preview'${range('a.answered_at', p2)}
          UNION ALL
          SELECT sa.user_id, sa.correct FROM hk_saga_answers sa WHERE sa.user_id = ANY($1)${range('sa.created_at', p2)}
-       ) x GROUP BY x.user_id`, p2)).map((r) => [r.user_id, r]));
-    const p3: unknown[] = [ids];
-    const act = new Map((await q<{ user_id: number; last_at: string | null; ms: string; days: number }>(
+       ) x GROUP BY x.user_id`, p2).then(byUser),
+      q<{ user_id: number; last_at: string | null; ms: string; days: number }>(
       `SELECT x.user_id, max(x.at) AS last_at, COALESCE(sum(x.ms), 0)::bigint AS ms, count(DISTINCT (x.at AT TIME ZONE ${VN})::date)::int AS days FROM (
          SELECT e.user_id, e.created_at AS at, COALESCE(e.duration_ms, 0)::bigint AS ms FROM hk_events e WHERE e.user_id = ANY($1)${range('e.created_at', p3)}
          UNION ALL
@@ -133,11 +134,12 @@ export class AnalyticsService {
          FROM hk_saga_sessions s WHERE s.user_id = ANY($1)${range('s.started_at', p3)}
          UNION ALL
          SELECT p.user_id, p.lesson_done_at, 0 FROM hk_saga_progress p WHERE p.user_id = ANY($1) AND p.lesson_done_at IS NOT NULL${range('p.lesson_done_at', p3)}
-       ) x GROUP BY x.user_id`, p3)).map((r) => [r.user_id, r]));
-    const saga = new Map((await q<{ user_id: number; stars: number; cards: number }>(
+       ) x GROUP BY x.user_id`, p3).then(byUser),
+      q<{ user_id: number; stars: number; cards: number }>(
       `SELECT me.user_id, COALESCE((SELECT sum(p.stars) FROM hk_saga_progress p WHERE p.user_id = me.user_id), 0)::int AS stars,
               (SELECT count(*) FROM hk_saga_user_cards c WHERE c.user_id = me.user_id)::int AS cards
-       FROM unnest($1::int[]) AS me(user_id)`, [ids])).map((r) => [r.user_id, r]));
+       FROM unnest($1::int[]) AS me(user_id)`, [ids]).then(byUser),
+    ]);
     return people.map((p) => {
       const g = prog.get(p.id) ?? { done: 0, total: 0 }, pl = players.get(p.id), a = att.get(p.id), an = ans.get(p.id), ac = act.get(p.id), sg = saga.get(p.id);
       return {
@@ -435,21 +437,21 @@ export class AnalyticsService {
     if (user.role !== 'school_admin' || !user.school_id) throw new ForbiddenException('Chỉ quản trị viên trường xem thống kê trường');
     const id = user.school_id;
     const one = async (sql: string): Promise<number> => num((await this.db.query<{ n: string }>(sql, [id]))[0].n);
-    return {
-      classes: await one('SELECT count(*) AS n FROM app_classes WHERE school_id = $1 AND is_active'),
-      teachers: await one("SELECT count(*) AS n FROM app_users WHERE school_id = $1 AND role = 'teacher' AND deleted_at IS NULL AND is_active = 1"),
-      students: await one("SELECT count(*) AS n FROM app_users WHERE school_id = $1 AND role = 'student' AND deleted_at IS NULL AND is_active = 1"),
-      journeys_running: await one(`SELECT count(DISTINCT cj.journey_id) AS n FROM hk_class_journeys cj JOIN app_classes c ON c.id = cj.class_id AND c.school_id = $1 WHERE ${WINDOW}`),
-      activities_today: await one(`SELECT count(*) AS n FROM hk_events WHERE school_id = $1 AND event = ANY(ARRAY['${ACTIVITY.join("','")}']) AND (created_at AT TIME ZONE ${VN})::date = (now() AT TIME ZONE ${VN})::date`),
-      active_today: await one(`SELECT count(DISTINCT user_id) AS n FROM hk_events WHERE school_id = $1 AND (created_at AT TIME ZONE ${VN})::date = (now() AT TIME ZONE ${VN})::date`),
-      active_week: await one("SELECT count(DISTINCT user_id) AS n FROM hk_events WHERE school_id = $1 AND created_at >= now() - interval '7 days'"),
-    };
+    return together({
+      classes: one('SELECT count(*) AS n FROM app_classes WHERE school_id = $1 AND is_active'),
+      teachers: one("SELECT count(*) AS n FROM app_users WHERE school_id = $1 AND role = 'teacher' AND deleted_at IS NULL AND is_active = 1"),
+      students: one("SELECT count(*) AS n FROM app_users WHERE school_id = $1 AND role = 'student' AND deleted_at IS NULL AND is_active = 1"),
+      journeys_running: one(`SELECT count(DISTINCT cj.journey_id) AS n FROM hk_class_journeys cj JOIN app_classes c ON c.id = cj.class_id AND c.school_id = $1 WHERE ${WINDOW}`),
+      activities_today: one(`SELECT count(*) AS n FROM hk_events WHERE school_id = $1 AND event = ANY(ARRAY['${ACTIVITY.join("','")}']) AND (created_at AT TIME ZONE ${VN})::date = (now() AT TIME ZONE ${VN})::date`),
+      active_today: one(`SELECT count(DISTINCT user_id) AS n FROM hk_events WHERE school_id = $1 AND (created_at AT TIME ZONE ${VN})::date = (now() AT TIME ZONE ${VN})::date`),
+      active_week: one("SELECT count(DISTINCT user_id) AS n FROM hk_events WHERE school_id = $1 AND created_at >= now() - interval '7 days'"),
+    });
   }
 
   async systemOverview() {
     const one = async (sql: string): Promise<number> => num((await this.db.query<{ n: string }>(sql))[0].n);
-    const roles = await this.db.query<{ role: string; n: number }>("SELECT role, count(*)::int AS n FROM app_users WHERE deleted_at IS NULL AND is_active = 1 GROUP BY role");
-    const series = await this.db.query<{ day: string; users: number }>(
+    const rolesQuery = this.db.query<{ role: string; n: number }>("SELECT role, count(*)::int AS n FROM app_users WHERE deleted_at IS NULL AND is_active = 1 GROUP BY role");
+    const seriesQuery = this.db.query<{ day: string; users: number }>(
       `WITH calendar AS (
          SELECT (now() AT TIME ZONE ${VN})::date - (29 - n) AS day FROM generate_series(0, 29) n
        ), activity AS (
@@ -459,15 +461,15 @@ export class AnalyticsService {
        )
        SELECT to_char(c.day, 'YYYY-MM-DD') AS day, COALESCE(a.users, 0)::int AS users
        FROM calendar c LEFT JOIN activity a ON a.day = c.day ORDER BY c.day`);
-    return {
-      as_of: series[series.length - 1].day,
-      schools: await one('SELECT count(*) AS n FROM app_schools WHERE is_active'), schools_total: await one('SELECT count(*) AS n FROM app_schools'),
-      users_by_role: Object.fromEntries(roles.map((r) => [r.role, r.n])),
-      dau: await one(`SELECT count(DISTINCT user_id) AS n FROM hk_events WHERE (created_at AT TIME ZONE ${VN})::date = (now() AT TIME ZONE ${VN})::date`),
-      wau: await one("SELECT count(DISTINCT user_id) AS n FROM hk_events WHERE created_at >= now() - interval '7 days'"),
-      mau: await one("SELECT count(DISTINCT user_id) AS n FROM hk_events WHERE created_at >= now() - interval '30 days'"),
-      new_users_30d: await one("SELECT count(*) AS n FROM app_users WHERE created_at::timestamptz >= now() - interval '30 days' AND deleted_at IS NULL"), series,
-    };
+    const { roles, series, ...counts } = await together({
+      roles: rolesQuery, series: seriesQuery,
+      schools: one('SELECT count(*) AS n FROM app_schools WHERE is_active'), schools_total: one('SELECT count(*) AS n FROM app_schools'),
+      dau: one(`SELECT count(DISTINCT user_id) AS n FROM hk_events WHERE (created_at AT TIME ZONE ${VN})::date = (now() AT TIME ZONE ${VN})::date`),
+      wau: one("SELECT count(DISTINCT user_id) AS n FROM hk_events WHERE created_at >= now() - interval '7 days'"),
+      mau: one("SELECT count(DISTINCT user_id) AS n FROM hk_events WHERE created_at >= now() - interval '30 days'"),
+      new_users_30d: one("SELECT count(*) AS n FROM app_users WHERE created_at::timestamptz >= now() - interval '30 days' AND deleted_at IS NULL"),
+    });
+    return { as_of: series[series.length - 1].day, ...counts, users_by_role: Object.fromEntries(roles.map((r) => [r.role, r.n])), series };
   }
 
   /**
@@ -559,25 +561,30 @@ export class AnalyticsService {
     const scope = school ? 'AND u.school_id = $2' : '';
     const params: unknown[] = school ? [days, school] : [days];
     const base = `FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id JOIN app_users u ON u.id = c.user_id WHERE m.created_at >= now() - ($1::int * interval '1 day') ${scope}`;
-    const t = (await this.db.query<{ questions: number; refused: number; tokens_in: string; tokens_out: string; llm: number; users: number; reports: number }>(
-      `SELECT count(*) FILTER (WHERE m.role = 'user')::int AS questions, count(*) FILTER (WHERE m.role = 'assistant' AND m.refused)::int AS refused, COALESCE(sum(m.tokens_in), 0) AS tokens_in, COALESCE(sum(m.tokens_out), 0) AS tokens_out,
-              count(*) FILTER (WHERE m.answer_mode = 'llm')::int AS llm, count(DISTINCT c.user_id)::int AS users,
-              (SELECT count(*)::int FROM hk_ai_reports r JOIN hk_ai_messages mm ON mm.id = r.message_id JOIN hk_ai_conversations cc ON cc.id = mm.conversation_id JOIN app_users uu ON uu.id = cc.user_id
-                WHERE r.created_at >= now() - ($1::int * interval '1 day') ${scope.replace(/u\./g, 'uu.')}) AS reports ${base}`, params))[0];
-    const answers = num((await this.db.query<{ n: string }>(`SELECT count(*) AS n ${base} AND m.role = 'assistant'`, params))[0].n);
-    const series = await this.db.query<{ day: string; questions: number; tokens: number }>(
-      `SELECT to_char(m.created_at AT TIME ZONE ${VN}, 'YYYY-MM-DD') AS day, count(*) FILTER (WHERE m.role = 'user')::int AS questions, COALESCE(sum(m.tokens_in + m.tokens_out), 0)::int AS tokens ${base} GROUP BY 1 ORDER BY 1`, params);
-    const topics = await this.db.query<{ kind: string; id: number; title: string; asked: number }>(
-      `SELECT cit->>'kind' AS kind, (cit->>'id')::int AS id, cit->>'title' AS title, count(DISTINCT m.id)::int AS asked ${base.replace('WHERE', ', jsonb_array_elements(m.citations) cit WHERE')} AND m.role = 'assistant' AND NOT m.refused GROUP BY 1, 2, 3 ORDER BY asked DESC, title LIMIT 10`, params);
-    const price = (await this.db.query<{ price_in: number; price_out: number; daily_per_school: number }>('SELECT price_in::float8 AS price_in, price_out::float8 AS price_out, daily_per_school FROM hk_ai_settings WHERE id = 1 AND school_id IS NULL'))[0];
+    const ask = <R extends Record<string, unknown>>(sql: string, values: unknown[] = params): Promise<R[]> => this.db.query<R>(sql, values);
+    const [[t], [answered], series, topics, [price], [over], [today]] = await Promise.all([
+      ask<{ questions: number; refused: number; tokens_in: string; tokens_out: string; llm: number; users: number; reports: number }>(
+        `SELECT count(*) FILTER (WHERE m.role = 'user')::int AS questions, count(*) FILTER (WHERE m.role = 'assistant' AND m.refused)::int AS refused, COALESCE(sum(m.tokens_in), 0) AS tokens_in, COALESCE(sum(m.tokens_out), 0) AS tokens_out,
+                count(*) FILTER (WHERE m.answer_mode = 'llm')::int AS llm, count(DISTINCT c.user_id)::int AS users,
+                (SELECT count(*)::int FROM hk_ai_reports r JOIN hk_ai_messages mm ON mm.id = r.message_id JOIN hk_ai_conversations cc ON cc.id = mm.conversation_id JOIN app_users uu ON uu.id = cc.user_id
+                  WHERE r.created_at >= now() - ($1::int * interval '1 day') ${scope.replace(/u\./g, 'uu.')}) AS reports ${base}`),
+      ask<{ n: string }>(`SELECT count(*) AS n ${base} AND m.role = 'assistant'`),
+      ask<{ day: string; questions: number; tokens: number }>(
+        `SELECT to_char(m.created_at AT TIME ZONE ${VN}, 'YYYY-MM-DD') AS day, count(*) FILTER (WHERE m.role = 'user')::int AS questions, COALESCE(sum(m.tokens_in + m.tokens_out), 0)::int AS tokens ${base} GROUP BY 1 ORDER BY 1`),
+      ask<{ kind: string; id: number; title: string; asked: number }>(
+        `SELECT cit->>'kind' AS kind, (cit->>'id')::int AS id, cit->>'title' AS title, count(DISTINCT m.id)::int AS asked ${base.replace('WHERE', ', jsonb_array_elements(m.citations) cit WHERE')} AND m.role = 'assistant' AND NOT m.refused GROUP BY 1, 2, 3 ORDER BY asked DESC, title LIMIT 10`),
+      ask<{ price_in: number; price_out: number; daily_per_school: number }>('SELECT price_in::float8 AS price_in, price_out::float8 AS price_out, daily_per_school FROM hk_ai_settings WHERE id = 1 AND school_id IS NULL', []),
+      school ? ask<{ daily_per_school: number | null }>('SELECT daily_per_school FROM hk_ai_school_limits WHERE school_id = $1', [school]) : [],
+      school ? ask<{ n: string }>(`SELECT count(*) AS n FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id JOIN app_users u ON u.id = c.user_id
+        WHERE u.school_id = $1 AND m.role = 'user' AND (m.created_at AT TIME ZONE ${VN})::date = (now() AT TIME ZONE ${VN})::date`, [school]) : [],
+    ]);
+    const answers = num(answered.n);
     const out: Record<string, unknown> = {
       days, questions: t.questions, answers, refused: t.refused, refusal_rate: pct(t.refused, answers), tokens_in: num(t.tokens_in), tokens_out: num(t.tokens_out), llm_answers: t.llm, users: t.users, reported: t.reports, series, topics,
       cost_usd: Math.round(((num(t.tokens_in) * price.price_in + num(t.tokens_out) * price.price_out) / 1_000_000) * 10000) / 10000, price,
     };
     if (school) {
-      const over = (await this.db.query<{ daily_per_school: number | null }>('SELECT daily_per_school FROM hk_ai_school_limits WHERE school_id = $1', [school]))[0];
-      const used = num((await this.db.query<{ n: string }>(`SELECT count(*) AS n FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id JOIN app_users u ON u.id = c.user_id
-        WHERE u.school_id = $1 AND m.role = 'user' AND (m.created_at AT TIME ZONE ${VN})::date = (now() AT TIME ZONE ${VN})::date`, [school]))[0].n);
+      const used = num(today.n);
       const limit = over?.daily_per_school ?? price.daily_per_school;
       out.quota = { limit, used_today: used, remaining: Math.max(0, limit - used) };
     }
@@ -593,13 +600,12 @@ export class AnalyticsService {
     };
     const history = [['Cuộc kháng chiến', 'hist_campaigns'], ['Nhân vật', 'hist_figures'], ['Sự kiện', 'hist_events'], ['Địa danh', 'hist_places'], ['Trận đánh', 'hist_battles'], ['Tư liệu', 'hist_sources'], ['Thuật ngữ', 'hist_terms']] as const;
     const learning = [['Bài học', 'hk_lessons'], ['Hành trình', 'hk_journeys'], ['Kịch bản trận đánh', 'hk_scenarios'], ['Mini-game', 'hk_minigames'], ['Màn chơi thẻ tướng', 'hk_stages']] as const;
-    const questions = await this.db.query<{ scope: string; n: number }>('SELECT scope, count(*)::int AS n FROM hk_questions GROUP BY scope');
-    return {
-      history: await Promise.all(history.map(([l, t]) => status(l, t))), learning: await Promise.all(learning.map(([l, t]) => status(l, t))),
-      questions: { total: questions.reduce((n, r) => n + r.n, 0), by_scope: Object.fromEntries(questions.map((r) => [r.scope, r.n])) },
-      quizzes: num((await this.db.query<{ n: string }>('SELECT count(*) AS n FROM hk_quizzes'))[0].n),
-      ai_chunks: num((await this.db.query<{ n: string }>('SELECT count(*) AS n FROM hk_ai_chunks'))[0].n),
-    };
+    const count = async (table: string): Promise<number> => num((await this.db.query<{ n: string }>(`SELECT count(*) AS n FROM ${table}`))[0].n);
+    const { questions, ...rest } = await together({
+      history: Promise.all(history.map(([l, t]) => status(l, t))), learning: Promise.all(learning.map(([l, t]) => status(l, t))),
+      questions: this.db.query<{ scope: string; n: number }>('SELECT scope, count(*)::int AS n FROM hk_questions GROUP BY scope'), quizzes: count('hk_quizzes'), ai_chunks: count('hk_ai_chunks'),
+    });
+    return { ...rest, questions: { total: questions.reduce((n, r) => n + r.n, 0), by_scope: Object.fromEntries(questions.map((r) => [r.scope, r.n])) } };
   }
 
   // ---------------------------------------------------------------------- bảng cho báo cáo xuất file

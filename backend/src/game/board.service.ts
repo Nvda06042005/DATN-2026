@@ -149,16 +149,15 @@ export class BoardService {
   async league(user: UserRow) {
     return this.db.tx(async (q) => {
       await this.settleLeagues(q);
-      const p = await this.game.fresh(q, user);
       const now = this.clock.now();
-      const wk = await this.settings.leagueWeek(q, now);
+      const [p, wk, s] = await Promise.all([this.game.fresh(q, user), this.settings.leagueWeek(q, now), this.settings.get()]);
       const week = wk.key;
       await this.game.leagueAdd(q, user, 0, now);
-      const mine = (await q<{ tier: number; group_no: number }>('SELECT tier, group_no FROM hk_league_members WHERE week_key = $1 AND user_id = $2', [week, user.id]))[0];
-      const s = await this.settings.get();
-      const shown = tierIndex(s.league.tiers, mine.tier);
-      const members = await q<{ user_id: number; nickname: string | null; xp: number }>(
-        `SELECT m.user_id, u.nickname, m.xp FROM hk_league_members m JOIN app_users u ON u.id = m.user_id WHERE m.week_key = $1 AND m.tier = $2 AND m.group_no = $3 ORDER BY m.xp DESC, m.user_id`, [week, mine.tier, mine.group_no]);
+      // nhóm của em và những người cùng nhóm trong một câu
+      const members = await q<{ user_id: number; nickname: string | null; xp: number; tier: number }>(
+        `SELECT m.user_id, u.nickname, m.xp, m.tier FROM hk_league_members me JOIN hk_league_members m ON m.week_key = me.week_key AND m.tier = me.tier AND m.group_no = me.group_no JOIN app_users u ON u.id = m.user_id
+         WHERE me.week_key = $1 AND me.user_id = $2 ORDER BY m.xp DESC, m.user_id`, [week, user.id]);
+      const shown = tierIndex(s.league.tiers, members[0].tier);
       const size = members.length;
       const promote = Math.min(s.league.promote, Math.floor(size / 2));
       const demote = size > promote + s.league.demote ? s.league.demote : 0;

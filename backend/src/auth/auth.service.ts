@@ -8,7 +8,7 @@ import { config } from '../config';
 import { currentSchoolLogo } from '../admin/school-brand';
 import { SecurityService } from './security.service';
 import { TwoFactorService } from '../platform/twofa.service';
-import { DatabaseService, Role, searchText, UserRow } from '../database/database.service';
+import { DatabaseService, Role, searchText, toUser, USER_COLUMNS, UserRow } from '../database/database.service';
 import { hashPassword, needsPasswordUpgrade, passwordFingerprint, sealPassword, verifyPassword } from './passwords';
 
 export type PublicUser = Omit<UserRow, 'password_hash' | 'token_version'>;
@@ -95,11 +95,11 @@ export class AuthService {
     } catch {
       return null;
     }
-    const user = typeof payload.sub === 'number' ? await this.db.getById(payload.sub) : null;
-    if (!user || !user.is_active || user.deleted_at || payload.pfp !== passwordFingerprint(user.password_hash)) return null;
-    if ((payload.ver ?? 0) !== user.token_version || payload.role !== user.role) return null;
-    if ((await this.db.query('SELECT 1 FROM app_revoked_tokens WHERE token_hash = $1 AND expires_at > now()', [hashToken(token)])).length) return null;
-    if ((payload.sid ?? null) !== (user.school_id ?? null) || !(await this.db.schoolActive(user.school_id))) return null;
+    const found = typeof payload.sub === 'number' ? await this.db.sessionUser(payload.sub, hashToken(token)) : null;
+    if (!found || found.revoked || !found.schoolActive) return null;
+    const { user } = found;
+    if (!user.is_active || user.deleted_at || payload.pfp !== passwordFingerprint(user.password_hash)) return null;
+    if ((payload.ver ?? 0) !== user.token_version || payload.role !== user.role || (payload.sid ?? null) !== (user.school_id ?? null)) return null;
     return user;
   }
 
@@ -148,14 +148,13 @@ export class AuthService {
   /** Ghi nhận đăng nhập thành công trong một giao dịch, rồi cấp token; phát hiện tài khoản vừa bị đổi trong lúc đăng nhập */
   private async issueSession(user: UserRow, username: string, portal: Portal, upgraded: { hash: string; plain: string } | null) {
     const fresh = await this.db.tx(async q => {
-      const rows = await q('SELECT id FROM app_users WHERE id = $1 FOR UPDATE', [user.id]);
-      const current = rows.length ? await this.db.getById(user.id, q) : null;
+      const [rows, schoolOpen] = await Promise.all([q(`SELECT ${USER_COLUMNS} FROM app_users WHERE id = $1 FOR UPDATE`, [user.id]), this.db.schoolActive(user.school_id, q)]);
+      const current = rows.length ? toUser(rows[0]) : null;
       if (!current || !current.is_active || current.deleted_at || current.password_hash !== user.password_hash || current.role !== user.role || current.school_id !== user.school_id || current.token_version !== user.token_version) throw new UnauthorizedException('Tài khoản vừa thay đổi. Hãy đăng nhập lại.');
-      if (!(await this.db.schoolActive(current.school_id, q))) throw new ForbiddenException('Trường đang tạm ngưng hoạt động.');
+      if (!schoolOpen) throw new ForbiddenException('Trường đang tạm ngưng hoạt động.');
       if (upgraded) await this.db.setPassword(user.id, upgraded.hash, user.must_change_password, q, upgraded.plain);
-      await q('UPDATE app_users SET last_login_at = now() WHERE id = $1', [user.id]);
-      await this.security.login(current, username, portal, 'success', q);
-      return (await this.db.getById(user.id, q))!;
+      const [saved] = await Promise.all([q(`UPDATE app_users SET last_login_at = now() WHERE id = $1 RETURNING ${USER_COLUMNS}`, [user.id]), this.security.login(current, username, portal, 'success', q)]);
+      return toUser(saved[0]);
     });
     return { token: this.createToken(fresh), user: toPublic(fresh) };
   }
@@ -373,17 +372,19 @@ export class AuthService {
       ];
       return { user: toPublic(user), school: mockSchool, school_year: mockYear, classes: mockClasses, editable: PROFILE_FIELDS[user.role], needs_profile_confirmation: false };
     }
-    const schoolRow = user.school_id ? (await this.db.query<{id: number; school_code: string; directory_code: string | null; name: string; logo_url: string | null; city: string | null}>('SELECT id, school_code, directory_code, name, logo_url, city FROM app_schools WHERE id = $1', [user.school_id]))[0] ?? null : null;
-    const school = schoolRow ? currentSchoolLogo(schoolRow) : null;
-    const year = user.school_id ? (await this.db.query("SELECT id, label FROM app_school_years WHERE school_id = $1 AND status = 'active'", [user.school_id]))[0] ?? null : null;
-    const classes = user.role === 'teacher'
-      ? await this.db.query(`SELECT c.id, c.class_code, c.name, c.grade, c.school_year, c.is_active, c.join_code FROM app_current_class_teachers t JOIN app_classes c ON c.id = t.class_id
-          WHERE t.teacher_id = $1 AND c.school_id = $2 ORDER BY c.school_year DESC, c.name`, [user.id, user.school_id])
-      : user.role === 'student'
-        ? await this.db.query(`SELECT c.id, c.class_code, c.name, c.grade, c.school_year, c.is_active,
-            COALESCE((SELECT json_agg(u.full_name ORDER BY u.full_name) FROM app_current_class_teachers t JOIN app_users u ON u.id = t.teacher_id WHERE t.class_id = c.id), '[]'::json) AS teachers
-            FROM app_class_members m JOIN app_classes c ON c.id = m.class_id WHERE m.user_id = $1 ORDER BY c.school_year DESC, c.name`, [user.id])
-        : [];
+    const [schools, years, classes] = await Promise.all([
+      user.school_id ? this.db.query<{id: number; school_code: string; directory_code: string | null; name: string; logo_url: string | null; city: string | null}>('SELECT id, school_code, directory_code, name, logo_url, city FROM app_schools WHERE id = $1', [user.school_id]) : [],
+      user.school_id ? this.db.query("SELECT id, label FROM app_school_years WHERE school_id = $1 AND status = 'active'", [user.school_id]) : [],
+      user.role === 'teacher'
+        ? this.db.query(`SELECT c.id, c.class_code, c.name, c.grade, c.school_year, c.is_active, c.join_code FROM app_current_class_teachers t JOIN app_classes c ON c.id = t.class_id
+            WHERE t.teacher_id = $1 AND c.school_id = $2 ORDER BY c.school_year DESC, c.name`, [user.id, user.school_id])
+        : user.role === 'student'
+          ? this.db.query(`SELECT c.id, c.class_code, c.name, c.grade, c.school_year, c.is_active,
+              COALESCE((SELECT json_agg(u.full_name ORDER BY u.full_name) FROM app_current_class_teachers t JOIN app_users u ON u.id = t.teacher_id WHERE t.class_id = c.id), '[]'::json) AS teachers
+              FROM app_class_members m JOIN app_classes c ON c.id = m.class_id WHERE m.user_id = $1 ORDER BY c.school_year DESC, c.name`, [user.id])
+          : [],
+    ]);
+    const school = schools[0] ? currentSchoolLogo(schools[0]) : null, year = years[0] ?? null;
     return { user: toPublic(user), school, school_year: year, classes, editable: PROFILE_FIELDS[user.role], needs_profile_confirmation: user.role === 'student' && !user.profile_confirmed_at };
   }
 

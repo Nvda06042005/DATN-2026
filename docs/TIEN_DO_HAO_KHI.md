@@ -1725,3 +1725,11 @@ Người dùng xem bản phác ba phương án cho bước 2 ("chỉnh sao cho n
 - Migration 097: 53 thẻ có câu điền chỗ trống và tranh. Giao diện `SagaSeal.tsx`, máy chủ chấm trong `collectLore`.
 - Chi tiết luật chơi: `docs/HANH_TRINH_DONG_A.md` mục 15, Bước 2.
 - Đã chơi thử trên trình duyệt: máy tính và điện thoại, đúng / sai / khắc lại, em học dở theo kiểu cũ, bàn phím, ảnh thẻ của cả 13 chặng.
+
+## Trang nhanh hơn nhờ gộp lượt truy vấn (03/12/2026)
+
+Người dùng: "đăng nhập lại lâu lắm", sau đó "tiếp tục". Đo trên bản thật: mỗi lượt từ máy chủ tới cơ sở dữ liệu mất khoảng 95 ms, mỗi truy vấn theo trường tốn 5 lượt, trang đầu của học sinh cần khoảng 60 câu nối đuôi.
+
+- Gộp lượt ở lớp cơ sở dữ liệu, giữ nguyên RLS theo trường; các màn hay dùng hỏi những phần độc lập cùng lúc. Không đổi cấu trúc bảng.
+- Bước 2 "Khắc ấn Binh thư": chấm một câu còn khoảng 0,6 giây, nút đang chọn hiện dấu chờ.
+- Số đo, cách viết tiếp: `docs/TOC_DO_TRANG.md`.

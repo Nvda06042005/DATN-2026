@@ -1,8 +1,9 @@
 import { ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { Pool, PoolClient, types } from 'pg';
+import { Pool, PoolClient, QueryResult, types } from 'pg';
 import { config } from '../config';
 import { baseUsername, hashPassword, sealPassword } from '../auth/passwords';
+import { sendBatch, tryBatch, type BatchOutcome, type Statement } from './batch';
 import { applyMigrations, MigrationError, pgConfig } from './migrator';
 import { deletionContext } from './deletion-context';
 
@@ -115,14 +116,31 @@ export const searchText = (...parts: Array<string | number | null | undefined>):
     .replace(/\s+/g, ' ')
     .trim();
 
+interface Waiting { statement: Statement; ok: (r: QueryResult) => void; no: (e: Error) => void }
+/** Phạm vi của một yêu cầu: `q` khi đang trong giao dịch, `memo` cấu hình đã đọc, `reads` các câu chỉ đọc đang chờ đi chung một lượt */
+interface Workspace { schoolId: number | null; userId: number; q?: Q; memo?: Map<string, Promise<unknown>>; reads?: Waiting[] }
+/** Câu chỉ đọc (SELECT không khóa dòng) */
+const isRead = (sql: string): boolean => /^\s*SELECT\s/i.test(sql) && !/\bFOR\s+(UPDATE|SHARE|NO\s+KEY|KEY\s+SHARE)\b/i.test(sql);
+
 /** Kho dữ liệu PostgreSQL: tài khoản, trường, năm học, lớp, kho lịch sử, hàng đợi email. */
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnModuleDestroy {
-  private readonly workspace = new AsyncLocalStorage<{ schoolId: number | null; userId: number; q?: Q }>();
+  private readonly workspace = new AsyncLocalStorage<Workspace>();
   private readonly initializedSchools = new Set<number>();
   get workspaceSchoolId(): number | null { return this.workspace.getStore()?.schoolId ?? null; }
   get inWorkspace(): boolean { return Boolean(this.workspace.getStore()); }
   invalidateWorkspaces(): void { this.initializedSchools.clear(); }
+  /** Cấu hình đọc nhiều lần trong một yêu cầu thì chỉ truy vấn một lần; sang yêu cầu khác luôn đọc lại. `fresh` = đọc lại ngay (vừa sửa cấu hình). */
+  remember<T>(key: string, load: () => Promise<T>, fresh = false): Promise<T> {
+    const memo = this.workspace.getStore()?.memo;
+    if (!memo) return load();
+    const kept = memo.get(key) as Promise<T> | undefined;
+    if (kept && !fresh) return kept;
+    const next = load();
+    memo.set(key, next);
+    next.catch(() => memo.delete(key));
+    return next;
+  }
   /** Tác vụ hẹn giờ giữ đúng trường, nhưng không giữ kết nối giao dịch đã đóng. */
   detachedWorkspace<T>(run: () => Promise<T>): () => Promise<T> {
     const ctx = this.workspace.getStore();
@@ -131,6 +149,8 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger('Database');
   private pool: Pool | null = null;
   ready = false;
+  /** Gộp câu mở / đóng giao dịch vào cùng lượt gửi với truy vấn (batch.ts); kiểm tra lúc khởi động, không hợp thì gửi lần lượt như cũ */
+  batching = false;
   /** Vai trò dong_a_school_scope dùng được: truy vấn của một trường chịu Row-Level Security */
   rlsReady = false;
 
@@ -144,6 +164,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     this.logger.log(`Migration sẵn sàng: ${applied.length} file mới`);
     this.pool = new Pool({ ...pgConfig(config.databaseUrl), max: 10 });
     this.pool.on('error', () => this.logger.error('Mất kết nối PostgreSQL (chi tiết kết nối đã ẩn)'));
+    await this.detectBatching();
     await this.ensureAdmin();
     await this.detectFeatures();
     await this.backfillSearchText();
@@ -159,28 +180,118 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
     const ctx = this.workspace.getStore();
     if (ctx?.q) return ctx.q<T>(sql, params);
-    if (ctx) return this.workspaceTx((q) => q<T>(sql, params));
-    if (!this.pool) throw new ServiceUnavailableException('Kho tài khoản chưa sẵn sàng. Kiểm tra cấu hình cơ sở dữ liệu.');
-    if (deletionContext.getStore()) return this.transaction(async c => (await c.query(sql, params)).rows as T[]);
-    return (await this.pool.query(sql, params)).rows as T[];
+    if (!ctx && !deletionContext.getStore()) return (await this.openPool().query(sql, params)).rows as T[];
+    if (this.batching && ctx?.reads && isRead(sql) && !deletionContext.getStore()) {
+      const reads = ctx.reads;
+      return (await new Promise<QueryResult>((ok, no) => {
+        reads.push({ statement: [sql, params], ok, no });
+        if (reads.length === 1) setImmediate(() => { void this.flushReads(ctx); });
+      })).rows as T[];
+    }
+    return (await this.alone(ctx, [[sql, params]]))[0].rows as T[];
   }
 
-  private async transaction<T>(run: (client: PoolClient) => Promise<T>, repeatableRead = false): Promise<T> {
-    if (!this.pool) throw new ServiceUnavailableException('Kho tài khoản chưa sẵn sàng. Kiểm tra cấu hình cơ sở dữ liệu.');
-    const client = await this.pool.connect();
+  /** Một giao dịch riêng: cả chuỗi mở – truy vấn – đóng đi trong một lượt */
+  private async alone(ctx: Workspace | undefined, statements: Statement[]): Promise<QueryResult[]> {
+    const open = this.opening(ctx ? this.workspaceScope(ctx) : []);
+    return this.withClient(async (client) => {
+      const { done, error } = await this.send(client, [...open, ...statements, ['COMMIT']]);
+      if (error) throw error;
+      return done.slice(open.length, -1);
+    });
+  }
+
+  /** Các câu chỉ đọc mà một yêu cầu gọi cùng lúc (`Promise.all`) dùng chung một kết nối, một lượt. Có câu lỗi thì chạy riêng từng câu để không kéo nhau lỗi. */
+  private async flushReads(ctx: Workspace): Promise<void> {
+    const list = ctx.reads!.splice(0);
     try {
-      await client.query(repeatableRead ? 'BEGIN ISOLATION LEVEL REPEATABLE READ' : 'BEGIN');
-      const deletion = deletionContext.getStore();
-      if (deletion) await client.query("SELECT set_config('app.deletion_context',$1,true)", [JSON.stringify(deletion)]);
-      const result = await run(client);
-      await client.query('COMMIT');
-      return result;
+      const results = await this.alone(ctx, list.map((x) => x.statement));
+      list.forEach((x, i) => x.ok(results[i]));
     } catch (exc) {
-      await client.query('ROLLBACK').catch(() => undefined);
+      if (list.length === 1) list[0].no(exc as Error);
+      else for (const x of list) this.alone(ctx, [x.statement]).then((r) => x.ok(r[0]), x.no);
+    }
+  }
+
+  private openPool(): Pool {
+    if (!this.pool) throw new ServiceUnavailableException('Kho tài khoản chưa sẵn sàng. Kiểm tra cấu hình cơ sở dữ liệu.');
+    return this.pool;
+  }
+
+  /** Mượn một kết nối; lỗi thì ROLLBACK trước khi trả, không ROLLBACK được thì bỏ hẳn kết nối */
+  private async withClient<T>(run: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await this.openPool().connect();
+    let broken: Error | undefined;
+    try {
+      return await run(client);
+    } catch (exc) {
+      await client.query('ROLLBACK').catch((e: Error) => { broken = e; });
       throw exc;
     } finally {
-      client.release();
+      client.release(broken);
     }
+  }
+
+  private async send(client: PoolClient, statements: Statement[]): Promise<BatchOutcome> {
+    if (this.batching) return tryBatch(client, statements);
+    const done: QueryResult[] = [];
+    try { for (const [sql, params = []] of statements) done.push(await client.query(sql, params)); } catch (error) { return { done, error: error as Error }; }
+    return { done, error: null };
+  }
+
+  /** Các câu mở giao dịch: người xóa (kho dữ liệu đã xóa) và phạm vi trường */
+  private opening(scope: Statement[], begin = 'BEGIN'): Statement[] {
+    const deletion = deletionContext.getStore();
+    return [[begin], ...(deletion ? [["SELECT set_config('app.deletion_context',$1,true)", [JSON.stringify(deletion)]] as Statement] : []), ...scope];
+  }
+
+  /** Không có vai trò RLS thì dừng, tuyệt đối không rơi về kết nối có toàn quyền: câu đặt vai trò lỗi thì mọi câu sau bị bỏ qua. */
+  private workspaceScope(ctx: { schoolId: number | null; userId: number }): Statement[] {
+    return [['SET LOCAL ROLE dong_a_workspace_scope'], ["SELECT set_config('app.school_id',$1,true),set_config('app.user_id',$2,true)", [String(ctx.schoolId ?? 0), String(ctx.userId)]]];
+  }
+
+  /**
+   * Giao dịch nhiều câu. Các câu gọi cùng lúc (`Promise.all`) đi chung một lượt, vẫn chạy đúng thứ tự gọi; các câu mở giao dịch đi cùng lượt đầu
+   * (không câu nào chạy thì không mở). Một câu lỗi thì giao dịch hỏng: các câu sau nó cũng báo lỗi, giống PostgreSQL vẫn làm.
+   */
+  private async transaction<T>(run: (c: { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> }) => Promise<T>, scope: Statement[] = [], begin = 'BEGIN'): Promise<T> {
+    const opening = this.opening(scope, begin);
+    return this.withClient(async (client) => {
+      const waiting: Waiting[] = [];
+      let opened = false, sending = false, closed = false, failed: Error | null = null;
+      const flush = async (): Promise<void> => {
+        if (sending) return;
+        sending = true;
+        while (waiting.length) {
+          const list = waiting.splice(0);
+          if (failed) { for (const x of list) x.no(failed); continue; } // chưa mở được giao dịch hoặc giao dịch đã hỏng: không gửi thêm câu nào
+          const open = opened ? [] : opening;
+          opened = true;
+          const { done, error } = await this.send(client, [...open, ...list.map((x) => x.statement)]).catch((e: Error): BatchOutcome => ({ done: [], error: e }));
+          failed = error;
+          list.forEach((x, i) => (open.length + i < done.length ? x.ok(done[open.length + i]) : x.no(error!)));
+        }
+        sending = false;
+      };
+      const query = (sql: string, params: unknown[] = []): Promise<QueryResult> => {
+        const sent = new Promise<QueryResult>((ok, no) => {
+          // nhánh chạy song song còn sót sau khi giao dịch đã kết thúc: kết nối có thể đang phục vụ người khác, không được gửi gì nữa
+          if (closed) { no(new Error('Giao dịch đã kết thúc')); return; }
+          waiting.push({ statement: [sql, params], ok, no });
+          if (waiting.length === 1) setImmediate(() => { void flush(); });
+        });
+        sent.catch(() => undefined); // câu không ai chờ mà lỗi thì không làm sập máy chủ; nơi có chờ vẫn nhận đủ lỗi
+        return sent;
+      };
+      try {
+        const result = await run({ query });
+        if (opened || waiting.length) await (failed ? client.query('ROLLBACK') : query('COMMIT'));
+        return result;
+      } finally {
+        closed = true;
+        for (const x of waiting.splice(0)) x.no(failed ?? new Error('Giao dịch đã kết thúc'));
+      }
+    });
   }
 
   /**
@@ -193,11 +304,8 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       if (schoolId !== ctx.schoolId) throw new ForbiddenException('Không truy cập dữ liệu trường khác');
       return ctx.q ? run(ctx.q) : this.workspaceTx(run);
     }
-    return this.transaction(async (c) => {
-      if (this.rlsReady) await c.query('SET LOCAL ROLE dong_a_school_scope');
-      await c.query("SELECT set_config('app.school_id', $1, true)", [String(schoolId)]);
-      return run(async <R = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await c.query(sql, params)).rows as R[]);
-    });
+    return this.transaction((c) => run(async <R = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await c.query(sql, params)).rows as R[]),
+      [...(this.rlsReady ? [['SET LOCAL ROLE dong_a_school_scope'] as Statement] : []), ["SELECT set_config('app.school_id', $1, true)", [String(schoolId)]]]);
   }
 
   /**
@@ -214,7 +322,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   async tx<T>(run: (q: Q) => Promise<T>, options: { repeatableRead?: boolean } = {}): Promise<T> {
     const ctx = this.workspace.getStore();
     if (ctx) return ctx.q ? run(ctx.q) : this.workspaceTx(run);
-    return this.transaction((c) => run(async <R = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await c.query(sql, params)).rows as R[]), options.repeatableRead);
+    return this.transaction((c) => run(async <R = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await c.query(sql, params)).rows as R[]), [], options.repeatableRead ? 'BEGIN ISOLATION LEVEL REPEATABLE READ' : 'BEGIN');
   }
 
   /** Ngữ cảnh chỉ lấy từ người dùng đã xác thực; không nhận school_id từ query/body. */
@@ -227,18 +335,15 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       await this.initializeWorkspace(user.school_id);
       this.initializedSchools.add(user.school_id);
     }
-    return this.workspace.run({ schoolId: user.school_id, userId: user.id }, run);
+    return this.workspace.run({ schoolId: user.school_id, userId: user.id, memo: current?.memo ?? new Map(), reads: [] }, run);
   }
 
   private async workspaceTx<T>(run: (q: Q) => Promise<T>): Promise<T> {
     const ctx = this.workspace.getStore()!;
-    return this.transaction(async (c) => {
-      // Không có vai trò RLS thì dừng, tuyệt đối không rơi về kết nối có toàn quyền.
-      await c.query('SET LOCAL ROLE dong_a_workspace_scope');
-      await c.query("SELECT set_config('app.school_id',$1,true),set_config('app.user_id',$2,true)", [String(ctx.schoolId ?? 0), String(ctx.userId)]);
+    return this.transaction((c) => {
       const q: Q = async (sql, params = []) => (await c.query(sql, params)).rows;
       return this.workspace.run({ ...ctx, q }, () => run(q));
-    });
+    }, this.workspaceScope(ctx));
   }
 
   /** Sao chép cấu hình mặc định đúng một lần; không sao chép bí mật AI hoặc dữ liệu cá nhân. */
@@ -266,6 +371,26 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   async ping(): Promise<boolean> {
     const rows = await this.query<{ ok: number }>('SELECT 1 AS ok');
     return rows[0]?.ok === 1;
+  }
+
+  /** Thử một chuỗi gộp thật: đúng kết quả, đúng tiếng Việt, cấu hình chỉ sống trong giao dịch. Cổng nối không hợp hoặc im lặng quá 5 giây thì gửi lần lượt như cũ. */
+  private async detectBatching(): Promise<void> {
+    const client = await this.openPool().connect();
+    let broken: Error | undefined;
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const probe = sendBatch(client, [['BEGIN'], ["SELECT set_config('app.school_id',$1,true)", ['7']], ["SELECT current_setting('app.school_id') AS scope, $1::text AS note", ['ổn']], ['COMMIT']]);
+      probe.catch(() => undefined);
+      const r = await Promise.race([probe, new Promise<never>((_ok, no) => { timer = setTimeout(() => no(new Error('quá 5 giây')), 5000); })]);
+      const after = (await client.query("SELECT coalesce(current_setting('app.school_id', true), '') AS scope")).rows[0].scope;
+      this.batching = r[2].rows[0].scope === '7' && r[2].rows[0].note === 'ổn' && after !== '7';
+    } catch (exc) {
+      broken = exc as Error;
+    } finally {
+      clearTimeout(timer);
+      client.release(broken);
+    }
+    if (!this.batching) this.logger.warn('Cơ sở dữ liệu không nhận chuỗi lệnh gộp – mỗi câu gửi một lượt như cũ');
   }
 
   /** RLS theo trường có bật được hay không (migration bỏ qua phần CSDL không cho phép) */
@@ -337,6 +462,17 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   async findByEmail(email: string): Promise<UserRow | null> {
     const rows = (await this.query(`SELECT ${USER_COLUMNS} FROM app_users WHERE deleted_at IS NULL AND lower(email) = $1`, [email.trim().toLowerCase()])).map(toUser);
     return rows.length === 1 ? rows[0] : null;
+  }
+
+  /** Tài khoản của một phiên đăng nhập: gộp ba điều kiện vào một câu vì mọi lệnh đều phải kiểm tra */
+  async sessionUser(id: number, tokenHash: string): Promise<{ user: UserRow; revoked: boolean; schoolActive: boolean } | null> {
+    const row = (await this.query<Record<string, unknown>>(
+      `SELECT ${USER_COLUMNS}, EXISTS (SELECT 1 FROM app_revoked_tokens t WHERE t.token_hash = $2 AND t.expires_at > now()) AS _revoked,
+              school_id IS NULL OR EXISTS (SELECT 1 FROM app_schools s WHERE s.id = app_users.school_id AND s.is_active) AS _school_active
+       FROM app_users WHERE id = $1`, [id, tokenHash]))[0];
+    if (!row) return null;
+    const { _revoked, _school_active, ...user } = row;
+    return { user: toUser(user), revoked: Boolean(_revoked), schoolActive: Boolean(_school_active) };
   }
 
   async schoolActive(schoolId: number | null, q: Q = (sql, params) => this.query(sql, params)): Promise<boolean> {

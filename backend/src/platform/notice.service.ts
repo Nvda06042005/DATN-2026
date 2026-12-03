@@ -42,10 +42,12 @@ export class NoticeService {
     if (f.category && ['system', 'class', 'achievement'].includes(f.category)) { params.push(kindsOf(f.category)); where += ` AND n.kind = ANY($${params.length})`; }
     if (f.unread) where += ' AND n.read_at IS NULL';
     const limit = 40, offset = (Math.max(1, Number(f.page) || 1) - 1) * limit;
-    const items = await this.db.query<Record<string, any>>(
-      `SELECT n.id, n.kind, n.title, n.body, n.read_at, n.created_at, n.class_id, c.name AS class_name, n.ref FROM app_notifications n LEFT JOIN app_classes c ON c.id = n.class_id
-       WHERE ${where} ORDER BY n.created_at DESC, n.id DESC LIMIT ${limit} OFFSET ${offset}`, params);
-    const counts = await this.db.query<{ kind: string; n: number }>('SELECT kind, count(*)::int AS n FROM app_notifications WHERE user_id = $1 AND read_at IS NULL GROUP BY kind', [user.id]);
+    const [items, counts] = await Promise.all([
+      this.db.query<Record<string, any>>(
+        `SELECT n.id, n.kind, n.title, n.body, n.read_at, n.created_at, n.class_id, c.name AS class_name, n.ref FROM app_notifications n LEFT JOIN app_classes c ON c.id = n.class_id
+         WHERE ${where} ORDER BY n.created_at DESC, n.id DESC LIMIT ${limit} OFFSET ${offset}`, params),
+      this.db.query<{ kind: string; n: number }>('SELECT kind, count(*)::int AS n FROM app_notifications WHERE user_id = $1 AND read_at IS NULL GROUP BY kind', [user.id]),
+    ]);
     const unread = { system: 0, class: 0, achievement: 0, total: 0 };
     for (const c of counts) { unread[categoryOf(c.kind)] += c.n; unread.total += c.n; }
     return { unread: unread.total, unread_by_category: unread, items: items.map((i) => ({ ...i, category: categoryOf(i.kind) })) };

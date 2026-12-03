@@ -27,7 +27,10 @@ export class PlatformController {
 
   // ---------------------------------------------------------------------- cấu hình công khai và cờ tính năng
   @Get('config') @Roles(...ALL)
-  async config(@CurrentUser() user: UserRow) { return { ...(await this.system.publicConfig()), flags: Object.fromEntries((await this.system.flags()).map((f: Json) => [f.key, f.enabled])), features: await this.research.featuresOf(user) }; }
+  async config(@CurrentUser() user: UserRow) {
+    const [common, flags, features] = await Promise.all([this.system.publicConfig(), this.system.flags(), this.research.featuresOf(user)]);
+    return { ...common, flags: Object.fromEntries(flags.map((f: Json) => [f.key, f.enabled])), features };
+  }
 
   // ---------------------------------------------------------------------- tùy chọn cá nhân (HK.HS.015, HK.HS.016)
   @Get('prefs') @Roles(...ALL) getPrefs(@CurrentUser() user: UserRow) { return this.prefs.get(user); }

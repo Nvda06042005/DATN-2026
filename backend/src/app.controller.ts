@@ -33,10 +33,12 @@ export class AppController {
   async databaseHealth() {
     if (!config.databaseUrl) throw new ServiceUnavailableException('DATABASE_URL is not configured');
     try {
+      const started = Date.now();
       if (!(await this.db.ping())) throw new Error('unexpected');
+      const pingMs = Date.now() - started;
       const rows = await this.db.query<{ version: number | null }>('SELECT max(version) AS version FROM public.app_schema_migrations');
       const retention = await this.db.query<{ retention: { enabled: boolean; retention_years: number; database_schedule: boolean; backend_fallback: boolean } }>('SELECT public.app_deleted_records_status() AS retention');
-      return { status: 'connected', database: 'postgresql', schema_version: Number(rows[0]?.version ?? 0), deletion_archive: retention[0]?.retention };
+      return { status: 'connected', database: 'postgresql', schema_version: Number(rows[0]?.version ?? 0), ping_ms: pingMs, batching: this.db.batching, deletion_archive: retention[0]?.retention };
     } catch {
       throw new ServiceUnavailableException('Database unavailable. Check connection settings on Render and Supabase.');
     }

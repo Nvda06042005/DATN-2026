@@ -258,15 +258,18 @@ export class SchoolService {
 
   async detail(actor: UserRow, id: number) {
     return this.run(actor, async (q, scope) => {
-      const school = (await q<SchoolRow>('SELECT * FROM app_schools WHERE id = $1 AND ($2::integer IS NULL OR id = $2)', [id, scope]))[0];
+      const [[school], [counts], [{ n: classes }], admins, years] = await Promise.all([
+        q<SchoolRow>('SELECT * FROM app_schools WHERE id = $1 AND ($2::integer IS NULL OR id = $2)', [id, scope]),
+        q<Record<string, number>>(
+          `SELECT count(*) FILTER (WHERE role = 'school_admin')::int AS admins, count(*) FILTER (WHERE role = 'teacher')::int AS teachers, count(*) FILTER (WHERE role = 'student')::int AS students
+           FROM app_users WHERE school_id = $1 AND deleted_at IS NULL`, [id]),
+        q<{ n: number }>('SELECT count(*)::int AS n FROM app_classes WHERE school_id = $1', [id]),
+        // người tạo sớm nhất đứng đầu: là người liên hệ của trường (đồng bộ khi đổi người liên hệ, 18/11/2026)
+        q('SELECT id, username, full_name, email, phone, birth_date, is_active, last_login_at FROM app_users WHERE school_id = $1 AND role = \'school_admin\' AND deleted_at IS NULL ORDER BY created_at, id', [id]),
+        q<YearRow>("SELECT y.*, CASE WHEN calendar_mode='national' THEN public.school_year_framework(label) END AS framework FROM app_school_years y WHERE school_id = $1 AND status = 'active'", [id]),
+      ]);
       if (!school) throw new NotFoundException('Không tìm thấy trường');
-      const counts = (await q<Record<string, number>>(
-        `SELECT count(*) FILTER (WHERE role = 'school_admin')::int AS admins, count(*) FILTER (WHERE role = 'teacher')::int AS teachers, count(*) FILTER (WHERE role = 'student')::int AS students
-         FROM app_users WHERE school_id = $1 AND deleted_at IS NULL`, [id]))[0];
-      const classes = (await q<{ n: number }>('SELECT count(*)::int AS n FROM app_classes WHERE school_id = $1', [id]))[0].n;
-      // người tạo sớm nhất đứng đầu: là người liên hệ của trường (đồng bộ khi đổi người liên hệ, 18/11/2026)
-      const admins = (await q('SELECT id, username, full_name, email, phone, birth_date, is_active, last_login_at FROM app_users WHERE school_id = $1 AND role = \'school_admin\' AND deleted_at IS NULL ORDER BY created_at, id', [id]));
-      const year = (await q<YearRow>("SELECT y.*, CASE WHEN calendar_mode='national' THEN public.school_year_framework(label) END AS framework FROM app_school_years y WHERE school_id = $1 AND status = 'active'", [id]))[0] ?? null;
+      const year = years[0] ?? null;
       return { ...withLink(currentSchoolLogo(school)), counts: { ...counts, classes }, admins, current_year: year };
     });
   }

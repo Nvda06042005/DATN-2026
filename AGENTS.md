@@ -36,6 +36,10 @@ Ngày 31/10/2026 dự án từng được rút gọn còn trang chủ, Điều k
 
 **03/12/2026 (người dùng: "đăng nhập vô là vẫn bên trong tài khoản", cả bốn vai trò):** phiên giữ 30 ngày; `/portal` vào thẳng tài khoản còn phiên (`saved-accounts.tsx`); chỉ mã 401 của `/api/auth/me` mới được đăng xuất người dùng – máy chủ khởi động lại / mất mạng thì chờ và tự nối lại. Không đưa lại việc hiện form đăng nhập khi gọi máy chủ lỗi. API không trả 401 cho lỗi nhập liệu của người đã đăng nhập. Thư mã xác thực có mã ở đầu tiêu đề, gửi song song hai hộp thư. Chi tiết `docs/DANG_NHAP_VA_DIEU_HUONG.md`.
 
+# Tốc độ
+
+**03/12/2026:** máy chủ và cơ sở dữ liệu cách nhau khoảng 95 ms mỗi lượt, nên thời gian mở trang gần bằng số lượt hỏi nối đuôi. `database.service.ts` gộp câu mở / đóng giao dịch và các câu gọi cùng lúc vào một lượt (`database/batch.ts`). Viết chức năng mới: truy vấn độc lập đặt trong `Promise.all` (hoặc `together`), không `await` nối đuôi, không `await` trong vòng lặp; không gửi nhiều lệnh SQL trong một chuỗi. Chi tiết, cách đo: `docs/TOC_DO_TRANG.md`; kiểm thử `backend/test/db_batch.spec.ts`.
+
 # Database migrations
 
 Cập nhật 07/11/2026: đường dẫn `donga_*` là cả cổng đăng nhập và khu vực làm việc của trường, dùng `role=school_admin|teacher|student` và `tab` trong URL. Mở link trường không có role chọn sẵn Quản trị trường; các thư tài khoản đặt role rõ. `/school-manager-admin` chỉ chuyển tiếp dấu trang cũ về link chuẩn của trường, không dựng trang quản trị tại địa chỉ đó. Đổi mật khẩu tạm giữ nguyên link trường. `PortalApp` xác minh lại phiên khi trang được focus; phiên riêng theo vai trò/mã trường, không nhận token của trường khác. Menu cả bốn vai trò dùng `usePortalTab` để Back/Forward/tải lại giữ đúng mục. Xem `docs/DANG_NHAP_VA_DIEU_HUONG.md`.

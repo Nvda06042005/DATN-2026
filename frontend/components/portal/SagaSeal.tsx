@@ -7,7 +7,7 @@
  * Chỉ học được sau khi nhận Quân lệnh và câu đủ 3 gợi ý ở bước 1.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Image, Linking, Pressable, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, Image, Linking, Pressable, View, useWindowDimensions } from 'react-native';
 import { ArrowRight, Check, ExternalLink, RotateCcw, ScrollText, Star, Swords } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
@@ -97,6 +97,7 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
   const [queue, setQueue] = useState<string[] | null>(null);
   const [step, setStep] = useState<Step>('read');
   const [wrong, setWrong] = useState<string[]>([]);
+  /** lựa chọn vừa bấm: sáng lên ngay trong lúc máy chủ chấm, và là chữ điền vào câu khi đúng */
   const [picked, setPicked] = useState('');
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useFlash();
@@ -116,10 +117,10 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
   const send = async (answer?: string): Promise<void> => {
     if (!card || busy) return;
     setBusy(true);
+    setPicked(answer ?? '');
     try {
       const res = await saga.collectLore(session.token, stageId, card.id, answer);
       if (res.correct === false) { setWrong((w) => [...w, answer!]); play('wrong'); return; }
-      setPicked(answer ?? '');
       setQueue(deck); // giữ nguyên lượt đang chơi: thẻ vừa xong còn ở lại để hiện con dấu
       setHave(res.lore);
       setSeals({ ...marks, [card.id]: res.seal });
@@ -188,13 +189,14 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
               </Txt>
             ) : null}
             {step === 'try' ? card.seal?.options.map((o, i) => {
-              const bad = wrong.includes(o.id);
+              const bad = wrong.includes(o.id), checking = busy && picked === o.id;
               return (
                 <Pressable key={o.id} testID={`seal-option-${o.id}`} disabled={busy || bad} accessibilityRole="button" accessibilityLabel={bad ? `${o.text}, chưa đúng` : o.text} accessibilityState={{ disabled: busy || bad }}
                   onPress={() => { void send(o.id); }}
-                  style={({ pressed }) => ({ minHeight: 56, borderRadius: 16, borderWidth: 2, borderBottomWidth: pressed ? 2 : 5, marginTop: pressed ? 3 : 0, borderColor: bad ? S.red : S.line2, backgroundColor: bad ? S.mint : S.white, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 })}>
+                  style={({ pressed }) => ({ minHeight: 56, borderRadius: 16, borderWidth: 2, borderBottomWidth: pressed ? 2 : 5, marginTop: pressed ? 3 : 0, borderColor: bad ? S.red : checking ? S.goldDeep : S.line2, backgroundColor: bad ? S.mint : checking ? S.goldSoft : S.white, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 })}>
                   <Txt f="heavy" size={15} color={S.muted}>{i + 1}</Txt>
                   <Txt f="bold" size={17.5} color={S.ink} style={{ flex: 1, textDecorationLine: bad ? 'line-through' : 'none' }}>{o.text}</Txt>
+                  {checking ? <ActivityIndicator size="small" color={S.goldDeep} accessibilityLabel="Đang chấm" /> : null}
                 </Pressable>
               );
             }) : null}

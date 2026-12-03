@@ -353,7 +353,11 @@ export class SagaService {
 
   /** Thẻ Binh thư em đã nhặt ở từng chặng (lưu trong hk_players.appearance.saga_lore để không đổi cấu trúc bảng) */
   private async loreMap(q: Q, userId: number): Promise<Map<number, string[]>> {
-    const raw = ((await q<{ appearance: Record<string, any> }>('SELECT appearance FROM hk_players WHERE user_id = $1', [userId]))[0]?.appearance ?? {}).saga_lore;
+    return this.loreIn((await q<{ appearance: unknown }>('SELECT appearance FROM hk_players WHERE user_id = $1', [userId]))[0]?.appearance);
+  }
+
+  private loreIn(look: unknown): Map<number, string[]> {
+    const raw = isObj(look) ? look.saga_lore : null;
     const out = new Map<number, string[]>();
     if (isObj(raw)) {
       for (const [k, v] of Object.entries(raw)) {
@@ -369,8 +373,11 @@ export class SagaService {
    * `m` = lần này đã chọn sai, nên chọn đúng tiếp theo chỉ được ấn son
    */
   private async sealMarks(q: Q, userId: number, stageId: number): Promise<Record<string, SealMark>> {
-    const all = ((await q<{ appearance: Record<string, any> }>('SELECT appearance FROM hk_players WHERE user_id = $1', [userId]))[0]?.appearance ?? {}).saga_seals;
-    const raw = isObj(all) ? all[String(stageId)] : null;
+    return this.sealsIn((await q<{ appearance: unknown }>('SELECT appearance FROM hk_players WHERE user_id = $1', [userId]))[0]?.appearance, stageId);
+  }
+
+  private sealsIn(look: unknown, stageId: number): Record<string, SealMark> {
+    const raw = isObj(look) && isObj(look.saga_seals) ? look.saga_seals[String(stageId)] : null;
     const out: Record<string, SealMark> = {};
     if (isObj(raw)) for (const [card, v] of Object.entries(raw)) if (isObj(v)) out[card] = { ...(v.s === 'vang' || v.s === 'son' ? { s: v.s } : {}), ...(v.m ? { m: 1 } : {}) };
     return out;
@@ -448,16 +455,18 @@ export class SagaService {
   }
 
   // ------------------------------------------------------------------ trang chủ và bản đồ
+  /** Một giao dịch cho cả trang: các phần không phụ thuộc nhau được hỏi cùng lúc (03/12/2026, trước đó 60 câu nối đuôi, hơn 7 giây khi cơ sở dữ liệu ở xa) */
   async home(user: UserRow) {
+    return this.db.tx((q) => this.homeIn(q, user));
+  }
+
+  private async homeIn(q: Q, user: UserRow) {
     const hud = await this.game.me(user);
-    const quests = await this.game.quests(user);
-    const q = this.read;
-    const all = await this.stages(q);
-    const progress = await this.progressMap(q, user.id);
-    const due = await this.dueByStage(q, user.id);
-    const lore = await this.loreMap(q, user.id);
-    const maps = await q<Record<string, any>>('SELECT campaign_no, title, short_title, years, enemy, places, summary FROM hk_saga_maps ORDER BY campaign_no');
-    const fish = await this.fishMap(q, user.id);
+    const [quests, all, progress, due, lore, maps, fish, streakChest, wardrobe] = await Promise.all([
+      this.game.quests(user), this.stages(q), this.progressMap(q, user.id), this.dueByStage(q, user.id), this.loreMap(q, user.id),
+      q<Record<string, any>>('SELECT campaign_no, title, short_title, years, enemy, places, summary FROM hk_saga_maps ORDER BY campaign_no'),
+      this.fishMap(q, user.id), this.streakChestState(q, user.id, hud.streak.current), this.wardrobe(q, user),
+    ]);
     const briefs = all.map((s) => this.brief(s, all, progress, due, lore, fish));
     const campaigns = maps.map((m) => {
       const list = briefs.filter((b) => b.campaign_no === m.campaign_no);
@@ -469,14 +478,13 @@ export class SagaService {
     const next = briefs.find((b) => b.state === 'learning') ?? briefs.find((b) => b.state === 'ready') ?? null;
     const daily = (quests.daily as Array<Record<string, any>>).find((d) => !d.completed_at) ?? (quests.daily as Array<Record<string, any>>)[0] ?? null;
     const dailyDone = (quests.daily as Array<Record<string, any>>).filter((d) => d.completed_at).length;
-    const streakChest = await this.streakChestState(q, user.id, hud.streak.current);
     return {
       learner: { name: user.nickname || user.full_name, full_name: user.full_name, avatar_url: user.avatar_url, class_name: user.class_name },
       hud: { level: hud.level, gold: hud.gold, xp: hud.xp, streak: hud.streak, daily: hud.daily, unseen_celebrations: hud.unseen_celebrations },
       campaigns, next: next ? { stage_id: next.id, title: next.title, campaign_no: next.campaign_no, state: next.state } : null,
       daily: daily ? { title: daily.title, progress: daily.progress, target: daily.target, done: Boolean(daily.completed_at), reward_xp: daily.reward_xp, reward_gold: daily.reward_gold, done_count: dailyDone, total: (quests.daily as unknown[]).length } : null,
       review_due: [...due.values()].reduce((n, x) => n + x, 0), totals: { stages: briefs.length, done: briefs.filter((b) => b.state === 'done' || b.state === 'review').length },
-      look: (await this.db.tx((t) => this.wardrobe(t, user))).equipped,
+      look: wardrobe.equipped,
       equipment: hud.appearance,
       streak_chest: streakChest,
     };
@@ -484,24 +492,26 @@ export class SagaService {
 
   async campaign(user: UserRow, campaignNo: number) {
     const q = this.read;
-    const map = (await q<Record<string, any>>('SELECT campaign_no, title, short_title, years, enemy, places, summary, image_key, image_url, image_w, image_h, credit, credit_url FROM hk_saga_maps WHERE campaign_no = $1', [campaignNo]))[0];
+    const [maps, all, progress, due, lore, fish, opened] = await Promise.all([
+      q<Record<string, any>>('SELECT campaign_no, title, short_title, years, enemy, places, summary, image_key, image_url, image_w, image_h, credit, credit_url FROM hk_saga_maps WHERE campaign_no = $1', [campaignNo]),
+      this.stages(q), this.progressMap(q, user.id), this.dueByStage(q, user.id), this.loreMap(q, user.id), this.fishMap(q, user.id), this.openedChests(q, user.id),
+    ]);
+    const map = maps[0];
     if (!map) throw notFound('cuộc kháng chiến');
-    const all = await this.stages(q);
-    const progress = await this.progressMap(q, user.id);
-    const due = await this.dueByStage(q, user.id);
-    const lore = await this.loreMap(q, user.id);
-    const fish = await this.fishMap(q, user.id);
     const stages = all.filter((s) => s.campaign_no === campaignNo).map((s) => this.brief(s, all, progress, due, lore, fish));
     const done = stages.filter((s) => s.state === 'done' || s.state === 'review').length;
     return { map, stages, current_stage_id: (stages.find((s) => s.state === 'learning') ?? stages.find((s) => s.state === 'ready'))?.id ?? null,
       totals: { stages: stages.length, done, stars: stages.reduce((n, s) => n + s.stars, 0), max_stars: stages.length * 3 },
-      chests: await this.chestsOf(q, user, campaignNo, stages) };
+      chests: this.chestsOf(opened, campaignNo, stages) };
   }
 
   // ------------------------------------------------------------------ hòm báu trên bản đồ (17/11/2026)
   /** Các hòm của một phần: `s<id chặng>` sau mỗi chặng (trừ chặng cuối), `p<số phần>` ở cuối phần; trạng thái khóa / sẵn sàng / đã mở theo sổ cái */
-  private async chestsOf(q: Q, user: UserRow, campaignNo: number, stages: Array<{ id: number; order: number; state: string }>) {
-    const opened = new Set((await q<{ ref_key: string }>("SELECT ref_key FROM hk_gold_ledger WHERE user_id = $1 AND reason = 'chest'", [user.id])).map((r) => r.ref_key));
+  private async openedChests(q: Q, userId: number): Promise<Set<string>> {
+    return new Set((await q<{ ref_key: string }>("SELECT ref_key FROM hk_gold_ledger WHERE user_id = $1 AND reason = 'chest'", [userId])).map((r) => r.ref_key));
+  }
+
+  private chestsOf(opened: Set<string>, campaignNo: number, stages: Array<{ id: number; order: number; state: string }>) {
     const isDone = (st: { state: string }) => st.state === 'done' || st.state === 'review';
     const out: Array<{ key: string; kind: 'stage' | 'part'; after: number; ready: boolean }> =
       stages.slice(0, -1).map((st) => ({ key: `s${st.id}`, kind: 'stage', after: st.order, ready: isDone(st) }));
@@ -670,19 +680,16 @@ export class SagaService {
 
   /** Kho trang phục: khung ảnh đại diện, cờ hiệu (logo), ảnh đại diện nhân vật và danh hiệu */
   private async wardrobe(q: Q, user: UserRow) {
-    const player = await this.game.fresh(q, user);
-    const opened = new Set(
-      (await q<{ ref_key: string }>("SELECT ref_key FROM hk_gold_ledger WHERE user_id = $1 AND reason = 'chest'", [user.id]))
-        .map((r) => r.ref_key.replace(/^hq:chest:/, ''))
-        .filter((k) => !k.startsWith('streak')),
-    );
+    const [player, chests, all, progress, owned, awards] = await Promise.all([
+      this.game.fresh(q, user), this.openedChests(q, user.id), this.stages(q), this.progressMap(q, user.id),
+      q<{ card_code: string }>('SELECT card_code FROM hk_saga_user_cards WHERE user_id = $1', [user.id]), this.awardsOf(q, user),
+    ]);
+    const opened = new Set([...chests].map((k) => k.replace(/^hq:chest:/, '')).filter((k) => !k.startsWith('streak')));
     const look = ((player.appearance ?? {}) as unknown) as Record<string, unknown>;
     const boughtSet = new Set(Array.isArray(look.saga_owned_cosmetics) ? look.saga_owned_cosmetics.filter((x): x is string => typeof x === 'string') : []);
     const topDown = this.normalizeTopDown(look.saga_topdown);
-    const all = await this.stages(q);
-    const progress = await this.progressMap(q, user.id);
     const doneStages = [...progress.values()].filter((p) => Boolean(p.completed_at)).length;
-    const cards = new Set((await q<{ card_code: string }>('SELECT card_code FROM hk_saga_user_cards WHERE user_id = $1', [user.id])).map((r) => r.card_code));
+    const cards = new Set(owned.map((r) => r.card_code));
     const rankLevel = this.rankLevelOf(all, progress);
     const streakBest = Math.max(player.streak_longest ?? 0, player.streak_current ?? 0);
     const met = (n: LookNeed): boolean => {
@@ -709,7 +716,6 @@ export class SagaService {
     const frames = FRAMES.map((f) => toSlot('frame', f));
     const flags = FLAGS.map((f) => toSlot('flag', f));
     const avatar_items = AVATAR_DEFS.map((a) => toSlot('avatar', a));
-    const awards = await this.awardsOf(q, user);
     const titles = [
       ...TITLES.map((t) => {
         const earned = opened.size >= t.min;
@@ -821,9 +827,11 @@ export class SagaService {
   }
 
   private async boostersView(q: Q, user: UserRow) {
-    const p = await this.game.fresh(q, user);
+    const [p, [hintsRow]] = await Promise.all([
+      this.game.fresh(q, user),
+      q<{ n: string }>("SELECT COALESCE(sum(i.qty), 0) AS n FROM hk_inventory i JOIN hk_shop_items s ON s.id = i.item_id WHERE i.user_id = $1 AND s.kind = 'hint'", [user.id]),
+    ]);
     const b = this.normalizeBoosters((p.appearance as Record<string, unknown> | null)?.saga_boosters);
-    const hintsRow = (await q<{ n: string }>("SELECT COALESCE(sum(i.qty), 0) AS n FROM hk_inventory i JOIN hk_shop_items s ON s.id = i.item_id WHERE i.user_id = $1 AND s.kind = 'hint'", [user.id]))[0];
     const nowMs = this.game.clock.now().getTime();
     const leftMs = b.xp_boost_until ? Math.max(0, Date.parse(b.xp_boost_until) - nowMs) : 0;
     return {
@@ -999,9 +1007,7 @@ export class SagaService {
 
   /** Chặng mà học sinh đang được phép học; ném 404 khi không có, 409 khi còn khóa (sửa request không mở được chặng khóa) */
   private async openStage(q: Q, user: UserRow, stageId: number): Promise<{ stage: StageRow; progress: ProgressRow | undefined; all: StageBrief[] }> {
-    const stage = await this.stage(q, stageId);
-    const all = await this.stages(q);
-    const map = await this.progressMap(q, user.id);
+    const [stage, all, map] = await Promise.all([this.stage(q, stageId), this.stages(q), this.progressMap(q, user.id)]);
     const p = map.get(stage.id);
     const lock = p?.completed_at ? null : this.lockOf(stage, all, map);
     if (lock) throw new ConflictException(lock);
@@ -1010,17 +1016,15 @@ export class SagaService {
 
   async stageDetail(user: UserRow, stageId: number) {
     const q = this.read;
-    const stage = await this.stage(q, stageId);
-    const all = await this.stages(q);
-    const progress = await this.progressMap(q, user.id);
-    const due = await this.dueByStage(q, user.id);
-    const lore = await this.loreMap(q, user.id);
-    const fish = await this.fishMap(q, user.id);
+    const [stage, all, progress, due, lore, fish, items, cards] = await Promise.all([
+      this.stage(q, stageId), this.stages(q), this.progressMap(q, user.id), this.dueByStage(q, user.id), this.loreMap(q, user.id), this.fishMap(q, user.id),
+      q<{ kind: ItemKind; n: number }>("SELECT kind, count(*)::int AS n FROM hk_saga_items WHERE stage_id = $1 AND is_active AND usage IN ('practice', 'both') GROUP BY kind ORDER BY kind", [stageId]),
+      q<Record<string, any>>('SELECT code, name, title, rarity, portrait FROM hk_saga_cards WHERE code = (SELECT card_code FROM hk_saga_stages WHERE id = $1)', [stageId]),
+    ]);
     const brief = this.brief(stage, all, progress, due, lore, fish);
     const run = fish.get(stage.id);
     const p = progress.get(stage.id);
-    const items = await q<{ kind: ItemKind; n: number }>("SELECT kind, count(*)::int AS n FROM hk_saga_items WHERE stage_id = $1 AND is_active AND usage IN ('practice', 'both') GROUP BY kind ORDER BY kind", [stage.id]);
-    const card = stage.card_code ? (await q<Record<string, any>>('SELECT code, name, title, rarity, portrait FROM hk_saga_cards WHERE code = $1', [stage.card_code]))[0] ?? null : null;
+    const card = cards[0] ?? null;
     const next = all.find((s) => s.unlock_after === stage.code) ?? null;
     const orderText = stage.content.explore?.intro ? { by: 'Lời dẫn', text: stage.content.explore.intro } : null;
     return {
@@ -1038,12 +1042,10 @@ export class SagaService {
 
   // ------------------------------------------------------------------ Học thẻ Binh thư (khắc ấn)
   async lesson(user: UserRow, stageId: number) {
-    const { stage, progress } = await this.openStage(this.read, user, stageId);
-    const map = await this.loreMap(this.read, user.id);
+    const [{ stage, progress }, map, marks] = await Promise.all([this.openStage(this.read, user, stageId), this.loreMap(this.read, user.id), this.sealMarks(this.read, user.id, stageId)]);
     const validIds = stage.content.cards.map((c) => c.id);
     const lore = progress?.lesson_done_at ? validIds : (map.get(stage.id) ?? []).filter((id) => validIds.includes(id));
     await logEvent(this.db, user, 'view_lesson', 'saga_stage', stage.id);
-    const marks = await this.sealMarks(this.read, user.id, stage.id);
     return {
       stage: { id: stage.id, title: stage.title, place: stage.place, date_label: stage.date_label, campaign_no: stage.campaign_no }, ...lessonView(stage.content), lore, world: stage.has_world, done: Boolean(progress?.lesson_done_at),
       seals: Object.fromEntries(validIds.map((id) => [id, marks[id]?.s ?? null])), reward_xp: XP.lesson,
@@ -1059,13 +1061,11 @@ export class SagaService {
     return (await this.game.awardXp(q, user, XP.lesson, 'lesson', `hq:lesson:${stage.id}`)) ? XP.lesson : 0;
   }
 
-  /** Ghi dữ liệu học thẻ của một chặng vào hk_players.appearance: danh sách thẻ đã xong (saga_lore) hoặc ấn của từng thẻ (saga_seals) */
-  private async saveStageCards(q: Q, user: UserRow, key: 'saga_lore' | 'saga_seals', stageId: number, value: unknown): Promise<void> {
-    await this.game.fresh(q, user);
-    const row = (await q<{ appearance: Record<string, any> }>('SELECT appearance FROM hk_players WHERE user_id = $1 FOR UPDATE', [user.id]))[0];
-    const appearance = isObj(row?.appearance) ? row.appearance : {};
-    const prev = isObj(appearance[key]) ? appearance[key] : {};
-    await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [user.id, JSON.stringify({ [key]: { ...prev, [String(stageId)]: value } })]);
+  /** Khóa dòng tiến độ và dòng người chơi trong một lượt; dòng người chơi chứa sẵn thẻ đã xong, ấn và túi câu cá (hk_players.appearance) */
+  private async learning(q: Q, user: UserRow, stageId: number): Promise<{ p: ProgressRow; look: Record<string, any> }> {
+    const [p, player] = await Promise.all([this.lockProgress(q, user, stageId), this.game.fresh(q, user)]);
+    const look: unknown = player.appearance;
+    return { p, look: isObj(look) ? look : {} };
   }
 
   /**
@@ -1078,23 +1078,26 @@ export class SagaService {
       const validIds = stage.content.cards.map((c) => c.id);
       const card = stage.content.cards.find((c) => c.id === cardId);
       if (!card) throw notFound('thẻ Binh thư');
-      const p = await this.lockProgress(q, user, stage.id);
-      await this.assertOrdered(q, user, stage.id, p);
-      const existing = p.lesson_done_at ? validIds : ((await this.loreMap(q, user.id)).get(stage.id) ?? []).filter((id) => validIds.includes(id));
-      const marks = await this.sealMarks(q, user.id, stage.id);
+      const { p, look } = await this.learning(q, user, stage.id);
+      this.assertOrdered(stage.id, p, look);
+      const existing = p.lesson_done_at ? validIds : (this.loreIn(look).get(stage.id) ?? []).filter((id) => validIds.includes(id));
+      const marks = this.sealsIn(look, stage.id);
       const old = marks[cardId] ?? {};
+      const put = (key: 'saga_lore' | 'saga_seals', value: unknown) => ({ [key]: { ...(isObj(look[key]) ? look[key] : {}), [String(stage.id)]: value } });
+      const save = async (patch: Record<string, unknown>): Promise<void> => {
+        if (Object.keys(patch).length) await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [user.id, JSON.stringify(patch)]);
+      };
       if (card.seal) {
         if (!card.seal.options.some((o) => o.id === answer)) throw new BadRequestException('Bước học thẻ đã có cách chơi mới. Em tải lại trang rồi chọn một đáp án nhé.');
         if (answer !== card.seal.correct) {
-          if (!old.m) await this.saveStageCards(q, user, 'saga_seals', stage.id, { ...marks, [cardId]: { ...old, m: 1 } });
+          if (!old.m) await save(put('saga_seals', { ...marks, [cardId]: { ...old, m: 1 } }));
           return { card: cardId, correct: false, seal: old.s ?? null, fresh: false, lore: existing, total: validIds.length, done: Boolean(p.lesson_done_at), first_done: false, xp: 0 };
         }
       }
       const seal = old.s === 'vang' || !old.m ? 'vang' : 'son';
-      if (old.s !== seal || old.m) await this.saveStageCards(q, user, 'saga_seals', stage.id, { ...marks, [cardId]: { s: seal } });
       const fresh = !existing.includes(cardId);
       const lore = fresh ? [...existing, cardId] : existing;
-      if (fresh) await this.saveStageCards(q, user, 'saga_lore', stage.id, lore);
+      await save({ ...(old.s !== seal || old.m ? put('saga_seals', { ...marks, [cardId]: { s: seal } }) : {}), ...(fresh ? put('saga_lore', lore) : {}) });
       const complete = validIds.every((id) => lore.includes(id));
       const xp = complete ? await this.finishLesson(q, user, stage, p) : 0;
       return { card: cardId, correct: true, seal, fresh, lore, total: validIds.length, done: complete, first_done: xp > 0, xp };
@@ -1104,10 +1107,10 @@ export class SagaService {
   async completeLesson(user: UserRow, stageId: number) {
     return this.db.tx(async (q) => {
       const { stage } = await this.openStage(q, user, stageId);
-      const p = await this.lockProgress(q, user, stage.id);
-      await this.assertOrdered(q, user, stage.id, p);
+      const { p, look } = await this.learning(q, user, stage.id);
+      this.assertOrdered(stage.id, p, look);
       // bước học thẻ chỉ xong khi mọi thẻ đã đóng ấn (collectLore); không có đường tắt bỏ qua câu hỏi
-      const have = (await this.loreMap(q, user.id)).get(stage.id) ?? [];
+      const have = this.loreIn(look).get(stage.id) ?? [];
       if (!p.lesson_done_at && !stage.content.cards.every((c) => have.includes(c.id))) throw new ConflictException('Còn thẻ Binh thư chưa đóng ấn');
       const xp = await this.finishLesson(q, user, stage, p);
       return { done: true, first: !p.lesson_done_at, xp };
@@ -1115,10 +1118,9 @@ export class SagaService {
   }
 
   /** Bước 2 chỉ mở sau khi nhận Quân lệnh và câu đủ 3 gợi ý (chặng đã học xong trước 30/11/2026 coi như đã nhận lệnh) */
-  private async assertOrdered(q: Q, user: UserRow, stageId: number, p: ProgressRow | undefined): Promise<void> {
-    if (p?.lesson_done_at || p?.completed_at) return;
-    const run = (await this.fishMap(q, user.id)).get(stageId);
-    if ((run?.casts.length ?? 0) < FISH_CASTS) throw new ConflictException('Hãy nhận Quân lệnh và câu đủ 3 gợi ý ở bước 1 trước khi học thẻ');
+  private assertOrdered(stageId: number, p: ProgressRow, look: Record<string, any>): void {
+    if (p.lesson_done_at || p.completed_at) return;
+    if ((this.parseFish(look.saga_fish)[String(stageId)]?.casts.length ?? 0) < FISH_CASTS) throw new ConflictException('Hãy nhận Quân lệnh và câu đủ 3 gợi ý ở bước 1 trước khi học thẻ');
   }
 
   /**
@@ -1130,9 +1132,8 @@ export class SagaService {
   async fish(user: UserRow, stageId: number, fresh: boolean) {
     return this.db.tx(async (q) => {
       const { stage } = await this.openStage(q, user, stageId);
-      await this.game.fresh(q, user);
-      const row = (await q<{ appearance: Record<string, any> }>('SELECT appearance FROM hk_players WHERE user_id = $1 FOR UPDATE', [user.id]))[0];
-      const all = this.parseFish(row?.appearance?.saga_fish);
+      const look: unknown = (await this.game.fresh(q, user)).appearance;
+      const all = this.parseFish(isObj(look) ? look.saga_fish : null);
       const key = String(stage.id);
       let run = all[key];
       if (!run || (fresh && run.casts.length >= FISH_CASTS)) run = { casts: [], bag: {}, at: '' };
@@ -1169,8 +1170,11 @@ export class SagaService {
 
   /** Dòng tiến độ của học sinh ở một chặng, đã khóa để các thao tác trong cùng giao dịch không giẫm lên nhau */
   private async lockProgress(q: Q, user: UserRow, stageId: number): Promise<ProgressRow> {
-    await q('INSERT INTO hk_saga_progress (user_id, stage_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [user.id, stageId]);
-    return (await q<ProgressRow>('SELECT * FROM hk_saga_progress WHERE user_id = $1 AND stage_id = $2 FOR UPDATE', [user.id, stageId]))[0];
+    const [, rows] = await Promise.all([
+      q('INSERT INTO hk_saga_progress (user_id, stage_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [user.id, stageId]),
+      q<ProgressRow>('SELECT * FROM hk_saga_progress WHERE user_id = $1 AND stage_id = $2 FOR UPDATE', [user.id, stageId]),
+    ]);
+    return rows[0];
   }
 
   // ------------------------------------------------------------------ phiên chơi
@@ -1186,8 +1190,10 @@ export class SagaService {
   async start(user: UserRow, stageId: number, kind: Exclude<SessionKind, 'review'>, restart = false, opts: { classId?: number } = {}) {
     return this.db.tx(async (q) => {
       const { stage } = await this.openStage(q, user, stageId);
-      const p = await this.lockProgress(q, user, stage.id);
-      const active = (await q<SessionRow>(`SELECT ${SESSION_COLS} FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = $3 AND status = 'active' FOR UPDATE`, [user.id, stage.id, kind]))[0];
+      const [p, [active]] = await Promise.all([
+        this.lockProgress(q, user, stage.id),
+        q<SessionRow>(`SELECT ${SESSION_COLS} FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = $3 AND status = 'active' FOR UPDATE`, [user.id, stage.id, kind]),
+      ]);
       // chặng đã chuyển sang thế giới khối (21/11/2026) mà phiên đang mở là cảnh 2D cũ: mở phiên mới thay vì tiếp tục cảnh cũ
       const legacy = (kind === 'explore' && Boolean(active) && Boolean(stage.content.world) && !isWorldState(active!.state))
         // Hội đồng quân sự đổi luật ngày 30/11/2026: phiên kiểu cũ đang mở thì mở phiên mới theo luật mới
@@ -1279,13 +1285,15 @@ export class SagaService {
     const pending: WorldPending[] = [];
     const res = await this.db.tx(async (q) => {
       const row = await this.owned(q, user, sessionId, true);
-      const stage = row.stage_id ? await this.stage(q, row.stage_id) : null;
+      const [stage, [dup], p] = await Promise.all([
+        row.stage_id ? this.stage(q, row.stage_id) : null,
+        q<{ outcome: Record<string, any> }>('SELECT outcome FROM hk_saga_actions WHERE session_id = $1 AND action_id = $2', [row.id, body.action_id]),
+        row.stage_id ? this.lockProgress(q, user, row.stage_id) : undefined,
+      ]);
       // gửi lặp (bấm hai lần, mạng chập chờn, kết nối lại): trả kết quả đã lưu kèm trạng thái hiện tại, không xử lý và không thưởng lần hai
-      const dup = (await q<{ outcome: Record<string, any> }>('SELECT outcome FROM hk_saga_actions WHERE session_id = $1 AND action_id = $2', [row.id, body.action_id]))[0];
       if (dup) return { ...dup.outcome, view: await this.view(q, user, row, stage), replayed: true };
       if (row.status !== 'active') throw new ConflictException('Phiên chơi này đã kết thúc');
       if (body.seq !== row.seq) throw new ConflictException('Trạng thái phiên đã thay đổi (có thể em đang chơi ở một thẻ khác). Tải lại để tiếp tục.');
-      const p = stage ? await this.lockProgress(q, user, stage.id) : undefined;
 
       let outcome: Record<string, any>;
       let finished: Record<string, any> | null = null;
@@ -1297,12 +1305,17 @@ export class SagaService {
 
       row.seq += 1;
       if (finished) { row.status = 'done'; row.result = finished; }
-      await q(`UPDATE hk_saga_sessions SET state = $2, seq = $3, status = $4, result = $5, updated_at = now(), finished_at = CASE WHEN $4 = 'done' THEN now() ELSE finished_at END WHERE id = $1`,
+      const save = () => q(`UPDATE hk_saga_sessions SET state = $2, seq = $3, status = $4, result = $5, updated_at = now(), finished_at = CASE WHEN $4 = 'done' THEN now() ELSE finished_at END WHERE id = $1`,
         [row.id, JSON.stringify(row.state), row.seq, row.status, row.result ? JSON.stringify(row.result) : null]);
-      const completion = stage && finished ? await this.maybeComplete(q, user, stage) : null;
-      const saved = { seq: row.seq, outcome, finished, completion };
-      await q('INSERT INTO hk_saga_actions (session_id, seq, user_id, action_id, action, outcome) VALUES ($1, $2, $3, $4, $5, $6)', [row.id, row.seq, user.id, body.action_id, JSON.stringify(body.action), JSON.stringify(saved)]);
-      return { ...saved, view: await this.view(q, user, row, stage), replayed: false };
+      const ended = stage && finished ? stage : null;
+      if (ended) await save(); // xét hoàn thành chặng sau khi phiên đã ghi là xong
+      const saved = { seq: row.seq, outcome, finished, completion: ended ? await this.maybeComplete(q, user, ended) : null };
+      const [, , view] = await Promise.all([
+        ended ? null : save(),
+        q('INSERT INTO hk_saga_actions (session_id, seq, user_id, action_id, action, outcome) VALUES ($1, $2, $3, $4, $5, $6)', [row.id, row.seq, user.id, body.action_id, JSON.stringify(body.action), JSON.stringify(saved)]),
+        this.view(q, user, row, stage),
+      ]);
+      return { ...saved, view, replayed: false };
     });
     // thế giới chung: ô vừa thu hoạch chờ mọc lại, khối vừa đặt – phát cho cả phòng sau khi đã ghi xong
     for (const c of pending) {
@@ -1443,14 +1456,12 @@ export class SagaService {
     const index = st.slots.findIndex((s) => !s.done);
     const right = st.slots.filter((s) => s.done && s.score >= 1).length;
     const answered = st.slots.filter((s) => s.done).length;
-    const items = [];
-    for (const slot of st.slots) {
-      const item = await this.councilItem(q, stage, slot);
-      items.push({ ...publicItem(item, slot), score: slot.done ? slot.score : null, stage_title: null, points: slot.points ?? null, timeout: Boolean(slot.timeout), generated: Boolean(slot.gen) });
-    }
+    const [bag, ...items] = await Promise.all([this.bagOf(q, user.id, stage.id), ...st.slots.map(async (slot) => ({
+      ...publicItem(await this.councilItem(q, stage, slot), slot), score: slot.done ? slot.score : null, stage_title: null, points: slot.points ?? null, timeout: Boolean(slot.timeout), generated: Boolean(slot.gen),
+    }))]);
     return {
       ...head, mode: 'council', pass_percent: null, target: st.target, right, answered, wrong: answered - right, points: st.slots.reduce((n, s) => n + (s.points ?? 0), 0),
-      index: index < 0 ? st.slots.length : index, total: st.slots.length, items, timer: this.councilTimer(st.slots[index]), bag: await this.bagOf(q, user.id, stage.id),
+      index: index < 0 ? st.slots.length : index, total: st.slots.length, items, timer: this.councilTimer(st.slots[index]), bag,
     };
   }
 
@@ -1491,18 +1502,19 @@ export class SagaService {
     slot.timeout = late;
     const leftS = Math.max(0, Math.floor((slot.limit_s * 1000 - elapsed) / 1000));
     slot.points = correct ? 100 + 10 * Math.min(leftS, slot.limit_s) : 0;
-    await this.recordAnswer(q, user, item, row.id, 'practice', correct);
+    const [why, pool] = await Promise.all([
+      this.explain(q, item), !correct && st.slots.length < COUNCIL_MAX_SLOTS ? this.councilPool(q, stage) : null, this.recordAnswer(q, user, item, row.id, 'practice', correct),
+    ]);
     // sai hoặc hết giờ: bổ sung một câu mới để em vẫn phải trả lời đúng đủ số câu
     let added = false;
-    if (!correct && st.slots.length < COUNCIL_MAX_SLOTS) {
-      const { rows, gens } = await this.councilPool(q, stage);
-      const extra = this.nextCouncilSlot(st, rows, gens);
+    if (pool) {
+      const extra = this.nextCouncilSlot(st, pool.rows, pool.gens);
       if (extra) { st.slots.push(extra); added = true; }
     }
     const right = st.slots.filter((s) => s.done && s.score >= 1).length;
     const nextSlot = st.slots.find((s) => !s.done);
     if (nextSlot) { nextSlot.served_at = null; nextSlot.opened_at = now; }
-    const outcome = { item_id: item.id, ...graded, correct, timeout: late, points: slot.points, right, target: st.target, added, ...(await this.explain(q, item)) };
+    const outcome = { item_id: item.id, ...graded, correct, timeout: late, points: slot.points, right, target: st.target, added, ...why };
     if (right < st.target && nextSlot) return { outcome, finished: null };
     const answered = st.slots.filter((s) => s.done).length;
     const accuracy = Math.round((right / Math.max(1, answered)) * 100);

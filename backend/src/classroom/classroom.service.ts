@@ -167,13 +167,11 @@ export class ClassroomService {
        FROM app_classes c LEFT JOIN app_school_years y ON y.id = c.year_id
        WHERE ${user.role === 'teacher' ? 'EXISTS (SELECT 1 FROM app_current_class_teachers t WHERE t.class_id = c.id AND t.teacher_id = $1)' : 'c.school_id = $1'}
        ORDER BY c.is_active DESC, c.school_year DESC, c.grade NULLS LAST, c.name`, [user.role === 'teacher' ? user.id : user.school_id]);
-    const out = [];
-    for (const c of rows) {
+    return Promise.all(rows.map(async (c) => {
       const journeys = await this.journeysOf(this.db.query.bind(this.db) as Q, c.id, c.students);
       const running = journeys.filter((j) => j.state === 'running');
-      out.push({ ...c, own: c.created_by === user.id, journeys: running.map((j) => ({ id: j.journey_id, title: j.title, percent: j.percent })), avg_progress: running.length ? Math.round(running.reduce((n, j) => n + j.percent, 0) / running.length) : null });
-    }
-    return out;
+      return { ...c, own: c.created_by === user.id, journeys: running.map((j) => ({ id: j.journey_id, title: j.title, percent: j.percent })), avg_progress: running.length ? Math.round(running.reduce((n, j) => n + j.percent, 0) / running.length) : null };
+    }));
   }
 
   async classDetail(user: UserRow, id: number) {

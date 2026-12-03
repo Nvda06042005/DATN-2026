@@ -149,6 +149,10 @@ export class SettingsService {
 
   async get(): Promise<GameSettings> {
     if (!this.db.inWorkspace && this.cache && Date.now() - this.cache.at < 10_000) return this.cache.value;
+    return this.db.remember('game-settings', () => this.load());
+  }
+
+  private async load(): Promise<GameSettings> {
     const row = (await this.db.query<{ value: Record<string, unknown> }>("SELECT value FROM hk_settings WHERE key = 'game' AND (school_id IS NULL OR (school_id=$1 AND is_customized)) ORDER BY school_id NULLS LAST LIMIT 1", [this.db.workspaceSchoolId]))[0];
     const value = row ? applySettingsPatch(clone(GAME_DEFAULTS), row.value) : clone(GAME_DEFAULTS);
     if (!this.db.inWorkspace) this.cache = { at: Date.now(), value };
@@ -160,6 +164,7 @@ export class SettingsService {
     await this.db.query(
       `INSERT INTO hk_settings (key, value, updated_by,is_customized) VALUES ('game', $1, $2,true) ON CONFLICT (workspace_key,key) DO UPDATE SET value = $1, updated_by = $2,is_customized=true, updated_at = now()`, [JSON.stringify(next), userId]);
     if (!this.db.inWorkspace) this.cache = { at: Date.now(), value: next };
+    await this.db.remember('game-settings', async () => next, true);
     return next;
   }
 
@@ -172,12 +177,15 @@ export class SettingsService {
    * quản trị đổi ngày chốt thì lịch mới có hiệu lực từ hết tuần đang chạy, nên khóa tuần đã lưu (và việc chốt tuần) không bị lệch. Chưa đổi gì thì không ghi.
    */
   async leagueWeek(q: Q, now: Date): Promise<LeagueWeek & { schedule: LeagueSchedule }> {
-    const target = (await this.get()).league.close_weekday;
-    const row = (await q<{ value: Partial<LeagueSchedule> }>("SELECT value FROM hk_settings WHERE key = 'league_schedule' AND school_id IS NOT DISTINCT FROM $1", [this.db.workspaceSchoolId]))[0];
+    const [{ league: { close_weekday: target } }, [row]] = await Promise.all([
+      this.get(),
+      this.db.remember('league-schedule', () => q<{ value: Partial<LeagueSchedule> }>("SELECT value FROM hk_settings WHERE key = 'league_schedule' AND school_id IS NOT DISTINCT FROM $1", [this.db.workspaceSchoolId])),
+    ]);
     const stored: LeagueSchedule = row ? { ...DEFAULT_LEAGUE_SCHEDULE, ...row.value } : DEFAULT_LEAGUE_SCHEDULE;
     const next = reconcileSchedule(stored, target, now);
     if (!sameSchedule(stored, next) && !(this.db.inWorkspace && !this.db.workspaceSchoolId)) {
       await q("INSERT INTO hk_settings (key, value) VALUES ('league_schedule', $1) ON CONFLICT (workspace_key,key) DO UPDATE SET value = $1, updated_at = now()", [JSON.stringify(next)]);
+      await this.db.remember('league-schedule', async () => [{ value: next }], true);
     }
     return { ...leagueWeekOf(next, now), schedule: settleSchedule(next, dayKey(now)) };
   }
