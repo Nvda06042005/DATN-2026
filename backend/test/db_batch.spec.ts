@@ -48,6 +48,11 @@ import type { DatabaseService } from '../src/database/database.service';
     expect(tx.map((list) => list.length)).toEqual([5, 1]);
   });
 
+  test('trang kiểm tra báo gộp lượt đang bật và truy vấn đúng vai trò của trường', async () => {
+    const { body } = await call(s.base, 'GET', '/api/database/health');
+    expect(body).toMatchObject({ status: 'connected', batching: true, school_scope: true, ping_ms: expect.any(Number) });
+  });
+
   test('đặt vai trò RLS hỏng thì câu phía sau không chạy', async () => {
     const pool = (db as unknown as { pool: { connect: () => Promise<PoolClient> } }).pool;
     const client = await pool.connect();

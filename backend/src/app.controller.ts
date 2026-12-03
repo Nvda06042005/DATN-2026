@@ -29,6 +29,13 @@ export class AppController {
   }
 
   /** Kiểm tra kết nối PostgreSQL (Supabase); migration chạy khi khởi động */
+  /** Truy vấn thử bằng đúng vai trò của người dùng trong trường (đọc lẻ và trong giao dịch), không đọc dữ liệu nào */
+  private async schoolScope(): Promise<boolean> {
+    const sql = "SELECT current_user AS role, current_setting('app.user_id') AS who";
+    const rows = await this.db.withWorkspace({ id: 0, role: 'student', school_id: null }, () => Promise.all([this.db.query(sql), this.db.query(sql), this.db.tx((q) => q(sql))]));
+    return rows.every(([r]) => r.role === 'dong_a_workspace_scope' && r.who === '0');
+  }
+
   @Get('database/health')
   async databaseHealth() {
     if (!config.databaseUrl) throw new ServiceUnavailableException('DATABASE_URL is not configured');
@@ -38,7 +45,7 @@ export class AppController {
       const pingMs = Date.now() - started;
       const rows = await this.db.query<{ version: number | null }>('SELECT max(version) AS version FROM public.app_schema_migrations');
       const retention = await this.db.query<{ retention: { enabled: boolean; retention_years: number; database_schedule: boolean; backend_fallback: boolean } }>('SELECT public.app_deleted_records_status() AS retention');
-      return { status: 'connected', database: 'postgresql', schema_version: Number(rows[0]?.version ?? 0), ping_ms: pingMs, batching: this.db.batching, deletion_archive: retention[0]?.retention };
+      return { status: 'connected', database: 'postgresql', schema_version: Number(rows[0]?.version ?? 0), ping_ms: pingMs, batching: this.db.batching, school_scope: await this.schoolScope(), deletion_archive: retention[0]?.retention };
     } catch {
       throw new ServiceUnavailableException('Database unavailable. Check connection settings on Render and Supabase.');
     }

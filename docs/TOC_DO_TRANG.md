@@ -29,7 +29,7 @@ Trước đợt này, mỗi truy vấn của học sinh, giáo viên và quản 
 
 ## Cách đo
 
-Trên bản thật, `/api/database/health` báo `ping_ms` (một lượt đi về) và `batching` (đang gộp lượt hay không). Ở máy phát triển, cho máy chủ thử nối cơ sở dữ liệu qua một cầu làm trễ 95 ms rồi đo từng trang trên trình duyệt.
+Trên bản thật, `/api/database/health` báo `ping_ms` (một lượt đi về), `batching` (đang gộp lượt hay không) và `school_scope` (truy vấn thử đúng vai trò của trường). Ở máy phát triển, cho máy chủ thử nối cơ sở dữ liệu qua một cầu làm trễ 95 ms rồi đo từng trang trên trình duyệt.
 
 Kết quả ngày 03/12/2026, cùng độ trễ 95 ms, trước và sau:
 
