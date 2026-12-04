@@ -22,7 +22,7 @@ export const activateBooster = (token: string, code: StudyBoosterCode) => apiReq
 export const stage = (token: string, id: number) => apiRequest<StageDetail>(`/api/saga/stages/${id}`, { token });
 export const lesson = (token: string, id: number) => apiRequest<LessonView>(`/api/saga/stages/${id}/lesson`, { token });
 /** Khắc ấn một thẻ Binh thư: máy chủ chấm chữ em điền; đủ thẻ của chặng sẽ mở Hội đồng quân sự */
-export const collectLore = (token: string, id: number, card: string, answer?: string) => apiRequest<LoreCollect>(`/api/saga/stages/${id}/lore/${encodeURIComponent(card)}`, { token, body: answer ? { answer } : {} });
+export const collectLore = (token: string, id: number, card: string, pick: { answer?: string; line?: number } = {}) => apiRequest<LoreCollect>(`/api/saga/stages/${id}/lore/${encodeURIComponent(card)}`, { token, body: pick });
 /** Bước 1 · Quân lệnh: câu cá một lượt (máy chủ chọn gợi ý); `fresh` = lượt đầu của một lần nhận lệnh mới */
 export const fish = (token: string, id: number, fresh = false) => apiRequest<FishResult>(`/api/saga/stages/${id}/fish`, { token, body: { fresh } });
 export const startPractice = (token: string, id: number, restart = false) => apiRequest<PracticeSession>(`/api/saga/stages/${id}/practice`, { token, body: { restart } });

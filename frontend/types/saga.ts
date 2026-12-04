@@ -113,11 +113,15 @@ export interface FishResult { cast: number; total: number; item: FishItem; caugh
 export interface SourceRef { key: string; title: string; publisher: string; url: string | null; note: string | null }
 export interface LessonCard { id: string; kind: 'who' | 'where' | 'when' | 'why' | 'how'; kind_label: string; tag?: string; title: string; body: string; facts: Array<{ label: string; value: string }>; objective: string; objective_text: string | null; source: SourceRef | null; art: string | null;
   /** Khắc ấn Binh thư (03/12/2026): mã tranh của thẻ và câu điền chỗ trống (không kèm đáp án) */
-  pic?: string | null; seal?: { before: string; after: string; options: Choice[] } | null }
+  pic?: string | null; seal?: { before: string; after: string; options: Choice[] } | null;
+  /** Bắt lỗi Rồng Con (04/12/2026): ba câu Rồng Con kể lại thẻ, một câu kể sai (không kèm đáp án) */
+  slip?: { lines: string[] } | null }
 /** Ấn của thẻ: vàng = đúng ngay lần đầu, son = đúng sau khi đọc lại */
 export type CardSealMark = 'vang' | 'son';
 export interface LessonView { stage: StageRef; objectives: Array<{ id: string; text: string }>; cards: LessonCard[]; sources: SourceRef[]; lore?: string[]; world?: boolean; done: boolean; seals?: Record<string, CardSealMark | null>; reward_xp?: number }
-export interface LoreCollect { card: string; correct: boolean; seal: CardSealMark | null; fresh: boolean; lore: string[]; total: number; done: boolean; first_done: boolean; xp: number }
+export interface LoreCollect { card: string; correct: boolean; seal: CardSealMark | null; fresh: boolean; lore: string[]; total: number; done: boolean; first_done: boolean; xp: number;
+  /** chỗ Rồng Con kể nhầm, gửi về khi em đã chỉ ra đúng câu sai */
+  fix?: { said: string; right: string } }
 export interface StageRef { id: number; title: string; place: string; date_label: string; campaign_no: number }
 
 // ---------------------------------------------------------------------- luyện tập và ôn tập

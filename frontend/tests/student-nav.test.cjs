@@ -556,11 +556,11 @@ test('03/12/2026: bước 2 là trò "Khắc ấn Binh thư" – đọc thẻ, t
   assert.match(read('components', 'portal', 'StudentApp.tsx'), /import \{ LessonScreen \} from '@\/components\/portal\/SagaSeal';/);
   for (const id of ['saga-lesson', 'seal-card', 'seal-panel', 'seal-sentence', 'seal-start', 'seal-next', 'seal-reread', 'lesson-done', 'seal-book', 'seal-open-card', 'seal-stars', 'lesson-finish', 'seal-again']) assert.ok(seal.includes(`testID="${id}"`), id);
   // máy chủ chấm: gửi phương án em chọn, chỉ đóng ấn khi máy chủ trả về; đáp án không có trong dữ liệu gửi học sinh
-  assert.match(seal, /saga\.collectLore\(session\.token, stageId, card\.id, answer\)/);
+  assert.match(seal, /saga\.collectLore\(session\.token, stageId, card\.id, slip \? \{ line: Number\(answer\) \} : answer \? \{ answer \} : \{\}\)/);
   assert.match(seal, /if \(res\.correct === false\) \{ setWrong\(/);
   // em đã xem đủ thẻ theo kiểu cũ nhưng máy chủ chưa ghi xong bước: khắc ấn từ thẻ đầu, không kẹt ở màn hoàn thành
   assert.match(seal, /queue \?\? \(todo\.length \|\| view\?\.done \? todo : cards\)\.map/);
-  assert.match(types, /seal\?: \{ before: string; after: string; options: Choice\[\] \} \| null \}/);
+  assert.match(types, /seal\?: \{ before: string; after: string; options: Choice\[\] \} \| null;/);
   // lúc thử sức giấu cả tiêu đề (tiêu đề có thể lộ đáp án); điện thoại giữ thẻ gấp, chữ cần đọc lại hiện trong khung câu hỏi
   assert.match(seal, /const folded = step !== 'read' && \(!wide \|\| \(step === 'try' && !wrong\.length\)\);/);
   assert.match(seal, /\{step === 'sealed' \? card\.title : 'Thẻ đã úp lại'\}/);
@@ -568,7 +568,21 @@ test('03/12/2026: bước 2 là trò "Khắc ấn Binh thư" – đọc thẻ, t
   assert.doesNotMatch(seal, /setInterval|countdown|SourceLine/i);
   // màn hoàn thành: 3 sao = ấn vàng mọi thẻ, khắc lại các thẻ chưa có ấn vàng
   assert.match(seal, /const stars = gold === n \? 3 : gold \* 2 >= n \? 2 : sealed \? 1 : 0;/);
-  assert.match(seal, /setQueue\(cards\.filter\(\(x\) => marks\[x\.id\] !== 'vang'\)\.map\(\(x\) => x\.id\)\)/);
+  assert.match(seal, /const rest = cards\.filter\(\(x\) => marks\[x\.id\] !== 'vang'\);/);
+});
+
+test('04/12/2026: khắc lại thẻ đã có ấn là trò "Bắt lỗi Rồng Con" – ba câu Rồng Con kể lại, em chỉ ra câu sai, không lặp câu điền cũ', () => {
+  const seal = read('components', 'portal', 'SagaSeal.tsx');
+  for (const id of ['slip-story', 'slip-panel']) assert.ok(seal.includes(`testID="${id}"`), id);
+  // chỉ thẻ đã có ấn và có câu kể mới chơi trò này; thẻ chưa có ấn vẫn đọc thẻ rồi điền chỗ trống
+  assert.match(seal, /setSlips\(list\.filter\(\(x\) => x\.slip && marks\[x\.id\]\)\.map\(\(x\) => x\.id\)\);/);
+  // trình duyệt chỉ có ba câu kể; chỗ sai và chữ đúng do máy chủ gửi về sau khi em chỉ đúng
+  assert.match(read('types', 'saga.ts'), /slip\?: \{ lines: string\[\] \} \| null \}/);
+  assert.match(read('types', 'saga.ts'), /fix\?: \{ said: string; right: string \} \}/);
+  assert.match(seal, /setFix\(res\.fix \?\? null\);/);
+  // kết quả từng câu luôn có chữ, không chỉ đổi màu; nút đủ lớn để chạm
+  assert.match(seal, /\{fixed \? 'Đã sửa' : 'Câu này đúng'\}/);
+  assert.match(seal, /const SealOption[\s\S]{0,700}minHeight: 56/);
 });
 
 test('01/12/2026: địa danh chỉ giữ tên cũ – không chú thích tỉnh / huyện hiện nay ("(nay thuộc …)", "(Hưng Yên)"…) vì sáp nhập 2025 làm các chú thích này dễ sai', () => {

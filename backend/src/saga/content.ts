@@ -17,8 +17,13 @@ export const CARD_KIND_LABEL: Record<CardKind, string> = { who: 'Nhân vật', w
  * "Khắc ấn Binh thư" (bước 2, 03/12/2026): đọc thẻ xong thẻ úp lại, em điền một chỗ trống của câu tóm ý thẻ. `correct` chỉ ở máy chủ (lessonView bỏ ra).
  */
 export interface CardSeal { before: string; after: string; options: Array<{ id: string; text: string }>; correct: string }
+/**
+ * "Bắt lỗi Rồng Con" (04/12/2026): khắc lại thẻ đã có ấn. Rồng Con kể lại thẻ bằng ba câu, nhớ nhầm một chỗ (câu thứ `wrong` có `said` thay cho `right`).
+ * Học sinh chỉ nhận `lines`.
+ */
+export interface CardSlip { lines: string[]; wrong: number; said: string; right: string }
 /** `pic`: mã tranh của website cho thẻ (cùng bộ mã với câu chuyện Quân lệnh); `seal` trống thì thẻ chỉ cần đọc */
-export interface StageCard { id: string; kind: CardKind; title: string; body: string; facts: Array<{ label: string; value: string }>; objective: string; source: string; art: string | null; pic?: string | null; seal?: CardSeal | null }
+export interface StageCard { id: string; kind: CardKind; title: string; body: string; facts: Array<{ label: string; value: string }>; objective: string; source: string; art: string | null; pic?: string | null; seal?: CardSeal | null; slip?: CardSlip | null }
 export interface StageDebrief { title: string; paragraphs: string[]; sources: string[]; fiction: string }
 export type BattleScenario = TacticsScenario | BdScenario;
 /**
@@ -55,6 +60,14 @@ function normalizeSeal(raw: unknown, label: string): CardSeal | null {
   return { before: part(s.before), after: part(s.after), options, correct: options.some((o) => o.id === s.correct) ? String(s.correct) : bad(`${label}: đáp án của câu điền không nằm trong lựa chọn`) };
 }
 
+function normalizeSlip(raw: unknown, label: string): CardSlip | null {
+  if (raw === undefined || raw === null) return null;
+  const s = isObj(raw) ? raw : bad(`${label}: câu kể lại không hợp lệ`);
+  const lines = list(s.lines, `${label}: câu kể lại`, 3, 4).map((l, i) => text(l, `${label}: câu kể lại ${i + 1}`, 140));
+  const said = text(s.said, `${label}: chữ kể nhầm`, 60), right = text(s.right, `${label}: chữ đúng`, 60);
+  return lines[s.wrong]?.split(said).length === 2 ? { lines, wrong: Number(s.wrong), said, right } : bad(`${label}: câu kể sai phải có đúng một lần chữ kể nhầm`);
+}
+
 /** Kiểm tra và chuẩn hóa toàn bộ nội dung một chặng; ném 400 kèm thông báo tiếng Việt khi sai cấu trúc */
 export function normalizeStage(raw: unknown): StageContent {
   if (!isObj(raw)) return bad('Nội dung chặng không hợp lệ');
@@ -74,6 +87,7 @@ export function normalizeStage(raw: unknown): StageContent {
     facts: (Array.isArray(c?.facts) ? c.facts : []).slice(0, 4).map((f: any) => ({ label: text(f?.label, 'Nhãn dữ kiện', 30), value: text(f?.value, 'Dữ kiện', 80) })),
     objective: hasObjective(c?.objective, `Thẻ ${i + 1}`), source: hasSource(c?.source, `Thẻ ${i + 1}`), art: c?.art ? text(c.art, 'Hình minh họa', 30) : null,
     ...(c?.pic ? { pic: KEY.test(String(c.pic)) ? String(c.pic) : bad(`Thẻ ${i + 1}: mã tranh không hợp lệ`) } : {}), ...(c?.seal ? { seal: normalizeSeal(c.seal, `Thẻ ${i + 1}`) } : {}),
+    ...(c?.slip ? { slip: normalizeSlip(c.slip, `Thẻ ${i + 1}`) } : {}),
   }));
   unique(cards.map((c) => c.id), 'Thẻ kiến thức');
   for (const o of objectives) if (!cards.some((c) => c.objective === o.id)) bad(`Mục tiêu "${o.text}" chưa có thẻ kiến thức nào`);
@@ -125,7 +139,7 @@ export function lessonView(c: StageContent): Record<string, unknown> {
   const source = (key: string): StageSource | null => c.sources.find((s) => s.key === key) ?? null;
   return {
     objectives: c.objectives,
-    cards: c.cards.map((card) => ({ ...card, pic: card.pic ?? null, seal: card.seal ? { before: card.seal.before, after: card.seal.after, options: card.seal.options } : null, kind_label: CARD_KIND_LABEL[card.kind], tag: LORE_TAG[card.kind], objective_text: c.objectives.find((o) => o.id === card.objective)?.text ?? null, source: source(card.source) })),
+    cards: c.cards.map((card) => ({ ...card, pic: card.pic ?? null, seal: card.seal ? { before: card.seal.before, after: card.seal.after, options: card.seal.options } : null, slip: card.slip ? { lines: card.slip.lines } : null, kind_label: CARD_KIND_LABEL[card.kind], tag: LORE_TAG[card.kind], objective_text: c.objectives.find((o) => o.id === card.objective)?.text ?? null, source: source(card.source) })),
     sources: c.sources,
   };
 }

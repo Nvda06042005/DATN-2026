@@ -1741,3 +1741,11 @@ Người dùng: "tiếp tục", sau khi được đề xuất đưa 53 câu đi�
 - Phiếu Word `Phiếu rà soát câu hỏi lịch sử - Khắc ấn Binh thư.docx` nằm ở thư mục làm việc của người dùng, không đưa vào Git. 53 câu, ô Đúng / Cần sửa, cột ghi chú, nguồn của từng chặng. Trang đầu có bảy chỗ tài liệu ghi khác nhau để giáo viên quyết: câu 10, 23, 28, 35, 36, 38, 43.
 - Khi giáo viên trả phiếu: sửa thẻ và câu điền bằng một migration mới; đổi "ma nước Nam" / "quỷ nước Nam" thì đổi ở cả trang chủ, trận đánh và Tiểu Tướng.
 - Lỗi phát hiện khi soạn phiếu, đã sửa: tên bãi "Mạn Trò" thành **Đà Mạc** (Toàn thư chú là Mạn Trù; migration 098, `topdown-chapters.ts`) và "ghìm chân giặc 7 ngày đêm" thành "6 đợt tấn công" (không có nguồn nào ghi 7 ngày đêm). Cũng theo Toàn thư: thuyền ngự nghi binh ra Ngọc Sơn (trước ghi Trà Cổ); bỏ câu Yết Kiêu, Dã Tượng được chép vào Trung hưng thực lục vì không có nguồn.
+
+## Trò "Bắt lỗi Rồng Con" ở bước 2 (04/12/2026)
+
+Người dùng: "tiếp tục", sau khi được đề xuất thêm phương án 2 của bản phác để học sinh khắc lại ấn không lặp câu điền cũ. Phương án 3 của bản phác chưa làm.
+
+- Migration 099: 53 thẻ có ba câu Rồng Con kể lại, câu kể nhầm rải đều ba vị trí. Giao diện `SlipGame` trong `SagaSeal.tsx`, máy chủ chấm trong `collectLore`.
+- Luật chơi: `docs/HANH_TRINH_DONG_A.md` mục 15, Bước 2.
+- 53 câu kể mới nằm trong phiếu Word cho giáo viên Lịch sử, cạnh câu điền của cùng thẻ.

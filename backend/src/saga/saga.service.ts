@@ -1072,8 +1072,9 @@ export class SagaService {
   /**
    * Khắc ấn một thẻ Binh thư (bước 2, 03/12/2026): chọn đúng chữ còn thiếu thì thẻ được đóng ấn – đúng ngay lần đầu là ấn vàng, sai rồi mới đúng là ấn son
    * (khắc lại sau đó vẫn lấy được ấn vàng). Chọn sai chỉ ghi nhận, em đọc lại thẻ rồi chọn tiếp. Đủ thẻ thì xong bước và mở Hội đồng quân sự.
+   * Khắc lại thẻ đã có ấn là trò "Bắt lỗi Rồng Con" (04/12/2026): `line` = câu em cho là Rồng Con kể sai, để không lặp câu điền cũ; luật ấn vàng / son giữ nguyên.
    */
-  async collectLore(user: UserRow, stageId: number, cardId: string, answer?: string) {
+  async collectLore(user: UserRow, stageId: number, cardId: string, answer?: string, line?: number) {
     return this.db.tx(async (q) => {
       const { stage } = await this.openStage(q, user, stageId);
       const validIds = stage.content.cards.map((c) => c.id);
@@ -1088,12 +1089,12 @@ export class SagaService {
       const save = async (patch: Record<string, unknown>): Promise<void> => {
         if (Object.keys(patch).length) await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [user.id, JSON.stringify(patch)]);
       };
-      if (card.seal) {
-        if (!card.seal.options.some((o) => o.id === answer)) throw new BadRequestException('Bước học thẻ đã có cách chơi mới. Em tải lại trang rồi chọn một đáp án nhé.');
-        if (answer !== card.seal.correct) {
-          if (!old.m) await save(put('saga_seals', { ...marks, [cardId]: { ...old, m: 1 } }));
-          return { card: cardId, correct: false, seal: old.s ?? null, fresh: false, lore: existing, total: validIds.length, done: Boolean(p.lesson_done_at), first_done: false, xp: 0 };
-        }
+      const slip = line === undefined ? null : card.slip;
+      if (line !== undefined && !(slip && old.s)) throw new ConflictException('Em khắc ấn thẻ này trước rồi mới bắt lỗi Rồng Con nhé.');
+      if (!slip && card.seal && !card.seal.options.some((o) => o.id === answer)) throw new BadRequestException('Bước học thẻ đã có cách chơi mới. Em tải lại trang rồi chọn một đáp án nhé.');
+      if (slip ? line !== slip.wrong : card.seal && answer !== card.seal.correct) {
+        if (!old.m) await save(put('saga_seals', { ...marks, [cardId]: { ...old, m: 1 } }));
+        return { card: cardId, correct: false, seal: old.s ?? null, fresh: false, lore: existing, total: validIds.length, done: Boolean(p.lesson_done_at), first_done: false, xp: 0 };
       }
       const seal = old.s === 'vang' || !old.m ? 'vang' : 'son';
       const fresh = !existing.includes(cardId);
@@ -1101,7 +1102,7 @@ export class SagaService {
       await save({ ...(old.s !== seal || old.m ? put('saga_seals', { ...marks, [cardId]: { s: seal } }) : {}), ...(fresh ? put('saga_lore', lore) : {}) });
       const complete = validIds.every((id) => lore.includes(id));
       const xp = complete ? await this.finishLesson(q, user, stage, p) : 0;
-      return { card: cardId, correct: true, seal, fresh, lore, total: validIds.length, done: complete, first_done: xp > 0, xp };
+      return { card: cardId, correct: true, seal, fresh, lore, total: validIds.length, done: complete, first_done: xp > 0, xp, ...(slip ? { fix: { said: slip.said, right: slip.right } } : {}) };
     });
   }
 

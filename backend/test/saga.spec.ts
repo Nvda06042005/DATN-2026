@@ -348,9 +348,12 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     for (const c of lesson.body.cards) {
       expect(c.source.url).toMatch(/^https:\/\//); expect(typeof c.objective_text).toBe('string');
       expect(c.seal.options).toHaveLength(3); expect(typeof c.pic).toBe('string');
+      expect(Object.keys(c.slip)).toEqual(['lines']); expect(c.slip.lines).toHaveLength(3); // bắt lỗi Rồng Con: không kèm câu sai và chữ đúng
     }
-    const answers: Record<string, string> = Object.fromEntries((await content('binh-le-nguyen')).cards.map((c: any) => [c.id, c.seal.correct]));
+    const cards = (await content('binh-le-nguyen')).cards;
+    const answers: Record<string, string> = Object.fromEntries(cards.map((c: any) => [c.id, c.seal.correct]));
     const seal = (card: string, answer?: string) => api('POST', `/api/saga/stages/${id}/lore/${card}`, answer === undefined ? {} : { answer });
+    const slip = (card: string, line: unknown) => api('POST', `/api/saga/stages/${id}/lore/${card}`, { line });
     const bad = (card: string) => ['a', 'b', 'c'].find((x) => x !== answers[card])!;
     // trang cũ còn mở (không gửi đáp án) hoặc lựa chọn lạ: báo tải lại, không cho qua
     expect((await seal('c1')).status).toBe(400);
@@ -364,10 +367,18 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect((await seal('c2', answers.c2)).body).toMatchObject({ correct: true, seal: 'son', lore: ['c1', 'c2'] });
     // không có đường tắt bỏ qua câu hỏi
     expect((await api('POST', `/api/saga/stages/${id}/lesson/complete`, {})).status).toBe(409);
+    // chưa có ấn thì chưa được bắt lỗi Rồng Con (không dùng trò này để bỏ qua câu điền)
+    expect((await slip('c3', cards[2].slip.wrong)).status).toBe(409);
     await seal('c3', answers.c3);
     expect((await seal('c4', answers.c4)).body).toMatchObject({ done: true, first_done: true, xp: 10, total: 4 });
-    // khắc lại: đúng ngay thì ấn son lên vàng; sai thì ấn vàng đã có vẫn giữ
-    expect((await seal('c2', answers.c2)).body).toMatchObject({ seal: 'vang', first_done: false, xp: 0 });
+    // khắc lại là trò bắt lỗi Rồng Con: chỉ nhầm câu thì lượt này vẫn là ấn son, lượt sau chỉ ra ngay câu sai thì lên ấn vàng; chữ đúng chỉ gửi về khi em chỉ đúng
+    const { wrong, said, right } = cards[1].slip;
+    const missed = await slip('c2', (wrong + 1) % 3);
+    expect(missed.body).toMatchObject({ correct: false, seal: 'son', done: true }); expect(missed.body.fix).toBeUndefined();
+    expect((await slip('c2', wrong)).body).toMatchObject({ correct: true, seal: 'son', fix: { said, right }, first_done: false, xp: 0 });
+    expect((await slip('c2', wrong)).body).toMatchObject({ correct: true, seal: 'vang', fix: { said, right }, first_done: false, xp: 0 });
+    for (const line of [4, -1, 'a']) expect((await slip('c2', line)).status).toBe(422);
+    // sai thì ấn vàng đã có vẫn giữ
     expect((await seal('c1', bad('c1'))).body).toMatchObject({ correct: false, seal: 'vang', done: true });
     expect((await seal('c1', answers.c1)).body.seal).toBe('vang');
     expect((await api('GET', `/api/saga/stages/${id}/lesson`)).body).toMatchObject({ done: true, seals: { c1: 'vang', c2: 'vang', c3: 'vang', c4: 'vang' } });
@@ -392,6 +403,21 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
       }
     }
     expect(n).toBe(53);
+  });
+
+  it('099: cả 53 thẻ có ba câu Rồng Con kể lại, đúng một câu kể nhầm; chữ đúng có trong thẻ, chữ kể nhầm thì không, hai câu kia không lộ đáp án', async () => {
+    const { normalizeStage } = await import('../src/saga/content');
+    const rows = await sql<{ code: string; content: any }>(s.url, "SELECT code, content FROM hk_saga_stages WHERE status = 'published'");
+    const at = [0, 0, 0];
+    for (const r of rows) for (const c of normalizeStage(r.content).cards) {
+      const { lines, wrong, said, right } = c.slip!;
+      const has = (text: string, part: string): boolean => text.toLowerCase().includes(part.toLowerCase());
+      const card = `${c.title} ${c.body} ${c.facts.map((x) => x.value).join(' ')}`, others = lines.filter((_, i) => i !== wrong).join(' ');
+      expect([r.code, c.id, lines.length, has(card, right), has(card, said), has(`${c.title} ${others}`, right), has(others, said)]).toEqual([r.code, c.id, 3, true, false, false, false]);
+      at[wrong] += 1;
+    }
+    expect(at.reduce((a, b) => a + b, 0)).toBe(53);
+    expect(Math.min(...at)).toBeGreaterThan(12); // câu sai rải đều ba vị trí, không đoán theo chỗ đứng được
   });
 
   it('Hội đồng quân sự: 6 câu, mỗi câu 10 giây; sai hoặc hết giờ thì bổ sung câu mới (cả câu tự sinh từ thẻ Binh thư) tới khi đúng đủ 6 câu; gợi ý câu cá dùng trước', async () => {
