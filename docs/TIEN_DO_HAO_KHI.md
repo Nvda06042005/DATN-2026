@@ -1749,3 +1749,12 @@ Người dùng: "tiếp tục", sau khi được đề xuất thêm phương án
 - Migration 099: 53 thẻ có ba câu Rồng Con kể lại, câu kể nhầm rải đều ba vị trí. Giao diện `SlipGame` trong `SagaSeal.tsx`, máy chủ chấm trong `collectLore`.
 - Luật chơi: `docs/HANH_TRINH_DONG_A.md` mục 15, Bước 2.
 - 53 câu kể mới nằm trong phiếu Word cho giáo viên Lịch sử, cạnh câu điền của cùng thẻ.
+
+## Phiếu rà soát câu hỏi Hội đồng quân sự (04/12/2026)
+
+Người dùng: "tiếp tục", sau khi được đề xuất làm phiếu tương tự cho câu hỏi bước 3.
+
+- Phiếu Word `Phiếu rà soát câu hỏi lịch sử - Hội đồng quân sự.docx` nằm ở thư mục làm việc của người dùng, không đưa vào Git: 67 câu, ô Đúng / Cần sửa / Quá dài. Trang đầu có sáu chỗ tài liệu ghi khác nhau, bốn chỗ trùng với phiếu bước 2.
+- Migration 100: sửa chữ 40 câu trước khi giáo viên xem. Trước đó đáp án đúng dài nhất ở 21/33 câu trắc nghiệm và 12/14 câu kế sách; nay là 6/33 và 2/14.
+- Câu thứ sáu của hầu hết các lượt không còn là "Dữ kiện … nằm trong thẻ Binh thư nào?" mà là câu điền chỗ trống của thẻ, đã có trong phiếu bước 2.
+- Chưa làm, cần người dùng quyết: đồng hồ 10 giây chạy ngay khi câu hiện ra, trong khi câu kế sách dài trung bình 62 chữ, học sinh khó đọc kịp.

@@ -213,7 +213,9 @@ Người dùng gửi ảnh bản đồ chiến dịch, bảng "Năm bước củ
   - Thêm thẻ mới cho một chặng (bằng migration) phải có `seal`, `pic` và `slip`; câu điền và ba câu kể lấy ý từ chính nội dung thẻ.
 - **Bước 3 · Hội đồng quân sự** (state `v: 2` trong `hk_saga_sessions`):
   - Mỗi câu 10 giây do máy chủ giữ giờ (lệnh `ready`, `timeout`).
-  - Sai hoặc hết giờ thì bổ sung câu mới, theo thứ tự: câu chưa hỏi của chặng → câu tự sinh "Dữ kiện … nằm trong thẻ Binh thư nào?" từ thẻ đã học (`cardQuizzes`) → hỏi lại câu đã sai, đổi thứ tự phương án.
+  - Sai hoặc hết giờ thì bổ sung câu mới, theo thứ tự: câu chưa hỏi của chặng → câu điền chỗ trống của một thẻ Binh thư vừa học, chọn ngẫu nhiên (`cardQuizzes`) → hỏi lại câu đã sai, đổi thứ tự phương án.
+    - 11 trong 13 chặng chỉ có 5 câu dùng được nên lượt nào cũng có ít nhất một câu điền. Trước 04/12/2026 chỗ này hỏi "Dữ kiện … nằm trong thẻ Binh thư nào?".
+  - Viết câu mới: đáp án đúng không dài hơn hẳn các lựa chọn khác và không nằm sẵn trong câu hỏi (`saga.spec.ts` kiểm tra); câu ngắn để kịp đọc trong 10 giây.
   - Đúng đủ 6 câu là xong, không còn ngưỡng 70%. Câu lật thẻ ghép cặp không dùng ở Hội đồng.
   - Điểm mỗi câu đúng: 100 + 10 × số giây còn lại.
   - Sao chặng theo độ chính xác (`councilStars`): không sai câu nào 3 sao, ≥ 75% 2 sao, còn lại 1 sao.

@@ -1393,7 +1393,7 @@ export class SagaService {
   }
 
   // ------------------------------------------------------------------ Hội đồng quân sự (đúng đủ 6 câu, mỗi câu 10 giây)
-  /** Câu hỏi của một ô: câu trong kho của chặng, hoặc câu tự sinh từ thẻ Binh thư (mã âm, không có dòng trong hk_saga_items) */
+  /** Câu hỏi của một ô: câu trong kho của chặng, hoặc câu điền chỗ trống của thẻ Binh thư (mã âm, không có dòng trong hk_saga_items) */
   private async councilItem(q: Q, stage: StageRow, slot: CouncilSlot): Promise<ItemRow & { stage_id: number }> {
     if (slot.gen) {
       const g = slot.gen;
@@ -1404,13 +1404,14 @@ export class SagaService {
     return item;
   }
 
-  /** Câu mới của Hội đồng: câu chưa hỏi của chặng → câu tự sinh từ thẻ Binh thư chưa hỏi → hỏi lại câu đã sai lâu nhất (đổi thứ tự phương án) */
+  /** Câu mới của Hội đồng: câu chưa hỏi của chặng → câu điền của một thẻ Binh thư chưa hỏi (chọn ngẫu nhiên) → hỏi lại câu đã sai lâu nhất (đổi thứ tự phương án) */
   private nextCouncilSlot(st: CouncilState, rows: ItemRow[], gens: CardQuiz[]): CouncilSlot | null {
     const seed = randomInt(2 ** 30);
     const base = { served_at: null, limit_s: COUNCIL_LIMIT_S };
     const fresh = rows.find((r) => !st.used.includes(`i:${r.id}`));
     if (fresh) { st.used.push(`i:${fresh.id}`); return { ...newSlot(fresh, seed), ...base, key: `i:${fresh.id}` }; }
-    const gen = gens.find((g) => !st.used.includes(`g:${g.key}`));
+    const left = gens.filter((g) => !st.used.includes(`g:${g.key}`));
+    const gen = left.length ? left[seed % left.length] : null;
     const genId = -(st.slots.length + 1);
     if (gen) {
       st.used.push(`g:${gen.key}`);

@@ -164,29 +164,19 @@ export function councilStars(accuracy: number): number {
   return accuracy >= 95 ? 3 : accuracy >= 75 ? 2 : 1;
 }
 
-/** Một câu trắc nghiệm tự sinh từ thẻ Binh thư của chặng (Hội đồng quân sự bổ sung khi em trả lời sai) */
+/** Một câu trắc nghiệm lấy từ thẻ Binh thư của chặng (Hội đồng quân sự dùng khi đã hỏi hết câu trong kho của chặng) */
 export interface CardQuiz { key: string; card: string; prompt: string; options: Array<{ id: string; text: string }>; correct: string; explanation: string; objective: string; source: string }
 
 /**
- * Câu hỏi tự sinh từ thẻ Binh thư em vừa học ở bước 2: "Dữ kiện X nằm trong thẻ nào?", phương án là tiêu đề các thẻ của chặng.
- * Chỉ dùng dữ kiện mà giá trị không trùng với thẻ khác (đúng một đáp án) và tiêu đề thẻ không trùng nhau; dữ kiện lấy nguyên văn từ thẻ đã có nguồn.
+ * Câu hỏi lấy từ thẻ Binh thư em vừa học ở bước 2: chính câu điền chỗ trống (`seal`) của thẻ, nên đã được rà cùng nội dung thẻ.
+ * Trước 04/12/2026 là câu "Dữ kiện X nằm trong thẻ nào?", bắt nhớ vị trí chữ chứ không hỏi lịch sử.
  */
 export function cardQuizzes(c: StageContent): CardQuiz[] {
-  const titles = c.cards.map((x) => x.title);
-  if (c.cards.length < 3 || new Set(titles).size !== titles.length) return [];
-  const out: CardQuiz[] = [];
-  c.cards.forEach((card) => {
-    card.facts.forEach((f, j) => {
-      const clash = c.cards.some((other) => other.id !== card.id && other.facts.some((g) => g.value === f.value));
-      if (clash) return;
-      out.push({
-        key: `${card.id}:${j}`, card: card.id,
-        prompt: `Dữ kiện “${f.label}: ${f.value}” nằm trong thẻ Binh thư nào?`,
-        options: c.cards.map((x) => ({ id: x.id, text: x.title })), correct: card.id,
-        explanation: `Thẻ “${card.title}”: ${card.body.length > 260 ? `${card.body.slice(0, 259)}…` : card.body}`,
-        objective: card.objective, source: card.source,
-      });
-    });
-  });
-  return out;
+  return c.cards.flatMap((card) => (card.seal ? [{
+    key: card.id, card: card.id,
+    prompt: `Điền vào chỗ trống: ${card.seal.before}____${card.seal.after}`,
+    options: card.seal.options, correct: card.seal.correct,
+    explanation: `Thẻ “${card.title}”: ${card.body.length > 260 ? `${card.body.slice(0, 259)}…` : card.body}`,
+    objective: card.objective, source: card.source,
+  }] : []));
 }

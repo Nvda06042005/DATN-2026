@@ -420,15 +420,29 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect(Math.min(...at)).toBeGreaterThan(12); // câu sai rải đều ba vị trí, không đoán theo chỗ đứng được
   });
 
-  it('Hội đồng quân sự: 6 câu, mỗi câu 10 giây; sai hoặc hết giờ thì bổ sung câu mới (cả câu tự sinh từ thẻ Binh thư) tới khi đúng đủ 6 câu; gợi ý câu cá dùng trước', async () => {
+  it('100: câu hỏi Hội đồng quân sự đúng cấu trúc, không tự lộ đáp án: đáp án đúng không nằm sẵn trong câu hỏi và không dài hơn hẳn phương án khác', async () => {
+    const { normalizeItem } = await import('../src/saga/practice');
+    const rows = await sql<{ code: string; kind: any; prompt: string; data: any }>(s.url, `SELECT i.code, i.kind, i.prompt, i.data FROM hk_saga_items i JOIN hk_saga_stages t ON t.id = i.stage_id AND t.status = 'published' WHERE i.is_active`);
+    const choice = rows.filter((r) => { normalizeItem(r.kind, r.data); return r.kind === 'quiz' || r.kind === 'tactic'; });
+    expect(choice).toHaveLength(47);
+    let longest = 0;
+    for (const r of choice) {
+      const right = r.data.options.find((o: any) => o.id === r.data.correct || o.score === 2), rest = Math.max(...r.data.options.filter((o: any) => o !== right).map((o: any) => o.text.length));
+      expect([r.code, right.text.length <= 1.1 * rest, r.prompt.toLowerCase().includes(right.text.toLowerCase())]).toEqual([r.code, true, false]);
+      if (right.text.length > rest) longest += 1;
+    }
+    expect(longest).toBeLessThan(16); // chọn phương án dài nhất không hơn gì đoán bừa
+  });
+
+  it('Hội đồng quân sự: 6 câu, mỗi câu 10 giây; sai hoặc hết giờ thì bổ sung câu mới (cả câu điền của thẻ Binh thư) tới khi đúng đủ 6 câu; gợi ý câu cá dùng trước', async () => {
     const id = stageId['binh-le-nguyen'];
     const start = await api('POST', `/api/saga/stages/${id}/practice`, {});
     expect(start.body).toMatchObject({ kind: 'practice', mode: 'council', total: 6, index: 0, target: 6, right: 0, answered: 0, resumed: false });
     for (const secret of ['correct', 'feedback', 'score_key', 'tokens', 'explanation', 'when', 'gen']) expect(keysOf(start.body.items).has(secret)).toBe(false);
-    // ghép cặp không hợp với 10 giây: 5 câu trong kho + 1 câu tự sinh từ thẻ Binh thư
+    // ghép cặp không hợp với 10 giây: 5 câu trong kho + 1 câu điền chỗ trống của thẻ Binh thư
     expect(start.body.items.map((i: any) => i.kind).sort()).toEqual(['locate', 'quiz', 'quiz', 'quiz', 'sequence', 'tactic']);
     expect(start.body.items.filter((i: any) => i.generated)).toHaveLength(1);
-    expect(start.body.items.find((i: any) => i.generated).prompt).toMatch(/nằm trong thẻ Binh thư nào/);
+    expect(start.body.items.find((i: any) => i.generated).prompt).toMatch(/^Điền vào chỗ trống: .*____/);
     expect(start.body.timer).toBeNull(); // đồng hồ chạy khi câu hiện lên (lệnh ready)
     expect((await api('POST', `/api/saga/stages/${id}/practice`, {})).body).toMatchObject({ session_id: start.body.session_id, resumed: true });
     // câu 1: báo mở câu rồi để hết giờ → tính sai, bổ sung câu mới
