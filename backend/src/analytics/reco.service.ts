@@ -30,7 +30,7 @@ export class RecoService {
 
   // ---------------------------------------------------------------------- cấu hình (HK.AD.063)
   async settings(): Promise<RecoSettings> {
-    return (await this.db.query<RecoSettings>(`SELECT ${COLUMNS} FROM hk_reco_settings WHERE id = 1`))[0];
+    return this.db.remember('reco-settings', async () => (await this.db.query<RecoSettings>(`SELECT ${COLUMNS} FROM hk_reco_settings WHERE id = 1`))[0]);
   }
 
   // ---------------------------------------------------------------------- sinh gợi ý (HK.SYS.012)
@@ -193,12 +193,16 @@ export class RecoService {
   async examPlan(user: UserRow) {
     if (user.role !== 'student') throw new ForbiddenException('Lộ trình ôn tập dành cho học sinh');
     const s = await this.settings();
-    const weak = (await this.db.tx((q) => topicStats(q, [user.id], { weakThreshold: s.weak_threshold, minAnswers: s.min_answers }))).filter((t) => t.level === 'weak');
-    const wrongCount = Number((await this.db.query<{ n: string }>('SELECT count(*) AS n FROM hk_wrong_questions WHERE user_id = $1 AND cleared_at IS NULL', [user.id]))[0].n);
+    const [topics, [wrong], assigned] = await Promise.all([
+      this.db.tx((q) => topicStats(q, [user.id], { weakThreshold: s.weak_threshold, minAnswers: s.min_answers })),
+      this.db.query<{ n: string }>('SELECT count(*) AS n FROM hk_wrong_questions WHERE user_id = $1 AND cleared_at IS NULL', [user.id]),
+      this.assignments.mine(user) as Promise<Array<Record<string, any>>>,
+    ]);
+    const weak = topics.filter((t) => t.level === 'weak'), wrongCount = Number(wrong.n);
     const now = Date.now();
     const vnDay = (ms: number): string => new Date(ms + 7 * 3_600_000).toISOString().slice(0, 10);
     const exams: Array<Record<string, any>> = [];
-    for (const a of (await this.assignments.mine(user)) as Array<Record<string, any>>) {
+    for (const a of assigned) {
       if (!['todo', 'doing'].includes(a.state)) continue;
       const due = new Date(a.due_at).getTime();
       const daysLeft = Math.ceil((due - now) / DAY);

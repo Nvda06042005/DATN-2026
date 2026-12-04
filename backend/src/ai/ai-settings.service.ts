@@ -29,7 +29,7 @@ export class AiSettingsService {
 
   constructor(private readonly db: DatabaseService) {}
 
-  invalidate(): void { this.cache = null; }
+  invalidate(): void { this.cache = null; this.db.forget('ai-settings'); }
 
   async get(): Promise<AiSettings> {
     if (!this.db.inWorkspace && this.cache && Date.now() - this.cache.at < 3000) return this.cache.row;
@@ -59,6 +59,10 @@ export class AiSettingsService {
       if (!this.db.inWorkspace) this.cache = { at: Date.now(), row: fallback };
       return fallback;
     }
+    return this.db.remember('ai-settings', () => this.load());
+  }
+
+  private async load(): Promise<AiSettings> {
     const row = (await this.db.query<AiSettings>(`SELECT ${COLUMNS},school_id FROM hk_ai_settings WHERE id=1 AND (school_id IS NULL OR (school_id=$1 AND is_customized)) ORDER BY school_id NULLS LAST LIMIT 1`, [this.db.workspaceSchoolId]))[0];
     if (this.db.inWorkspace && this.db.workspaceSchoolId && row && row.school_id === null) {
       const own = (await this.db.query<Pick<AiSettings,'last_index_at'|'last_index_ms'|'last_index_error'>>('SELECT last_index_at,last_index_ms,last_index_error FROM hk_ai_settings WHERE school_id=$1 AND id=1',[this.db.workspaceSchoolId]))[0];

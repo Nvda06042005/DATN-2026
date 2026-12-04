@@ -248,15 +248,18 @@ export class AiTutorService implements OnModuleDestroy {
     if (!this.db.ready) {
       return { limit: 50, used: 0, school_limit: 1000, school_used: 0, remaining: 50, unlimited: true };
     }
-    const s = await this.settings.get();
-    const over = user.school_id ? (await this.db.query<{ daily_per_user: number | null; daily_per_school: number | null }>('SELECT daily_per_user, daily_per_school FROM hk_ai_school_limits WHERE school_id = $1', [user.school_id]))[0] : undefined;
+    const [s, [over], [own], [school]] = await Promise.all([
+      this.settings.get(),
+      user.school_id ? this.db.query<{ daily_per_user: number | null; daily_per_school: number | null }>('SELECT daily_per_user, daily_per_school FROM hk_ai_school_limits WHERE school_id = $1', [user.school_id]) : [],
+      this.db.query<{ n: string }>(
+        `SELECT count(*) AS n FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id WHERE c.user_id = $1 AND m.role = 'user' AND m.created_at >= ${VN_DAY_START}`, [user.id]),
+      user.school_id ? this.db.query<{ n: string }>(
+        `SELECT count(*) AS n FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id JOIN app_users u ON u.id = c.user_id WHERE u.school_id = $1 AND m.role = 'user' AND m.created_at >= ${VN_DAY_START}`, [user.school_id]) : [],
+    ]);
     const factor = user.role === 'student' ? 1 : 3;
     const perUser = (over?.daily_per_user ?? s.daily_per_user) * factor;
     const perSchool = over?.daily_per_school ?? s.daily_per_school;
-    const used = Number((await this.db.query<{ n: string }>(
-      `SELECT count(*) AS n FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id WHERE c.user_id = $1 AND m.role = 'user' AND m.created_at >= ${VN_DAY_START}`, [user.id]))[0].n);
-    const schoolUsed = user.school_id ? Number((await this.db.query<{ n: string }>(
-      `SELECT count(*) AS n FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id JOIN app_users u ON u.id = c.user_id WHERE u.school_id = $1 AND m.role = 'user' AND m.created_at >= ${VN_DAY_START}`, [user.school_id]))[0].n) : 0;
+    const used = Number(own.n), schoolUsed = Number(school?.n ?? 0);
     const unlimited = user.role === 'root_admin';
     return { limit: perUser, used, school_limit: perSchool, school_used: schoolUsed, remaining: unlimited ? null : Math.max(0, Math.min(perUser - used, perSchool - schoolUsed)), unlimited };
   }

@@ -86,11 +86,9 @@ export async function checkLinks(q: Q, links: LinkInput[] | undefined, allowed: 
 
 /** Tên hiển thị của các liên kết (mọi trạng thái cho người soạn; học sinh chỉ thấy mục đã công bố ở lớp dịch vụ học sinh) */
 export async function linkLabels(q: Q, links: LinkInput[]): Promise<Array<LinkInput & { label: string }>> {
-  const out: Array<LinkInput & { label: string }> = [];
-  for (const l of links) {
+  const labels = await Promise.all(links.map(async (l) => {
     const spec = SPECS[l.ref_type as Entity];
-    const row = (await q<Record<string, string>>(`SELECT ${spec.main} AS label FROM ${spec.table} WHERE id = $1`, [l.ref_id]))[0];
-    if (row) out.push({ ...l, label: row.label });
-  }
-  return out;
+    return (await q<Record<string, string>>(`SELECT ${spec.main} AS label FROM ${spec.table} WHERE id = $1`, [l.ref_id]))[0]?.label;
+  }));
+  return links.flatMap((l, i) => (labels[i] === undefined ? [] : [{ ...l, label: labels[i] }]));
 }

@@ -157,7 +157,7 @@ export class AnalyticsService {
     const info = await this.assertClass(user, classId);
     return this.db.tx(async (q) => {
       const people = await this.studentsOf(q, classId);
-      const stats = await this.statsOf(q, people, period);
+      const statsQuery = this.statsOf(q, people, period);
       const ids = people.map((p) => p.id);
       // biểu đồ theo ngày: có "từ ngày" thì trải đúng khoảng đã chọn (học kỳ, năm học…, tối đa 180 ngày, kết thúc ở "đến ngày" hoặc hôm nay); không có thì `days` ngày gần nhất
       const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
@@ -166,7 +166,7 @@ export class AnalyticsService {
       const days = span !== null ? Math.min(180, Math.max(1, span)) : Math.min(90, Math.max(7, Math.round(Number(period.days ?? 14)) || 14));
       const first = new Date(Date.parse(end) - (days - 1) * 86_400_000).toISOString().slice(0, 10);
       // lượt hoạt động: sự kiện học tập cũ + phiên chơi, câu trả lời và bài học đã đọc của Hành trình Đông A
-      const series = ids.length ? await q<{ day: string; events: number; students: number }>(
+      const seriesQuery = ids.length ? q<{ day: string; events: number; students: number }>(
         `SELECT to_char(x.at AT TIME ZONE ${VN}, 'YYYY-MM-DD') AS day, count(*)::int AS events, count(DISTINCT x.user_id)::int AS students FROM (
            SELECT e.user_id, e.created_at AS at FROM hk_events e WHERE e.user_id = ANY($1) AND e.event = ANY($2)
            UNION ALL SELECT s.user_id, s.started_at FROM hk_saga_sessions s WHERE s.user_id = ANY($1)
@@ -174,11 +174,12 @@ export class AnalyticsService {
            UNION ALL SELECT p.user_id, p.lesson_done_at FROM hk_saga_progress p WHERE p.user_id = ANY($1) AND p.lesson_done_at IS NOT NULL
          ) x WHERE (x.at AT TIME ZONE ${VN})::date BETWEEN $3::date AND $4::date GROUP BY 1 ORDER BY 1`, [ids, ACTIVITY, first, end]) : [];
       // từng chặng: số em đã hoàn thành / đang học, sao trung bình của các em hoàn thành
-      const stages = await q<{ id: number; position: number; campaign_no: number; title: string; done: number; started: number; avg_stars: number | null }>(
+      const stagesQuery = q<{ id: number; position: number; campaign_no: number; title: string; done: number; started: number; avg_stars: number | null }>(
         `SELECT s.id, s.position, s.campaign_no, s.title, count(p.completed_at)::int AS done, count(p.user_id) FILTER (WHERE p.completed_at IS NULL)::int AS started,
                 round(avg(p.stars) FILTER (WHERE p.completed_at IS NOT NULL), 1)::float8 AS avg_stars
          FROM hk_saga_stages s LEFT JOIN hk_saga_progress p ON p.stage_id = s.id AND p.user_id = ANY($1::int[])
          WHERE s.status = 'published' GROUP BY s.id ORDER BY s.position`, [ids]);
+      const [stats, series, stages] = await Promise.all([statsQuery, seriesQuery, stagesQuery]);
       const byDay = new Map(series.map((r) => [r.day, r]));
       const filled = Array.from({ length: days }, (_, i) => {
         const day = new Date(Date.parse(first) + i * 86_400_000).toISOString().slice(0, 10);
@@ -203,14 +204,16 @@ export class AnalyticsService {
   }
 
   // ---------------------------------------------------------------------- GV.067 và QT.033: hồ sơ học tập một học sinh
-  private async assertStudentAccess(user: UserRow, studentId: number): Promise<{ id: number; full_name: string; user_code: string | null; email: string | null; school_id: number | null; grade: number | null }> {
-    const s = (await this.db.query<{ id: number; full_name: string; user_code: string | null; email: string | null; school_id: number | null; grade: number | null }>(
-      "SELECT id, full_name, user_code, email, school_id, grade FROM app_users WHERE id = $1 AND role = 'student' AND deleted_at IS NULL", [studentId]))[0];
+  async assertStudentAccess(user: UserRow, studentId: number): Promise<{ id: number; full_name: string; user_code: string | null; email: string | null; school_id: number | null; grade: number | null }> {
+    const [[s], teaches] = await Promise.all([
+      this.db.query<{ id: number; full_name: string; user_code: string | null; email: string | null; school_id: number | null; grade: number | null }>(
+        "SELECT id, full_name, user_code, email, school_id, grade FROM app_users WHERE id = $1 AND role = 'student' AND deleted_at IS NULL", [studentId]),
+      user.role === 'teacher' ? this.db.query('SELECT 1 FROM app_class_members m JOIN app_current_class_teachers t ON t.class_id = m.class_id WHERE m.user_id = $1 AND t.teacher_id = $2 LIMIT 1', [studentId, user.id]) : [],
+    ]);
     if (!s) throw notFound('học sinh');
     if (user.role === 'root_admin' || (user.role === 'student' && user.id === studentId)) return s;
     if (user.role === 'school_admin' && s.school_id === user.school_id) return s;
-    if (user.role === 'teacher' && (await this.db.query(
-      'SELECT 1 FROM app_class_members m JOIN app_current_class_teachers t ON t.class_id = m.class_id WHERE m.user_id = $1 AND t.teacher_id = $2 LIMIT 1', [studentId, user.id])).length) return s;
+    if (teaches.length) return s;
     throw notFound('học sinh');
   }
 
@@ -218,37 +221,39 @@ export class AnalyticsService {
     const st = await this.assertStudentAccess(user, studentId);
     const reco = await this.reco.settings();
     return this.db.tx(async (q) => {
-      const [stat] = await this.statsOf(q, [st]);
-      const journeys = [];
-      for (const j of await activeJourneys(q, st.id)) {
-        const nodes = await nodesWithState(q, st.id, j.journey_id);
-        journeys.push({ journey_id: j.journey_id, title: j.title, from_class: j.from_class, done: nodes.filter((n) => n.state === 'done').length, total: nodes.length,
-          nodes: nodes.map((n) => ({ id: n.id, title: n.title, kind: n.kind, state: n.state, best_percent: n.best_percent, stars: n.stars, attempts: n.attempts, completed_at: n.completed_at })) });
-      }
-      const attempts = await q(
-        `SELECT t.id::int AS id, t.mode, t.percent, t.stars, t.passed, t.correct_count, t.wrong_count, t.duration_ms, t.finished_at, COALESCE(n.title, z.title, 'Luyện tập') AS title
-         FROM hk_attempts t LEFT JOIN hk_nodes n ON n.id = t.node_id LEFT JOIN hk_quizzes z ON z.id = t.quiz_id
-         WHERE t.user_id = $1 AND t.status = 'done' AND t.mode <> 'preview' ORDER BY t.finished_at DESC LIMIT 20`, [st.id]);
-      const battles = await q(
-        `SELECT r.kind, COALESCE(s.title, g.title) AS title, r.percent, r.stars, r.passed, r.finished_at FROM hk_game_runs r LEFT JOIN hk_scenarios s ON s.id = r.scenario_id LEFT JOIN hk_minigames g ON g.id = r.minigame_id
-         WHERE r.user_id = $1 AND r.status = 'done' AND r.mode = 'play' ORDER BY r.finished_at DESC LIMIT 10`, [st.id]);
-      const war = await q(
-        `SELECT s.title, p.best_stars, p.clears, p.attempts FROM hk_stage_progress p JOIN hk_stages s ON s.id = p.stage_id WHERE p.user_id = $1 AND p.attempts > 0 ORDER BY p.stage_id`, [st.id]);
-      const timeline = (await q<{ event: string; ref_type: string | null; created_at: string }>('SELECT event, ref_type, created_at FROM hk_events WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30', [st.id]))
-        .map((e) => ({ ...e, label: EVENT_LABEL[e.event] ?? e.event }));
-      const topics = await topicStats(q, [st.id], { weakThreshold: reco.weak_threshold, minAnswers: reco.min_answers });
-      const badges = await q('SELECT b.name, b.icon, ub.awarded_at FROM hk_user_badges ub JOIN hk_badges b ON b.id = ub.badge_id WHERE ub.user_id = $1 ORDER BY ub.awarded_at DESC LIMIT 20', [st.id]);
-      const cards = num((await q<{ n: string }>('SELECT count(*) AS n FROM hk_user_cards WHERE user_id = $1', [st.id]))[0].n);
-      const ai = num((await q<{ n: string }>("SELECT count(*) AS n FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id WHERE c.user_id = $1 AND m.role = 'user' AND m.created_at >= now() - interval '30 days'", [st.id]))[0].n);
-      const classes = await q<{ id: number; name: string }>('SELECT c.id, c.name FROM app_class_members m JOIN app_classes c ON c.id = m.class_id WHERE m.user_id = $1 ORDER BY c.name', [st.id]);
-      return {
-        student: { id: st.id, full_name: st.full_name, user_code: st.user_code, email: st.email, grade: st.grade, classes },
-        stats: stat, journeys, attempts, battles, war, timeline, badges, cards, ai_questions_30d: ai,
+      const one = async (sql: string): Promise<number> => num((await q<{ n: string }>(sql, [st.id]))[0].n);
+      const [[stat], journeys, attempts, battles, war, events, topics, badges, cards, ai, classes, saga] = await Promise.all([
+        this.statsOf(q, [st]),
+        activeJourneys(q, st.id).then((list) => Promise.all(list.map(async (j) => {
+          const nodes = await nodesWithState(q, st.id, j.journey_id);
+          return { journey_id: j.journey_id, title: j.title, from_class: j.from_class, done: nodes.filter((n) => n.state === 'done').length, total: nodes.length,
+            nodes: nodes.map((n) => ({ id: n.id, title: n.title, kind: n.kind, state: n.state, best_percent: n.best_percent, stars: n.stars, attempts: n.attempts, completed_at: n.completed_at })) };
+        }))),
+        q(
+          `SELECT t.id::int AS id, t.mode, t.percent, t.stars, t.passed, t.correct_count, t.wrong_count, t.duration_ms, t.finished_at, COALESCE(n.title, z.title, 'Luyện tập') AS title
+           FROM hk_attempts t LEFT JOIN hk_nodes n ON n.id = t.node_id LEFT JOIN hk_quizzes z ON z.id = t.quiz_id
+           WHERE t.user_id = $1 AND t.status = 'done' AND t.mode <> 'preview' ORDER BY t.finished_at DESC LIMIT 20`, [st.id]),
+        q(
+          `SELECT r.kind, COALESCE(s.title, g.title) AS title, r.percent, r.stars, r.passed, r.finished_at FROM hk_game_runs r LEFT JOIN hk_scenarios s ON s.id = r.scenario_id LEFT JOIN hk_minigames g ON g.id = r.minigame_id
+           WHERE r.user_id = $1 AND r.status = 'done' AND r.mode = 'play' ORDER BY r.finished_at DESC LIMIT 10`, [st.id]),
+        q(
+          `SELECT s.title, p.best_stars, p.clears, p.attempts FROM hk_stage_progress p JOIN hk_stages s ON s.id = p.stage_id WHERE p.user_id = $1 AND p.attempts > 0 ORDER BY p.stage_id`, [st.id]),
+        q<{ event: string; ref_type: string | null; created_at: string }>('SELECT event, ref_type, created_at FROM hk_events WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30', [st.id]),
+        topicStats(q, [st.id], { weakThreshold: reco.weak_threshold, minAnswers: reco.min_answers }),
+        q('SELECT b.name, b.icon, ub.awarded_at FROM hk_user_badges ub JOIN hk_badges b ON b.id = ub.badge_id WHERE ub.user_id = $1 ORDER BY ub.awarded_at DESC LIMIT 20', [st.id]),
+        one('SELECT count(*) AS n FROM hk_user_cards WHERE user_id = $1'),
+        one("SELECT count(*) AS n FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id WHERE c.user_id = $1 AND m.role = 'user' AND m.created_at >= now() - interval '30 days'"),
+        q<{ id: number; name: string }>('SELECT c.id, c.name FROM app_class_members m JOIN app_classes c ON c.id = m.class_id WHERE m.user_id = $1 ORDER BY c.name', [st.id]),
         // Hành trình Đông A (16/11/2026): từng chặng đã công bố với trạng thái, sao, điểm luyện tập cao nhất của học sinh
-        saga: await q<{ id: number; position: number; title: string; started: boolean; completed: boolean; stars: number; practice_best: number; practice_tries: number }>(
+        q<{ id: number; position: number; title: string; started: boolean; completed: boolean; stars: number; practice_best: number; practice_tries: number }>(
           `SELECT s.id, s.position, s.title, (p.user_id IS NOT NULL) AS started, (p.completed_at IS NOT NULL) AS completed, COALESCE(p.stars, 0)::int AS stars,
                   COALESCE(p.practice_best, 0)::int AS practice_best, COALESCE(p.practice_tries, 0)::int AS practice_tries
            FROM hk_saga_stages s LEFT JOIN hk_saga_progress p ON p.stage_id = s.id AND p.user_id = $1 WHERE s.status = 'published' ORDER BY s.position`, [st.id]),
+      ]);
+      const timeline = events.map((e) => ({ ...e, label: EVENT_LABEL[e.event] ?? e.event }));
+      return {
+        student: { id: st.id, full_name: st.full_name, user_code: st.user_code, email: st.email, grade: st.grade, classes },
+        stats: stat, journeys, attempts, battles, war, timeline, badges, cards, ai_questions_30d: ai, saga,
         topics: { by_type: byType(topics), strong: topics.filter((t) => t.level === 'strong').slice(-5).reverse(), weak: topics.filter((t) => t.level === 'weak').slice(0, 8), all: topics },
       };
     });
@@ -258,8 +263,9 @@ export class AnalyticsService {
   async strengths(user: UserRow) {
     const s = await this.reco.settings();
     return this.db.tx(async (q) => {
-      const topics = await topicStats(q, [user.id], { weakThreshold: s.weak_threshold, minAnswers: s.min_answers });
-      const [stat] = await this.statsOf(q, [{ id: user.id, full_name: user.full_name, user_code: user.user_code, email: user.email }]);
+      const [topics, [stat]] = await Promise.all([
+        topicStats(q, [user.id], { weakThreshold: s.weak_threshold, minAnswers: s.min_answers }), this.statsOf(q, [{ id: user.id, full_name: user.full_name, user_code: user.user_code, email: user.email }]),
+      ]);
       return {
         overall: { answered: stat.answered, correct: stat.correct, accuracy: stat.accuracy }, weak_threshold: s.weak_threshold, min_answers: s.min_answers, by_type: byType(topics),
         strong: topics.filter((t) => t.level === 'strong').slice(-6).reverse(), weak: topics.filter((t) => t.level === 'weak').slice(0, 8), topics,
@@ -285,8 +291,7 @@ export class AnalyticsService {
       };
     }
 
-    const s = await this.reco.settings();
-    const exam = await this.reco.examPlan(user).catch(() => ({ exams: [] as Array<Record<string, any>> }));
+    const [s, exam] = await Promise.all([this.reco.settings(), this.reco.examPlan(user).catch(() => ({ exams: [] as Array<Record<string, any>> }))]);
     const upcomingAssignments = ((exam as { exams?: Array<Record<string, any>> }).exams ?? []).slice(0, 4).map((e) => ({
       assignment_id: Number(e.assignment_id ?? 0),
       title: String(e.title ?? ''),
@@ -297,16 +302,30 @@ export class AnalyticsService {
     }));
 
     return this.db.tx(async (q) => {
-      const [stat] = await this.statsOf(q, [{ id: user.id, full_name: user.full_name, user_code: user.user_code, email: user.email }]);
-      const player = (await q<{ daily_goal: number; streak_current: number }>('SELECT daily_goal, streak_current FROM hk_players WHERE user_id = $1', [user.id]))[0];
-      const topics = await topicStats(q, [user.id], { weakThreshold: s.weak_threshold, minAnswers: s.min_answers });
+      const [[stat], [player], topics, journeys, recentWrong, [asked], chats] = await Promise.all([
+        this.statsOf(q, [{ id: user.id, full_name: user.full_name, user_code: user.user_code, email: user.email }]),
+        q<{ daily_goal: number; streak_current: number }>('SELECT daily_goal, streak_current FROM hk_players WHERE user_id = $1', [user.id]),
+        topicStats(q, [user.id], { weakThreshold: s.weak_threshold, minAnswers: s.min_answers }),
+        activeJourneys(q, user.id).then((list) => Promise.all(list.map(async (j) => ({ j, nodes: await nodesWithState(q, user.id, j.journey_id) })))),
+        q<{ question_id: number; prompt: string; difficulty: number; wrong_count: number; last_wrong_at: string; campaign_title: string | null }>(
+          `SELECT w.question_id::int AS question_id, qu.prompt, COALESCE(qu.difficulty, 1)::int AS difficulty, w.wrong_count::int AS wrong_count,
+                  w.last_wrong_at::text AS last_wrong_at, cp.title AS campaign_title
+           FROM hk_wrong_questions w
+           JOIN hk_questions qu ON qu.id = w.question_id
+           LEFT JOIN hist_campaigns cp ON cp.id = qu.campaign_id
+           WHERE w.user_id = $1 AND w.cleared_at IS NULL
+           ORDER BY w.wrong_count DESC, w.last_wrong_at DESC LIMIT 10`, [user.id]),
+        q<{ n: string }>(
+          "SELECT count(*) AS n FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id WHERE c.user_id = $1 AND m.role = 'user' AND m.created_at >= now() - interval '30 days'", [user.id]),
+        q<{ content: string }>(
+          "SELECT m.content FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id WHERE c.user_id = $1 AND c.deleted_at IS NULL AND m.role = 'user' ORDER BY m.created_at DESC LIMIT 6", [user.id]),
+      ]);
 
       let journeyTitle: string | null = null;
       let nextNode: StudentAiProfile['current_journey']['next_node'] = null;
       const reviewNodes: StudentAiProfile['current_journey']['review_nodes'] = [];
-      for (const j of await activeJourneys(q, user.id)) {
+      for (const { j, nodes } of journeys) {
         if (!journeyTitle) journeyTitle = j.title;
-        const nodes = await nodesWithState(q, user.id, j.journey_id);
         if (!nextNode) {
           const open = nodes.find((n) => n.state === 'available');
           if (open) nextNode = { journey_id: j.journey_id, journey_title: j.title, node_id: open.id, title: open.title, kind: open.kind };
@@ -319,21 +338,8 @@ export class AnalyticsService {
       }
       reviewNodes.sort((a, b) => a.best_percent - b.best_percent);
 
-      const recentWrong = await q<{ question_id: number; prompt: string; difficulty: number; wrong_count: number; last_wrong_at: string; campaign_title: string | null }>(
-        `SELECT w.question_id::int AS question_id, qu.prompt, COALESCE(qu.difficulty, 1)::int AS difficulty, w.wrong_count::int AS wrong_count,
-                w.last_wrong_at::text AS last_wrong_at, cp.title AS campaign_title
-         FROM hk_wrong_questions w
-         JOIN hk_questions qu ON qu.id = w.question_id
-         LEFT JOIN hist_campaigns cp ON cp.id = qu.campaign_id
-         WHERE w.user_id = $1 AND w.cleared_at IS NULL
-         ORDER BY w.wrong_count DESC, w.last_wrong_at DESC LIMIT 10`, [user.id]);
-
-      const ai30d = num((await q<{ n: string }>(
-        "SELECT count(*) AS n FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id WHERE c.user_id = $1 AND m.role = 'user' AND m.created_at >= now() - interval '30 days'",
-        [user.id]))[0]?.n);
-      const recentChat = (await q<{ content: string }>(
-        "SELECT m.content FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id WHERE c.user_id = $1 AND c.deleted_at IS NULL AND m.role = 'user' ORDER BY m.created_at DESC LIMIT 6",
-        [user.id])).map((r) => r.content.slice(0, 140));
+      const ai30d = num(asked?.n);
+      const recentChat = chats.map((r) => r.content.slice(0, 140));
 
       const hasActivity = stat.answered > 0 || stat.attempts > 0 || stat.nodes_done > 0 || recentWrong.length > 0 || recentChat.length > 0;
       return {
@@ -356,8 +362,7 @@ export class AnalyticsService {
 
   // ---------------------------------------------------------------------- GV.068: báo cáo theo chủ đề của lớp
   async classTopics(user: UserRow, classId: number, period: Period = {}) {
-    const info = await this.assertClass(user, classId);
-    const s = await this.reco.settings();
+    const [info, s] = await Promise.all([this.assertClass(user, classId), this.reco.settings()]);
     return this.db.tx(async (q) => {
       const ids = (await this.studentsOf(q, classId)).map((p) => p.id);
       const topics = await topicStats(q, ids, { weakThreshold: s.weak_threshold, minAnswers: s.min_answers * Math.max(1, Math.min(3, ids.length)), since: startOf(period.from) });
@@ -367,27 +372,25 @@ export class AnalyticsService {
 
   // ---------------------------------------------------------------------- GV.069: học sinh cần hỗ trợ (theo quy tắc, không gọi mô hình)
   async support(user: UserRow, classId: number) {
-    const info = await this.assertClass(user, classId);
-    const s = await this.reco.settings();
+    const [info, s] = await Promise.all([this.assertClass(user, classId), this.reco.settings()]);
     return this.db.tx(async (q) => {
       const people = await this.studentsOf(q, classId);
       const stats = await this.statsOf(q, people);
       const meanProgress = avg(stats.filter((x) => x.progress !== null).map((x) => x.progress!)) ?? 0;
-      const flagged = [];
-      for (const st of stats) {
+      const flagged = (await Promise.all(stats.map(async (st) => {
         const idle = this.daysAgo(st.last_active_at);
         const reasons: string[] = [];
         if (idle === null) reasons.push('Chưa hoạt động lần nào');
         else if (idle >= 7) reasons.push(`Đã ${idle} ngày không học`);
         if (st.accuracy !== null && st.answered >= 5 && st.accuracy < s.weak_threshold) reasons.push(`Tỉ lệ đúng thấp (${st.accuracy}% trên ${st.answered} câu)`);
         if (st.progress !== null && meanProgress - st.progress >= 25) reasons.push(`Tiến độ ${st.progress}% thấp hơn trung bình lớp (${meanProgress}%) từ 25 điểm`);
-        if (!reasons.length) continue;
+        if (!reasons.length) return null;
         const weak = (await topicStats(q, [st.id], { weakThreshold: s.weak_threshold, minAnswers: s.min_answers })).filter((t) => t.level === 'weak').slice(0, 3);
-        flagged.push({
+        return {
           id: st.id, full_name: st.full_name, user_code: st.user_code, severity: reasons.length, reasons, progress: st.progress, accuracy: st.accuracy, last_active_at: st.last_active_at, weak_topics: weak.map((t) => ({ type: t.type, id: t.id, name: t.name, percent: t.percent })),
           suggestion: weak.length ? `Nhắc em ôn lại ${weak.map((t) => `“${t.name}”`).join(', ')} và gợi ý em dùng mục Luyện tập.` : idle === null || idle >= 7 ? 'Hỏi thăm em và nhắc em mở hành trình học hôm nay.' : 'Theo dõi thêm và động viên em hoàn thành các nút còn lại.',
-        });
-      }
+        };
+      }))).filter((x) => x !== null);
       return { class: info, students: stats.length, mean_progress: meanProgress, items: flagged.sort((a, b) => b.severity - a.severity || a.full_name.localeCompare(b.full_name, 'vi')), note: 'Danh sách do hệ thống đề xuất theo quy tắc (không hoạt động, tỉ lệ đúng thấp, tiến độ chậm); giáo viên quyết định cách hỗ trợ.' };
     });
   }

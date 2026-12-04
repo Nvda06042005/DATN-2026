@@ -139,9 +139,9 @@ export class ShareService {
           `SELECT n.position, n.kind, n.title, n.objective, n.reward_points, n.pass_percent FROM hk_nodes n WHERE n.journey_id = $1 ORDER BY n.position`, [s.entity_id]);
         content = journey ? { ...journey, nodes } : null;
       }
-      const requester = s.requested_by ? (await q<{ full_name: string }>('SELECT full_name FROM app_users WHERE id = $1', [s.requested_by]))[0]?.full_name ?? null : null;
-      const reviewer = s.reviewed_by ? (await q<{ full_name: string }>('SELECT full_name FROM app_users WHERE id = $1', [s.reviewed_by]))[0]?.full_name ?? null : null;
-      const title = (await q<{ title: string }>(`SELECT ${TITLE[s.entity]} AS title FROM ${TABLE[s.entity]} t WHERE t.id = $1`, [s.entity_id]))[0]?.title ?? '(đã xóa)';
+      const nameOf = async (id: number | null): Promise<string | null> => (id ? (await q<{ full_name: string }>('SELECT full_name FROM app_users WHERE id = $1', [id]))[0]?.full_name ?? null : null);
+      const [requester, reviewer, [titled]] = await Promise.all([nameOf(s.requested_by), nameOf(s.reviewed_by), q<{ title: string }>(`SELECT ${TITLE[s.entity]} AS title FROM ${TABLE[s.entity]} t WHERE t.id = $1`, [s.entity_id])]);
+      const title = titled?.title ?? '(đã xóa)';
       return { ...s, requester, reviewer, title, entity_label: LABEL[s.entity], content, can_review: this.canReview(user, s) };
     });
   }

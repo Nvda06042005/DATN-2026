@@ -14,9 +14,8 @@ const root = (method: string, path: string, body?: unknown) => call(s.base, meth
 const l2 = (method: string, path: string, body?: unknown) => call(s.base, method, path, body, L2.token);
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const clearCaches = async () => {
-  const sys = s.moduleRef.get((await import('../src/platform/system.service')).SystemService) as any;
-  sys.cache = null; sys.flagCache = null;
-  (s.moduleRef.get((await import('../src/platform/rbac.service')).RbacService) as any).cache = null;
+  s.moduleRef.get((await import('../src/platform/system.service')).SystemService).invalidate();
+  s.moduleRef.get((await import('../src/platform/rbac.service')).RbacService).invalidate();
   const { limiter } = await import('../src/platform/request-context');
   (limiter as any).windows.clear();
 };

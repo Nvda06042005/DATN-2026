@@ -85,14 +85,16 @@ export class QuizService {
   async get(user: UserRow, id: number) {
     return this.db.tx(async (q) => {
       const row = await this.load(q, user, id);
-      const items = await q(
-        `SELECT qq.question_id, qq.position, qq.points, qq.seconds, qq.score_mode, t.qtype, t.prompt, t.difficulty, t.cognitive_level, t.scope, t.campaign_id, c.title AS campaign_title
-         FROM hk_quiz_questions qq JOIN hk_questions t ON t.id = qq.question_id LEFT JOIN hist_campaigns c ON c.id = t.campaign_id WHERE qq.quiz_id = $1 ORDER BY qq.position`, [id]);
-      const owner = row.owner_id ? (await q<{ full_name: string }>('SELECT full_name FROM app_users WHERE id = $1', [row.owner_id]))[0]?.full_name ?? null : null;
-      const shares = await q<{ target: string; status: string; review_note: string | null }>("SELECT target, status, review_note FROM hk_shares WHERE entity = 'quiz' AND entity_id = $1", [id]);
-      const lock = await this.lockReason(q, id);
+      const [items, [owner], shares, lock] = await Promise.all([
+        q(
+          `SELECT qq.question_id, qq.position, qq.points, qq.seconds, qq.score_mode, t.qtype, t.prompt, t.difficulty, t.cognitive_level, t.scope, t.campaign_id, c.title AS campaign_title
+           FROM hk_quiz_questions qq JOIN hk_questions t ON t.id = qq.question_id LEFT JOIN hist_campaigns c ON c.id = t.campaign_id WHERE qq.quiz_id = $1 ORDER BY qq.position`, [id]),
+        row.owner_id ? q<{ full_name: string }>('SELECT full_name FROM app_users WHERE id = $1', [row.owner_id]) : [],
+        q<{ target: string; status: string; review_note: string | null }>("SELECT target, status, review_note FROM hk_shares WHERE entity = 'quiz' AND entity_id = $1", [id]),
+        this.lockReason(q, id),
+      ]);
       return {
-        ...row, owner_name: owner, can_edit: canEdit(user, row), locked: Boolean(lock), lock_reason: lock, shares,
+        ...row, owner_name: owner?.full_name ?? null, can_edit: canEdit(user, row), locked: Boolean(lock), lock_reason: lock, shares,
         items: (items as Array<Record<string, unknown> & { qtype: QType; cognitive_level: number }>).map((i) => ({ ...i, qtype_label: QTYPE_LABEL[i.qtype], level_label: LEVEL_LABEL[i.cognitive_level] })),
       };
     });

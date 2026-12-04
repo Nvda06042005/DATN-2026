@@ -198,13 +198,12 @@ export class ClassroomService {
     }
     return this.db.tx(async (q) => {
       const cls = await this.mine(q, user, id);
-      const teachers = await q('SELECT u.id, u.full_name FROM app_current_class_teachers t JOIN app_users u ON u.id = t.teacher_id WHERE t.class_id = $1 ORDER BY u.full_name', [id]);
-      const students = (await this.studentIds(q, id)).length;
-      return {
-        ...cls, own: cls.created_by === user.id, teachers, students, journeys: await this.journeysOf(q, id, students), settings: await this.settingsOf(q, id),
-        pending_leaves: Number((await q<{ n: string }>("SELECT count(*) AS n FROM hk_leave_requests WHERE class_id = $1 AND status = 'pending'", [id]))[0].n),
-        pending_skills: Number((await q<{ n: string }>("SELECT count(*) AS n FROM hk_skill_uses WHERE class_id = $1 AND status = 'pending'", [id]))[0].n),
-      };
+      const pending = async (table: string): Promise<number> => Number((await q<{ n: string }>(`SELECT count(*) AS n FROM ${table} WHERE class_id = $1 AND status = 'pending'`, [id]))[0].n);
+      const [teachers, members, settings, pending_leaves, pending_skills] = await Promise.all([
+        q('SELECT u.id, u.full_name FROM app_current_class_teachers t JOIN app_users u ON u.id = t.teacher_id WHERE t.class_id = $1 ORDER BY u.full_name', [id]),
+        this.studentIds(q, id), this.settingsOf(q, id), pending('hk_leave_requests'), pending('hk_skill_uses'),
+      ]);
+      return { ...cls, own: cls.created_by === user.id, teachers, students: members.length, journeys: await this.journeysOf(q, id, members.length), settings, pending_leaves, pending_skills };
     });
   }
 
@@ -771,21 +770,24 @@ export class ClassroomService {
   async myClassDetail(user: UserRow, classId: number) {
     return this.db.tx(async (q) => {
       const cls = await this.studentClass(q, user, classId);
-      const info = (await q<Record<string, any>>('SELECT c.id, c.name, c.grade, c.school_year, c.description, c.cover_url FROM app_classes c WHERE c.id = $1', [classId]))[0];
-      const teachers = await q('SELECT u.id, u.full_name FROM app_current_class_teachers t JOIN app_users u ON u.id = t.teacher_id WHERE t.class_id = $1 ORDER BY u.full_name', [classId]);
-      const members = await q<Record<string, any>>(
+      const [[info], teachers, members, settings, announcements, [leave], goals] = await Promise.all([
+        q<Record<string, any>>('SELECT c.id, c.name, c.grade, c.school_year, c.description, c.cover_url FROM app_classes c WHERE c.id = $1', [classId]),
+        q('SELECT u.id, u.full_name FROM app_current_class_teachers t JOIN app_users u ON u.id = t.teacher_id WHERE t.class_id = $1 ORDER BY u.full_name', [classId]),
+        q<Record<string, any>>(
         `SELECT u.id, COALESCE(NULLIF(u.nickname, ''), u.full_name) AS name, COALESCE(p.level, 1) AS level, cc.name AS character_name, cc.icon AS character_icon, cc.color AS character_color, t.id AS team_id, t.name AS team_name, (u.id = $2) AS me
          FROM app_class_members m JOIN app_users u ON u.id = m.user_id AND u.role = 'student' LEFT JOIN hk_players p ON p.user_id = u.id LEFT JOIN hk_character_classes cc ON cc.id = p.class_id
-         LEFT JOIN hk_team_members tm ON tm.class_id = m.class_id AND tm.user_id = u.id LEFT JOIN hk_teams t ON t.id = tm.team_id WHERE m.class_id = $1 ORDER BY name`, [classId, user.id]);
+         LEFT JOIN hk_team_members tm ON tm.class_id = m.class_id AND tm.user_id = u.id LEFT JOIN hk_teams t ON t.id = tm.team_id WHERE m.class_id = $1 ORDER BY name`, [classId, user.id]),
+        this.settingsOf(q, classId),
+        q(`SELECT id, title, body, created_at FROM app_notifications WHERE class_id = $1 AND kind = 'announce' AND user_id = $2 ORDER BY created_at DESC LIMIT 10`, [classId, user.id]),
+        q<{ status: string }>("SELECT status FROM hk_leave_requests WHERE class_id = $1 AND user_id = $2 AND status = 'pending'", [classId, user.id]),
+        this.goalsOf(q, classId),
+      ]);
       const mine = members.find((m) => m.me);
-      const settings = await this.settingsOf(q, classId);
-      const journeys = await this.journeysOf(q, classId, members.length);
-      const announcements = await q(`SELECT id, title, body, created_at FROM app_notifications WHERE class_id = $1 AND kind = 'announce' AND user_id = $2 ORDER BY created_at DESC LIMIT 10`, [classId, user.id]);
-      const leave = (await q<{ status: string }>("SELECT status FROM hk_leave_requests WHERE class_id = $1 AND user_id = $2 AND status = 'pending'", [classId, user.id]))[0];
+      const [journeys, team] = await Promise.all([this.journeysOf(q, classId, members.length), mine?.team_id ? this.myTeam(q, classId, mine.team_id, settings.team_goal_per_member) : null]);
       return {
         ...info, name: cls.name, teachers, members, journeys: journeys.filter((j) => j.state !== 'ended').map((j) => ({ journey_id: j.journey_id, title: j.title, campaign_title: j.campaign_title, state: j.state, starts_at: j.starts_at, ends_at: j.ends_at, percent: j.percent })),
-        team: mine?.team_id ? await this.myTeam(q, classId, mine.team_id, settings.team_goal_per_member) : null, leaderboard_enabled: settings.leaderboard_enabled, skill_approval: settings.skill_approval,
-        goals: (await this.goalsOf(q, classId)).slice(0, 3), announcements, leave_pending: Boolean(leave),
+        team, leaderboard_enabled: settings.leaderboard_enabled, skill_approval: settings.skill_approval,
+        goals: goals.slice(0, 3), announcements, leave_pending: Boolean(leave),
       };
     });
   }

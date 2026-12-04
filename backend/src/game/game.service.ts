@@ -588,20 +588,20 @@ export class GameService {
 
   async shop(user: UserRow) {
     return this.db.tx(async (q) => {
-      const p = await this.fresh(q, user);
-      const items = await q<ItemRow>('SELECT * FROM hk_shop_items WHERE is_active ORDER BY kind, sort_order, id');
-      const inv = new Map((await q<{ item_id: number; qty: number }>('SELECT item_id, qty FROM hk_inventory WHERE user_id = $1', [user.id])).map((r) => [r.item_id, r.qty]));
+      const [p, items, stock] = await Promise.all([
+        this.fresh(q, user), q<ItemRow>('SELECT * FROM hk_shop_items WHERE is_active ORDER BY kind, sort_order, id'), q<{ item_id: number; qty: number }>('SELECT item_id, qty FROM hk_inventory WHERE user_id = $1', [user.id]),
+      ]);
+      const inv = new Map(stock.map((r) => [r.item_id, r.qty]));
       const appearance = await this.appearance(q, p);
-      const out = [];
-      for (const it of items) {
+      const out = items.map((it) => {
         const cosmetic = ['outfit', 'weapon', 'banner'].includes(it.kind);
-        const owned = cosmetic ? await this.ownsItem(q, user.id, it, p.level) : false;
-        out.push({
+        const owned = cosmetic && (it.price === 0 ? p.level >= it.min_level : (inv.get(it.id) ?? 0) > 0); // cùng luật với ownsItem, kho đã đọc sẵn một lần
+        return {
           ...it, owned, qty: cosmetic ? undefined : it.kind === 'hint' ? (inv.get(it.id) ?? 0) : it.kind === 'streak_freeze' ? p.freezes : undefined,
           equipped: cosmetic && (appearance as Record<string, any>)[it.kind]?.id === it.id, locked: p.level < it.min_level,
           free_unlock: cosmetic && it.price === 0 && it.min_level > 1,
-        });
-      }
+        };
+      });
       return { gold: p.gold, level: p.level, freezes: p.freezes, items: out };
     });
   }

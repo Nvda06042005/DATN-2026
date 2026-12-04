@@ -42,16 +42,19 @@ export class PolicyInterceptor implements NestInterceptor {
         const aiWait = limiter.hit(`ai:${user.id}`, s.rate_ai_per_min ?? DEFAULT_RATE.ai());
         if (aiWait > 0) this.tooMany(http.getResponse(), aiWait, 'Bạn hỏi AI quá nhanh');
       }
-      for (const r of FLAG_ROUTES) if (r.re.test(path) && !(await this.system.isOn(r.flag))) throw new ForbiddenException(`${r.what} đang được quản trị viên tạm tắt`);
+      const flags = FLAG_ROUTES.filter((r) => r.re.test(path)), rules = FEATURE_ROUTES.filter((r) => r.re.test(path) && (!r.method || r.method === req.method));
+      const trial = user.role === 'student' && (GAMIFICATION_ROUTES.test(path) || AI_ROUTES.test(path));
+      const [on, allowed, features, ai] = await Promise.all([
+        Promise.all(flags.map((r) => this.system.isOn(r.flag))), Promise.all(rules.map((r) => this.rbac.can(user.role, r.key))),
+        trial ? this.research.featuresOf(user) : null, /^\/api\/ai\/(?!admin\/)/.test(path) && user.school_id ? this.system.aiAllowed(user.school_id) : true,
+      ]);
+      flags.forEach((r, i) => { if (!on[i]) throw new ForbiddenException(`${r.what} đang được quản trị viên tạm tắt`); });
       if (req.method === 'POST' && path === '/api/ai/ask' && req.body?.mode === 'roleplay' && !(await this.system.isOn('roleplay'))) throw new ForbiddenException('Trò chuyện nhập vai đang được quản trị viên tạm tắt');
-      for (const r of FEATURE_ROUTES) {
-        if (r.re.test(path) && (!r.method || r.method === req.method) && !(await this.rbac.can(user.role, r.key))) throw new ForbiddenException(r.message);
-      }
-      if (user.role === 'student' && (GAMIFICATION_ROUTES.test(path) || AI_ROUTES.test(path))) {
-        const features = await this.research.featuresOf(user);
+      rules.forEach((r, i) => { if (!allowed[i]) throw new ForbiddenException(r.message); });
+      if (features) {
         if ((!features.gamification && GAMIFICATION_ROUTES.test(path)) || (!features.ai && AI_ROUTES.test(path))) throw new ForbiddenException('Tính năng này không có trong chương trình thử nghiệm của lớp bạn');
       }
-      if (/^\/api\/ai\/(?!admin\/)/.test(path) && user.school_id && !(await this.system.aiAllowed(user.school_id))) throw new ForbiddenException('AI Tutor đang tạm tắt cho trường của bạn');
+      if (!ai) throw new ForbiddenException('AI Tutor đang tạm tắt cho trường của bạn');
     }).pipe(mergeMap(() => next.handle()));
   }
 

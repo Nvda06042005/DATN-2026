@@ -113,14 +113,16 @@ export class QuestionService {
   }
 
   private async view(q: Q, user: UserRow, row: QuestionRow) {
-    const links = await q<LinkInput>('SELECT ref_type, ref_id FROM hk_question_links WHERE question_id = $1 ORDER BY ref_type, ref_id', [row.id]);
-    const usage = await this.usage(q, row.id);
-    const shares = await q<{ target: string; status: string; review_note: string | null }>(
-      "SELECT target, status, review_note FROM hk_shares WHERE entity = 'question' AND entity_id = $1", [row.id]);
-    const owner = row.owner_id ? (await q<{ full_name: string }>('SELECT full_name FROM app_users WHERE id = $1', [row.owner_id]))[0]?.full_name ?? null : null;
+    const [links, usage, shares, [owner], stats] = await Promise.all([
+      q<LinkInput>('SELECT ref_type, ref_id FROM hk_question_links WHERE question_id = $1 ORDER BY ref_type, ref_id', [row.id]).then((list) => linkLabels(q, list)),
+      this.usage(q, row.id),
+      q<{ target: string; status: string; review_note: string | null }>("SELECT target, status, review_note FROM hk_shares WHERE entity = 'question' AND entity_id = $1", [row.id]),
+      row.owner_id ? q<{ full_name: string }>('SELECT full_name FROM app_users WHERE id = $1', [row.owner_id]) : [],
+      this.stats(q, row),
+    ]);
     return {
-      ...row, qtype_label: QTYPE_LABEL[row.qtype], level_label: LEVEL_LABEL[row.cognitive_level], owner_name: owner, can_edit: canEdit(user, row),
-      links: await linkLabels(q, links), used_in: usage.quizzes, used_in_lessons: usage.lessons, answered: usage.answers, shares, stats: await this.stats(q, row),
+      ...row, qtype_label: QTYPE_LABEL[row.qtype], level_label: LEVEL_LABEL[row.cognitive_level], owner_name: owner?.full_name ?? null, can_edit: canEdit(user, row),
+      links, used_in: usage.quizzes, used_in_lessons: usage.lessons, answered: usage.answers, shares, stats,
     };
   }
 
@@ -155,14 +157,15 @@ export class QuestionService {
   }
 
   private async usage(q: Q, id: number) {
-    const quizzes = await q<{ id: number; title: string }>('SELECT z.id, z.title FROM hk_quiz_questions qq JOIN hk_quizzes z ON z.id = qq.quiz_id WHERE qq.question_id = $1 ORDER BY z.title', [id]);
-    const lessons = Number((await q<{ n: string }>('SELECT count(*) AS n FROM hk_lesson_checks WHERE question_id = $1', [id]))[0].n);
-    const answers = Number((await q<{ n: string }>('SELECT count(*) AS n FROM hk_attempt_answers WHERE question_id = $1', [id]))[0].n);
-    return { quizzes, lessons, answers };
+    const [quizzes, [lessons], [answers]] = await Promise.all([
+      q<{ id: number; title: string }>('SELECT z.id, z.title FROM hk_quiz_questions qq JOIN hk_quizzes z ON z.id = qq.quiz_id WHERE qq.question_id = $1 ORDER BY z.title', [id]),
+      q<{ n: string }>('SELECT count(*) AS n FROM hk_lesson_checks WHERE question_id = $1', [id]), q<{ n: string }>('SELECT count(*) AS n FROM hk_attempt_answers WHERE question_id = $1', [id]),
+    ]);
+    return { quizzes, lessons: Number(lessons.n), answers: Number(answers.n) };
   }
 
   async versions(user: UserRow, id: number) {
-    await this.get(user, id);
+    await this.db.tx((q) => this.load(q, user, id)); // chỉ kiểm tra quyền xem
     return this.db.query(
       `SELECT v.version_no, v.snapshot, v.created_at, u.full_name AS changed_by_name FROM hk_question_versions v LEFT JOIN app_users u ON u.id = v.changed_by
        WHERE v.question_id = $1 ORDER BY v.version_no DESC`, [id]);

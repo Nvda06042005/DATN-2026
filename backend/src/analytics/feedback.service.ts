@@ -44,7 +44,7 @@ export class FeedbackService {
     const to = [...new Set((body.to ?? []).map(String))];
     // "Email phụ huynh" đã bỏ hẳn (13/11/2026, migration 062): thư nhận xét chỉ gửi cho học sinh
     if (!to.length || to.some((t) => t !== 'student')) throw new BadRequestException('Thư nhận xét chỉ gửi cho học sinh (student)');
-    await this.analytics.studentProfile(user, studentId); // kiểm tra quyền xem học sinh này
+    await this.analytics.assertStudentAccess(user, studentId);
     const st = (await this.db.query<{ id: number; full_name: string; email: string | null; school_id: number | null }>('SELECT id, full_name, email, school_id FROM app_users WHERE id = $1', [studentId]))[0];
     const targets = [{ kind: 'student' as const, email: st.email?.trim() ?? '' }];
     for (const t of targets) if (!EMAIL.test(t.email)) throw new BadRequestException('Học sinh chưa có email trong hồ sơ');
@@ -60,7 +60,7 @@ export class FeedbackService {
   }
 
   async history(user: UserRow, studentId: number) {
-    await this.analytics.studentProfile(user, studentId);
+    await this.analytics.assertStudentAccess(user, studentId);
     return this.db.query('SELECT f.id::int AS id, f.recipient, f.subject, f.created_at, u.full_name AS teacher FROM hk_feedback_mails f LEFT JOIN app_users u ON u.id = f.teacher_id WHERE f.student_id = $1 ORDER BY f.id DESC LIMIT 20', [studentId]);
   }
 }

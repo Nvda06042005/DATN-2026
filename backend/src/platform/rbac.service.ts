@@ -5,6 +5,7 @@
  * quyền của chính vai trò quản trị tổng để không tự khóa mình. Cấp 2 chỉ được xem.
  */
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Kept } from './kept';
 import { DatabaseService, UserRow } from '../database/database.service';
 import { assertSystemAdmin } from './system.service';
 
@@ -24,20 +25,15 @@ export const FEATURE_ROUTES: Array<{ key: string; method?: string; re: RegExp; m
 
 @Injectable()
 export class RbacService {
-  private cache: { at: number; map: Map<string, boolean> } | null = null;
+  private readonly map = new Kept<Map<string, boolean>>(async () => {
+    const rows = await this.db.query<{ feature_key: string; role: string; allowed: boolean }>('SELECT feature_key, role, allowed FROM hk_permissions');
+    return new Map(rows.map((r) => [`${r.feature_key}:${r.role}`, r.allowed]));
+  });
 
   constructor(private readonly db: DatabaseService) {}
 
-  private async map(): Promise<Map<string, boolean>> {
-    if (this.cache && Date.now() - this.cache.at < 5000) return this.cache.map;
-    const rows = await this.db.query<{ feature_key: string; role: string; allowed: boolean }>('SELECT feature_key, role, allowed FROM hk_permissions');
-    const map = new Map(rows.map((r) => [`${r.feature_key}:${r.role}`, r.allowed]));
-    this.cache = { at: Date.now(), map };
-    return map;
-  }
-
   /** Chưa có dòng nào thì cho phép (không khóa nhầm khi bảng chưa sẵn sàng) */
-  async can(role: string, key: string): Promise<boolean> { return (await this.map()).get(`${key}:${role}`) ?? true; }
+  async can(role: string, key: string): Promise<boolean> { return (await this.map.get()).get(`${key}:${role}`) ?? true; }
 
   async matrix() {
     const features = await this.db.query<{ key: string; position: number; label: string; note: string | null; enforced: boolean }>('SELECT key, position, label, note, enforced FROM hk_permission_features ORDER BY position');
@@ -70,9 +66,9 @@ export class RbacService {
         await q('UPDATE hk_permissions SET allowed = $3, updated_by = $4, updated_at = now() WHERE feature_key = $1 AND role = $2', [raw.feature_key, raw.role, raw.allowed, user.id]);
       }
     });
-    this.cache = null;
+    this.map.clear();
     return this.matrix();
   }
 
-  invalidate(): void { this.cache = null; }
+  invalidate(): void { this.map.clear(); }
 }

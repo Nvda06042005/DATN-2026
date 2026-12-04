@@ -141,6 +141,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     next.catch(() => memo.delete(key));
     return next;
   }
+  forget(key: string): void { this.workspace.getStore()?.memo?.delete(key); }
   /** Tác vụ hẹn giờ giữ đúng trường, nhưng không giữ kết nối giao dịch đã đóng. */
   detachedWorkspace<T>(run: () => Promise<T>): () => Promise<T> {
     const ctx = this.workspace.getStore();

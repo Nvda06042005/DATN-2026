@@ -5,6 +5,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { MailService } from '../admin/mail.service';
 import { config } from '../config';
+import { Kept } from './kept';
 import { DatabaseService, Q, UserRow } from '../database/database.service';
 import { DEFAULT_TEMPLATES, checkTemplate, TEMPLATE_KEYS, TemplateKey } from './templates';
 import { DEFAULT_RATE } from './request-context';
@@ -26,22 +27,17 @@ export function assertSystemAdmin(user: UserRow): void {
 
 @Injectable()
 export class SystemService {
-  private cache: { at: number; value: SystemSettings } | null = null;
-  private flagCache: { at: number; value: Map<string, boolean> } | null = null;
+  private readonly stored = new Kept<SystemSettings>(async () => (await this.db.query<SystemSettings>(`SELECT ${COLS} FROM hk_system_settings WHERE id = 1`))[0]);
+  private readonly flagMap = new Kept<Map<string, boolean>>(async () => new Map((await this.db.query<{ key: string; enabled: boolean }>('SELECT key, enabled FROM hk_feature_flags')).map((r) => [r.key, r.enabled])));
 
   constructor(private readonly db: DatabaseService, private readonly mail: MailService) {}
 
   // ---------------------------------------------------------------------- cấu hình chung (HK.AD.065)
-  private async storedSettings(): Promise<SystemSettings> {
-    if (this.cache && Date.now() - this.cache.at < 5000) return this.cache.value;
-    const value = (await this.db.query<SystemSettings>(`SELECT ${COLS} FROM hk_system_settings WHERE id = 1`))[0];
-    this.cache = { at: Date.now(), value };
-    return value;
-  }
+  invalidate(): void { this.stored.clear(); this.flagMap.clear(); }
 
   /** Cấu hình vận hành có hiệu lực: tự nhận từ triển khai khi chưa có giá trị ghi đè. */
   async settings(): Promise<SystemSettings> {
-    const value = await this.storedSettings();
+    const value = await this.stored.get();
     return {
       ...value,
       mail_from: value.mail_from?.trim() || config.mailFrom,
@@ -60,7 +56,7 @@ export class SystemService {
   async updateSettings(user: UserRow, body: Record<string, unknown>): Promise<SystemSettings> {
     assertSystemAdmin(user);
     // Giữ giá trị trống trong lưu trữ để tiếp tục nhận cấu hình triển khai khi nó thay đổi.
-    const cur = await this.storedSettings();
+    const cur = await this.stored.get();
     const has = (k: string): boolean => Object.prototype.hasOwnProperty.call(body, k);
     const text = (k: string, min: number, max: number, label: string, cur_: string): string => {
       if (!has(k)) return cur_;
@@ -107,21 +103,14 @@ export class SystemService {
       `UPDATE hk_system_settings SET system_name = $1, logo_url = $2, mail_from = $3, timezone = $4, rate_ip_per_min = $5, rate_user_per_min = $6, rate_ai_per_min = $7,
               backup_enabled = $8, backup_hour = $9, backup_keep = $10, updated_by = $11, updated_at = now() WHERE id = 1`,
       [next.system_name, next.logo_url, next.mail_from, next.timezone, next.rate_ip_per_min, next.rate_user_per_min, next.rate_ai_per_min, next.backup_enabled, next.backup_hour, next.backup_keep, user.id]);
-    this.cache = null;
+    this.stored.clear();
     this.mail.invalidateTemplates();
     return this.settings();
   }
 
   // ---------------------------------------------------------------------- cờ tính năng (HK.AD.071)
-  private async flagMap(): Promise<Map<string, boolean>> {
-    if (this.flagCache && Date.now() - this.flagCache.at < 5000) return this.flagCache.value;
-    const value = new Map((await this.db.query<{ key: string; enabled: boolean }>('SELECT key, enabled FROM hk_feature_flags')).map((r) => [r.key, r.enabled]));
-    this.flagCache = { at: Date.now(), value };
-    return value;
-  }
-
   /** Cờ chưa khai báo coi như bật (không vô tình tắt tính năng) */
-  async isOn(key: string): Promise<boolean> { return (await this.flagMap()).get(key) ?? true; }
+  async isOn(key: string): Promise<boolean> { return (await this.flagMap.get()).get(key) ?? true; }
 
   async assertOn(key: string, what = 'Tính năng này'): Promise<void> {
     if (!(await this.isOn(key))) throw new ForbiddenException(`${what} đang được quản trị viên tạm tắt`);
@@ -134,7 +123,7 @@ export class SystemService {
     if (typeof enabled !== 'boolean') throw new BadRequestException('Giá trị bật / tắt không hợp lệ');
     const row = await this.db.query('UPDATE hk_feature_flags SET enabled = $2, updated_by = $3, updated_at = now() WHERE key = $1 RETURNING key, label, description, enabled, updated_at', [key, enabled, user.id]);
     if (!row.length) throw new NotFoundException('Không có tính năng này');
-    this.flagCache = null;
+    this.flagMap.clear();
     return row[0];
   }
 
