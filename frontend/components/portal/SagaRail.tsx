@@ -2,24 +2,23 @@
  * Cột bên phải của trang Chiến dịch (17/11/2026, bố cục theo kiểu Duolingo, giữ giao diện sáng của dự án):
  *  - dải chỉ số (chuỗi ngày, vàng, điểm kinh nghiệm, chặng), thẻ chiến binh (khung ảnh đại diện + danh hiệu từ hòm báu, Kho trang phục) và thẻ cấp độ;
  *  - Giải đấu tuần: hạng của em, khoảng cách tới vùng lên hạng / xuống hạng; "Xem bảng" mở bảng xếp hạng nhóm (huy hiệu các hạng, vùng lên / xuống hạng);
- *  - Nhiệm vụ hằng ngày: mỗi nhiệm vụ một thanh tiến độ "x / y" và hòm báu (mở khi xong); "Xem tất cả" mở nhiệm vụ tháng, ngày, tuần;
- *  - Ôn tập nhanh và Kỳ thi.
+ *  - Nhiệm vụ hằng ngày: mỗi nhiệm vụ một thanh tiến độ "x / y" và phần thưởng; "Xem tất cả" mở trang Nhiệm vụ;
+ *  - Thách đấu. Ở Bảng điều khiển (`lead`), cột này xếp quanh khối tiến độ để hai bên cao bằng nhau.
  * Số liệu lấy từ máy chủ (/api/saga/home, /api/game/league, /api/game/quests); phần thưởng nhiệm vụ do máy chủ trao khi hoàn thành.
  * Không dùng hình ảnh / nhân vật của Duolingo: biểu tượng lucide, hòm báu và huy hiệu vẽ bằng SVG.
  */
 import React from 'react';
-import { Image, Platform, View, type ImageSourcePropType } from 'react-native';
+import { Image, Platform, Pressable, View, type ImageSourcePropType } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { Check, ChevronDown, ChevronUp, ClipboardCheck, Clock, Lock, RotateCcw, Shirt, User } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronUp, Lock, Shirt, Swords, User } from 'lucide-react-native';
 import * as game from '@/api/gameApi';
-import { Mascot } from '@/components/art';
 import type { Session } from '@/components/auth';
 import { HALL_ART } from '@/components/portal/HallMedia';
-import { BlockTitle, Meter, num, useLoad, type SagaNav } from '@/components/portal/SagaKit';
+import { Meter, num, useLoad, type SagaNav } from '@/components/portal/SagaKit';
 import { AVATAR_ART, QUEST_3D_ICON, STAT_3D_ICON } from '@/components/portal/StudentPackMedia';
 import { Avatar, Btn, Card, Sheet, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
-import type { GameQuest, GameQuests, LeagueView } from '@/types/gamification';
+import type { GameQuest, GameQuests, LeagueView, StreakCalendar } from '@/types/gamification';
 import type { SagaLook } from '@/types/saga';
 import { FramedAvatar, TitleBadge, WardrobeSheet } from '@/components/portal/SagaLook';
 import { STUDENT as S } from '@/components/portal/StudentDesign';
@@ -77,110 +76,71 @@ const TierBadge: React.FC<{ index: number; size?: number; locked?: boolean; curr
   );
 };
 
-// ---------------------------------------------------------------------- tiện ích thời gian (giờ Việt Nam)
-const VN = 7 * 3600_000;
+// ---------------------------------------------------------------------- nhiệm vụ, chuỗi ngày học (dùng chung với trang Nhiệm vụ và Hồ sơ)
 const daysUntil = (iso: string): number => Math.max(1, Math.ceil((Date.parse(iso) - Date.now()) / 86400_000));
-const parseResetMs = (iso?: string, fallbackDay?: string, fallbackTime = '00:00:00'): number => {
-  if (iso) {
-    const parsed = Date.parse(iso);
-    if (!Number.isNaN(parsed)) return parsed;
-  }
-  return fallbackDay ? Date.parse(`${fallbackDay}T${fallbackTime}+07:00`) : Date.now() + 3600_000;
-};
-const formatCountdown = (targetMs: number, nowMs: number): string => {
-  const diffMin = Math.max(1, Math.ceil((targetMs - nowMs) / 60_000));
-  const days = Math.floor(diffMin / (24 * 60));
-  const hours = Math.floor((diffMin % (24 * 60)) / 60);
-  const mins = diffMin % 60;
-  if (days > 0) return hours > 0 ? `${days} NGÀY ${hours} GIỜ` : `${days} NGÀY`;
-  if (hours > 0) return mins > 0 ? `${hours} GIỜ ${mins} PHÚT` : `${hours} GIỜ`;
-  return `${mins} PHÚT`;
-};
-const vnNow = (): Date => new Date(Date.now() + VN);
+/** Thời gian còn lại, ngắn gọn: "còn 2 ngày", "còn 5 giờ", "còn 12 phút" */
+const timeLeft = (ms: number): string => (ms >= 86400_000 ? `còn ${Math.floor(ms / 86400_000)} ngày` : ms >= 3600_000 ? `còn ${Math.floor(ms / 3600_000)} giờ` : `còn ${Math.max(1, Math.ceil(ms / 60_000))} phút`);
 
-// ---------------------------------------------------------------------- nhiệm vụ
-/** Một nhiệm vụ: biểu tượng 3D, tên, thanh tiến độ có chữ "x / y" và hòm báu ở cuối (mở khi xong) */
-const QuestRow: React.FC<{ q: GameQuest; last?: boolean }> = ({ q, last }) => {
+/** Nhiệm vụ ngày và tuần; tới giờ làm mới (0 giờ hằng ngày, 18 giờ Chủ nhật) thì tự tải danh sách mới */
+export function useQuests(session: Session, nav: SagaNav) {
+  const [tick, setTick] = React.useState(0);
+  const [now, setNow] = React.useState(() => Date.now());
+  const quests = useLoad<GameQuests>(session, (t) => game.gameQuests(t), [nav.home?.hud.xp, tick]);
+  const r = quests.data?.resets;
+  const daily = r ? Date.parse(r.daily_at ?? `${r.daily}T00:00:00+07:00`) : null;
+  const weekly = r ? Date.parse(r.weekly_at ?? `${r.weekly}T18:00:00+07:00`) : null;
+  React.useEffect(() => {
+    if (!daily || !weekly) return undefined;
+    const id = setInterval(() => { setNow(Date.now()); if (Date.now() >= Math.min(daily, weekly)) setTick((n) => n + 1); }, 30_000);
+    return () => clearInterval(id);
+  }, [daily, weekly]);
+  return { ...quests, left: { daily: daily ? timeLeft(daily - now) : '', weekly: weekly ? timeLeft(weekly - now) : '' } };
+}
+
+/** Một nhiệm vụ trên một hàng: biểu tượng, tên, thanh tiến độ, phần thưởng; có `onPress` thì cả hàng bấm được để đi làm ngay */
+export const QuestRow: React.FC<{ q: GameQuest; last?: boolean; onPress?: () => void }> = ({ q, last, onPress }) => {
   const { c } = useTheme();
-  const icon3d = QUEST_3D_ICON[q.metric] ?? QUEST_3D_ICON.default;
   const done = Boolean(q.completed_at);
-  const value = q.target ? Math.min(1, q.progress / q.target) : 0;
+  const shown = Math.min(q.progress, q.target);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: last ? 0 : 1, borderBottomColor: c.adminLine }}
-      accessible accessibilityLabel={`${q.title}: ${Math.min(q.progress, q.target)} trên ${q.target}${done ? ', đã xong' : ''}. Thưởng ${q.reward_xp} điểm${q.reward_gold ? `, ${q.reward_gold} vàng` : ''}`}>
-      <Image
-        source={icon3d}
-        style={[
-          { width: 34, height: 34, flexShrink: 0 },
-          Platform.OS === 'web' ? ({ filter: 'drop-shadow(0 2px 3px rgba(45, 22, 5, 0.25))' } as object) : null,
-        ]}
-        resizeMode="contain"
-      />
-      <View style={{ flex: 1, gap: 6 }}>
-        <Txt f="bold" size={14} numberOfLines={2}>{q.title}</Txt>
+    <Pressable testID={`quest-row-${q.id}`} disabled={done || !onPress} onPress={onPress} accessible accessibilityRole={onPress && !done ? 'button' : undefined}
+      accessibilityLabel={`${q.title}: ${shown} trên ${q.target}${done ? ', đã xong' : ''}. Thưởng ${[q.reward_xp && `${q.reward_xp} điểm`, q.reward_gold && `${q.reward_gold} vàng`].filter(Boolean).join(', ')}`}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 62, paddingVertical: 8, borderBottomWidth: last ? 0 : 1, borderBottomColor: c.adminLine, opacity: pressed ? 0.7 : 1 })}>
+      <Image source={QUEST_3D_ICON[q.metric] ?? QUEST_3D_ICON.default} style={{ width: 36, height: 36, flexShrink: 0 }} resizeMode="contain" />
+      <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+        <Txt f="bold" size={14.5} color={done ? c.mocChu : c.muc} numberOfLines={2}>{q.title}</Txt>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <View style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: c.adminLine, overflow: 'hidden' }}>
-            <View style={{ height: '100%', width: `${Math.round(value * 100)}%`, backgroundColor: done ? S.teal : '#d09b28', borderRadius: 5 }} />
-          </View>
-          <Txt f="bold" size={12} color={c.muc2}>{Math.min(q.progress, q.target)}/{q.target}</Txt>
-          <ChestArt size={36} state={done ? 'opened' : 'locked'} />
+          <Meter value={q.target ? q.progress / q.target : 0} height={10} color={done ? S.teal : '#d09b28'} label={`${shown} trên ${q.target}`} style={{ flex: 1 }} />
+          <Txt f="bold" size={12.5} color={c.muc2}>{shown}/{q.target}</Txt>
         </View>
       </View>
-    </View>
+      <View style={{ alignItems: 'flex-end', minWidth: 62 }}>
+        {done ? <ChestArt size={38} state="opened" /> : (
+          <>
+            {q.reward_xp ? <Txt f="bold" size={12.5} color="#92400e">+{q.reward_xp} điểm</Txt> : null}
+            {q.reward_gold ? <Txt f="bold" size={12.5} color="#b45309">+{q.reward_gold} vàng</Txt> : null}
+          </>
+        )}
+      </View>
+    </Pressable>
   );
 };
 
-/** Bảng nhiệm vụ đầy đủ: nhiệm vụ tháng, nhiệm vụ hằng ngày (làm mới 24h lúc 00:00), nhiệm vụ tuần (làm mới Chủ nhật 18:00) */
-const QuestsSheet: React.FC<{ data: GameQuests; onClose: () => void }> = ({ data, onClose }) => {
-  const { c } = useTheme();
-  const [nowMs, setNowMs] = React.useState(() => Date.now());
-  React.useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => clearInterval(id);
-  }, []);
-  const now = vnNow();
-  const month = now.getUTCMonth() + 1;
-  const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), month, 0)).getUTCDate();
-  const monthLeft = daysInMonth - now.getUTCDate() + 1;
-  const monthly = data.monthly ?? { completed: 0, target: 20 };
-  const dailyResetMs = parseResetMs(data.resets.daily_at, data.resets.daily, '00:00:00');
-  const weeklyResetMs = parseResetMs(data.resets.weekly_at, data.resets.weekly, '18:00:00');
+const WEEKDAY = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+/** Bảy ngày gần nhất: ngày nào em có vào học thì được đánh dấu */
+export const StreakWeek: React.FC<{ days: StreakCalendar['days'] }> = ({ days }) => {
+  const week = days.slice(-7);
   return (
-    <Sheet open onClose={onClose} title="Nhiệm vụ" subtitle="Hoàn thành nhiệm vụ để nhận điểm kinh nghiệm và vàng" wide>
-      <View style={{ gap: 18 }} testID="quests-sheet">
-        <View style={{ borderRadius: 14, backgroundColor: c.son, padding: 16, gap: 10 }}>
-          <View style={{ alignSelf: 'flex-start', backgroundColor: '#ffffff', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 }}><Txt f="heavy" size={11} color={c.son}>THÁNG {month}</Txt></View>
-          <Txt f="bold" size={20} color="#ffffff">Nhiệm vụ tháng {month}</Txt>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Clock size={14} color="#ffffff" /><Txt f="bold" size={12} color="#ffffff">CÒN {monthLeft} NGÀY</Txt></View>
-          <View style={{ borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.28)', padding: 12, gap: 8 }}>
-            <Txt f="bold" size={14} color="#ffffff">Hoàn thành {monthly.target} nhiệm vụ</Txt>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={{ flex: 1, height: 16, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.3)', overflow: 'hidden', justifyContent: 'center' }}>
-                <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.round(Math.min(1, monthly.completed / Math.max(1, monthly.target)) * 100)}%`, backgroundColor: '#ffffff', borderRadius: 8 }} />
-                <Txt f="bold" size={10} center color={c.son}>{Math.min(monthly.completed, monthly.target)} / {monthly.target}</Txt>
-              </View>
-              <Mascot size={36} mood="happy" />
-            </View>
+    <View style={{ flexDirection: 'row', gap: 4 }} accessible accessibilityLabel={`Bảy ngày gần nhất em vào học ${week.filter((d) => d.counted).length} ngày`} testID="streak-week">
+      {week.map((d) => (
+        <View key={d.day} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+          <Txt f="heavy" size={12} color={d.today ? S.red : S.muted}>{WEEKDAY[new Date(`${d.day}T12:00:00Z`).getUTCDay()]}</Txt>
+          <View style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: d.counted ? '#ea580c' : 'transparent', borderWidth: d.counted ? 0 : 2, borderColor: d.today ? S.red : S.line }}>
+            {d.counted ? <Check size={17} color="#ffffff" strokeWidth={3} /> : null}
           </View>
         </View>
-        <View style={{ gap: 4 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-            <Txt f="bold" size={17}>Nhiệm vụ hằng ngày</Txt>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Clock size={14} color={c.vangChu} /><Txt f="bold" size={12} color={c.vangChu}>LÀM MỚI SAU {formatCountdown(dailyResetMs, nowMs)} (24H · 00:00)</Txt></View>
-          </View>
-          <Card flat pad={12} style={{ borderRadius: 12 }}>{data.daily.map((q, i) => <QuestRow key={q.id} q={q} last={i === data.daily.length - 1} />)}</Card>
-        </View>
-        {data.weekly.length ? (
-          <View style={{ gap: 4 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-              <Txt f="bold" size={17}>Nhiệm vụ tuần</Txt>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Clock size={14} color={c.vangChu} /><Txt f="bold" size={12} color={c.vangChu}>LÀM MỚI CN 18:00 · CÒN {formatCountdown(weeklyResetMs, nowMs)}</Txt></View>
-            </View>
-            <Card flat pad={12} style={{ borderRadius: 12 }}>{data.weekly.map((q, i) => <QuestRow key={q.id} q={q} last={i === data.weekly.length - 1} />)}</Card>
-          </View>
-        ) : null}
-      </View>
-    </Sheet>
+      ))}
+    </View>
   );
 };
 
@@ -234,33 +194,14 @@ const LeagueSheet: React.FC<{ data: LeagueView; look: SagaLook | null; outfit?: 
 };
 
 // ---------------------------------------------------------------------- cột bên phải
-export const SagaRail: React.FC<{ session: Session; nav: SagaNav; wide: boolean; dashboard?: boolean }> = ({ session, nav, wide, dashboard = false }) => {
+export const SagaRail: React.FC<{ session: Session; nav: SagaNav; wide: boolean; lead?: React.ReactNode }> = ({ session, nav, wide, lead }) => {
   const { c } = useTheme();
-  const [questTick, setQuestTick] = React.useState(0);
-  const quests = useLoad<GameQuests>(session, (t) => game.gameQuests(t), [nav.home?.hud.xp, questTick]);
+  const quests = useQuests(session, nav);
   const league = useLoad<LeagueView>(session, (t) => game.leagueView(t), [nav.home?.hud.xp]);
-  const [sheet, setSheet] = React.useState<'league' | 'quests' | 'wardrobe' | null>(null);
-  const nearestQuestReset = quests.data
-    ? Math.min(
-      parseResetMs(quests.data.resets.daily_at, quests.data.resets.daily, '00:00:00'),
-      parseResetMs(quests.data.resets.weekly_at, quests.data.resets.weekly, '18:00:00'),
-    )
-    : null;
-  React.useEffect(() => {
-    if (!nearestQuestReset) return;
-    const id = setInterval(() => {
-      if (Date.now() >= nearestQuestReset) setQuestTick((n) => n + 1);
-    }, 30_000);
-    const wait = nearestQuestReset - Date.now() + 1000;
-    const exact = wait > 0 && wait <= 6 * 3600_000 ? setTimeout(() => setQuestTick((n) => n + 1), wait) : null;
-    return () => {
-      clearInterval(id);
-      if (exact) clearTimeout(exact);
-    };
-  }, [nearestQuestReset]);
+  const [sheet, setSheet] = React.useState<'league' | 'wardrobe' | null>(null);
   const home = nav.home;
-  const hud = home?.hud;
-  if (!home || !hud) return null;
+  if (!home) return null;
+  const { hud, duel_invites: invites } = home;
   const level = hud.level;
   const mine = league.data ? me(league.data) : null;
   const sc = home.streak_chest;
@@ -272,99 +213,113 @@ export const SagaRail: React.FC<{ session: Session; nav: SagaNav; wide: boolean;
     { icon3d: STAT_3D_ICON.xp, value: num(hud.xp), label: 'điểm kinh nghiệm' },
     { icon3d: STAT_3D_ICON.flag, value: `${home.totals.done}/${home.totals.stages}`, label: 'chặng đã xong' },
   ];
-  const leagueLine = !league.data || !mine ? 'Học để có điểm kinh nghiệm và vào bảng xếp hạng tuần này.'
+  const leagueLine = !league.data || !mine ? 'Học để có điểm và vào bảng xếp hạng tuần này.'
     : mine.zone === 'promote' ? 'Em đang ở vùng lên hạng, giữ vững nhé!'
-    : mine.zone === 'demote' ? 'Mỗi lượt học đều giúp em tiến bộ và tích lũy thêm điểm.'
-    : league.data.promote ? `Còn ${mine.rank - league.data.promote} hạng nữa là vào vùng lên hạng.` : 'Học thêm để tăng hạng trong tuần.';
-  return (
-    <View style={{ gap: dashboard ? 16 : 18, width: wide ? 340 : '100%' }} testID="saga-rail">
-      {dashboard ? null : (
-        <>
-          <Txt f="heavy" size={22} accessibilityRole="header">Góc thành tích</Txt>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }} testID="home-metrics">
-            {stats.map((s) => (
-              <View key={s.label} style={{ flexGrow: 1, flexBasis: '45%', borderRadius: 16, borderWidth: 2, borderBottomWidth: 4, borderColor: S.line, backgroundColor: '#ffffff', padding: 12, gap: 6 }} accessible accessibilityLabel={`${s.value} ${s.label}`}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Image
-                    source={s.icon3d}
-                    style={[
-                      { width: 30, height: 30 },
-                      Platform.OS === 'web' ? ({ filter: 'drop-shadow(0 2px 3px rgba(45, 22, 5, 0.24))' } as object) : null,
-                    ]}
-                    resizeMode="contain"
-                  />
-                  <Txt f="heavy" size={19} color={S.ink}>{s.value}</Txt>
+    : league.data.promote && mine.zone === 'stay' ? `Còn ${mine.rank - league.data.promote} hạng nữa là vào vùng lên hạng.` : 'Học thêm để tăng hạng trong tuần.';
+  const card = { borderRadius: 20, borderWidth: 2, borderBottomWidth: 5 } as const;
+  const half = lead ? { flexGrow: 1, flexBasis: 250 } as const : null;
+  const metrics = (
+    <>
+      <Txt f="heavy" size={22} accessibilityRole="header">Góc thành tích</Txt>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }} testID="home-metrics">
+        {stats.map((s) => (
+          <View key={s.label} style={{ flexGrow: 1, flexBasis: '45%', borderRadius: 16, borderWidth: 2, borderBottomWidth: 4, borderColor: S.line, backgroundColor: '#ffffff', padding: 12, gap: 6 }} accessible accessibilityLabel={`${s.value} ${s.label}`}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Image
+                source={s.icon3d}
+                style={[
+                  { width: 30, height: 30 },
+                  Platform.OS === 'web' ? ({ filter: 'drop-shadow(0 2px 3px rgba(45, 22, 5, 0.24))' } as object) : null,
+                ]}
+                resizeMode="contain"
+              />
+              <Txt f="heavy" size={19} color={S.ink}>{s.value}</Txt>
+            </View>
+            <Txt size={12} color={S.muted} numberOfLines={1}>{s.label}</Txt>
+            {s.energy !== undefined ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View style={{ flex: 1, height: 7, borderRadius: 4, backgroundColor: '#f3e3c8', overflow: 'hidden' }}>
+                  <View style={{ width: `${s.energy}%`, height: '100%', borderRadius: 4, backgroundColor: sc?.opened ? '#16a34a' : '#f59e0b' }} />
                 </View>
-                <Txt size={12} color={S.muted} numberOfLines={1}>{s.label}</Txt>
-                {s.energy !== undefined ? (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <View style={{ flex: 1, height: 7, borderRadius: 4, backgroundColor: '#f3e3c8', overflow: 'hidden' }}>
-                      <View style={{ width: `${s.energy}%`, height: '100%', borderRadius: 4, backgroundColor: sc?.opened ? '#16a34a' : '#f59e0b' }} />
-                    </View>
-                    <ChestArt size={20} state={sc?.ready ? 'ready' : sc?.opened ? 'opened' : 'locked'} />
-                  </View>
-                ) : null}
+                <ChestArt size={20} state={sc?.ready ? 'ready' : sc?.opened ? 'opened' : 'locked'} />
               </View>
-            ))}
+            ) : null}
           </View>
-        </>
-      )}
-      <Card flat pad={17} style={{ borderRadius: 20, borderWidth: 2, borderBottomWidth: 5, gap: 10, flexDirection: 'row', alignItems: 'center' }} testID="rail-profile">
-        <FramedAvatar name={session.user.full_name} uri={session.user.avatar_url} size={52} frame={home.look?.frame} preset={home.look?.avatar} flag={home.look?.flag} outfit={home.equipment?.outfit} />
-        <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
-          <Txt f="bold" size={15} numberOfLines={1}>{home.learner.name}</Txt>
-          {home.look?.title ? <TitleBadge title={home.look.title} /> : <Txt size={12} color={c.muc3}>Mở hòm báu để nhận khung và danh hiệu</Txt>}
+        ))}
+      </View>
+    </>
+  );
+  const profile = (
+    <Card flat pad={17} style={{ ...card, gap: 10, flexDirection: 'row', alignItems: 'center' }} testID="rail-profile">
+      <FramedAvatar name={session.user.full_name} uri={session.user.avatar_url} size={52} frame={home.look?.frame} preset={home.look?.avatar} flag={home.look?.flag} outfit={home.equipment?.outfit} />
+      <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
+        <Txt f="bold" size={15} numberOfLines={1}>{home.learner.name}</Txt>
+        {home.look?.title ? <TitleBadge title={home.look.title} /> : <Txt size={12} color={c.muc3}>Mở hòm báu để nhận khung và danh hiệu</Txt>}
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Btn icon={User} label="Hồ sơ của em" tone="giay" size="sm" onPress={() => nav.go('ho-so', { c: null, s: null, v: null })} testID="open-profile" />
+        <Btn icon={Shirt} label="Kho trang phục" tone="giay" size="sm" onPress={() => setSheet('wardrobe')} testID="open-wardrobe" />
+      </View>
+    </Card>
+  );
+  const levelCard = (
+    <Card flat pad={17} style={{ ...card, gap: 10, ...half }} testID="home-level">
+      <Txt f="bold" size={15}>Cấp {level.level} · {level.title}</Txt>
+      <Meter value={level.progress / 100} height={11} label={`Cấp ${level.level}, ${level.title}. ${num(hud.xp)} điểm kinh nghiệm`} />
+      <Txt size={13} color={c.muc3}>{level.next_xp ? `${num(hud.xp)}/${num(level.next_xp)} kinh nghiệm` : 'Em đã đạt cấp cao nhất'}</Txt>
+    </Card>
+  );
+  const questsCard = (
+    <Card flat pad={17} style={{ ...card, gap: 5, backgroundColor: '#fffdf4' }} testID="rail-quests">
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <Txt f="bold" size={16}>Nhiệm vụ hằng ngày</Txt>
+        <Btn title="XEM TẤT CẢ" tone="ghost" size="sm" onPress={() => nav.go('nhiem-vu')} testID="rail-quests-open" />
+      </View>
+      {quests.data ? quests.data.daily.map((q, i) => <QuestRow key={q.id} q={q} last={i === quests.data!.daily.length - 1} />)
+        : <Txt size={14} color={c.muc3}>{quests.error ? 'Chưa tải được nhiệm vụ.' : 'Đang tải nhiệm vụ…'}</Txt>}
+    </Card>
+  );
+  const leagueCard = (
+    <Card flat pad={17} style={{ ...card, gap: 10, ...half }} testID="rail-league">
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Txt f="bold" size={16}>{league.data ? `Giải ${league.data.tier_name}` : 'Giải đấu tuần'}</Txt>
+        <Btn title="XEM BẢNG" tone="ghost" size="sm" disabled={!league.data} onPress={() => setSheet('league')} testID="rail-league-open" />
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <TierBadge index={league.data?.tier ?? 0} size={46} />
+        <View style={{ flex: 1, gap: 2 }}>
+          {mine ? <Txt f="bold" size={15}>Em đang xếp hạng <Txt f="heavy" size={15} color={c.mocChu}>#{mine.rank}</Txt></Txt> : null}
+          <Txt size={13} color={c.muc2}>{league.error ? 'Chưa tải được bảng xếp hạng.' : leagueLine}</Txt>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Btn icon={User} label="Hồ sơ của em" tone="giay" size="sm" onPress={() => nav.go('ho-so', { c: null, s: null, v: null })} testID="open-profile" />
-          <Btn icon={Shirt} label="Kho trang phục" tone="giay" size="sm" onPress={() => setSheet('wardrobe')} testID="open-wardrobe" />
-        </View>
-      </Card>
-      <Card flat pad={17} style={{ borderRadius: 20, borderWidth: 2, borderBottomWidth: 5, gap: 10 }} testID="home-level">
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Txt f="bold" size={15} style={{ flex: 1 }}>Cấp {level.level} · {level.title}</Txt>
-        </View>
-        <Meter value={level.progress / 100} height={11} label={`Cấp ${level.level}, ${level.title}. ${num(hud.xp)} điểm kinh nghiệm`} />
-        <Txt size={13} color={c.muc3}>{level.next_xp ? `${num(hud.xp)}/${num(level.next_xp)} kinh nghiệm · Từng bước tiến lên` : 'Em đã đạt cấp cao nhất'}</Txt>
-      </Card>
-      <Card flat pad={17} style={{ borderRadius: 20, borderWidth: 2, borderBottomWidth: 5, gap: 5, backgroundColor: '#fffdf4' }} testID="rail-quests">
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-          <Txt f="bold" size={16}>Nhiệm vụ hằng ngày</Txt>
-          <Btn title="XEM TẤT CẢ" tone="ghost" size="sm" disabled={!quests.data} onPress={() => setSheet('quests')} testID="rail-quests-open" />
-        </View>
-        {quests.data ? quests.data.daily.map((q, i) => <QuestRow key={q.id} q={q} last={i === quests.data!.daily.length - 1} />)
-          : <Txt size={14} color={c.muc3}>{quests.error ? 'Chưa tải được nhiệm vụ.' : 'Đang tải nhiệm vụ…'}</Txt>}
-      </Card>
-      <Card flat pad={17} style={{ borderRadius: 20, borderWidth: 2, borderBottomWidth: 5, gap: 10, ...(dashboard && wide ? { flex: 1, justifyContent: 'center' } : {}) }} testID="rail-league">
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Txt f="bold" size={16}>{league.data ? `Giải ${league.data.tier_name}` : 'Giải đấu tuần'}</Txt>
-          <Btn title="XEM BẢNG" tone="ghost" size="sm" disabled={!league.data} onPress={() => setSheet('league')} testID="rail-league-open" />
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <TierBadge index={league.data?.tier ?? 0} size={46} />
-          <View style={{ flex: 1, gap: 2 }}>
-            {mine ? <Txt f="bold" size={15}>Em đang xếp hạng <Txt f="heavy" size={15} color={c.mocChu}>#{mine.rank}</Txt></Txt> : null}
-            <Txt size={13} color={c.muc2}>{league.error ? 'Chưa tải được bảng xếp hạng.' : leagueLine}</Txt>
-          </View>
-        </View>
-      </Card>
-      {dashboard ? null : (
-        <>
-          <Card flat pad={16} style={{ borderRadius: 20, borderWidth: 2, borderBottomWidth: 5, gap: 8 }}>
-            <BlockTitle title={home.review_due ? `${home.review_due} câu cần ôn lại` : 'Ôn tập nhanh'} icon={RotateCcw} />
-            <Txt size={13} color={c.muc2}>{home.review_due ? 'Những câu em từng trả lời sai đang chờ.' : 'Trả lời câu hỏi tính giờ để giữ chuỗi đúng.'}</Txt>
-            <Btn title="Ôn tập" icon={RotateCcw} tone="giay" size="sm" onPress={() => nav.go('cau-hoi', { c: null, s: null, v: null })} testID="home-review" />
-          </Card>
-          <Card flat pad={16} style={{ borderRadius: 20, borderWidth: 2, borderBottomWidth: 5, gap: 8 }}>
-            <BlockTitle title="Kỳ thi" icon={ClipboardCheck} />
-            <Txt size={13} color={c.muc2}>Bài kiểm tra giữa kỳ, cuối kỳ thầy cô tổ chức; vào giờ thi nhập mật khẩu để làm.</Txt>
-            <Btn title="Mở Kỳ thi" icon={ClipboardCheck} tone="giay" size="sm" onPress={() => nav.go('ky-thi', { c: null, s: null, v: null })} testID="home-exams" />
-          </Card>
-        </>
-      )}
+      </View>
+    </Card>
+  );
+  const sheets = (
+    <>
       {sheet === 'league' && league.data ? <LeagueSheet data={league.data} look={home.look ?? null} outfit={home.equipment?.outfit} name={session.user.full_name} uri={session.user.avatar_url} onClose={() => setSheet(null)} /> : null}
       {sheet === 'wardrobe' ? <WardrobeSheet session={session} name={session.user.full_name} uri={session.user.avatar_url} outfit={home.equipment?.outfit} onClose={() => setSheet(null)} onChanged={() => nav.refresh()} /> : null}
-      {sheet === 'quests' && quests.data ? <QuestsSheet data={quests.data} onClose={() => setSheet(null)} /> : null}
+    </>
+  );
+  if (lead) {
+    return (
+      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 16, alignItems: 'flex-start' }} testID="saga-rail">
+        <View style={{ flex: wide ? 1 : undefined, width: wide ? undefined : '100%', minWidth: 0, gap: 16 }}>
+          {lead}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>{levelCard}{leagueCard}</View>
+        </View>
+        <View style={{ width: wide ? 400 : '100%' }}>{questsCard}</View>
+        {sheets}
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: 18, width: wide ? 340 : '100%' }} testID="saga-rail">
+      {metrics}{profile}{levelCard}{questsCard}{leagueCard}
+      <Card flat pad={17} style={{ ...card, gap: 10 }} testID="rail-duel">
+        <Txt f="bold" size={16}>{invites ? `${invites} bạn đang thách đấu em!` : 'Thách đấu bạn cùng lớp'}</Txt>
+        <Btn title={invites ? 'Nhận lời' : 'Thách đấu'} icon={Swords} tone={invites ? 'son' : 'giay'} size="sm" onPress={() => nav.go('thach-dau')} testID="home-duel" style={{ alignSelf: 'flex-start' }} />
+      </Card>
+      {sheets}
     </View>
   );
 };

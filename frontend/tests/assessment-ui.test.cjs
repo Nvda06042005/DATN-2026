@@ -85,7 +85,7 @@ test('thống kê lớp (16/11/2026): số liệu theo Hành trình Đông A, th
   assert.match(read('types', 'analytics.ts'), /saga: SagaClassStats;/);
 });
 
-test('thư viện học liệu (16/11/2026): Giáo viên khác cùng trường, Đề kiểm tra gửi duyệt và tổ chức thi có mật khẩu; quản trị trường duyệt; học sinh có mục Kỳ thi', () => {
+test('thư viện học liệu (16/11/2026): Giáo viên khác cùng trường, Đề kiểm tra gửi duyệt và tổ chức thi có mật khẩu; quản trị trường duyệt; học sinh thấy bài trong Thách đấu', () => {
   const lib = read('components', 'admin', 'TeacherLibraryView.tsx');
   assert.match(lib, /\{ id: 'others' as const, label: 'Giáo viên khác', icon: Users, badge: otherCount \}/);
   assert.match(lib, /\{ id: 'exams' as const, label: 'Đề kiểm tra', icon: ClipboardCheck, badge: examCount \}/);
@@ -96,7 +96,7 @@ test('thư viện học liệu (16/11/2026): Giáo viên khác cùng trường, 
   assert.match(ex, /classroom\.startAssignment\(session\.token, entering\.id, password\.trim\(\)\)/);
   assert.match(read('components', 'admin', 'ShareInbox.tsx'), /options=\{\[\{ value: 'shares', label: 'Nội dung chia sẻ' \}, \{ value: 'exams', label: 'Đề kiểm tra' \}\]\}/);
   const student = read('components', 'portal', 'StudentApp.tsx');
-  assert.match(student, /\{ id: 'ky-thi', label: 'Kỳ thi', icon: ClipboardCheck \}/);
-  assert.match(student, /n\.kind === 'exam' \? 'ky-thi'/);
+  assert.match(student, /n\.kind === 'exam' \|\| n\.kind === 'duel' \? 'thach-dau'/);
+  assert.match(read('components', 'portal', 'SagaExtras.tsx'), /<StudentExams session=\{session\} onPlaying=\{setExam\} \/>/);
   assert.match(read('api', 'classroomApi.ts'), /export const organizeExam = /);
 });

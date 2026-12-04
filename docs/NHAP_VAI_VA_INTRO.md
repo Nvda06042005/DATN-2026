@@ -1,6 +1,6 @@
 # Bản đồ kể chuyện 2D của mục Nhập vai
 
-> Cập nhật 21/11/2026: bước Nhập vai của **cả 13 chặng** nay là **thế giới khối vuông 3D** chơi chung với bạn cùng lớp (xem [Thế giới khối](THE_GIOI_KHOI.md)); cảnh khám phá 2D (`game/explore-scene.ts`) đã bỏ. Bản đồ kể chuyện, mục Nhập vai và các trận đánh Phaser giữ nguyên như mô tả dưới đây; phần nói về cảnh khám phá 2D chỉ còn là lịch sử.
+> Cập nhật 04/12/2026: phần nhập vai và khám phá 3D đã bỏ. Bản đồ kể chuyện dưới đây còn trong mã nhưng trang học sinh không mở tới.
 
 Yêu cầu cụ thể ngày 21/11/2026: mở đầu theo cách video lịch sử dẫn chuyện trên bản đồ địa hình, từ sự xuất hiện của đế quốc Mông Cổ rồi mới đến Đại Việt. Bản hiện tại dùng bản đồ 2D có chuyển góc vùng nhìn, màu đỏ, mũi tên, đội kỵ binh và địa danh. Không sử dụng tài nguyên của video `PjC8qsPHbkc`.
 

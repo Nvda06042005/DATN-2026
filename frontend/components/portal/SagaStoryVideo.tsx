@@ -1,5 +1,5 @@
 /**
- * Video "Rồng Con kể chuyện" – bước 1 · Quân lệnh (01/12/2026). Người dùng gửi video mẫu (nhân vật robot bay vào giới thiệu, thẻ tiêu đề từng
+ * Video "Rồng Con kể chuyện" – bước 1 · Nghe kể chuyện (01/12/2026). Người dùng gửi video mẫu (nhân vật robot bay vào giới thiệu, thẻ tiêu đề từng
  * phần trên nền trời mây, robot trò chuyện cạnh nhân vật, lời thuyết minh) cùng 8 tranh câu chuyện chặng Bình Lệ Nguyên: "làm thành video tương tự
  * nhưng là con rồng, video chi tiết, có thể skip".
  *
@@ -7,7 +7,7 @@
  *   Mở đầu: trời mây, Rồng Con bay vào, tên chặng – Rồng Con đọc lời chào.
  *   Mỗi trang một chương: thẻ tiêu đề "Trang n/N" (Rồng Con bay ngang) → tranh của trang chuyển động chậm (tranh cảnh lia dọc / ngang, chân dung
  *   đứng cạnh Rồng Con như cảnh trò chuyện, bản đồ phóng chậm) – Rồng Con đọc đủ nguyên văn trang đó, phụ đề chạy theo từng câu.
- *   Kết: Rồng Con chào, nút Nhận quân lệnh / Xem lại.
+ *   Kết: Rồng Con chào, nút Nhận nhiệm vụ / Xem lại.
  * Giọng Rồng Con: tệp MP3 tạo sẵn (`lib/story-voice.ts`). Nút "Bỏ qua" luôn ở góc khung; có tạm dừng, chương trước / sau, bấm thanh tiến độ để nhảy
  * chương, tắt tiếng, tắt phụ đề, đọc từng trang. Phím: Space / K tạm dừng – phát, ← → chương trước / sau, M tắt tiếng, C phụ đề.
  * Bật giảm chuyển động: tranh đứng yên, Rồng Con không bay, vẫn có giọng và phụ đề.
@@ -30,7 +30,7 @@ export type StoryArt = { src: ImageSourcePropType; fit: 'scene' | 'portrait' | '
 type Props = {
   code: string; story: StageStory; stageTitle: string; place: string; dateLabel: string; order: number; campaignNo: number;
   artOf: (page: StoryPage) => StoryArt;
-  /** nhận quân lệnh: hết video hoặc bấm Bỏ qua */
+  /** nhận nhiệm vụ: hết video hoặc bấm Bỏ qua */
   onDone: () => void;
   /** chuyển sang đọc từng trang */
   onRead: () => void;
@@ -302,7 +302,7 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
           <Animated.View style={{ position: 'absolute', left: W * 0.06, top: H * 0.16, width: W * 0.58, gap: Math.round(H * 0.025), opacity: show,
             transform: frozen || still ? [] : [{ translateY: between(t, 250, 800, 14, 0) }] }}>
             <View style={{ alignSelf: 'flex-start', backgroundColor: S.red, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 4 }}>
-              <Txt f="heavy" size={clamp(Math.round(W * 0.02), 10, 15)} color="#ffffff" style={{ letterSpacing: 1.2 }}>QUÂN LỆNH · PHẦN {campaignNo} · CHẶNG {order}</Txt>
+              <Txt f="heavy" size={clamp(Math.round(W * 0.02), 10, 15)} color="#ffffff" style={{ letterSpacing: 1.2 }}>PHẦN {campaignNo} · CHẶNG {order}</Txt>
             </View>
             <Txt f="displayHeavy" size={titleSize} color={S.deep} numberOfLines={3} style={{ textShadowColor: '#ffffff', textShadowRadius: 6, textShadowOffset: { width: 0, height: 2 } }} accessibilityRole="header">{stageTitle.toUpperCase()}</Txt>
             <Txt f="bold" size={clamp(Math.round(W * 0.025), 12, 19)} color={S.ink}>{place.trim() === stageTitle.trim() ? dateLabel : `${place} · ${dateLabel}`}</Txt>
@@ -322,7 +322,7 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
             <View style={{ alignSelf: 'flex-start', backgroundColor: S.red, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 6 }}>
               <Txt f="heavy" size={clamp(Math.round(W * 0.045), 18, 36)} color="#ffffff" style={{ letterSpacing: 2 }}>HẾT CHUYỆN</Txt>
             </View>
-            <Txt f="displayHeavy" size={clamp(Math.round(W * 0.036), 16, 30)} color={S.deep}>Giờ mình cùng nhận quân lệnh nhé!</Txt>
+            <Txt f="displayHeavy" size={clamp(Math.round(W * 0.036), 16, 30)} color={S.deep}>Giờ mình cùng nhận nhiệm vụ nhé!</Txt>
           </Animated.View>
           <Animated.View style={{ position: 'absolute', left: W * 0.62, top: H * 0.14, transform: flyIn(t, 1000, W * 0.4, H, still) as never }}>
             <Dragon art={DRAGON.dangYeu} size={d} bob={bob} still={still} label="Rồng Con chào tạm biệt" />
@@ -462,7 +462,7 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
           </View>
         ) : null}
         {status === 'playing' || status === 'paused' ? (
-          <Pressable onPress={onDone} accessibilityRole="button" accessibilityLabel="Bỏ qua video, sang nhận quân lệnh" testID="video-skip"
+          <Pressable onPress={onDone} accessibilityRole="button" accessibilityLabel="Bỏ qua video, sang nhận nhiệm vụ" testID="video-skip"
             style={({ pressed }) => ({ position: 'absolute', right: 10, top: 8, minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14,
               borderRadius: 99, backgroundColor: pressed ? 'rgba(43,29,18,0.95)' : 'rgba(43,29,18,0.78)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.55)' })}>
             <Txt f="heavy" size={13.5} color="#ffffff">Bỏ qua</Txt>
@@ -481,7 +481,7 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
             <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
               <GameButton title="Xem Rồng Con kể chuyện" icon={Play} size="lg" onPress={play} testID="video-play" style={{ flexGrow: 1 }} />
               <GameButton title="Đọc từng trang" icon={BookOpen} tone="paper" size="lg" onPress={onRead} testID="video-read" />
-              <GameButton title="Bỏ qua, nhận quân lệnh" icon={FastForward} tone="paper" size="lg" onPress={onDone} testID="video-skip-start" />
+              <GameButton title="Bỏ qua, nhận nhiệm vụ" icon={FastForward} tone="paper" size="lg" onPress={onDone} testID="video-skip-start" />
             </View>
           </>
         ) : (
@@ -514,7 +514,7 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
               </View>
             </View>
             {status === 'ended' ? (
-              <GameButton title="Nhận quân lệnh" icon={ScrollText} size="lg" onPress={onDone} testID="video-done" style={{ alignSelf: 'stretch' }} />
+              <GameButton title="Nhận nhiệm vụ" icon={ScrollText} size="lg" onPress={onDone} testID="video-done" style={{ alignSelf: 'stretch' }} />
             ) : null}
           </>
         )}

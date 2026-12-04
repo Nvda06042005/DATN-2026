@@ -1,14 +1,14 @@
 /**
  * Hành trình Đông A – các màn mở đầu của vòng chơi:
  *   1. "Học" (16/11/2026): danh sách lớp trước (StudentClasses), vào lớp rồi mới tới lộ trình ba phần theo ba cuộc kháng chiến 1258, 1285, 1287–1288,
- *      cột cấp độ – chuỗi ngày – vàng, nhiệm vụ hôm nay, câu cần ôn, kỳ thi.
+ *      cột cấp độ – chuỗi ngày – vàng, nhiệm vụ hôm nay.
  *   2. Lộ trình chiến dịch: ba phần nối nhau khi cuộn, mỗi phần đặt các chặng, hòm báu và nhân vật chibi trên tranh minh họa chiến dịch.
- *   3. Bảng thông tin chặng (Quân lệnh · 5 bước): mục tiêu học, các bước, lý do còn khóa, kết quả cũ và nút bắt đầu / học tiếp / tổng kết.
+ *   3. Bảng thông tin chặng: mục tiêu học, năm bước, lý do còn khóa, kết quả cũ và nút vào bước tiếp theo.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, ScrollView, View, useWindowDimensions, type ImageSourcePropType, type ScrollViewInstance } from 'react-native';
 import Svg, { Path as SvgPath } from 'react-native-svg';
-import { Award, BookOpen, Box, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Lock, Map as MapIcon, Play, RotateCcw, ScrollText, Swords, Target, Users } from 'lucide-react-native';
+import { Award, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleQuestionMark, GalleryHorizontalEnd, Lock, Play, Swords, Target, Trophy } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import * as authApi from '@/api/authApi';
 import type { Session } from '@/components/auth';
@@ -21,7 +21,7 @@ import { BlockCard, GameButton, LearnerStats, STUDENT as S } from '@/components/
 import { DrumSun } from '@/components/portal/StudentArt';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { HALL, HallTitle } from '@/components/portal/StudentHall';
-import { scholarRank } from '@/lib/scholar-rank';
+import { RANKS, scholarRank } from '@/lib/scholar-rank';
 import { chapterForStageCode } from '@/lib/topdown-chapters';
 import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
 import { useReduceMotion } from '@/hooks/use-motion';
@@ -40,27 +40,27 @@ type MyClass = Awaited<ReturnType<typeof authApi.myClasses>>[number];
 // ---------------------------------------------------------------------- lộ trình kiểu trò chơi học tập (23/11/2026, "Sắc Việt")
 /**
  * Lộ trình Sắc Việt: mỗi phần là một dải tiêu đề màu (tên cuộc kháng chiến, tiến độ chặng và sao)
- * và lộ trình minh họa qua các chặng – nút tròn khối theo trạng thái (vàng: đã xong, màu của phần: đang mở, cam: cần ôn, be: còn khóa), hòm báu nằm giữa
- * hai chặng, bóng chữ "BẮT ĐẦU / HỌC TIẾP", Rồng Con em điều khiển và các nhân vật Khoa bảng em đã nhận (RANK_ON_MAP).
+ * và lộ trình minh họa qua các chặng – nút tròn khối theo trạng thái (vàng: đã xong, màu của phần: đang mở, be: còn khóa), hòm báu nằm giữa
+ * hai chặng, bóng chữ "BẮT ĐẦU / HỌC TIẾP", Rồng Con em điều khiển và các nhân vật danh hiệu em đã nhận (RANK_ON_MAP).
  * Trạng thái, sao, hòm do máy chủ trả về; bấm chặng mở bảng thông tin chặng ngay trên trang.
  */
 const PART_EDGE: Record<number, string> = { 1: '#0f5e2c', 2: '#8f300a', 3: '#7f1d1d' };
 /**
- * Năm nhân vật chibi Khoa bảng (tách nền từ bộ 5 bậc danh hiệu) nhận dần theo tiến độ – tối 30/11/2026, người dùng: "chia mỗi nơi học đến đâu mới
+ * Năm nhân vật chibi (tách nền từ bộ 5 bậc danh hiệu) nhận dần theo tiến độ – tối 30/11/2026, người dùng: "chia mỗi nơi học đến đâu mới
  * được nhận, chứ không phải cố định 5 nhân vật chung 1 bản đồ". Mỗi nhân vật đứng ở nơi em đạt bậc đó và chỉ hiện khi đã đạt (thang danh hiệu
- * lib/scholar-rank.ts, tính từ số phần đã xong và số sao máy chủ trả về): Học trò ở chặng đầu Phần 1 ngay từ đầu; Thái học sinh ở bờ sông giữa Phù Lỗ và Đông Bộ Đầu khi
- * xong Phần 1; Thám hoa trên bản đồ Phần 2 khi xong Phần 2; Bảng nhãn gần Bạch Đằng khi xong Phần 3; Trạng nguyên về Thăng Long khi đủ sao cả ba phần.
+ * lib/scholar-rank.ts, tính từ số phần đã xong và số sao máy chủ trả về): Học trò ở chặng đầu Phần 1 ngay từ đầu; Học trò chăm chỉ ở bờ sông giữa Phù Lỗ và Đông Bộ Đầu khi
+ * xong Phần 1; Học trò giỏi trên bản đồ Phần 2 khi xong Phần 2; Học trò xuất sắc gần Bạch Đằng khi xong Phần 3; Trạng nguyên về Thăng Long khi đủ sao cả ba phần.
  * Chỗ đứng (tỉ lệ 0..1) không trùng ô chặng, nhãn chặng, hòm báu hay khung chú thích. Rồng Con em điều khiển là nhân vật riêng, đi trên vạch trắng.
  * Sau đó cùng đêm (người dùng: "cũng phải có hiện diện trên bản đồ để có động lực chơi"): nhân vật chưa nhận vẫn đứng sẵn ở chỗ của mình nhưng mờ xám,
  * có ổ khóa và điều kiện nhận; nhân vật kế tiếp em sắp nhận nảy nhẹ với nhãn "Sắp nhận"; đã nhận thì đủ màu, nhãn "Đã nhận".
  */
-const RANK_ON_MAP: ReadonlyArray<{ level: number; part: number; key: string; name: string; src: ImageSourcePropType; at: [number, number]; when: string; short: string }> = [
-  { level: 0, part: 1, key: 'hoc-tro', name: 'Học trò', src: HALL_ART.chibiHocTroNam, at: [0.75, 0.24], when: 'bắt đầu hành trình', short: 'Bắt đầu' },
-  { level: 1, part: 1, key: 'thai-hoc-sinh', name: 'Thái học sinh', src: HALL_ART.chibiThaiHocNu, at: [0.95, 0.38], when: 'hoàn thành Phần 1 · 1258', short: 'Xong Phần 1' },
-  { level: 2, part: 2, key: 'tham-hoa', name: 'Thám hoa', src: HALL_ART.chibiThamHoaNu, at: [0.18, 0.71], when: 'hoàn thành Phần 2 · 1285', short: 'Xong Phần 2' },
-  { level: 3, part: 3, key: 'bang-nhan', name: 'Bảng nhãn', src: HALL_ART.chibiBangNhanNam, at: [0.47, 0.86], when: 'hoàn thành Phần 3 · 1287–1288', short: 'Xong Phần 3' },
-  { level: 4, part: 3, key: 'trang-nguyen', name: 'Trạng nguyên', src: HALL_ART.chibiTrangNguyenNu, at: [0.28, 0.71], when: 'đạt đủ sao ở cả ba phần', short: 'Đủ sao 3 phần' },
-];
+const RANK_ON_MAP: ReadonlyArray<{ level: number; part: number; key: string; name: string; src: ImageSourcePropType; at: [number, number]; when: string; short: string }> = ([
+  [1, HALL_ART.chibiHocTroNam, [0.75, 0.24], 'bắt đầu hành trình', 'Bắt đầu'],
+  [1, HALL_ART.chibiThaiHocNu, [0.95, 0.38], 'hoàn thành Phần 1 · 1258', 'Xong Phần 1'],
+  [2, HALL_ART.chibiThamHoaNu, [0.18, 0.71], 'hoàn thành Phần 2 · 1285', 'Xong Phần 2'],
+  [3, HALL_ART.chibiBangNhanNam, [0.47, 0.86], 'hoàn thành Phần 3 · 1287–1288', 'Xong Phần 3'],
+  [3, HALL_ART.chibiTrangNguyenNu, [0.28, 0.71], 'đạt đủ sao ở cả ba phần', 'Đủ sao 3 phần'],
+] as ReadonlyArray<[number, ImageSourcePropType, [number, number], string, string]>).map(([part, src, at, when, short], level) => ({ level, part, key: RANKS[level].key, name: RANKS[level].name, src, at, when, short }));
 /** 3 bản đồ minh họa chiến dịch cho lộ trình học tập (Phần 1: 1258, Phần 2: 1285, Phần 3: 1287–1288) */
 const PATH_MAP: Record<number, { src: ImageSourcePropType; w: number; h: number }> = {
   1: { src: HALL_ART.map1, w: 1024, h: 717 },
@@ -102,7 +102,6 @@ type PathChest = { box: SagaChest; x: number; y: number };
 
 const nodeLook = (st: StageBrief, no: number): { face: string; edge: string; fg: string; icon: IconType } => {
   if (st.state === 'done') return { face: S.gold, edge: S.goldDeep, fg: '#5a3d00', icon: Check };
-  if (st.state === 'review') return { face: '#f08a24', edge: '#b25a0a', fg: '#ffffff', icon: RotateCcw };
   if (st.state === 'locked') return { face: '#f2e6cf', edge: '#a68d67', fg: '#6b5638', icon: Lock };
   return { face: TONE[no].main, edge: PART_EDGE[no], fg: '#ffffff', icon: st.battle_mode ? Swords : st.state === 'learning' ? BookOpen : Play };
 };
@@ -113,7 +112,7 @@ const PathPart: React.FC<{
   onPick: (st: StageBrief) => void; onChest: (box: SagaChest) => void; onLayoutPart?: (y: number, h: number) => void;
   /** Phần bản đồ đang nhận phím mũi tên (trang có ba phần) và báo khi em bấm vào phần này */
   active?: boolean; onActivate?: () => void;
-  /** Bậc danh hiệu em đã đạt (0 = Học trò … 4 = Trạng nguyên, lib/scholar-rank.ts) – quyết định nhân vật Khoa bảng nào đã hiện trên bản đồ */
+  /** Bậc danh hiệu em đã đạt (0 = Học trò … 4 = Trạng nguyên, lib/scholar-rank.ts) – quyết định nhân vật nào đã hiện trên bản đồ */
   rankLevel?: number;
 }> = ({ no, camp: given, view, loading, error, onRetry, currentId, selectedId = null, onPick, onChest, onLayoutPart, active = false, onActivate, rankLevel = 0 }) => {
   const toast = useToast();
@@ -196,12 +195,12 @@ const PathPart: React.FC<{
   }, [view, mapW, mapH, no]);
 
   const curIdx = stages.findIndex((it) => it.st.id === currentId);
-  // nhân vật Khoa bảng của phần này: đã nhận thì đủ màu, chưa nhận thì mờ xám có khóa (vẫn hiện để em thấy phần thưởng phía trước)
+  // nhân vật danh hiệu của phần này: đã nhận thì đủ màu, chưa nhận thì mờ xám có khóa (vẫn hiện để em thấy phần thưởng phía trước)
   const ranksHere = RANK_ON_MAP.filter((r) => r.part === no);
 
 
   // ---------------------------------------------------------------- Rồng Con đi theo vạch trắng (30/11/2026, người dùng chọn "tự điều khiển";
-  // tối cùng ngày đổi nhân vật từ cậu bé Sửu Nhi sang Rồng Con theo yêu cầu "con rồng di chuyển chứ không phải bé này" – 01/12/2026 người kể chuyện ở bước Quân lệnh cũng là Rồng Con)
+  // tối cùng ngày đổi nhân vật từ cậu bé Sửu Nhi sang Rồng Con theo yêu cầu "con rồng di chuyển chứ không phải bé này" – 01/12/2026 người kể chuyện ở bước 1 cũng là Rồng Con)
   // phím mũi tên (máy tính) hoặc 4 nút dưới bản đồ: đi dọc vạch theo hướng gần với hướng bấm nhất; không đi quá chặng cuối đã mở;
   // chỉ khi đứng đúng ô chặng mới bấm vào ô (hoặc Enter) để mở bảng chặng
   const total = route.cum.length ? route.cum[route.cum.length - 1] : 0;
@@ -430,7 +429,7 @@ const PathPart: React.FC<{
                 <Bounce>
                   <View style={{ alignItems: 'center' }}>
                     <View style={{ backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 2, borderColor: tone.main, paddingHorizontal: 11, paddingVertical: 3, ...(Platform.OS === 'web' ? { boxShadow: '0 4px 12px rgba(24,14,6,0.35)' } as object : {}) }}>
-                      <Txt f="heavy" size={12} color={tone.text} style={{ letterSpacing: 0.9 }}>{st.state === 'learning' ? 'HỌC TIẾP' : st.state === 'review' ? 'ÔN LẠI' : 'BẮT ĐẦU'}</Txt>
+                      <Txt f="heavy" size={12} color={tone.text} style={{ letterSpacing: 0.9 }}>{st.state === 'learning' ? 'HỌC TIẾP' : 'BẮT ĐẦU'}</Txt>
                     </View>
                     <View style={{ width: 10, height: 10, backgroundColor: '#ffffff', borderRightWidth: 2, borderBottomWidth: 2, borderColor: tone.main, transform: [{ rotate: '45deg' }], marginTop: -6 }} />
                   </View>
@@ -529,7 +528,7 @@ export const HomeScreen: React.FC<{ session: Session; nav: SagaNav; loading: boo
     setOpening({ box, part });
   };
 
-  // cột bên phải: dải chỉ số, cấp độ, giải đấu tuần, nhiệm vụ hằng ngày có hòm báu, ôn tập, kỳ thi
+  // cột bên phải: dải chỉ số, cấp độ, giải đấu tuần, nhiệm vụ hằng ngày có hòm báu
   const rail = home && hud && level ? <View style={{ width: wide ? 340 : '100%' }}><SagaRail session={session} nav={nav} wide={wide} /></View> : null;
   const units = home ? (
     <View style={{ gap: 18, flex: wide ? 1 : undefined, width: wide ? undefined : '100%', minWidth: 0 }} testID="home-units">
@@ -544,11 +543,10 @@ export const HomeScreen: React.FC<{ session: Session; nav: SagaNav; loading: boo
       </View>
       <BlockCard pad={18} color="#cfe6c4" bg={S.greenSoft} style={{ gap: 12 }}>
         <Txt f="heavy" size={17} color={S.ink}>Đổi gió một chút?</Txt>
-        <Txt size={15} color={S.muted}>Luyện trí nhớ, làm nhiệm vụ hoặc khám phá bộ thẻ của em.</Txt>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>
-          <GameButton title="Ôn tập" icon={RotateCcw} tone="paper" onPress={() => nav.go('cau-hoi')} />
+          <GameButton title="Thách đấu" icon={Swords} tone="paper" onPress={() => nav.go('thach-dau')} />
           <GameButton title="Nhiệm vụ" icon={Target} tone="paper" onPress={() => nav.go('nhiem-vu')} />
-          <GameButton title="Bộ thẻ" icon={Award} tone="paper" onPress={() => nav.go('bo-the')} />
+          <GameButton title="Bộ thẻ" icon={GalleryHorizontalEnd} tone="paper" onPress={() => nav.go('bo-the')} />
         </View>
       </BlockCard>
     </View>
@@ -669,13 +667,14 @@ export const CampaignScreen: React.FC<{ session: Session; nav: SagaNav; no: numb
   );
 };
 
-// ---------------------------------------------------------------------- 3. bảng thông tin chặng (Quân lệnh · 5 bước)
+// ---------------------------------------------------------------------- 3. bảng thông tin chặng
+/** Năm bước của một chặng; tên bước đổi ngày 04/12/2026 cho học sinh THCS dễ hiểu */
 const STAGE_STEPS: ReadonlyArray<{ key: 'order' | 'lesson' | 'practice' | 'battle' | 'summary'; n: number; title: string; icon: IconType; v: SagaStep | null }> = [
-  { key: 'order', n: 1, title: 'Quân lệnh', icon: ScrollText, v: 'lenh' },
-  { key: 'lesson', n: 2, title: 'Học thẻ Binh thư', icon: MapIcon, v: 'hoc' },
-  { key: 'practice', n: 3, title: 'Hội đồng quân sự', icon: Users, v: 'luyen' },
-  { key: 'battle', n: 4, title: 'Xuất trận', icon: Swords, v: 'tran' },
-  { key: 'summary', n: 5, title: 'Sử quan tổng kết', icon: BookOpen, v: 'tong-ket' },
+  { key: 'order', n: 1, title: 'Nghe kể chuyện', icon: BookOpen, v: 'lenh' },
+  { key: 'lesson', n: 2, title: 'Học thẻ kiến thức', icon: GalleryHorizontalEnd, v: 'hoc' },
+  { key: 'practice', n: 3, title: 'Trả lời câu hỏi', icon: CircleQuestionMark, v: 'luyen' },
+  { key: 'battle', n: 4, title: 'Vào trận đánh', icon: Swords, v: 'tran' },
+  { key: 'summary', n: 5, title: 'Xem kết quả', icon: Trophy, v: 'tong-ket' },
 ];
 
 const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; campaignNo: number; onClose?: () => void }> = ({ session, nav, stageId, campaignNo, onClose }) => {
@@ -686,7 +685,6 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
   const open = (v: SagaStep): void => nav.go('chien-dich', { c: campaignNo, s: stageId, v });
   const locked = d?.state === 'locked';
   const next = d?.steps.next ?? null;
-  const worldState: StepState = d?.steps.world ?? d?.steps.explore ?? 'none';
   const loreTotal = d?.lore?.total ?? d?.cards_count ?? 0;
   const loreHave = d?.lore?.have ?? (d?.steps.lesson === 'done' ? loreTotal : 0);
 
@@ -694,9 +692,7 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
 
   const stepState = (k: (typeof STAGE_STEPS)[number]['key']): StepState => {
     if (!d) return 'locked';
-    if (k === 'order') return d.steps.order ?? (locked ? 'locked' : 'ready');
-    if (k === 'summary') return d.steps.summary ?? (d.completed_at ? 'done' : 'locked');
-    // Chặng không có trận bắt buộc cũ vẫn mở khóa Chiến dịch 2D Top-Down tương ứng sau khi mở chặng
+    // chặng không có trận bắt buộc vẫn chơi được trận đánh tự chọn
     if (k === 'battle' && d.steps.battle === 'none') return locked ? 'locked' : 'ready';
     return d.steps[k];
   };
@@ -704,23 +700,20 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
   const stepNote = (k: (typeof STAGE_STEPS)[number]['key']): string => {
     if (!d) return '';
     switch (k) {
-      case 'order': return `Rồng Con kể nguồn gốc · nhận lệnh · câu ${Math.min(d.quan_lenh?.casts.length ?? 0, d.quan_lenh?.total ?? 3)}/${d.quan_lenh?.total ?? 3} gợi ý cho Hội đồng`;
-      case 'lesson': return `Đọc và khắc ấn ${loreTotal} thẻ Binh thư (đã xong ${loreHave})`;
-      case 'practice': return `Đúng đủ ${d.council?.target ?? 6} câu · mỗi câu ${d.council?.limit_s ?? 10} giây · sai thì có câu mới${d.practice.tries ? ` · chính xác tốt nhất ${d.practice.best}%` : ''}`;
-      case 'battle': {
-        const chText = topDownChapter ? `${topDownChapter.title} · Game 2D Top-Down & Sổ Tay Sử Việt` : 'Chiến dịch 2D Top-Down';
-        return d.battle ? `${chText}${d.battle.won ? ` · ${d.battle.stars} sao` : ''}` : `${chText} (tự chọn)`;
-      }
-      default: return d.completed_at ? 'Xem lại so sánh với lịch sử và lời nhận xét' : 'So sánh lựa chọn của em với lịch sử';
+      case 'order': return `Nghe Rồng Con kể rồi câu ${d.quan_lenh?.total ?? 3} gợi ý`;
+      case 'lesson': return `Đã học ${loreHave}/${loreTotal} thẻ`;
+      case 'practice': return `Đúng ${d.council?.target ?? 6} câu là qua${d.practice.tries ? ` · cao nhất ${d.practice.best}%` : ''}`;
+      case 'battle': return `${topDownChapter?.title ?? d.battle?.title ?? ''}${d.battle?.won ? ` · ${d.battle.stars} sao` : d.battle ? '' : ' · không bắt buộc'}`;
+      default: return 'Sao, điểm và phần thưởng';
     }
   };
 
   const ctaInfo: { title: string; v: SagaStep } | null = !d || locked ? null
-    : next === 'order' ? { title: 'Nhận quân lệnh', v: 'lenh' }
-    : next === 'lesson' ? { title: 'Vào bước 2: Học thẻ', v: 'hoc' }
-    : next === 'practice' ? { title: 'Vào bước 3: Hội đồng quân sự', v: 'luyen' }
-    : next === 'battle' ? { title: 'Vào bước 4: Xuất trận', v: 'tran' }
-    : { title: 'Xem Sử quan tổng kết', v: 'tong-ket' };
+    : next === 'order' ? { title: 'Nghe kể chuyện', v: 'lenh' }
+    : next === 'lesson' ? { title: 'Học thẻ kiến thức', v: 'hoc' }
+    : next === 'practice' ? { title: 'Trả lời câu hỏi', v: 'luyen' }
+    : next === 'battle' ? { title: 'Vào trận đánh', v: 'tran' }
+    : { title: 'Xem kết quả', v: 'tong-ket' };
 
   const cta = ctaInfo
     ? <Btn title={ctaInfo.title} iconRight={ChevronRight} tone="son" full onPress={() => open(ctaInfo.v)} testID="stage-cta" />
@@ -784,27 +777,6 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
                 </Pressable>
               );
             })}
-            {worldState !== 'none' ? (
-              <Pressable disabled={locked || worldState === 'locked'} onPress={() => open('kham-pha')} accessibilityRole="button" testID="step-world"
-                accessibilityLabel={`Khám phá thêm (3D, không bắt buộc): ${worldState === 'done' ? 'đã khám phá' : worldState === 'ready' ? 'sẵn sàng' : 'mở sau khi qua Hội đồng quân sự'}`}
-                style={({ pressed }) => ({
-                  flexDirection: 'row', alignItems: 'center', gap: 12, padding: 11, borderRadius: 12,
-                  borderWidth: 1, borderStyle: 'dashed', borderColor: '#d3c8b4',
-                  backgroundColor: worldState === 'locked' ? '#f9f5ec' : '#fffdf9',
-                  opacity: pressed && worldState !== 'locked' ? 0.86 : 1,
-                })}>
-                <View style={{ width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#e6eff2' }}>
-                  <Box size={18} color="#3b6b7c" />
-                </View>
-                <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-                  <Txt f="bold" size={14.5} color={worldState === 'locked' ? '#5c5247' : c.logoInk}>Khám phá thêm (3D, không bắt buộc)</Txt>
-                  <Txt size={12.5} color={c.muc2}>
-                    {worldState === 'locked' ? 'Mở sau khi qua Hội đồng quân sự' : worldState === 'done' ? 'Đã khám phá · +20 KN' : 'Dạo bối cảnh của chặng cùng lớp · +20 KN'}
-                  </Txt>
-                </View>
-                {!locked && worldState !== 'locked' ? <ChevronRight size={17} color={c.muc2} /> : null}
-              </Pressable>
-            ) : null}
           </View>
 
           <View testID="order-rewards" style={{ backgroundColor: '#f3ede1', borderRadius: 16, borderWidth: 1, borderColor: '#e6decb', padding: 14, gap: 10 }}>
@@ -830,9 +802,6 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
             {d.unlocks_next ? <Txt size={13} color={c.muc2}>Xong chặng mở: {d.unlocks_next.title}</Txt> : null}
           </View>
 
-          {d.completed_at && d.review_due > 0 ? (
-            <Btn title={`Ôn ${d.review_due} câu đã sai`} icon={RotateCcw} tone="giay" size="sm" onPress={() => nav.go('cau-hoi', { c: null, s: null, v: null })} testID="replay-review" style={{ alignSelf: 'flex-start' }} />
-          ) : null}
         </View>
       )}
     </Sheet>

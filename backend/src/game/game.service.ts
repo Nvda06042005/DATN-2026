@@ -21,6 +21,8 @@ interface CardRow { id: number; code: string; name: string; rarity: 'common' | '
 
 export const RARITY_TEXT = { common: 'Thường', rare: 'Hiếm', epic: 'Sử thi', legendary: 'Huyền thoại' } as const;
 const STUDY_REASONS = ['node', 'lesson', 'practice'];
+/** Điểm kinh nghiệm cho lần vào học đầu tiên mỗi ngày */
+const VISIT_XP = 5;
 const SLOTS = [['outfit', 'outfit_id'], ['weapon', 'weapon_id'], ['banner', 'banner_id']] as const;
 
 @Injectable()
@@ -276,11 +278,19 @@ export class GameService {
 
     const p = await this.fresh(q, user);
     const today = dayKey(now);
-    const daily = (await q<{ xp: number; goal: number; reached: boolean }>(
-      `INSERT INTO hk_daily (user_id, day, xp, goal) VALUES ($1, $2, $3, $4) ON CONFLICT (user_id, day) DO UPDATE SET xp = hk_daily.xp + $3 RETURNING xp, goal, reached`, [user.id, today, points, p.daily_goal]))[0];
+    // chuỗi ngày học (04/12/2026): ngày nào em có điểm, kể cả 5 điểm vào học, thì ngày đó được tính; trước đây phải đủ mục tiêu ngày nên chuỗi đứng mãi ở 0
+    const counted = p.streak_last_day === today;
+    const streak = counted ? p.streak_current : p.streak_last_day === addDays(today, -1) ? p.streak_current + 1 : 1;
+    const [[daily]] = await Promise.all([
+      q<{ xp: number; goal: number; reached: boolean }>(
+        `INSERT INTO hk_daily (user_id, day, xp, goal) VALUES ($1, $2, $3, $4) ON CONFLICT (user_id, day) DO UPDATE SET xp = hk_daily.xp + $3 RETURNING xp, goal, reached`, [user.id, today, points, p.daily_goal]),
+      counted ? null : q('UPDATE hk_players SET streak_current = $2, streak_longest = GREATEST(streak_longest, $2), streak_last_day = $3, updated_at = now() WHERE user_id = $1', [user.id, streak, today]),
+    ]);
     if (!daily.reached && daily.xp >= daily.goal) {
+      const gold = (await this.settings.get()).daily_goal.bonus_gold;
       await q('UPDATE hk_daily SET reached = true WHERE user_id = $1 AND day = $2', [user.id, today]);
-      await this.goalReached(q, user, today, daily.goal);
+      await this.addGold(q, user, gold, 'goal', `goal:${today}`);
+      await this.celebrate(q, user, 'goal', { goal: daily.goal, streak, gold });
     }
     await this.leagueAdd(q, user, points, now);
     await this.checkLevel(q, user);
@@ -289,16 +299,12 @@ export class GameService {
     return true;
   }
 
-  private async goalReached(q: Q, user: UserRow, today: string, goal: number): Promise<void> {
-    const p = await this.fresh(q, user);
-    const s = await this.settings.get();
-    if (p.streak_last_day !== today) {
-      const streak = p.streak_last_day === addDays(today, -1) && p.streak_current > 0 ? p.streak_current + 1 : 1;
-      await q('UPDATE hk_players SET streak_current = $2, streak_longest = GREATEST(streak_longest, $2), streak_last_day = $3, updated_at = now() WHERE user_id = $1', [user.id, streak, today]);
-    }
-    await this.addGold(q, user, s.daily_goal.bonus_gold, 'goal', `goal:${today}`);
-    const streak = (await q<{ streak_current: number }>('SELECT streak_current FROM hk_players WHERE user_id = $1', [user.id]))[0].streak_current;
-    await this.celebrate(q, user, 'goal', { goal, streak, gold: s.daily_goal.bonus_gold });
+  /** Vào học: lần đầu mỗi ngày được 5 điểm kinh nghiệm, và ngày đó được tính vào chuỗi ngày học */
+  async checkIn(user: UserRow) {
+    return this.db.tx(async (q) => {
+      const first = await this.awardXp(q, user, VISIT_XP, 'login', `login:${dayKey(this.clock.now())}`);
+      return { xp: first ? VISIT_XP : 0, streak: (await this.peek(q, user)).streak_current };
+    });
   }
 
   private async levels(q: Q): Promise<LevelRow[]> {
@@ -346,6 +352,7 @@ export class GameService {
       ]);
       return { key, count, existing, templates };
     }));
+    const missing: unknown[][] = [];
     for (const { key, count, existing, templates } of periods) {
       const want = Math.min(count, templates.length);
       if (!want || existing.length >= want) continue;
@@ -355,14 +362,17 @@ export class GameService {
       for (let i = 0; i < templates.length && assigned < want; i++) {
         const t = templates[(seed + i) % templates.length];
         if (haveIds.has(t.id)) continue;
-        await q(
-          `INSERT INTO hk_user_quests (user_id, template_id, period_key, title, metric, target, reward_xp, reward_gold) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`,
-          [user.id, t.id, key, t.title, t.metric, t.target, t.reward_xp, t.reward_gold],
-        );
+        missing.push([user.id, t.id, key, t.title, t.metric, t.target, t.reward_xp, t.reward_gold]);
         haveIds.add(t.id);
         assigned += 1;
       }
     }
+    if (!missing.length) return;
+    // Khóa dòng người chơi TRƯỚC khi giao nhiệm vụ, đúng thứ tự mà mọi thao tác cộng điểm đang dùng. Trước đây làm ngược lại nên lần vào học đầu tiên
+    // trong ngày (nhiều trang tải cùng lúc) khóa chéo nhau và học sinh thấy "Lỗi máy chủ" (05/12/2026)
+    await this.ensurePlayer(q, user);
+    await Promise.all(missing.map((row) => q(
+      'INSERT INTO hk_user_quests (user_id, template_id, period_key, title, metric, target, reward_xp, reward_gold) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING', row)));
   }
 
   async bumpQuests(q: Q, user: UserRow, metric: string, n: number): Promise<void> {
@@ -389,19 +399,19 @@ export class GameService {
       const week = questWeekKey(now);
       return {
         daily: [
-          { id: 9101, title: 'Khởi động: Trả lời đúng 5 câu hỏi', metric: 'correct_answers', target: 5, progress: 2, reward_xp: 15, reward_gold: 10, completed_at: null, period: 'daily', period_key: today },
-          { id: 9102, title: 'Kiếm 100 điểm học tập', metric: 'xp_earned', target: 100, progress: 60, reward_xp: 0, reward_gold: 10, completed_at: null, period: 'daily', period_key: today },
-          { id: 9103, title: 'Thám sử: Hoàn thành 1 bài học lịch sử', metric: 'lessons_completed', target: 1, progress: 0, reward_xp: 25, reward_gold: 15, completed_at: null, period: 'daily', period_key: today },
-          { id: 9104, title: 'Hoàn thành 1 nút trên bản đồ', metric: 'nodes_completed', target: 1, progress: 0, reward_xp: 20, reward_gold: 5, completed_at: null, period: 'daily', period_key: today },
-          { id: 9105, title: 'Xuất trận: Thắng 1 trận đánh lịch sử', metric: 'battles_completed', target: 1, progress: 0, reward_xp: 40, reward_gold: 25, completed_at: null, period: 'daily', period_key: today },
-          { id: 9106, title: 'Đạt 100% một bài làm', metric: 'perfect_quizzes', target: 1, progress: 0, reward_xp: 30, reward_gold: 10, completed_at: null, period: 'daily', period_key: today },
+          { id: 9101, title: 'Trả lời đúng 5 câu', metric: 'correct_answers', target: 5, progress: 2, reward_xp: 15, reward_gold: 10, completed_at: null, period: 'daily', period_key: today },
+          { id: 9102, title: 'Kiếm 100 điểm kinh nghiệm', metric: 'xp_earned', target: 100, progress: 60, reward_xp: 0, reward_gold: 10, completed_at: null, period: 'daily', period_key: today },
+          { id: 9103, title: 'Học xong thẻ của 1 chặng', metric: 'lessons_completed', target: 1, progress: 0, reward_xp: 25, reward_gold: 15, completed_at: null, period: 'daily', period_key: today },
+          { id: 9104, title: 'Xong 1 chặng trên bản đồ', metric: 'nodes_completed', target: 1, progress: 0, reward_xp: 20, reward_gold: 5, completed_at: null, period: 'daily', period_key: today },
+          { id: 9105, title: 'Thắng 1 trận đánh', metric: 'battles_completed', target: 1, progress: 0, reward_xp: 40, reward_gold: 25, completed_at: null, period: 'daily', period_key: today },
+          { id: 9106, title: 'Xong 1 lượt câu hỏi không sai câu nào', metric: 'perfect_quizzes', target: 1, progress: 0, reward_xp: 30, reward_gold: 10, completed_at: null, period: 'daily', period_key: today },
         ],
         weekly: [
-          { id: 9201, title: 'Hoàn thành 1 trận đánh', metric: 'battles_completed', target: 1, progress: 0, reward_xp: 60, reward_gold: 30, completed_at: null, period: 'weekly', period_key: week },
-          { id: 9202, title: 'Ôn luyện vững vàng: Trả lời đúng 30 câu trong tuần', metric: 'correct_answers', target: 30, progress: 12, reward_xp: 60, reward_gold: 30, completed_at: null, period: 'weekly', period_key: week },
-          { id: 9203, title: 'Hoàn thành 3 bài học', metric: 'lessons_completed', target: 3, progress: 1, reward_xp: 60, reward_gold: 25, completed_at: null, period: 'weekly', period_key: week },
-          { id: 9204, title: 'Gặt hái 500 điểm kinh nghiệm trong tuần', metric: 'xp_earned', target: 500, progress: 210, reward_xp: 90, reward_gold: 45, completed_at: null, period: 'weekly', period_key: week },
-          { id: 9205, title: 'Hoàn thành 5 nút trên bản đồ', metric: 'nodes_completed', target: 5, progress: 2, reward_xp: 80, reward_gold: 30, completed_at: null, period: 'weekly', period_key: week },
+          { id: 9201, title: 'Thắng 1 trận đánh', metric: 'battles_completed', target: 1, progress: 0, reward_xp: 60, reward_gold: 30, completed_at: null, period: 'weekly', period_key: week },
+          { id: 9202, title: 'Trả lời đúng 30 câu', metric: 'correct_answers', target: 30, progress: 12, reward_xp: 60, reward_gold: 30, completed_at: null, period: 'weekly', period_key: week },
+          { id: 9203, title: 'Học xong thẻ của 3 chặng', metric: 'lessons_completed', target: 3, progress: 1, reward_xp: 60, reward_gold: 25, completed_at: null, period: 'weekly', period_key: week },
+          { id: 9204, title: 'Kiếm 500 điểm kinh nghiệm', metric: 'xp_earned', target: 500, progress: 210, reward_xp: 90, reward_gold: 45, completed_at: null, period: 'weekly', period_key: week },
+          { id: 9205, title: 'Xong 5 chặng trên bản đồ', metric: 'nodes_completed', target: 5, progress: 2, reward_xp: 80, reward_gold: 30, completed_at: null, period: 'weekly', period_key: week },
         ],
         monthly: { completed: 11, target: 20 },
         resets: { daily: addDays(today, 1), weekly: addDays(week, 7), daily_at: nextDailyResetAt(now), weekly_at: nextWeeklyResetAt(now) },
@@ -704,6 +714,7 @@ export class GameService {
         gift: { available: true },
         ap: { current: 100, max: 100 },
         buffs: {},
+        checked_in: true,
       };
     }
     return this.db.tx(async (q) => {
@@ -711,14 +722,14 @@ export class GameService {
       const now = this.clock.now();
       const today = dayKey(now);
       const count = async (sql: string): Promise<number> => Number((await q<{ n: string }>(sql, [user.id]))[0].n);
-      const [s, levels, days, classes, hints, drops, unseen, appearance, hearts] = await Promise.all([
+      const [s, levels, days, classes, hints, drops, unseen, appearance, hearts, visits] = await Promise.all([
         this.settings.get(), this.levels(q),
         q<{ xp: number; goal: number; reached: boolean }>('SELECT xp, goal, reached FROM hk_daily WHERE user_id = $1 AND day = $2', [user.id, today]),
         p.class_id ? q<Record<string, any>>('SELECT id, code, name, description, icon, color, stats, skills FROM hk_character_classes WHERE id = $1', [p.class_id]) : [],
         count("SELECT COALESCE(sum(i.qty), 0) AS n FROM hk_inventory i JOIN hk_shop_items s ON s.id = i.item_id WHERE i.user_id = $1 AND s.kind = 'hint'"),
         count('SELECT count(*) AS n FROM hk_card_drops WHERE user_id = $1 AND flipped_at IS NULL'),
         count('SELECT count(*) AS n FROM hk_celebrations WHERE user_id = $1 AND seen_at IS NULL'),
-        this.appearance(q, p), this.heartsInfo(q, user, p),
+        this.appearance(q, p), this.heartsInfo(q, user, p), q("SELECT 1 FROM hk_points WHERE user_id = $1 AND reason = 'login' AND ref_key = $2", [user.id, `login:${today}`]),
       ]);
       const cls = classes[0] ?? null, day = days[0];
       const cur = levels.filter((l) => l.xp_required <= p.xp).pop() ?? levels[0];
@@ -734,7 +745,7 @@ export class GameService {
         daily: { day: today, xp: day?.xp ?? 0, goal: day?.goal ?? p.daily_goal, reached: day?.reached ?? false, options: [...DAILY_GOALS], selected: p.daily_goal },
         league: { tier: tierIndex(s.league.tiers, p.league_tier), name: s.league.tiers[tierIndex(s.league.tiers, p.league_tier)] },
         gift: { available: p.last_gift_day !== today },
-        ap: { current: p.ap, max: this.apMax(cur?.level ?? p.level) }, buffs: p.buffs ?? {},
+        ap: { current: p.ap, max: this.apMax(cur?.level ?? p.level) }, buffs: p.buffs ?? {}, checked_in: visits.length > 0,
       };
     });
   }
@@ -816,7 +827,7 @@ export class GameService {
       const from = addDays(today, -34);
       const rows = await q<{ day: string; xp: number; goal: number; reached: boolean }>('SELECT to_char(day, \'YYYY-MM-DD\') AS day, xp, goal, reached FROM hk_daily WHERE user_id = $1 AND day >= $2 ORDER BY day', [user.id, from]);
       const byDay = new Map(rows.map((r) => [r.day, r]));
-      const days = Array.from({ length: 35 }, (_, i) => { const d = addDays(from, i); const r = byDay.get(d); return { day: d, xp: r?.xp ?? 0, goal: r?.goal ?? p.daily_goal, reached: r?.reached ?? false, today: d === today }; });
+      const days = Array.from({ length: 35 }, (_, i) => { const d = addDays(from, i); const r = byDay.get(d); return { day: d, xp: r?.xp ?? 0, goal: r?.goal ?? p.daily_goal, reached: r?.reached ?? false, counted: (r?.xp ?? 0) > 0, today: d === today }; });
       return { current: p.streak_current, longest: p.streak_longest, freezes: p.freezes, days };
     });
   }

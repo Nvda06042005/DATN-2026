@@ -1,8 +1,8 @@
 /**
- * Bước 1/5 · Quân lệnh (30/11/2026, theo yêu cầu người dùng):
- *   Rồng Con chào ("Xin chào!") → kể "nguồn gốc" từng trang kèm tranh của website (máy chủ gửi câu chuyện của chặng) → học sinh bấm nhận quân lệnh
+ * Bước 1/5 · Nghe kể chuyện (30/11/2026, theo yêu cầu người dùng; tên cũ: Quân lệnh):
+ *   Rồng Con chào ("Xin chào!") → kể "nguồn gốc" từng trang kèm tranh của website (máy chủ gửi câu chuyện của chặng) → học sinh bấm nhận nhiệm vụ
  *   → nối tiếp ngay trò câu cá: 3 lượt, lượt nào cũng dính, máy chủ chọn 3 gợi ý khác nhau (vật phẩm hỗ trợ học tập của Cửa hàng) vào túi riêng của chặng,
- *   dùng trong Hội đồng quân sự → sang bước 2 Học thẻ.
+ *   dùng ở bước 3 Trả lời câu hỏi → sang bước 2 Học thẻ kiến thức.
  * Người kể chuyện là Rồng Con – linh vật Đông A, cùng nhân vật em điều khiển trên bản đồ (01/12/2026, người dùng gửi ảnh: "đổi thành con rồng";
  * trước đó là cậu bé Sửu Nhi). Phần câu cá chỉ là hiệu ứng: kết quả do máy chủ quyết định khi giật cần.
  * Cùng ngày (người dùng gửi video mẫu có robot hướng dẫn + 8 tranh câu chuyện: "làm thành video tương tự nhưng là con rồng, chi tiết, có thể skip"):
@@ -44,7 +44,7 @@ const PORTRAIT_ART = new Set(['tran-thu-do', 'vua-tran', 'tran-hung-dao', 'tran-
 /** Tỉ lệ rộng / cao của tranh (đo từ tệp ảnh) – video dùng để lia máy: tranh cảnh dọc 4:5, tranh Hoàng thành toàn cảnh 3:1, chân dung 2:3 */
 const STORY_ASPECT: Record<string, number> = { citadel: 3.003, 'bach-dang': 0.8, river: 0.8, march: 0.8, fleet: 0.8, 'map-1': 1.427, 'map-2': 0.675, 'map-3': 1.336 };
 const MAP_ASPECT: Record<number, number> = { 1: 1.427, 2: 0.675, 3: 1.336 };
-/** Tranh của một trang (video Quân lệnh) hoặc một thẻ Binh thư: tranh cảnh lấp khung, chân dung nền trong suốt, bản đồ hiện trọn */
+/** Tranh của một trang truyện hoặc một thẻ kiến thức: tranh cảnh lấp khung, chân dung nền trong suốt, bản đồ hiện trọn */
 export function storyArt(p: Pick<StoryPage, 'art'>, campaignNo: number): StoryArt {
   const key = p.art && STORY_ART[p.art] ? p.art : null;
   if (!key) return MAP_ART[campaignNo] ? { src: MAP_ART[campaignNo], fit: 'map', aspect: MAP_ASPECT[campaignNo] } : { src: HALL_ART.sceneMarch, fit: 'scene', aspect: 0.8 };
@@ -208,21 +208,21 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
   }, phase === 'fish');
 
   const sayFish = useMemo(() => {
-    if (runDone) return `Câu đủ ${total} gợi ý rồi! Túi gợi ý này dùng được ngay ở Hội đồng quân sự của chặng.`;
+    if (runDone) return `Câu đủ ${total} gợi ý rồi! Em dùng được khi trả lời câu hỏi nhé.`;
     if (bite) return 'Phao giật rồi! Bấm “Giật cần” nhanh lên!';
     if (cast) return 'Suỵt… chờ cá cắn câu nhé…';
     if (lastCatch) return `Dính “${lastCatch.name}”! Còn ${total - casts.length} lượt câu nữa.`;
-    return `Ra bờ sông câu gợi ý cho Hội đồng quân sự nào! Em có ${total} lượt, lượt nào cũng dính một gợi ý khác nhau.`;
+    return `Ra bờ sông câu gợi ý nào! Em có ${total} lượt, lượt nào cũng được một gợi ý.`;
   }, [runDone, bite, cast, lastCatch, total, casts.length]);
 
   return (
     <SagaPage testID="saga-order" max={860}>
-      <SagaHeader title={d ? d.title : 'Quân lệnh'} subtitle={d ? `Bước 1/5 · Quân lệnh · ${d.place} · ${d.date_label}` : 'Bước 1/5 · Quân lệnh'}
+      <SagaHeader title={d ? d.title : 'Nghe kể chuyện'} subtitle={d ? `Bước 1/5 · Nghe kể chuyện · ${d.place} · ${d.date_label}` : 'Bước 1/5 · Nghe kể chuyện'}
         back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.back('chien-dich', { c: campaignNo, s: stageId, v: null }) }} />
-      {!d || !story ? <LoadState loading={data.loading} error={data.error ?? (d && !story ? 'Chặng này chưa có Quân lệnh – tải lại trang giúp tớ nhé.' : null)} onRetry={data.reload} /> : (
+      {!d || !story ? <LoadState loading={data.loading} error={data.error ?? (d && !story ? 'Chặng này chưa có câu chuyện. Em tải lại trang nhé.' : null)} onRetry={data.reload} /> : (
         <View style={{ gap: 14 }}>
           {/* thanh tiến trình nhỏ của bước 1 */}
-          <View style={{ flexDirection: 'row', gap: 6 }} accessibilityLabel={`Bước 1: ${phase === 'hello' ? 'xem Rồng Con kể chuyện' : phase === 'story' ? 'đọc từng trang' : phase === 'order' ? 'nhận lệnh' : 'câu cá'}`}>
+          <View style={{ flexDirection: 'row', gap: 6 }} accessibilityLabel={`Bước 1: ${phase === 'hello' ? 'xem Rồng Con kể chuyện' : phase === 'story' ? 'đọc từng trang' : phase === 'order' ? 'nhận nhiệm vụ' : 'câu cá'}`}>
             {(['hello', 'story', 'order', 'fish'] as const).map((k, i) => {
               const at = ['hello', 'story', 'order', 'fish', 'bag'].indexOf(phase);
               return <View key={k} style={{ flex: 1, height: 6, borderRadius: 99, backgroundColor: i <= at ? S.red : S.line }} />;
@@ -254,7 +254,7 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
                   <GameButton title="Trang trước" icon={ChevronLeft} tone="paper" size="sm" disabled={page === 0} onPress={() => setPage((n) => Math.max(0, n - 1))} testID="story-prev" />
                   {page + 1 < pages.length
                     ? <GameButton title="Trang sau" icon={ChevronRight} size="sm" onPress={() => { setPage((n) => n + 1); play('tap'); }} testID="story-next" />
-                    : <GameButton title="Nghe xong, nhận quân lệnh" icon={ScrollText} size="sm" onPress={() => { setPhase('order'); play('step'); }} testID="story-done" />}
+                    : <GameButton title="Nghe xong, nhận nhiệm vụ" icon={ScrollText} size="sm" onPress={() => { setPhase('order'); play('step'); }} testID="story-done" />}
                 </View>
                 <Txt size={12} color={S.muted}>Nguồn: {story.source}</Txt>
               </View>
@@ -264,13 +264,12 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
           {phase === 'order' ? (
             <BlockCard pad={18} color={S.deep} bg="#fff5e6" style={{ gap: 12 }} testID="order-card">
               <View style={{ alignItems: 'center', gap: 4 }}>
-                <Txt f="heavy" size={13} color={S.deep} style={{ letterSpacing: 2 }}>QUÂN LỆNH</Txt>
+                <Txt f="heavy" size={13} color={S.deep} style={{ letterSpacing: 2 }}>NHIỆM VỤ</Txt>
                 <Txt f="displayHeavy" size={22} color={S.ink} center accessibilityRole="header">{d.title}</Txt>
                 <Txt size={13} color={S.muted} center>{d.place} · {d.date_label}</Txt>
               </View>
               <Txt size={15} color={S.ink} style={{ lineHeight: 22 }}>{d.summary}</Txt>
               <View style={{ gap: 6 }}>
-                <Txt f="bold" size={13.5} color={S.deep}>Nhiệm vụ của em ở chặng này:</Txt>
                 {d.objectives.map((o, i) => (
                   <View key={o.id} style={{ flexDirection: 'row', gap: 8 }}>
                     <Txt f="heavy" size={14} color={S.red}>{i + 1}.</Txt>
@@ -281,13 +280,13 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
               <View style={{ alignItems: 'center', minHeight: 64, justifyContent: 'center' }}>
                 {stamped ? (
                   <View style={{ borderWidth: 4, borderColor: S.red, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 6, transform: [{ rotate: '-8deg' }] }} accessibilityLiveRegion="polite" testID="order-stamped">
-                    <Txt f="heavy" size={20} color={S.red} style={{ letterSpacing: 2 }}>ĐÃ NHẬN LỆNH</Txt>
+                    <Txt f="heavy" size={20} color={S.red} style={{ letterSpacing: 2 }}>ĐÃ NHẬN</Txt>
                   </View>
                 ) : (
-                  <GameButton title="Bấm nhận quân lệnh" icon={Stamp} size="lg" onPress={accept} style={{ alignSelf: 'stretch' }} testID="order-accept" />
+                  <GameButton title="Nhận nhiệm vụ" icon={Stamp} size="lg" onPress={accept} style={{ alignSelf: 'stretch' }} testID="order-accept" />
                 )}
               </View>
-              <RongConSays text={stamped ? 'Tuân lệnh! Tớ ra bờ sông câu gợi ý cho Hội đồng quân sự đây – đi cùng tớ nhé!' : 'Đọc kỹ nhiệm vụ rồi bấm nhận lệnh nha!'} size={90} />
+              <RongConSays text={stamped ? 'Giờ mình ra bờ sông câu gợi ý nhé!' : 'Đọc xong thì bấm nhận nhiệm vụ nha!'} size={90} />
             </BlockCard>
           ) : null}
 
@@ -318,19 +317,19 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
                   <GameButton title={cast ? 'Đang chờ cá…' : `Thả câu (lượt ${casts.length + 1}/${total})`} icon={Fish} size="lg" disabled={cast || busy} onPress={throwLine} style={{ flexGrow: 1 }} testID="fish-cast" />
                 )}
               </View>
-              <Txt size={12} color={S.muted}>Phím Enter / Space: thả câu và giật cần. Kết quả mỗi lượt do máy chủ chọn ngẫu nhiên, không biết trước.</Txt>
+              <Txt size={12} color={S.muted}>Phím Enter hoặc phím cách: thả câu và giật cần.</Txt>
             </BlockCard>
           ) : null}
 
           {phase === 'bag' ? (
             <BlockCard pad={16} style={{ gap: 12 }} testID="order-bag">
-              <Txt f="displayHeavy" size={20} color={S.ink} accessibilityRole="header">Túi gợi ý cho Hội đồng quân sự</Txt>
+              <Txt f="displayHeavy" size={20} color={S.ink} accessibilityRole="header">Túi gợi ý của em</Txt>
               <Txt size={14} color={S.muted} style={{ lineHeight: 20 }}>
-                Ba gợi ý này chỉ dùng trong Hội đồng quân sự của chặng “{d.title}” và không bị trừ vào kho đồ. Hết túi thì em vẫn dùng được vật phẩm mua ở Cửa hàng.
+                Em dùng ba gợi ý này khi trả lời câu hỏi ở bước 3.
               </Txt>
               {casts.map((it, i) => <CatchCard key={`${it.code}${i}`} item={it} />)}
               <GameButton title="Sang bước 2: Học thẻ" icon={ChevronRight} size="lg" onPress={goLesson} style={{ alignSelf: 'stretch' }} testID="order-to-lesson" />
-              <GameButton title="Nhận lệnh lại & câu túi mới" icon={RotateCcw} tone="paper" size="sm" onPress={() => { setStamped(false); setPhase('order'); }} testID="order-again" />
+              <GameButton title="Câu lại túi khác" icon={RotateCcw} tone="paper" size="sm" onPress={() => { setStamped(false); setPhase('order'); }} testID="order-again" />
             </BlockCard>
           ) : null}
 

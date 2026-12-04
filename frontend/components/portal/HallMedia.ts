@@ -1,7 +1,7 @@
 /**
  * Bộ hình minh họa Hào Khí Đông A (nền trong suốt PNG và tranh bối cảnh JPG): Hoàng thành Thăng Long, chân dung chibi nhân vật thời Trần,
- * khung Bảng vàng, tranh cảnh, bản đồ minh họa, năm bậc Khoa bảng. Dùng ở trang chủ website (khung đầu, khu nhân vật, Bảng vàng, thư viện tranh)
- * và trang học sinh (Bảng điều khiển, Quân lệnh, Học). Sảnh "Trang chủ" riêng của học sinh đã xóa ngày 30/11/2026.
+ * khung Bảng vàng, tranh cảnh, bản đồ minh họa, năm danh hiệu. Dùng ở trang chủ website (khung đầu, khu nhân vật, Bảng vàng, thư viện tranh)
+ * và trang học sinh (Bảng điều khiển, Nghe kể chuyện, Học). Sảnh "Trang chủ" riêng của học sinh đã xóa ngày 30/11/2026.
  */
 import type { ImageSourcePropType } from 'react-native';
 
@@ -44,7 +44,7 @@ export const HALL_ART = {
   tuongNguyenMong: require('@/assets/student-hall/tuong-nguyen-mong.png') as ImageSourcePropType,
 } as const;
 
-/** 5 bức minh họa ứng với 5 bậc danh hiệu khoa cử thời Trần (Học trò → Thái học sinh → Thám hoa → Bảng nhãn → Trạng nguyên) */
+/** 5 bức minh họa ứng với 5 danh hiệu của học sinh (lib/scholar-rank.ts); tên tệp giữ theo danh hiệu khoa cử cũ */
 export const HALL_RANK_ART: ReadonlyArray<ImageSourcePropType> = [
   HALL_ART.rankHocTro,
   HALL_ART.rankThaiHocSinh,

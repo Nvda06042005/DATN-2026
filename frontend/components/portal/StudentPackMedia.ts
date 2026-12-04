@@ -170,19 +170,17 @@ export const TITLE_ART: Record<string, ImageSourcePropType> = {
 export const NAV_3D_ICON: Record<string, ImageSourcePropType> = {
   'chien-dich': require('@/assets/student-pack/nav/chien-dich.png') as ImageSourcePropType,
   'nhiem-vu': require('@/assets/student-pack/nav/nhiem-vu.png') as ImageSourcePropType,
-  'cua-hang': require('@/assets/student-pack/nav/cua-hang.png') as ImageSourcePropType,
-  'cau-hoi': require('@/assets/student-pack/nav/cau-hoi.png') as ImageSourcePropType,
-  'ky-thi': require('@/assets/student-pack/nav/ky-thi.png') as ImageSourcePropType,
-  'tu-lieu': require('@/assets/student-pack/nav/tu-lieu.png') as ImageSourcePropType,
   'bo-the': require('@/assets/student-pack/nav/bo-the.png') as ImageSourcePropType,
   'tin-nhan': require('@/assets/student-pack/nav/tin-nhan.png') as ImageSourcePropType,
 };
 
-/** 6 biểu tượng dạng 3D nổi khối cho thanh điều hướng chính trên cùng (Trang chủ · Bảng điều khiển · Khóa học của tôi · Hỏi Tiểu Tướng · Hồ sơ của em · Trợ giúp) */
+/** Biểu tượng dạng 3D nổi khối cho thanh điều hướng chính trên cùng */
 export const PRIMARY_3D_ICON: Record<string, ImageSourcePropType> = {
   'trang-chu': require('@/assets/student-pack/nav/trang-chu.png') as ImageSourcePropType,
   'bang-dieu-khien': require('@/assets/student-pack/nav/bang-dieu-khien.png') as ImageSourcePropType,
   'khoa-hoc': require('@/assets/student-pack/nav/khoa-hoc.png') as ImageSourcePropType,
+  'thach-dau': require('@/assets/student-pack/stats/swords.png') as ImageSourcePropType,
+  'cua-hang': require('@/assets/student-pack/nav/cua-hang.png') as ImageSourcePropType,
   hoi: require('@/assets/student-pack/nav/hoi.png') as ImageSourcePropType,
   'ho-so': require('@/assets/student-pack/nav/ho-so.png') as ImageSourcePropType,
   'tro-giup': require('@/assets/student-pack/nav/tro-giup.png') as ImageSourcePropType,
@@ -194,6 +192,7 @@ export const STAT_3D_ICON = {
   gold: require('@/assets/student-pack/stats/gold.png') as ImageSourcePropType,
   xp: require('@/assets/student-pack/stats/xp.png') as ImageSourcePropType,
   flag: require('@/assets/student-pack/stats/flag.png') as ImageSourcePropType,
+  star: require('@/assets/student-pack/stats/star.png') as ImageSourcePropType,
 } as const;
 
 const QUEST_ZAP_3D: ImageSourcePropType = require('@/assets/student-pack/stats/zap.png') as ImageSourcePropType;

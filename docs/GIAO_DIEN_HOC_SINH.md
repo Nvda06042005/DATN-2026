@@ -49,3 +49,10 @@ Kiểm tra: `npm run typecheck`, `npm test` (thêm bài "Sắc Việt" trong `te
 ## Bỏ sảnh "Trang chủ" của học sinh (30/11/2026)
 
 **Cập nhật 30/11/2026 (người dùng: "chỗ trang chủ bên trang học sinh không có nha, xóa đi – trang chủ chính là ở ngoài web"):** trang học sinh **không còn sảnh "Trang chủ" riêng** (`HallLandingScreen` và các khối Hoàng thành VÀO TRẬN, nhân vật, Bảng vàng, thư viện, hướng dẫn, thang danh hiệu của sảnh đã xóa; `StudentHall.tsx` chỉ còn bảng màu `HALL`, `HallTitle`, `RANKS` / `scholarRank`; `HALL_CHARACTERS` trong `HallMedia.ts` đã xóa). Vừa đăng nhập vào **Bảng điều khiển**; nút **Trang chủ** và logo ở thanh đầu mở **trang chủ chung của website** (`/`); đường dẫn cũ `tab=trang-chu` chuyển về Bảng điều khiển. Không thêm lại sảnh Trang chủ trong trang học sinh. Các đoạn ở trên nói về sảnh trong lớp, `HallBoard`, thư viện tranh của `StudentHall.tsx` là lịch sử.
+
+## Thanh đầu trang, Nhiệm vụ và Hồ sơ gọn hơn (04/12/2026)
+
+- Thanh đầu trang có tám mục, thêm **Thách đấu** và **Cửa hàng**. Màn dưới 1640 px dùng nhãn ngắn; điện thoại đặt các mục ở hàng thứ hai, vuốt ngang.
+- Cột mục học tập trong lớp còn bốn mục: Học, Nhiệm vụ, Bộ thẻ, Tin nhắn. Điện thoại hiện bốn mục này ở thanh dưới đáy.
+- **Nhiệm vụ** (`QuestsScreen`): nhiệm vụ ngày / tuần bên trái; bảng xếp hạng tuần, chuỗi ngày học và quà bên phải.
+- **Hồ sơ** (`StudentProfile.tsx`): nhân vật, số liệu, chuỗi ngày học, danh hiệu, huy hiệu trong một màn. Đổi hình, khung và danh hiệu nằm trong một bảng mở ra.

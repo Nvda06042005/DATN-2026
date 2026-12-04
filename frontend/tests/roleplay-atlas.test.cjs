@@ -35,8 +35,7 @@ test('timeline corrects the transcribed dates and keeps later campaigns under th
   assert.match(first[2].body,/Rus’.*Cuman/);assert.match(first[3].body,/mất năm 1227/);assert.match(first[3].body,/Batu/);
   assert.ok(story.ROLEPLAY_CHAPTERS.every(c=>c.sources.length&&c.source));
   assert.doesNotMatch(story.ROLEPLAY_CHAPTERS.map(c=>c.body).join(' '),/năm 2006|năm 1233|cỏ không mọc/);
-  const lobby=fs.readFileSync(path.join(root,'components/portal/RolePlayLobby.tsx'),'utf8'),entry=fs.readFileSync(path.join(root,'game/index.ts'),'utf8');
-  assert.doesNotMatch(lobby,/RolePlayWorld/);assert.doesNotMatch(entry,/createHistoricalGame|from '.\/historical-game'/);
+  const entry=fs.readFileSync(path.join(root,'game/index.ts'),'utf8');
   assert.match(entry,/bridge\.set\('game:renderer', '2d'\)/);
   assert.equal(fs.existsSync(path.join(root,'app/atlas-preview.tsx')),false,'local-only preview must not be exported');
 });

@@ -1,5 +1,5 @@
 /**
- * Giọng đọc và phụ đề của video "Rồng Con kể chuyện" (bước 1 · Quân lệnh, 01/12/2026).
+ * Giọng đọc và phụ đề của video "Rồng Con kể chuyện" (bước 1 · Nghe kể chuyện, 01/12/2026).
  *
  * Video được dựng ngay trên trang từ câu chuyện của chặng (máy chủ gửi `quan_lenh.story`): mở đầu (lời chào) → mỗi trang một chương
  * (tiêu đề rồi nội dung, đọc đủ nguyên văn) → lời kết. Giọng là tệp MP3 tạo sẵn bằng `scripts/build-story-voice.py` (bảng tra

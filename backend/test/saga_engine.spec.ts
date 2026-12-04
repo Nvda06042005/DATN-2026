@@ -5,8 +5,7 @@
  */
 import { applyBachDang, bachDangResult, BdAction, BdScenario, BdState, createBachDang, normalizeBachDang, publicBachDang, tideOf } from '../src/saga/bachdang';
 import { normalizeStage, StageContent } from '../src/saga/content';
-import { applyExplore, ExploreScript, newExplore, publicExplore } from '../src/saga/explore';
-import { gradeItem, ItemRow, newSlot, normalizeItem, publicItem, tally } from '../src/saga/practice';
+import { gradeItem, ItemRow, newSlot, normalizeItem, publicItem, readSeconds } from '../src/saga/practice';
 import { applyTactics, autoTactics, createTactics, publicTactics, reachable, TacticsScenario, tacticsResult, TAction, TState } from '../src/saga/tactics';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -123,88 +122,14 @@ describe('Minigame luyện tập', () => {
     expect(sloppy).toMatchObject({ done: true, score: 0 });
   });
 
-  it('tổng kết: ngưỡng đạt mặc định 70% và chỉnh được; câu đã trả lời không trả lời lại được', () => {
-    const quiz = of('quiz');
-    const slots = Array.from({ length: 10 }, (_, i) => newSlot({ ...quiz, id: i + 1 }, i));
-    slots.forEach((s, i) => gradeItem({ ...quiz, id: s.item_id }, s, { choice: i < 7 ? (quiz.data as any).correct : 'zz' }));
-    expect(tally(slots, 70)).toMatchObject({ percent: 70, passed: true, stars: 1, right: 7, total: 10 });
-    expect(tally(slots, 80)).toMatchObject({ passed: false, stars: 0 });
-    expect(() => gradeItem(quiz, slots[0], { choice: 'a' })).toThrow();
-  });
-});
-
-describe('Nhập vai khám phá', () => {
-  /** Đi hết nhiệm vụ của một cảnh bằng đúng thao tác của người chơi; trả về số lần sai và số lần xem gợi ý */
-  function walk(script: ExploreScript, opts: { battleWon?: boolean } = {}) {
-    const s = newExplore();
-    let guard = 0;
-    while (!s.done && guard++ < 60) {
-      const step = script.steps[s.step];
-      if (step.type === 'talk' || step.type === 'find' || step.type === 'give') applyExplore(script, s, { type: 'interact', target: `npc:${step.npc}` }, false);
-      else if (step.type === 'pickup') applyExplore(script, s, { type: 'interact', target: `item:${step.item}` }, false);
-      else if (step.type === 'ask') { if (!s.asking) applyExplore(script, s, { type: 'interact', target: `npc:${step.npc}` }, false); applyExplore(script, s, { type: 'answer', choice: step.correct }, false); }
-      else applyExplore(script, s, { type: 'interact', target: `zone:${step.zone}` }, step.type === 'battle' ? Boolean(opts.battleWon) : false);
-      if (step.type === 'battle' && !opts.battleWon) break;
-    }
-    return s;
-  }
-
-  it('mọi cảnh đi hết được bằng thao tác đúng; cảnh có trận đánh dừng ở điểm chạm trán cho tới khi thắng trận', () => {
-    for (const st of stages) {
-      const script = st.content.explore;
-      const hasBattle = script.steps.some((x) => x.type === 'battle');
-      if (hasBattle) {
-        const stopped = walk(script);
-        expect([st.code, stopped.done, script.steps[stopped.step].type]).toEqual([st.code, false, 'battle']);
-      }
-      const finished = walk(script, { battleWon: true });
-      expect([st.code, finished.done, finished.mistakes, finished.hints]).toEqual([st.code, true, 0, 0]);
-    }
-  });
-
-  it('chỉ qua bước khi đủ điều kiện: hỏi nhầm người, giao vật chưa nhặt, trả lời sai đều không qua; xem lại manh mối được ghi nhận', () => {
-    const script = stage('binh-le-nguyen').content.explore;
-    const s = newExplore();
-    // chưa nhận lệnh mà đi hỏi người khác: chỉ nhận câu chào, không qua bước
-    expect(applyExplore(script, s, { type: 'interact', target: 'npc:cook' }, false)[0].t).toBe('say');
-    expect(s.step).toBe(0);
-    applyExplore(script, s, { type: 'interact', target: 'npc:letan' }, false);
-    expect(s.step).toBe(1);
-    // nhiệm vụ "tìm đúng người": hỏi nhầm tính một lần sai
-    expect(applyExplore(script, s, { type: 'interact', target: 'npc:mahout' }, false)[0].t).toBe('wrong');
-    expect([s.step, s.mistakes]).toEqual([1, 1]);
-    applyExplore(script, s, { type: 'interact', target: 'npc:keeper' }, false);
-    // bước nhắc lại quân lệnh: phải mở câu hỏi rồi mới trả lời; sai thì ở lại, được xem lại manh mối
-    expect(() => applyExplore(script, s, { type: 'answer', choice: 'b' }, false)).toThrow();
-    const asked = applyExplore(script, s, { type: 'interact', target: 'npc:keeper' }, false)[0];
-    expect(asked.t).toBe('ask');
-    expect(keysOf(asked).has('correct')).toBe(false);
-    expect(applyExplore(script, s, { type: 'answer', choice: 'a' }, false)[0].t).toBe('wrong');
-    expect(applyExplore(script, s, { type: 'hint' }, false)[0]).toMatchObject({ t: 'clue' });
-    expect([s.step, s.mistakes, s.hints]).toEqual([2, 2, 1]);
-    applyExplore(script, s, { type: 'answer', choice: 'b' }, false);
-    expect(s.step).toBe(3);
-    // chưa nhặt ván thuyền thì không giao được
-    expect(applyExplore(script, s, { type: 'interact', target: 'npc:letan' }, false)[0].t).toBe('say');
-    expect(s.step).toBe(3);
-    applyExplore(script, s, { type: 'interact', target: 'item:plank' }, false);
-    expect(s.inventory).toEqual(['plank']);
-    applyExplore(script, s, { type: 'interact', target: 'npc:letan' }, false);
-    expect([s.step, s.inventory]).toEqual([5, []]);
-    // chạm vùng địch: mở trận, chưa thắng thì chưa qua; thắng rồi mới đi tiếp
-    expect(applyExplore(script, s, { type: 'interact', target: 'zone:front' }, false)).toEqual([{ t: 'battle' }]);
-    expect(s.step).toBe(5);
-    applyExplore(script, s, { type: 'interact', target: 'zone:front' }, true);
-    expect(s.step).toBe(6);
-  });
-
-  it('phần gửi cho trình duyệt chỉ có mục tiêu của bước đang làm, không có đáp án và không lộ các bước sau', () => {
-    const script = stage('bach-dang').content.explore;
-    const view = publicExplore(script, newExplore()) as Record<string, any>;
-    expect(keysOf(view).has('correct')).toBe(false);
-    expect(keysOf(view).has('steps')).toBe(false);
-    expect(view.current).toMatchObject({ type: 'talk', marker: 'npc:elder' });
-    expect(view.grid).toHaveLength(13);
+  it('câu đã trả lời không trả lời lại được; đề càng dài thì thời gian đọc càng lâu, trong khoảng 8 – 45 giây', () => {
+    const quiz = of('quiz'), slot = newSlot(quiz, 1);
+    gradeItem(quiz, slot, { choice: 'zz' });
+    expect(() => gradeItem(quiz, slot, { choice: 'a' })).toThrow();
+    const words = (n: number) => readSeconds({ prompt: Array(n).fill('chữ').join(' '), options: [] });
+    expect([words(3), words(44), words(400)]).toEqual([8, 24, 45]);
+    const tactic = of('tactic');
+    expect(readSeconds(publicItem(tactic, newSlot(tactic, 1)))).toBeGreaterThan(readSeconds({ prompt: tactic.prompt, options: [] }));
   });
 });
 

@@ -1,5 +1,5 @@
 /**
- * Màn chơi toàn màn hình Game 2D Top-Down (60fps) của Bước 4: Xuất trận:
+ * Màn chơi toàn màn hình Game 2D Top-Down (60fps) của Bước 4: Vào trận đánh:
  *   - Hệ thống Cốt truyện Visual Novel đầu và cuối mỗi chương kèm chân dung minh họa.
  *   - 1 Tình huống Lựa chọn Chiến thuật mỗi chương ("Lấy nhu chế cương", "Vườn không nhà trống", "Khoan thư sức dân").
  *   - Không gian chiến trường 2D Top-Down 60fps với Minh Vũ + 11 danh tướng + nút kỹ năng lớn & mũi tên vàng chỉ đường.
@@ -126,7 +126,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({
     game.setAppearance(session.token, { weapon_id: w.id })
       .then(() => {
         nav.refresh();
-        toast(`Đã chọn vũ khí Xuất trận: ${w.name}`);
+        toast(`Em đã chọn ${w.name}`);
       })
       .catch(() => undefined)
       .finally(() => setSwitchingWeapon(false));
@@ -298,7 +298,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({
           <Pressable
             onPress={() => { setMapOpen(false); setBookOpen(false); setWeaponOpen((v) => !v); }}
             accessibilityRole="button"
-            accessibilityLabel={`Chọn vũ khí xuất trận, đang cầm ${activeWeapon?.name ?? 'Gậy tre'}`}
+            accessibilityLabel={`Chọn vũ khí, đang cầm ${activeWeapon?.name ?? 'Gậy tre'}`}
             testID="topdown-weapon-btn"
             style={({ pressed }) => ({
               flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10,
@@ -484,13 +484,13 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({
                   </View>
                 ) : null}
 
-                {/* CHỌN VŨ KHÍ XUẤT TRẬN TỪ KHO ĐỒ */}
+                {/* Chọn vũ khí trong kho đồ */}
                 {weapons.length > 0 ? (
                   <View testID="battle-weapon-picker" style={{ backgroundColor: '#fff8ea', borderRadius: 16, padding: 12, borderWidth: 1.5, borderColor: '#d9b574', gap: 8 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         <Swords size={16} color="#991b1b" />
-                        <Txt f="heavy" size={13.5} color="#5c2406">CHỌN VŨ KHÍ XUẤT TRẬN ({ownedWeaponCount}/{weapons.length} đã mở)</Txt>
+                        <Txt f="heavy" size={13.5} color="#5c2406">CHỌN VŨ KHÍ ({ownedWeaponCount}/{weapons.length} đã mở)</Txt>
                       </View>
                       <Txt size={11.5} color="#7c5a2b">Đổi vũ khí đã mua để thay chiêu đánh trên chiến trường</Txt>
                     </View>
@@ -538,7 +538,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                   <Txt size={12.5} color="#6b5638" style={{ flex: 1 }}>{doctrine.summary}</Txt>
                   <Btn
-                    title={tacticBuff ? 'Xuất trận với Lợi thế Chiến thuật!' : 'Xuất trận ngay'}
+                    title={tacticBuff ? 'Vào trận với lợi thế!' : 'Vào trận'}
                     icon={Swords}
                     tone="son"
                     disabled={!pickedOption}
@@ -560,7 +560,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Swords size={22} color="#991b1b" />
                     <View>
-                      <Txt f="heavy" size={18} color="#231c15">Kho vũ khí Xuất trận ({ownedWeaponCount}/{weapons.length})</Txt>
+                      <Txt f="heavy" size={18} color="#231c15">Kho vũ khí ({ownedWeaponCount}/{weapons.length})</Txt>
                       <Txt size={12.5} color="#6b5638">Chọn vũ khí em đã sở hữu để đổi ngay trên chiến trường 2D</Txt>
                     </View>
                   </View>
@@ -756,7 +756,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({
                   <Btn title="Bản Đồ 12 Chương" icon={MapIcon} tone="giay" onPress={() => setMapOpen(true)} />
                   <Btn title="Đánh lại" icon={RotateCcw} tone="giay" onPress={() => startChapter(chapter.id)} />
                   {savedRes?.stage_synced ? (
-                    <Btn title="Sử quan tổng kết" icon={Award} tone="giay" onPress={onStageSummary} testID="topdown-to-summary" />
+                    <Btn title="Xem kết quả" icon={Award} tone="giay" onPress={onStageSummary} testID="topdown-to-summary" />
                   ) : null}
                   {nextChapter ? (
                     <Btn title={`Sang Chương ${nextChapter.id}: ${nextChapter.shortTitle}`} iconRight={ChevronRight} tone="son" onPress={() => startChapter(nextChapter.id)} testID="topdown-next-chapter" />
@@ -968,7 +968,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({
                     <Lock size={34} color="#7c5a2b" />
                     <Txt f="heavy" size={17} color="#5c3317" center>Trang {bookPage}: {chapterById(bookPage).shortTitle} chưa mở khóa</Txt>
                     <Txt size={14} color="#6b5638" center>Hoàn thành Chương {bookPage} trong Chiến dịch 2D Top-Down để sưu tầm trang Sổ Tay Sử Việt này!</Txt>
-                    <Btn title={`Xuất trận Chương ${bookPage} ngay`} icon={Swords} tone="son" onPress={() => startChapter(bookPage)} />
+                    <Btn title={`Vào trận Chương ${bookPage}`} icon={Swords} tone="son" onPress={() => startChapter(bookPage)} />
                   </View>
                 )}
               </ScrollView>

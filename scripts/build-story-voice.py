@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tạo giọng đọc của Rồng Con cho video "Rồng Con kể chuyện" ở bước 1 · Quân lệnh (01/12/2026).
+"""Tạo giọng đọc của Rồng Con cho video "Rồng Con kể chuyện" ở bước 1 · Nghe kể chuyện (01/12/2026).
 
 Người dùng gửi video mẫu (nhân vật robot kể / hướng dẫn) và 8 tranh của câu chuyện chặng Bình Lệ Nguyên: "làm thành video tương tự nhưng là
 con rồng, video chi tiết, có thể skip". Trang học sinh dựng video ngay trên trình duyệt từ câu chuyện của chặng (`content.story` trong cơ sở dữ liệu)
@@ -28,7 +28,7 @@ OUT = ROOT / 'frontend' / 'assets' / 'story-voice'
 DATA_TS = ROOT / 'frontend' / 'lib' / 'story-voice-data.ts'
 VOICE = {'voice': 'vi-VN-HoaiMyNeural', 'rate': '-4%', 'pitch': '+12Hz'}
 KBPS = 48  # edge-tts trả MP3 24 kHz, 48 kbit/s, một kênh, tốc độ bit cố định → độ dài = số byte / 6 (ms)
-OUTRO_TEXT = 'Chuyện đến đây là hết rồi. Giờ mình cùng nhận quân lệnh nhé!'
+OUTRO_TEXT = 'Chuyện đến đây là hết rồi. Giờ mình cùng nhận nhiệm vụ nhé!'
 STORY_SQL = ("SELECT json_agg(json_build_object('code', code, 'title', title, 'campaign_no', campaign_no, 'position', position, "
              "'story', content->'story') ORDER BY campaign_no, position) FROM hk_saga_stages WHERE content ? 'story' AND status = 'published'")
 
@@ -209,7 +209,7 @@ async def main() -> None:
         return (f"{{ src: require('@/assets/story-voice/{name}.mp3'), key: '{c['key']}', ms: {c['ms']}, "
                 f"at: [{', '.join(map(str, c['at']))}], end: [{', '.join(map(str, c['end']))}] }}")
 
-    lines = ['/**', ' * TỰ SINH bởi scripts/build-story-voice.py – không sửa tay. Giọng đọc của Rồng Con cho video "Rồng Con kể chuyện" (bước 1 · Quân lệnh):',
+    lines = ['/**', ' * TỰ SINH bởi scripts/build-story-voice.py – không sửa tay. Giọng đọc của Rồng Con cho video "Rồng Con kể chuyện" (bước 1 · Nghe kể chuyện):',
              f" * {VOICE['voice']} (tốc độ {VOICE['rate']}, cao độ {VOICE['pitch']}). `key` = khóa chữ hiển thị, `at` = mốc bắt đầu từng câu (ms),",
              ' * `end` = vị trí cuối từng câu trong chữ hiển thị (để cắt phụ đề đúng chữ gốc).', ' */',
              "import type { VoiceClip } from '@/lib/story-voice';", '',

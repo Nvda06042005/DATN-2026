@@ -320,9 +320,9 @@ export const Medal: React.FC<{ code: string; size?: number; earned?: boolean }> 
 export const num = (n: number): string => Math.round(n).toLocaleString('vi-VN');
 
 // ---------------------------------------------------------------------- điều hướng trong trang học sinh
-export type SagaTab = 'bang-dieu-khien' | 'chien-dich' | 'nhiem-vu' | 'cua-hang' | 'cau-hoi' | 'ky-thi' | 'tu-lieu' | 'bo-the' | 'ho-so' | 'hoi' | 'lop-hoc' | 'tin-nhan' | 'tro-giup';
-/** Bước đang mở của một chặng: học thẻ kiến thức, luyện tập, nhập vai khám phá, trận đánh, tổng kết */
-export type SagaStep = 'lenh' | 'hoc' | 'luyen' | 'kham-pha' | 'tran' | 'tong-ket';
+export type SagaTab = 'bang-dieu-khien' | 'chien-dich' | 'thach-dau' | 'cua-hang' | 'nhiem-vu' | 'bo-the' | 'ho-so' | 'hoi' | 'lop-hoc' | 'tin-nhan' | 'tro-giup';
+/** Bước đang mở của một chặng: nghe kể chuyện, học thẻ kiến thức, trả lời câu hỏi, vào trận đánh, xem kết quả */
+export type SagaStep = 'lenh' | 'hoc' | 'luyen' | 'tran' | 'tong-ket';
 export interface SagaRoute { tab: SagaTab; c: number | null; s: number | null; v: SagaStep | null }
 export type SagaTarget = { c?: number | null; s?: number | null; v?: SagaStep | null };
 /** `push`: thêm một bước vào lịch sử trình duyệt; `replace`: thay bước hiện tại (một bước chơi vừa kết thúc); `params`: đổi ngay trên màn đang mở (mở / đóng bảng chặng, đổi bản đồ) */
@@ -338,8 +338,6 @@ export interface SagaNav {
   /** Phần thưởng của chặng vừa hoàn thành, chờ màn tổng kết hiển thị một lần */
   reward: { stageId: number; completion: Completion } | null;
   setReward: (r: { stageId: number; completion: Completion } | null) => void;
-  /** Lớp em đang học (đã chọn ở danh sách lớp): thế giới khối vào phòng chung của lớp này */
-  classId?: number | null;
 }
 
 // ---------------------------------------------------------------------- chặng: biểu tượng và trạng thái
@@ -357,7 +355,6 @@ export const STATE: Record<StageState, { label: string; icon: IconType; solid: s
   ready: { label: 'Sẵn sàng', icon: Play, solid: L.thuy, soft: L.thuyNhat, text: L.thuyChu },
   learning: { label: 'Đang học', icon: BookOpen, solid: L.tho, soft: L.vangNhat, text: L.vangChu },
   done: { label: 'Đã xong', icon: Check, solid: L.moc, soft: L.mocNhat, text: L.mocChu },
-  review: { label: 'Cần ôn', icon: RotateCcw, solid: L.hoa, soft: L.hoaNhat, text: L.hoaChu },
 };
 export const KIND_TEXT: Record<string, string> = { battle: 'Trận đánh', council: 'Hội nghị', strategy: 'Kế sách', prepare: 'Chuẩn bị' };
 

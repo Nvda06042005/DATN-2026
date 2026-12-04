@@ -16,7 +16,7 @@ import { dateText } from '@/components/admin/AccountSheet';
 import { Cell, DataTable, ErrorNote, Page, PageHeader, SearchFilterBar, StatusChip, useAction, useLoad, type SearchFilter } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
 import { QuizPlayer } from '@/components/portal/QuizPlayer';
-import { Btn, Card, EmptyState, Field, InfoNote, Segmented, Sheet, Spinner, Txt } from '@/components/ui';
+import { Btn, Card, Field, InfoNote, Segmented, Sheet, Spinner, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import type { ExamItem, MyAssignment } from '@/types/classroom';
 import type { AttemptState, QuizItem } from '@/types/learning';
@@ -281,7 +281,8 @@ export const ExamReview: React.FC<{ session: Session; switcher?: React.ReactNode
 };
 
 // ---------------------------------------------------------------------- học sinh: kỳ thi
-export const StudentExams: React.FC<{ session: Session }> = ({ session }) => {
+/** Bài kiểm tra thầy cô tổ chức, nằm trong mục Thách đấu (04/12/2026); chưa có bài nào thì không hiện gì. `onPlaying`: báo mục Thách đấu nhường cả trang khi em đang làm bài */
+export const StudentExams: React.FC<{ session: Session; onPlaying: (on: boolean) => void }> = ({ session, onPlaying }) => {
   const { c } = useTheme();
   const list = useLoad(() => classroom.myAssignments(session.token), [session.token], session.expired);
   const exams = useMemo(() => (list.data ?? []).filter((a): a is MyAssignment & { exam_kind: 'midterm' | 'final' } => Boolean(a.exam_kind)), [list.data]);
@@ -295,23 +296,15 @@ export const StudentExams: React.FC<{ session: Session }> = ({ session }) => {
     setProblem(null); setBusy(true);
     try {
       const res = await classroom.startAssignment(session.token, entering.id, password.trim());
-      if (res.kind === 'quiz') { setPlaying({ title: entering.title, attempt: res.attempt }); setEntering(null); setPassword(''); }
+      if (res.kind === 'quiz') { setPlaying({ title: entering.title, attempt: res.attempt }); onPlaying(true); setEntering(null); setPassword(''); }
     } catch (e) { setProblem(errorMessage(e)); } finally { setBusy(false); }
   };
-  if (playing) {
-    return (
-      <Page>
-        <QuizPlayer session={session} initial={playing.attempt} title={playing.title} onClose={() => { setPlaying(null); list.reload(); }} />
-      </Page>
-    );
-  }
+  if (playing) return <QuizPlayer session={session} initial={playing.attempt} title={playing.title} onClose={() => { setPlaying(null); onPlaying(false); list.reload(); }} />;
+  if (!exams.length) return null;
   const now = Date.now();
   return (
-    <Page>
-      <PageHeader title="Kỳ thi" subtitle="Bài kiểm tra giữa kỳ, cuối kỳ thầy cô tổ chức. Vào giờ thi, nhập mật khẩu thầy cô đọc để làm bài; mỗi bài làm một lần." />
-      <ErrorNote message={list.error} />
-      {list.loading && !list.data ? <Spinner /> : null}
-      {list.data && !exams.length ? <EmptyState mood="happy" title="Chưa có kỳ thi nào" text="Khi thầy cô tổ chức thi, bài thi sẽ hiện ở đây và em nhận được thông báo." /> : null}
+    <View style={{ gap: 10 }}>
+      <Txt f="heavy" size={18} accessibilityRole="header">Bài kiểm tra của lớp</Txt>
       <View style={{ gap: 10 }} testID="student-exams">
         {exams.map((a) => {
           const opens = a.exam_starts_at ? new Date(a.exam_starts_at).getTime() : 0, closes = new Date(a.exam_ends_at ?? a.due_at).getTime();
@@ -340,6 +333,6 @@ export const StudentExams: React.FC<{ session: Session }> = ({ session }) => {
           </View>
         </Sheet>
       ) : null}
-    </Page>
+    </View>
   );
 };

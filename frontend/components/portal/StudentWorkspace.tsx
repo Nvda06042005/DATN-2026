@@ -1,14 +1,12 @@
 /**
  * Khung trang học sinh, độc lập với khung quản trị; mọi thao tác tài khoản dùng lại API sẵn có.
- * 20/11/2026 (người dùng chọn "Bỏ menu trái, trang cuộn dọc"): không còn menu bên trái / ngăn kéo menu. Thanh trên cùng có logo, trường,
- * chỉ số, cài đặt, thông báo, hồ sơ (đổi mật khẩu trong hồ sơ), đăng xuất; ngay dưới là dải nút các mục (Chiến dịch, Nhập vai, Câu hỏi ôn tập, ...).
- * 23/11/2026 ("Sắc Việt", người dùng chọn "Giữ dải nút trên cùng"): dải nút kiểu trò chơi học tập – mỗi mục một huy hiệu tròn màu, chữ đậm, mục đang mở
- * có viền khối; dải hoa văn đỏ son trên cùng. Điện thoại (bề ngang dưới 760) dùng **thanh mục dưới đáy** (4 mục đầu + "Thêm" mở bảng các mục còn lại,
- * ngay trong trang, không phải menu trái hay hộp thoại).
+ *  - Thanh đầu trang: logo, các mục chính (từ 04/12/2026 có thêm Thách đấu và Cửa hàng), cài đặt, thông báo, hồ sơ, đăng xuất và chỉ số của em.
+ *    Điện thoại: các mục chính nằm ở hàng thứ hai, vuốt ngang.
+ *  - Trong Khóa học của tôi: cột mục học tập bên trái (Học, Nhiệm vụ, Bộ thẻ, Tin nhắn); điện thoại dùng thanh mục dưới đáy.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, ImageBackground, Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
-import { BookOpen, Grid2x2, Home, KeyRound, LayoutDashboard, LifeBuoy, LogOut, Sparkles, User, X } from 'lucide-react-native';
+import { BookOpen, Home, KeyRound, LayoutDashboard, LifeBuoy, LogOut, Sparkles, Store, Swords, User } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
 import { BrandLogo } from '@/components/art';
 import type { Session } from '@/components/auth';
@@ -22,23 +20,27 @@ import type { ProfilePatch } from '@/types/api';
 import type { SagaHome } from '@/types/saga';
 
 /** Màu huy hiệu của từng mục (mục lạ dùng đỏ son) */
-const TAB_COLOR: Record<string, string> = {
-  'chien-dich': S.red, 'nhiem-vu': '#0891b2', 'cua-hang': '#d97706', 'cau-hoi': S.orange, 'ky-thi': S.indigo, 'tu-lieu': S.jade,
-  'bo-the': S.goldDeep, 'ho-so': '#0f766e', hoi: '#8a3fb5', 'tin-nhan': S.blue, 'tro-giup': '#8a6a4a',
-};
-/** Tên ngắn trên thanh mục dưới đáy của điện thoại */
-const SHORT: Record<string, string> = { 'cau-hoi': 'Ôn tập', 'ho-so': 'Hồ sơ', hoi: 'Tiểu Tướng', 'tro-giup': 'Trợ giúp' };
+const TAB_COLOR: Record<string, string> = { 'chien-dich': S.red, 'nhiem-vu': '#0891b2', 'bo-the': S.goldDeep, 'tin-nhan': S.blue };
 const colorOf = (id: string): string => TAB_COLOR[id] ?? S.red;
 
-export type PrimarySection = 'trang-chu' | 'bang-dieu-khien' | 'khoa-hoc' | 'hoi' | 'ho-so' | 'tro-giup';
+export type PrimarySection = 'trang-chu' | 'bang-dieu-khien' | 'khoa-hoc' | 'thach-dau' | 'cua-hang' | 'hoi' | 'ho-so' | 'tro-giup';
+/** Các mục trên thanh đầu trang; `short` dùng khi màn hình hẹp */
+const PRIMARY: ReadonlyArray<{ id: PrimarySection; label: string; short?: string; icon: typeof Home; color: string }> = [
+  { id: 'trang-chu', label: 'Trang chủ', icon: Home, color: S.red },
+  { id: 'bang-dieu-khien', label: 'Bảng điều khiển', icon: LayoutDashboard, color: S.indigo },
+  { id: 'khoa-hoc', label: 'Khóa học của tôi', short: 'Khóa học', icon: BookOpen, color: S.jade },
+  { id: 'thach-dau', label: 'Thách đấu', icon: Swords, color: S.orange },
+  { id: 'cua-hang', label: 'Cửa hàng', icon: Store, color: '#d97706' },
+  { id: 'hoi', label: 'Hỏi Tiểu Tướng', short: 'Tiểu Tướng', icon: Sparkles, color: '#8a3fb5' },
+  { id: 'ho-so', label: 'Hồ sơ của em', short: 'Hồ sơ', icon: User, color: '#0f766e' },
+  { id: 'tro-giup', label: 'Trợ giúp', icon: LifeBuoy, color: '#8a6a4a' },
+];
 
 export function StudentWorkspace<T extends string>({
-  session, nav, active, onSelect, onHome, onDashboard, onCourses, onAsk, onProfilePage, onHelp, primaryActive = 'khoa-hoc', showSubNav = true, extra, schoolName, children, home, avatar, roleLine, profileAvatar, profileExtra,
+  session, nav, active, onSelect, onPrimary, primaryActive, primaryCounts = {}, showSubNav = true, extra, schoolName, children, home, avatar, roleLine, profileAvatar, profileExtra,
 }: {
   session: Session; nav: ReadonlyArray<NavLeaf<T>>; active: T; onSelect: (tab: T) => void;
-  onHome?: () => void; onDashboard?: () => void; onCourses?: () => void;
-  onAsk?: () => void; onProfilePage?: () => void; onHelp?: () => void;
-  primaryActive?: PrimarySection; showSubNav?: boolean;
+  onPrimary: (id: PrimarySection) => void; primaryActive: PrimarySection; primaryCounts?: Partial<Record<PrimarySection, number>>; showSubNav?: boolean;
   extra?: ReactNode; schoolName?: string; children: ReactNode; home: SagaHome | null;
   avatar?: ReactNode; roleLine?: ReactNode; profileAvatar?: ReactNode; profileExtra?: ReactNode;
 }) {
@@ -47,7 +49,6 @@ export function StudentWorkspace<T extends string>({
   const phone = width < 760;
   const brand = useSystemBrand(session.token);
   const [profile, setProfile] = useState(false);
-  const [more, setMore] = useState(false);
   const loadProfile = useCallback(() => authApi.getProfile(session.token), [session.token]);
   const saveProfile = useCallback((patch: ProfilePatch) => authApi.updateProfile(session.token, patch), [session.token]);
   const uploadAvatar = useCallback((img: { data: string }) => authApi.uploadAvatar(session.token, img), [session.token]);
@@ -58,125 +59,70 @@ export function StudentWorkspace<T extends string>({
     const y = spots.current[active];
     if (y !== undefined) strip.current?.scrollTo({ y: Math.max(0, y - 24), animated: true });
   }, [active]);
-  useEffect(() => { setMore(false); }, [active]);
-  // điện thoại: tối đa 5 ô dưới đáy – nhiều mục hơn thì 4 mục đầu + "Thêm"
-  const bottom = nav.length <= 5 ? nav : nav.slice(0, 4);
-  const rest = nav.length <= 5 ? [] : nav.slice(4);
-  const restActive = rest.some((it) => it.id === active);
-  const pickTab = (id: T): void => { setMore(false); onSelect(id); };
-
-  const primaryItems: ReadonlyArray<{ id: PrimarySection; label: string; icon: typeof Home; color: string; onPress?: () => void }> = [
-    { id: 'trang-chu', label: 'Trang chủ', icon: Home, color: S.red, onPress: onHome },
-    { id: 'bang-dieu-khien', label: 'Bảng điều khiển', icon: LayoutDashboard, color: S.indigo, onPress: onDashboard },
-    { id: 'khoa-hoc', label: 'Khóa học của tôi', icon: BookOpen, color: S.jade, onPress: onCourses },
-    { id: 'hoi', label: 'Hỏi Tiểu Tướng', icon: Sparkles, color: '#8a3fb5', onPress: onAsk },
-    { id: 'ho-so', label: 'Hồ sơ của em', icon: User, color: '#0f766e', onPress: onProfilePage },
-    { id: 'tro-giup', label: 'Trợ giúp', icon: LifeBuoy, color: '#8a6a4a', onPress: onHelp },
-  ];
-
-  const badge = (count: number | undefined, color: string): ReactNode => (count !== undefined && count > 0 ? (
-    <View style={{ position: phone ? 'absolute' : 'relative', top: phone ? -4 : undefined, right: phone ? -10 : undefined, borderRadius: 12, minWidth: 24, minHeight: 24, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: color, borderWidth: 2, borderColor: S.white }}>
+  // điện thoại: thanh mục đầu trang dài hơn màn hình nên cuộn tới mục đang mở
+  const bar = useRef<ScrollViewInstance | null>(null);
+  const tabs = useRef<Partial<Record<string, number>>>({});
+  const reveal = useCallback((x: number | undefined): void => { if (x !== undefined) bar.current?.scrollTo({ x: Math.max(0, x - 72), animated: false }); }, []);
+  useEffect(() => { reveal(tabs.current[primaryActive]); }, [primaryActive, reveal]);
+  const badge = (count: number | undefined, color: string, float = phone): ReactNode => (count !== undefined && count > 0 ? (
+    <View style={{ position: float ? 'absolute' : 'relative', top: float ? -4 : undefined, right: float ? -10 : undefined, borderRadius: 12, minWidth: 24, minHeight: 24, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: color, borderWidth: 2, borderColor: S.white }}>
       <Txt f="heavy" size={11.5} color="#ffffff">{count > 99 ? '99+' : count}</Txt>
     </View>
   ) : null);
 
-  // Áp dụng nền kết hợp hoa văn Đông A (ảnh 1) + vách gỗ dọc (ảnh 3) cho toàn bộ không gian học tập (Bảng điều khiển, Khóa học của tôi, Hỏi Tiểu Tướng, Hồ sơ của em, Trợ giúp).
-  // "Trang chủ" (30/11/2026) là liên kết sang trang chủ chung của website, không phải một mục của trang học sinh nên không bao giờ là mục đang mở.
-  const useDongAWoodBg = primaryActive !== 'trang-chu';
-
+  // nền hoa văn Đông A + vách gỗ cho mọi mục; "Trang chủ" là liên kết sang trang chủ chung của website nên không bao giờ là mục đang mở
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const bg = useDongAWoodBg ? '#DFC7A4' : S.canvas;
-    document.documentElement.style.backgroundColor = bg;
-    document.body.style.backgroundColor = bg;
+    document.documentElement.style.backgroundColor = '#DFC7A4';
+    document.body.style.backgroundColor = '#DFC7A4';
     document.body.style.margin = '0';
-  }, [useDongAWoodBg]);
+  }, []);
 
-  const mainContent = (
-    <>
-      {children}
-      {phone && more ? (
-        <View testID="student-more" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: S.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 2, borderColor: S.line, padding: 16, gap: 12, boxShadow: '0 -6px 24px rgba(43,29,18,0.18)' } as object}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Txt f="heavy" size={16} color={S.ink}>Các mục khác</Txt>
-            <Pressable accessibilityRole="button" accessibilityLabel="Đóng các mục khác" onPress={() => setMore(false)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><X size={20} color={S.muted} /></Pressable>
-          </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            {rest.map(({ id, label, icon: Icon, count }) => {
-              const color = colorOf(id);
-              const selected = id === active;
-              const icon3d = NAV_3D_ICON[id];
-              return (
-                <Pressable key={id} testID={`student-nav-${id}`} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected }} onPress={() => pickTab(id)}
-                  style={({ pressed }) => ({ flexBasis: '47%', flexGrow: 1, minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, borderRadius: 16, borderWidth: 2, borderBottomWidth: 4,
-                    borderColor: selected ? color : S.line, backgroundColor: selected ? `${color}17` : pressed ? S.paper2 : S.white })}>
-                  {icon3d ? (
-                    <Image source={icon3d} style={{ width: 38, height: 38 }} resizeMode="contain" />
-                  ) : (
-                    <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}><Icon size={17} strokeWidth={2.6} color="#ffffff" /></View>
-                  )}
-                  <Txt f="heavy" size={15} color={S.ink} style={{ flex: 1 }} numberOfLines={1}>{label}</Txt>
-                  {badge(count, color)}
-                </Pressable>
-              );
-            })}
-          </View>
-          <Pressable testID="student-logout" accessibilityRole="button" accessibilityLabel="Đăng xuất" onPress={() => session.logout()}
-            style={({ pressed }) => ({ minHeight: 48, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: S.line, backgroundColor: pressed ? S.paper2 : S.white })}>
-            <LogOut size={18} color={S.muted} /><Txt f="heavy" size={14} color={S.muted}>Đăng xuất</Txt>
+  const full = width >= 1640;
+  const primaryNav = (
+    <ScrollView ref={bar} horizontal showsHorizontalScrollIndicator={false} testID="student-primary-nav" accessibilityRole="tablist" accessibilityLabel="Điều hướng chính"
+      style={phone ? { flexGrow: 0 } : { flex: 1, minWidth: 0 }}
+      contentContainerStyle={{ paddingVertical: 4, paddingHorizontal: phone ? 10 : 0, gap: full ? 8 : 4, flexGrow: 1, alignItems: 'center', justifyContent: phone ? 'flex-start' : 'center' }}>
+      {PRIMARY.map(({ id, label, short, icon: Icon, color }) => {
+        const selected = id === primaryActive;
+        const icon3d = PRIMARY_3D_ICON[id];
+        const count = primaryCounts[id];
+        return (
+          <Pressable key={id} testID={`student-primary-${id}`} accessibilityRole="tab" accessibilityLabel={count ? `${label}, ${count} lời mời mới` : label} accessibilityState={{ selected }}
+            onPress={() => onPrimary(id)} onLayout={(e) => { const { x } = e.nativeEvent.layout; tabs.current[id] = x; if (selected) reveal(x); }}
+            style={({ pressed }) => ({
+              minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: full ? 8 : 5,
+              paddingLeft: full ? 8 : 5, paddingRight: full ? 14 : 8, borderRadius: 16,
+              borderWidth: 2, borderBottomWidth: selected ? 4 : 2,
+              borderColor: selected ? color : 'transparent',
+              backgroundColor: selected ? `${color}17` : pressed ? S.paper2 : 'transparent',
+            })}>
+            {icon3d ? (
+              <Image
+                source={icon3d}
+                style={[
+                  { width: full ? 32 : 27, height: full ? 32 : 27, transform: [{ scale: selected ? 1.08 : 1 }] },
+                  Platform.OS === 'web' ? ({ filter: 'drop-shadow(0 2px 4px rgba(45, 22, 5, 0.25))' } as object) : null,
+                ]}
+                resizeMode="contain"
+              />
+            ) : <Icon size={20} strokeWidth={2.5} color={color} />}
+            <Txt f="heavy" size={full ? 14 : 13.5} color={selected ? S.ink : '#4A3628'} numberOfLines={1}>{full ? label : short ?? label}</Txt>
+            {badge(count, S.red, false)}
           </Pressable>
-        </View>
-      ) : null}
-    </>
+        );
+      })}
+    </ScrollView>
   );
 
   return (
     <View testID="student-workspace" style={{ flex: 1, backgroundColor: S.canvas }}>
-      {/* Thanh đầu trang cố định: Logo + 6 mục chính (Trang chủ · Bảng điều khiển · Khóa học của tôi · Hỏi Tiểu Tướng · Hồ sơ của em · Trợ giúp) + Hồ sơ & chỉ số */}
-      <View testID="student-topbar" accessibilityLabel={schoolName ?? 'Không gian học sinh Đông A'} style={{ backgroundColor: S.white, borderBottomWidth: useDongAWoodBg ? 0 : 2, borderBottomColor: S.line }}>
+      <View testID="student-topbar" accessibilityLabel={schoolName ?? 'Không gian học sinh Đông A'} style={{ backgroundColor: S.white }}>
         <View style={{ minHeight: phone ? 62 : 68, paddingVertical: 6, paddingHorizontal: wide ? 18 : 10, flexDirection: 'row', alignItems: 'center', gap: wide ? 10 : 6 }}>
-          {onHome ? (
-            <Pressable accessibilityRole="link" accessibilityLabel="Về trang chủ Đông A" onPress={onHome} testID="student-go-home" style={{ flexShrink: 0 }}>
-              <BrandLogo compact={width < 1240} brand={brand} />
-            </Pressable>
-          ) : (
-            <View style={{ flexShrink: 0 }}><BrandLogo compact={width < 1240} brand={brand} /></View>
-          )}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} testID="student-primary-nav" accessibilityRole="tablist" accessibilityLabel="Điều hướng chính"
-            style={{ flex: 1, minWidth: 0 }}
-            contentContainerStyle={{ paddingVertical: 4, gap: width >= 1360 ? 8 : 5, flexGrow: 1, alignItems: 'center', justifyContent: phone ? 'flex-start' : 'center' }}>
-            {primaryItems.map(({ id, label, icon: Icon, color, onPress }) => {
-              const selected = id === primaryActive;
-              const icon3d = PRIMARY_3D_ICON[id];
-              return (
-                <Pressable key={id} testID={`student-primary-${id}`} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected }}
-                  onPress={onPress}
-                  style={({ pressed }) => ({
-                    minHeight: phone ? 42 : 46, flexDirection: 'row', alignItems: 'center', gap: phone ? 6 : 8,
-                    paddingLeft: phone ? 6 : 8, paddingRight: phone ? 10 : width >= 1360 ? 14 : 11, borderRadius: 16,
-                    borderWidth: 2, borderBottomWidth: selected ? 4 : 2,
-                    borderColor: selected ? color : 'transparent',
-                    backgroundColor: selected ? `${color}17` : pressed ? S.paper2 : 'transparent',
-                  })}>
-                  {icon3d ? (
-                    <Image
-                      source={icon3d}
-                      style={[
-                        { width: phone ? 28 : 32, height: phone ? 28 : 32, transform: [{ scale: selected ? 1.08 : 1 }] },
-                        Platform.OS === 'web' ? ({ filter: 'drop-shadow(0 2px 4px rgba(45, 22, 5, 0.25))' } as object) : null,
-                      ]}
-                      resizeMode="contain"
-                    />
-                  ) : (
-                    <View style={{ width: phone ? 23 : 26, height: phone ? 23 : 26, borderRadius: phone ? 12 : 13, backgroundColor: color, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'rgba(0,0,0,0.2)' }}>
-                      <Icon size={phone ? 12 : 14} strokeWidth={2.5} color="#ffffff" />
-                    </View>
-                  )}
-                  <Txt f="heavy" size={phone ? 12.5 : 14} color={selected ? S.ink : '#4A3628'} numberOfLines={1}>{label}</Txt>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+          <Pressable accessibilityRole="link" accessibilityLabel="Về trang chủ Đông A" onPress={() => onPrimary('trang-chu')} testID="student-go-home" style={{ flexShrink: 0 }}>
+            <BrandLogo compact={width < 1240} brand={brand} />
+          </Pressable>
+          {phone ? <View style={{ flex: 1 }} /> : primaryNav}
           <View style={{ flexShrink: 0, alignItems: 'flex-end', gap: 2 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>{extra}</View>
@@ -189,10 +135,9 @@ export function StudentWorkspace<T extends string>({
             {home ? <View style={{ paddingRight: phone ? 0 : 10 }}><LearnerStats home={home} bare compact /></View> : null}
           </View>
         </View>
+        {phone ? primaryNav : null}
       </View>
-      {useDongAWoodBg ? (
-        <View pointerEvents="none" style={{ height: 6, backgroundColor: '#7A4E28', borderTopWidth: 1, borderTopColor: '#A97744', borderBottomWidth: 1.5, borderBottomColor: '#4E2E14' }} />
-      ) : null}
+      <View pointerEvents="none" style={{ height: 6, backgroundColor: '#7A4E28', borderTopWidth: 1, borderTopColor: '#A97744', borderBottomWidth: 1.5, borderBottomColor: '#4E2E14' }} />
       {/* Nội dung chính: khi đã vào lớp (màn máy tính) hiển thị cột Mục học tập vách gỗ với biểu tượng 3D nổi khối và chữ lớn rõ nét */}
       <View style={{ flex: 1, minHeight: 0, flexDirection: showSubNav && !phone ? 'row' : 'column' }}>
         {showSubNav && !phone ? (
@@ -263,47 +208,32 @@ export function StudentWorkspace<T extends string>({
             </ScrollView>
           </ImageBackground>
         ) : null}
-        {useDongAWoodBg ? (
-          <ImageBackground
-            testID="student-donga-wood-bg"
-            source={WORKSPACE_BG.dongaWood}
-            resizeMode="repeat"
-            style={{ flex: 1, minHeight: 0, minWidth: 0, backgroundColor: '#DFC7A4' }}
-            imageStyle={{ width: '100%', height: '100%', resizeMode: 'repeat' }}>
-            {mainContent}
-          </ImageBackground>
-        ) : (
-          <View style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
-            {mainContent}
-          </View>
-        )}
+        <ImageBackground
+          testID="student-donga-wood-bg"
+          source={WORKSPACE_BG.dongaWood}
+          resizeMode="repeat"
+          style={{ flex: 1, minHeight: 0, minWidth: 0, backgroundColor: '#DFC7A4' }}
+          imageStyle={{ width: '100%', height: '100%', resizeMode: 'repeat' }}>
+          {children}
+        </ImageBackground>
       </View>
       {phone && showSubNav ? (
         <View testID="student-bottom-tabs" accessibilityLabel="Các mục học tập" style={{ flexDirection: 'row', backgroundColor: S.white, borderTopWidth: 2, borderTopColor: S.line, paddingHorizontal: 4, paddingTop: 6, paddingBottom: 8 }}>
-          {bottom.map(({ id, label, icon: Icon, count }) => {
-            const selected = id === active && !more;
+          {nav.map(({ id, label, icon: Icon, count }) => {
+            const selected = id === active;
             const color = colorOf(id);
             const icon3d = NAV_3D_ICON[id];
             return (
-              <Pressable key={id} testID={`student-nav-${id}`} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected }} onPress={() => pickTab(id)}
+              <Pressable key={id} testID={`student-nav-${id}`} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected }} onPress={() => onSelect(id)}
                 style={{ flex: 1, minHeight: 58, alignItems: 'center', justifyContent: 'center', gap: 3 }}>
                 <View style={{ width: 42, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? `${color}22` : 'transparent', borderWidth: selected ? 2 : 0, borderColor: color }}>
                   {icon3d ? <Image source={icon3d} style={{ width: 28, height: 28 }} resizeMode="contain" /> : <Icon size={20} strokeWidth={selected ? 2.7 : 2.2} color={selected ? color : S.muted} />}
                   {badge(count, color)}
                 </View>
-                <Txt f={selected ? 'heavy' : 'bold'} size={12} color={selected ? S.ink : S.muted} numberOfLines={1}>{SHORT[id] ?? label}</Txt>
+                <Txt f={selected ? 'heavy' : 'bold'} size={12} color={selected ? S.ink : S.muted} numberOfLines={1}>{label}</Txt>
               </Pressable>
             );
           })}
-          {rest.length ? (
-            <Pressable testID="student-nav-more" accessibilityRole="button" accessibilityLabel={more ? 'Đóng các mục khác' : 'Các mục khác'} accessibilityState={{ expanded: more }} onPress={() => setMore((m) => !m)}
-              style={{ flex: 1, minHeight: 54, alignItems: 'center', justifyContent: 'center', gap: 3 }}>
-              <View style={{ width: 40, height: 32, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: more || restActive ? `${S.red}1f` : 'transparent', borderWidth: more || restActive ? 2 : 0, borderColor: S.red }}>
-                <Grid2x2 size={20} strokeWidth={2.4} color={more || restActive ? S.red : S.muted} />
-              </View>
-              <Txt f={more || restActive ? 'heavy' : 'semibold'} size={11} color={more || restActive ? S.ink : S.muted}>Thêm</Txt>
-            </Pressable>
-          ) : null}
         </View>
       ) : null}
       {profile ? <ProfileSheet onClose={() => setProfile(false)} load={loadProfile} save={saveProfile} upload={uploadAvatar} onSaved={session.updateUser} avatar={profileAvatar} extra={profileExtra}>

@@ -1,11 +1,10 @@
 /**
- * Nội dung một chặng của Hành trình Đông A (cột hk_saga_stages.content): mục tiêu học, 3–5 thẻ kiến thức ngắn, nguồn tham khảo, cảnh khám phá,
+ * Nội dung một chặng của Hành trình Đông A (cột hk_saga_stages.content): mục tiêu học, 3–5 thẻ kiến thức ngắn, nguồn tham khảo,
  * kịch bản trận đánh (nếu chặng có chiến đấu) và phần tổng kết lịch sử đã kiểm chứng. Hàm thuần: kiểm tra cấu trúc khi lưu, tạo phần gửi cho học sinh.
  * Lời thoại, nhân vật phụ và mọi chỉ số trong trò chơi là phần sáng tạo để phục vụ việc học; dữ kiện lịch sử nằm ở thẻ kiến thức và phần tổng kết, kèm nguồn.
  */
 import { BadRequestException } from '@nestjs/common';
 import { BdScenario, normalizeBachDang } from './bachdang';
-import { ExploreScript, normalizeExplore } from './explore';
 import { normalizeTactics, TacticsScenario } from './tactics';
 
 export interface StageObjective { id: string; text: string }
@@ -14,7 +13,7 @@ export const CARD_KINDS = ['who', 'where', 'when', 'why', 'how'] as const;
 export type CardKind = (typeof CARD_KINDS)[number];
 export const CARD_KIND_LABEL: Record<CardKind, string> = { who: 'Nhân vật', where: 'Địa điểm', when: 'Mốc thời gian', why: 'Nguyên nhân – kết quả', how: 'Diễn biến' };
 /**
- * "Khắc ấn Binh thư" (bước 2, 03/12/2026): đọc thẻ xong thẻ úp lại, em điền một chỗ trống của câu tóm ý thẻ. `correct` chỉ ở máy chủ (lessonView bỏ ra).
+ * Học thẻ kiến thức (bước 2, 03/12/2026): đọc thẻ xong thẻ úp lại, em điền một chỗ trống của câu tóm ý thẻ. `correct` chỉ ở máy chủ (lessonView bỏ ra).
  */
 export interface CardSeal { before: string; after: string; options: Array<{ id: string; text: string }>; correct: string }
 /**
@@ -22,22 +21,20 @@ export interface CardSeal { before: string; after: string; options: Array<{ id: 
  * Học sinh chỉ nhận `lines`.
  */
 export interface CardSlip { lines: string[]; wrong: number; said: string; right: string }
-/** `pic`: mã tranh của website cho thẻ (cùng bộ mã với câu chuyện Quân lệnh); `seal` trống thì thẻ chỉ cần đọc */
+/** `pic`: mã tranh của website cho thẻ (cùng bộ mã với câu chuyện ở bước 1); `seal` trống thì thẻ chỉ cần đọc */
 export interface StageCard { id: string; kind: CardKind; title: string; body: string; facts: Array<{ label: string; value: string }>; objective: string; source: string; art: string | null; pic?: string | null; seal?: CardSeal | null; slip?: CardSlip | null }
 export interface StageDebrief { title: string; paragraphs: string[]; sources: string[]; fiction: string }
 export type BattleScenario = TacticsScenario | BdScenario;
 /**
- * Bước 1 · Quân lệnh (30/11/2026): Rồng Con (01/12/2026 thay cậu bé Sửu Nhi) chào rồi kể "nguồn gốc" của chặng theo từng trang có tranh minh họa của website.
+ * Bước 1 · Nghe kể chuyện (30/11/2026): Rồng Con (01/12/2026 thay cậu bé Sửu Nhi) chào rồi kể "nguồn gốc" của chặng theo từng trang có tranh minh họa của website.
  * `art` là mã tranh phía giao diện (citadel, tran-thu-do, vua-tran…); `source` ghi tài liệu gốc, `fiction` ghi phần lời thoại sáng tạo.
  */
 export interface StoryPage { title: string; text: string; art: string | null }
 export interface StageStory { greeting: string; pages: StoryPage[]; source: string; fiction: string }
 export interface StageContent {
   objectives: StageObjective[]; cards: StageCard[]; sources: StageSource[];
-  explore: ExploreScript; battle: BattleScenario | null; debrief: StageDebrief;
-  /** Nhiệm vụ thế giới khối thay cảnh nhập vai 2D (21/11/2026); kiểm tra cùng bản đồ khối bằng normalizeWorldQuest (world.ts) */
-  world?: unknown;
-  /** Câu chuyện "nguồn gốc" của bước Quân lệnh (30/11/2026); chặng chưa có thì dùng tóm tắt + lời dẫn của chặng (storyView) */
+  battle: BattleScenario | null; debrief: StageDebrief;
+  /** Câu chuyện "nguồn gốc" của bước 1 (30/11/2026); chặng chưa có thì dùng tóm tắt của chặng (storyView) */
   story?: StageStory;
 }
 
@@ -91,12 +88,8 @@ export function normalizeStage(raw: unknown): StageContent {
   }));
   unique(cards.map((c) => c.id), 'Thẻ kiến thức');
   for (const o of objectives) if (!cards.some((c) => c.objective === o.id)) bad(`Mục tiêu "${o.text}" chưa có thẻ kiến thức nào`);
-  const explore = normalizeExplore(raw.explore);
   let battle: BattleScenario | null = null;
   if (raw.battle) battle = raw.battle.mode === 'bachdang' ? normalizeBachDang(raw.battle) : raw.battle.mode === 'tactics' ? normalizeTactics(raw.battle) : bad('Kiểu trận đánh không hợp lệ');
-  const battleStep = explore.steps.some((s) => s.type === 'battle');
-  if (battle && !battleStep) bad('Chặng có trận đánh thì cảnh khám phá phải có bước chạm trán');
-  if (!battle && battleStep) bad('Cảnh khám phá có bước chạm trán nhưng chặng chưa có kịch bản trận đánh');
   const d = isObj(raw.debrief) ? raw.debrief : bad('Thiếu phần tổng kết lịch sử');
   const debrief: StageDebrief = {
     title: text(d.title, 'Tổng kết: tiêu đề', 100), paragraphs: list(d.paragraphs, 'Tổng kết', 2, 6).map((p, i) => text(p, `Tổng kết: đoạn ${i + 1}`, 700)),
@@ -104,7 +97,7 @@ export function normalizeStage(raw: unknown): StageContent {
   };
   let story: StageStory | null = null;
   if (raw.story !== undefined && raw.story !== null) {
-    const s = isObj(raw.story) ? raw.story : bad('Câu chuyện Quân lệnh không hợp lệ');
+    const s = isObj(raw.story) ? raw.story : bad('Câu chuyện không hợp lệ');
     story = {
       greeting: text(s.greeting, 'Câu chuyện: lời chào', 300),
       pages: list(s.pages, 'Câu chuyện: trang', 1, 8).map((p, i) => ({
@@ -114,24 +107,20 @@ export function normalizeStage(raw: unknown): StageContent {
       source: text(s.source, 'Câu chuyện: nguồn', 300), fiction: text(s.fiction, 'Câu chuyện: ghi chú phần sáng tạo', 300),
     };
   }
-  return { objectives, cards, sources, explore, battle, debrief, ...(isObj(raw.world) ? { world: raw.world } : {}), ...(story ? { story } : {}) };
+  return { objectives, cards, sources, battle, debrief, ...(story ? { story } : {}) };
 }
 
-/**
- * Câu chuyện gửi cho bước Quân lệnh: chặng có `story` (nguồn gốc do giáo viên cung cấp) thì dùng nguyên văn,
- * chặng chưa có thì Rồng Con kể tóm tắt chặng và lời dẫn của cảnh khám phá (đã có nguồn trong thẻ Binh thư / tổng kết).
- */
+/** Câu chuyện gửi cho bước 1: chặng có `story` thì dùng nguyên văn, chưa có thì Rồng Con kể tóm tắt của chặng */
 export function storyView(c: StageContent, stage: { title: string; summary: string; date_label: string }): StageStory & { fallback: boolean } {
   if (c.story) return { ...c.story, fallback: false };
-  const pages: StoryPage[] = [{ title: `${stage.title} · ${stage.date_label}`, text: stage.summary, art: null }];
-  if (c.explore?.intro && c.explore.intro !== stage.summary) pages.push({ title: 'Tình thế lúc ấy', text: c.explore.intro, art: null });
   return {
-    greeting: `Xin chào! Tớ là Rồng Con. Chặng “${stage.title}” sắp bắt đầu – nghe tớ kể bối cảnh rồi nhận quân lệnh nhé!`,
-    pages, source: 'Tóm tắt của chặng (dữ kiện và nguồn ghi ở thẻ Binh thư, phần tổng kết)', fiction: 'Rồng Con và lời chào là nhân vật, lời thoại sáng tạo của trò chơi.', fallback: true,
+    greeting: `Xin chào! Tớ là Rồng Con. Chặng “${stage.title}” sắp bắt đầu, nghe tớ kể chuyện nhé!`,
+    pages: [{ title: `${stage.title} · ${stage.date_label}`, text: stage.summary, art: null }],
+    source: 'Tóm tắt của chặng (dữ kiện và nguồn ghi ở thẻ kiến thức)', fiction: 'Rồng Con và lời chào là nhân vật, lời thoại sáng tạo của trò chơi.', fallback: true,
   };
 }
 
-/** Loại thẻ Binh thư ở bước Thám sử */
+/** Loại thẻ kiến thức */
 export const LORE_TAG: Record<CardKind, string> = { who: 'Nhân vật', where: 'Địa thế', when: 'Thời cơ', why: 'Thế trận', how: 'Kế sách' };
 
 /** Bài học gửi cho học sinh: thẻ kiến thức kèm nguồn đầy đủ để bấm "Xem nguồn" */
@@ -144,19 +133,8 @@ export function lessonView(c: StageContent): Record<string, unknown> {
   };
 }
 
-/** Tổng kết sau chặng: diễn biến lịch sử đã kiểm chứng và ghi chú phần sáng tạo của trò chơi */
-export function debriefView(c: StageContent): Record<string, unknown> {
-  return { ...c.debrief, sources: c.debrief.sources.map((key) => c.sources.find((s) => s.key === key)!).filter(Boolean) };
-}
-
-/** Sao kiến thức theo phần trăm tốt nhất của phần luyện tập (tách khỏi sao của trận đánh) */
-export function knowledgeStars(percent: number, passPercent: number): number {
-  if (percent < passPercent) return 0;
-  return percent >= 95 ? 3 : percent >= 85 ? 2 : 1;
-}
-
 /**
- * Sao của Hội đồng quân sự kiểu mới (30/11/2026: phải trả lời đúng đủ 6 câu, sai thì bổ sung câu mới, không còn ngưỡng 70%):
+ * Sao của phần trả lời câu hỏi (30/11/2026: phải trả lời đúng đủ 6 câu, sai thì bổ sung câu mới, không còn ngưỡng 70%):
  * tính theo độ chính xác = số câu đúng / số câu đã trả lời. Không sai câu nào: 3 sao; sai 1–2 câu (≥ 75%): 2 sao; còn lại 1 sao.
  */
 export function councilStars(accuracy: number): number {
@@ -164,11 +142,11 @@ export function councilStars(accuracy: number): number {
   return accuracy >= 95 ? 3 : accuracy >= 75 ? 2 : 1;
 }
 
-/** Một câu trắc nghiệm lấy từ thẻ Binh thư của chặng (Hội đồng quân sự dùng khi đã hỏi hết câu trong kho của chặng) */
+/** Một câu trắc nghiệm lấy từ thẻ kiến thức của chặng (dùng khi đã hỏi hết câu trong kho của chặng, và ở Thách đấu) */
 export interface CardQuiz { key: string; card: string; prompt: string; options: Array<{ id: string; text: string }>; correct: string; explanation: string; objective: string; source: string }
 
 /**
- * Câu hỏi lấy từ thẻ Binh thư em vừa học ở bước 2: chính câu điền chỗ trống (`seal`) của thẻ, nên đã được rà cùng nội dung thẻ.
+ * Câu hỏi lấy từ thẻ kiến thức em vừa học ở bước 2: chính câu điền chỗ trống (`seal`) của thẻ, nên đã được rà cùng nội dung thẻ.
  * Trước 04/12/2026 là câu "Dữ kiện X nằm trong thẻ nào?", bắt nhớ vị trí chữ chứ không hỏi lịch sử.
  */
 export function cardQuizzes(c: StageContent): CardQuiz[] {

@@ -6,8 +6,8 @@
  *  - BoardStage: sân khấu Bảng vàng có rèm khép / mở. Trang chủ chưa đăng nhập nên bảng là VÍ DỤ (biệt danh minh họa), kèm nút vào học.
  *  - GallerySection: "THƯ VIỆN – Sống động & sáng tạo", 10 tranh tự đổi chỗ, đặt sau "Lời ông cha còn vang mãi".
  * Màu (yêu cầu "tông màu giống logo"): xanh mực, đỏ cờ, vàng mặt trời, giấy kem của logo (LOGO dưới đây = logoInk / logoRed / logoGold / logoPaper
- * trong constants/theme.ts và các sắc đậm nhạt của chúng). Chữ: điều kiện danh hiệu theo luật hiện tại (Khoa bảng theo khối 6 – 9, RANK_NAMES trong
- * backend/src/saga/saga.service.ts); tiểu sử nhân vật lấy HERO_PROFILE (đã đối chiếu Wikipedia tiếng Việt), không dùng lời giới thiệu cũ của nhánh
+ * trong constants/theme.ts và các sắc đậm nhạt của chúng). Chữ: điều kiện danh hiệu theo luật hiện tại (năm danh hiệu của học sinh, RANKS trong
+ * lib/scholar-rank.ts); tiểu sử nhân vật lấy HERO_PROFILE (đã đối chiếu Wikipedia tiếng Việt), không dùng lời giới thiệu cũ của nhánh
  * (Hội nghị Diên Hồng do Thượng hoàng Thánh Tông triệu tập đầu năm 1285, không phải Trần Nhân Tông năm 1284; vài câu trích chưa tìm được nguồn).
  * Hiệu ứng: nhân vật / bậc vừa chọn hiện ra (mờ → rõ, nổi lên), hoa văn trống đồng xoay chậm, quầng sáng và đốm sao lấp lánh; rèm Bảng vàng mở khi khối
  * vào màn hình, khép rồi mở lại khi đổi Tuần / Tháng / Từ đầu; đèn lồng đung đưa. Tất cả đứng yên khi bật giảm chuyển động, vòng lặp dừng khi khối ra khỏi màn hình.
@@ -86,8 +86,8 @@ function useCycle(live: boolean, ms: number): Animated.Value {
 
 // ---------------------------------------------------------------------- 1. Muốn làm Trạng nguyên?
 const FEATURES: ReadonlyArray<{ image: ImageSourcePropType; title: string; text: string }> = [
-  { image: HALL_ART.featureGame, title: 'HỌC QUA TRÒ CHƠI', text: 'Vượt các chặng của ba cuộc kháng chiến 1258 · 1285 · 1287–1288, mở hòm báu, tích sao để thăng bậc Khoa bảng từ Học trò tới Trạng nguyên.' },
-  { image: HALL_ART.featureMap, title: 'NHẬP VAI & BẢN ĐỒ', text: 'Trải nghiệm thế giới 3D, nhận quân lệnh, dàn trận cọc Bạch Đằng và đối chiếu trên bản đồ lịch sử.' },
+  { image: HALL_ART.featureGame, title: 'HỌC QUA TRÒ CHƠI', text: 'Vượt các chặng của ba cuộc kháng chiến 1258 · 1285 · 1287–1288, mở hòm báu, tích sao để đi từ Học trò tới Trạng nguyên.' },
+  { image: HALL_ART.featureMap, title: 'NHẬP VAI & BẢN ĐỒ', text: 'Nghe Rồng Con kể chuyện, vào trận đánh, cắm cọc ở Bạch Đằng và theo dõi trên bản đồ lịch sử.' },
   { image: HALL_ART.featureAi, title: 'ÔN TẬP & TRỢ LÝ AI', text: 'Chấm điểm tức thì, luyện lại câu hay sai, thi đấu cùng lớp và hỏi đáp sử liệu cùng Tiểu Tướng mọi lúc.' },
 ];
 
@@ -127,7 +127,7 @@ export const TrangNguyenSection: React.FC<{ wide: boolean }> = ({ wide }) => {
 };
 
 // ---------------------------------------------------------------------- 2. Bậc danh hiệu (5) & Nhân vật thời Trần (9)
-/** Năm bậc Khoa bảng: dùng chung thang danh hiệu của trò chơi (lib/scholar-rank.ts – Phần 1 · 1258, Phần 2 · 1285, Phần 3 · 1287–1288; 30/11/2026 bỏ bản sao cũ ghi điều kiện theo khối lớp của trang học sinh trước) */
+/** Năm danh hiệu: dùng chung thang danh hiệu của trò chơi (lib/scholar-rank.ts – Phần 1 · 1258, Phần 2 · 1285, Phần 3 · 1287–1288; 30/11/2026 bỏ bản sao cũ ghi điều kiện theo khối lớp của trang học sinh trước) */
 
 interface CastMember { key: string; name: string; short: string; title: string; era: string; image: ImageSourcePropType; backdrop: string; bio: string; deed: string; quote?: string }
 const P = HERO_PROFILE;

@@ -13,6 +13,8 @@ const qs = (query: Query = {}) => {
 
 // ---------------------------------------------------------------------- học sinh
 export const gameMe = (token: string) => apiRequest<Hud>('/api/game/me', { token });
+/** Vào học: lần đầu mỗi ngày được 5 điểm và tính một ngày học */
+export const checkIn = (token: string) => apiRequest<{ xp: number; streak: number }>('/api/game/check-in', { token, body: {} });
 export const gameConfig = (token: string) => apiRequest<GameConfig>('/api/game/config', { token });
 export const gameClasses = (token: string) => apiRequest<CharacterClass[]>('/api/game/classes', { token });
 export const chooseCharacter = (token: string, classId: number) => apiRequest<Hud>('/api/game/character', { token, body: { class_id: classId } });

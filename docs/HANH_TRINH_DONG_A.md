@@ -1,5 +1,7 @@
 # Hành trình Đông A – trang học sinh (xây dựng lại 15–16/11/2026)
 
+> **Từ 04/12/2026 xem mục 16 trước.** Trang học sinh đã đổi menu, tên năm bước, tên danh hiệu và bỏ phần khám phá 3D. Chỗ nào ở các mục cũ khác mục 16 thì theo mục 16.
+
 Trang học sinh (`/hoc-sinh` và đường dẫn riêng của trường với `role=student`) là một vòng chơi học lịch sử về ba lần kháng chiến chống quân Mông – Nguyên (1258, 1285, 1287–1288):
 
 **đăng nhập → chọn lớp (chưa tham gia thì nhập mã thầy cô gửi) → chọn cuộc kháng chiến → chọn chặng trên bản đồ → học kiến thức ngắn → minigame luyện tập → nhập vai khám phá và ghi nhớ → chạm trán (nếu có) → tổng kết, ôn tập → nhận thưởng, lưu tiến độ, mở chặng tiếp theo.**
@@ -10,13 +12,12 @@ Giao diện bám theo các khung hình của video giới thiệu (`HaoKhiDongA_
 
 | Mục (tab trên URL) | Nội dung |
 | --- | --- |
-| Chiến dịch (`chien-dich`) | Chọn cuộc kháng chiến; bản đồ chiến dịch; bảng thông tin chặng; các bước học, luyện tập, nhập vai, trận đánh, tổng kết |
-| Nhập vai (`nhap-vai`) | Danh sách cảnh nhập vai và trận đánh đã mở để chơi lại |
-| Câu hỏi ôn tập (`cau-hoi`) | Ôn tập tính giờ: ưu tiên câu từng sai và mục tiêu còn yếu; chuỗi đúng; thanh cấp độ |
-| Tư liệu (`tu-lieu`) | Kho tư liệu: văn bản gốc (mở dần theo chặng), nhân vật, niên biểu, bản đồ; đều ghi nguồn |
-| Bộ thẻ (`bo-the`) | Thẻ nhân vật đã mở, huy chương, bảng xếp hạng tuần của lớp |
-| Hỏi Tiểu Tướng (`hoi`), Trợ giúp (`tro-giup`) | Trợ lý lịch sử có trích nguồn; hướng dẫn và gửi hỗ trợ |
-| Kỳ thi (`ky-thi`), Tin nhắn (`tin-nhan`) | Bài kiểm tra thầy cô tổ chức; hộp thư và mã tham gia lớp |
+| Học (`chien-dich`) | Danh sách lớp, ba cuộc kháng chiến, bản đồ, năm bước của từng chặng |
+| Nhiệm vụ (`nhiem-vu`) | Nhiệm vụ ngày / tuần, bảng xếp hạng tuần, chuỗi ngày học và quà mỗi ngày |
+| Bộ thẻ (`bo-the`) | Thẻ nhân vật đã mở, huy chương |
+| Tin nhắn (`tin-nhan`) | Hộp thư và mã tham gia lớp |
+| Thách đấu (`thach-dau`), Cửa hàng (`cua-hang`) | Nằm trên thanh đầu trang |
+| Hỏi Tiểu Tướng (`hoi`), Hồ sơ (`ho-so`), Trợ giúp (`tro-giup`) | Nằm trên thanh đầu trang |
 | Khung học sinh | Logo ở menu, tên mục và trường ở thanh đầu; các chỉ số thành tích thật trên màn hình rộng, cài đặt, thông báo, hồ sơ, đăng xuất; menu có Đổi mật khẩu. Âm thanh mặc định tắt, không có nút loa trên thanh đầu |
 
 **Giao diện hiện hành (20/11/2026):** khung riêng `StudentWorkspace`, bảng màu sáng xanh ngọc – vàng, nút có chiều sâu, sảnh chọn lớp và ba cổng chiến dịch có phong cảnh minh họa. Cấp độ, vàng, chuỗi ngày, tiến độ và nhiệm vụ lấy từ máy chủ. Các màn học dùng tiêu đề Manrope và bộ thành phần hiện có với bảng màu học sinh; giữ nguyên bản đồ gốc. Mục Khảo sát không khôi phục. Khung `AdminWorkspace` của giáo viên / quản trị giữ nguyên. Xem [thiết kế và giới hạn kiểm tra](GIAO_DIEN_HOC_SINH.md).
@@ -110,9 +111,7 @@ Ngưỡng đạt của lượt luyện tập là cột `pass_percent` của ch�
 
 ## 6. Cảnh nhập vai
 
-Cảnh là lưới 22 × 13 ô nhìn từ trên xuống (làng, doanh trại, bến sông, thềm điện, bãi đóng cọc). Di chuyển bằng W A S D hoặc phím mũi tên, hoặc chạm vào nơi muốn tới (nhân vật tự tìm đường); tới gần người / vật rồi nhấn E / Enter hoặc bấm nút hiện trên cảnh. Các loại bước: `talk` (nghe lệnh), `find` (tìm đúng người theo mô tả), `pickup`, `give`, `ask` (nhắc lại điều đã nghe), `zone` (đi tới một vùng), `battle` (chạm vùng địch, mở trận). "Xem lại manh mối" được ghi nhận; hỏi nhầm người hoặc trả lời sai tính một lần sai; từ ba lần trở lên thì chặng được đánh dấu "Cần ôn". Thắng trận xong, học sinh quay lại đúng cảnh và bước đang làm.
-
-Ký hiệu ô: đi được `.` cỏ, `,` cỏ hoa, `=` đường đất, `_` sân gạch, `:` cát, `+` cầu ván; vật cản `T` cây, `B` tre, `H` nhà, `h` lều, `#` rào, `%` ruộng, `~` nước, `b` thuyền, `D` trống, `f` cờ, `c` bao lương, `W` giếng, `P` cột, `w` mái điện, `L` gỗ, `S` cọc, `F` bếp lửa, `R` đá.
+Đã bỏ ngày 04/12/2026 cùng phần khám phá 3D. Dữ liệu `content.explore`, `content.world` và bảng `hk_world_*` giữ nguyên trong cơ sở dữ liệu.
 
 ## 7. Trận đánh theo lượt
 
@@ -249,3 +248,27 @@ Người dùng gửi video mẫu trên YouTube (video hướng dẫn có nhân v
 - Giọng Rồng Con: tệp MP3 tạo sẵn bằng `scripts/build-story-voice.py` (giọng vi-VN-HoaiMyNeural của dịch vụ đọc văn bản Microsoft Edge, chậm 4 %, cao hơn một chút cho hợp nhân vật linh vật; chỉ gửi chữ câu chuyện công khai), lưu ở `frontend/assets/story-voice/<mã chặng>/NN.mp3` (00 = lời chào) + `ket-thuc.mp3`, bảng tra `frontend/lib/story-voice-data.ts` (tự sinh). Ngày tháng, khoảng năm, đơn vị được đổi sang lời đọc trước khi đọc ("17/1/1258" → "ngày 17 tháng 1 năm 1258", "1224 – 1225" → "1224 đến 1225"), phụ đề vẫn là chữ gốc.
 - Âm thanh chỉ bắt đầu khi em bấm xem (không tự phát khi vào trang). Bật giảm chuyển động: tranh đứng yên, Rồng Con không bay / nhún, vẫn có giọng và phụ đề. Ứng dụng gốc (không có thẻ audio của trình duyệt) chạy phụ đề theo thời gian ước tính, không có giọng.
 - **Khi migration mới đổi chữ câu chuyện**: chạy lại `python scripts/build-story-voice.py <địa chỉ PostgreSQL đã chạy đủ migration>` (chỉ đọc lại đoạn đã đổi) rồi commit tệp MP3 + bảng tra. Đoạn có khóa chữ (FNV-1a) không khớp thì trang không phát giọng cũ mà chạy phụ đề theo thời gian ước tính; `backend/test/saga.spec.ts` so khóa của cả 13 chặng với dữ liệu sau migration và báo đỏ nếu chưa đọc lại.
+
+## 16. Trang học sinh từ 04/12/2026
+
+Người dùng gửi 19 ảnh và yêu cầu chín việc. Ý chung: chữ ngắn, từ dễ hiểu với học sinh THCS, ít giải thích.
+
+| Việc | Cách làm |
+| --- | --- |
+| Đồng hồ 10 giây quá ngắn | Em đọc đề trước; bấm "Bắt đầu" hoặc hết thời gian đọc thì máy chủ mới tính 10 giây. Thời gian đọc theo số chữ (`readSeconds`) |
+| Bỏ Câu hỏi ôn tập, Tư liệu, Kỳ thi; thêm Thách đấu | Thách đấu và Cửa hàng nằm trên thanh đầu trang. Đường dẫn cũ mở Thách đấu |
+| Xóa "Lối tắt học tập nhanh" ở Bảng điều khiển | Đã xóa |
+| Xem kết quả quá chi tiết | Chỉ còn tên trận, sao, tổng điểm, điểm trả lời câu hỏi, điểm trận đánh, phần thưởng |
+| Xóa "Khám phá thêm (3D)" | Xóa cả mã 3D; bảng và dữ liệu giữ nguyên |
+| Tên năm bước | Nghe kể chuyện, Học thẻ kiến thức, Trả lời câu hỏi, Vào trận đánh, Xem kết quả |
+| Tên danh hiệu | Học trò, Học trò chăm chỉ, Học trò giỏi, Học trò xuất sắc, Trạng nguyên |
+| Hồ sơ dài dòng, chuỗi ngày học luôn 0 | Hồ sơ gọn trong một màn. Mỗi ngày vào học lần đầu: +5 điểm và tính vào chuỗi |
+| Bảng xếp hạng ở Bộ thẻ | Chuyển sang Nhiệm vụ |
+
+**Thách đấu** (`DuelScreen` trong `SagaExtras.tsx`, `/api/saga/duels`, bảng `hk_duels`):
+
+- Chọn một bạn cùng lớp hoặc Rồng Con, trả lời 5 câu của các chặng đã học. Bạn được mời trả lời đúng 5 câu đó trong 7 ngày; ai nhiều điểm hơn thì thắng.
+- Máy chủ chọn câu, giữ giờ và chấm. Mỗi ngày 3 ván có thưởng vàng.
+- Bài kiểm tra thầy cô tổ chức cho lớp hiện cùng trang này.
+
+**Chuỗi ngày học** (`POST /api/game/check-in`): trước đây chỉ tính ngày đủ mục tiêu điểm nên nhiều em đứng mãi ở 0. Migration 101 tính lại chuỗi từ các ngày em có điểm.

@@ -1,12 +1,9 @@
 /** Authored, sourced narration. Intro choices never award XP or unlock the server's stages. */
-import type { StageBrief } from '@/types/saga';
 export interface IntroChapter {
   id: string; year: number; time: string; title: string; body: string; question: string; source: string; sources: readonly string[];
   mood: 'village' | 'empire' | 'border' | 'campaign' | 'river' | 'mission';
   places: readonly string[]; route: string | null; duration: number;
 }
-export const canExploreStage = (stage: StageBrief): boolean => stage.state !== 'locked' && (stage.steps.explore === 'ready' || stage.steps.explore === 'done');
-export const canReplayBattle = (stage: StageBrief): boolean => stage.state !== 'locked' && stage.has_battle && stage.steps.battle === 'done';
 export const HISTORY_SOURCES = {
   armouries: { title:'Royal Armouries · Sự trỗi dậy của người Mông Cổ', url:'https://royalarmouries.org/objects-and-stories/stories/the-mongols/rise-of-the-mongols' },
   kalka: { title:'Canadian Institute of Ukrainian Studies · Kalka River', url:'https://www.encyclopediaofukraine.com/display.asp?linkpath=pages%5CK%5CA%5CKalkaRiver.htm' },

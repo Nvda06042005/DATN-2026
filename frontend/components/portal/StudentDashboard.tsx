@@ -1,42 +1,28 @@
 /**
- * Màn "Bảng điều khiển" của học sinh: tổng quan thành tích (chuỗi ngày, vàng, điểm kinh nghiệm, tiến độ 3 chiến dịch),
- * lối tắt nhanh vào Khóa học của tôi / Ôn tập / Kỳ thi / Nhập vai / Hỏi Tiểu Tướng / Tin nhắn / Trợ giúp,
- * cột nhiệm vụ & giải đấu tuần (SagaRail) và thang 5 bậc danh hiệu Khoa bảng (RankLadder).
+ * Màn "Bảng điều khiển" của học sinh: lời chào, chuỗi ngày – vàng – điểm – số chặng, tiến độ ba cuộc kháng chiến, cấp độ, giải đấu tuần và nhiệm vụ hằng ngày (SagaRail).
+ * 04/12/2026: bỏ khối "Lối tắt học tập nhanh" theo yêu cầu người dùng (các mục đã có ở thanh đầu trang và menu trái).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
-import {
-  BookOpen, CircleQuestionMark, ClipboardCheck, LifeBuoy, Mail, Sparkles, Store, Target, Trophy, User,
-} from 'lucide-react-native';
+import { BookOpen, User } from 'lucide-react-native';
 import type { Session } from '@/components/auth';
 import { ChestOpening } from '@/components/portal/SagaChest';
-import { LoadState, Meter, SagaPage, TONE, num, type SagaNav, type SagaTab } from '@/components/portal/SagaKit';
+import { LoadState, Meter, SagaPage, TONE, num, type SagaNav } from '@/components/portal/SagaKit';
 import { EquippedGearRow, FramedAvatar, TitleBadge } from '@/components/portal/SagaLook';
 import { ChestArt, SagaRail } from '@/components/portal/SagaRail';
-import { BlockCard, GameButton, IconBadge, STUDENT as S } from '@/components/portal/StudentDesign';
+import { BlockCard, GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { RANKS, scholarRank } from '@/components/portal/StudentHall';
-import { AVATAR_ART, NAV_3D_ICON, PRIMARY_3D_ICON, STAT_3D_ICON } from '@/components/portal/StudentPackMedia';
+import { AVATAR_ART, STAT_3D_ICON } from '@/components/portal/StudentPackMedia';
 import { Txt, useToast } from '@/components/ui';
 import * as saga from '@/lib/saga-api';
-import type { IconType } from '@/types/game';
 import type { StreakChestInfo } from '@/types/saga';
-
-export interface DashboardClass {
-  id: number;
-  name: string;
-  is_active: boolean;
-}
 
 export interface StudentDashboardProps {
   session: Session;
   nav: SagaNav;
   loading: boolean;
   error: string | null;
-  classes: ReadonlyArray<DashboardClass>;
-  unreadInbox: number;
-  gated: boolean;
   onOpenCourses: () => void;
-  onJumpTab: (tab: SagaTab) => void;
 }
 
 /** Thẻ Chuỗi ngày học có Rồng Sử Nhi chạy thanh năng lượng 0/7 → 7/7 ngày và tự động mở rương báu khi đủ 7 ngày */
@@ -221,13 +207,12 @@ const DragonStreakCard: React.FC<{
 };
 
 export const StudentDashboard: React.FC<StudentDashboardProps> = ({
-  session, nav, loading, error, classes, unreadInbox, gated, onOpenCourses, onJumpTab,
+  session, nav, loading, error, onOpenCourses,
 }) => {
   const { width } = useWindowDimensions();
   const wide = width >= 980;
   const compact = width < 640;
   const home = nav.home;
-  const activeClasses = useMemo(() => classes.filter((k) => k.is_active), [classes]);
   const rank = useMemo(() => scholarRank(home?.campaigns), [home]);
   const currentRank = RANKS[rank.level] ?? RANKS[0];
   const [streakChestModal, setStreakChestModal] = useState<StreakChestInfo | null>(null);
@@ -276,107 +261,6 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     { label: 'Tiến độ hành trình', value: `${home.totals.done}/${home.totals.stages} chặng`, sub: `${totalStars}/${maxStars} sao đạt được`, icon3d: STAT_3D_ICON.flag, bg: S.greenSoft },
   ];
 
-  const shortcuts: ReadonlyArray<{
-    id: string;
-    title: string;
-    sub: string;
-    icon: IconType;
-    icon3d?: ImageSourcePropType;
-    color: string;
-    badge?: number;
-    disabled?: boolean;
-    onPress: () => void;
-  }> = [
-    {
-      id: 'courses',
-      title: 'Khóa học của tôi',
-      sub: activeClasses.length ? `${activeClasses.length} lớp đang tham gia` : 'Chọn lớp & nhập mã tham gia',
-      icon: BookOpen,
-      icon3d: PRIMARY_3D_ICON['khoa-hoc'],
-      color: S.jade,
-      onPress: onOpenCourses,
-    },
-    {
-      id: 'quests',
-      title: 'Nhiệm vụ',
-      sub: home.daily ? `${home.daily.done_count}/${home.daily.total} nhiệm vụ hôm nay · quà điểm danh` : 'Nhiệm vụ ngày, tuần & quà điểm danh',
-      icon: Target,
-      icon3d: NAV_3D_ICON['nhiem-vu'],
-      color: '#0891b2',
-      badge: home.daily && home.daily.total > home.daily.done_count ? home.daily.total - home.daily.done_count : undefined,
-      disabled: gated,
-      onPress: () => onJumpTab('nhiem-vu'),
-    },
-    {
-      id: 'shop',
-      title: 'Cửa hàng',
-      sub: `Đổi ${num(home.hud.gold)} vàng lấy trang bị & vật phẩm`,
-      icon: Store,
-      icon3d: NAV_3D_ICON['cua-hang'],
-      color: '#d97706',
-      disabled: gated,
-      onPress: () => onJumpTab('cua-hang'),
-    },
-    {
-      id: 'profile',
-      title: 'Hồ sơ của em',
-      sub: `Khoa bảng ${currentRank.name} · huy hiệu, logo & danh hiệu`,
-      icon: User,
-      icon3d: PRIMARY_3D_ICON['ho-so'],
-      color: '#0f766e',
-      onPress: () => onJumpTab('ho-so'),
-    },
-    {
-      id: 'review',
-      title: 'Câu hỏi ôn tập',
-      sub: home.review_due ? `${home.review_due} câu đến hạn ôn` : 'Luyện lại các câu hay sai',
-      icon: CircleQuestionMark,
-      icon3d: NAV_3D_ICON['cau-hoi'],
-      color: S.orange,
-      badge: home.review_due || undefined,
-      disabled: gated,
-      onPress: () => onJumpTab('cau-hoi'),
-    },
-    {
-      id: 'exams',
-      title: 'Kỳ thi',
-      sub: 'Làm đề kiểm tra giữa kỳ / cuối kỳ',
-      icon: ClipboardCheck,
-      icon3d: NAV_3D_ICON['ky-thi'],
-      color: S.indigo,
-      disabled: gated,
-      onPress: () => onJumpTab('ky-thi'),
-    },
-    {
-      id: 'ai',
-      title: 'Hỏi Tiểu Tướng',
-      sub: 'Trợ lý AI giải đáp sử liệu Trần',
-      icon: Sparkles,
-      icon3d: PRIMARY_3D_ICON.hoi,
-      color: '#8a3fb5',
-      onPress: () => onJumpTab('hoi'),
-    },
-    {
-      id: 'inbox',
-      title: 'Tin nhắn',
-      sub: unreadInbox ? `${unreadInbox} tin nhắn chưa đọc` : 'Thư & mã tham gia từ thầy cô',
-      icon: Mail,
-      icon3d: NAV_3D_ICON['tin-nhan'],
-      color: S.blue,
-      badge: unreadInbox || undefined,
-      onPress: () => onJumpTab('tin-nhan'),
-    },
-    {
-      id: 'help',
-      title: 'Trợ giúp',
-      sub: 'Hướng dẫn sử dụng & câu hỏi thường gặp',
-      icon: LifeBuoy,
-      icon3d: PRIMARY_3D_ICON['tro-giup'],
-      color: '#8a6a4a',
-      onPress: () => onJumpTab('tro-giup'),
-    },
-  ];
-
   return (
     <SagaPage testID="student-dashboard" max={1420}>
       {/* Khối chào mừng & nút vào học nhanh */}
@@ -386,10 +270,6 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             <FramedAvatar name={session.user.full_name} uri={session.user.avatar_url} size={compact ? 54 : 66} frame={home.look?.frame} preset={home.look?.avatar} flag={home.look?.flag} outfit={home.equipment?.outfit} />
             <View style={{ flex: 1, gap: 7, minWidth: 0 }}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: S.red, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 4 }}>
-                  <Trophy size={13} color="#fff3cf" />
-                  <Txt f="heavy" size={11} color="#fff3cf" style={{ letterSpacing: 0.8 }}>BẢNG ĐIỀU KHIỂN</Txt>
-                </View>
                 <View style={{ backgroundColor: '#FDE68A', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4, borderWidth: 1.5, borderColor: '#B45309' }}>
                   <Txt f="heavy" size={12} color="#5C2406">Danh hiệu: {currentRank.name}</Txt>
                 </View>
@@ -398,14 +278,11 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               <Txt f="heavy" size={compact ? 22 : 28} color={S.ink} accessibilityRole="header">
                 Xin chào, {home.learner.name}!
               </Txt>
-              <Txt size={15} color="#4A3525" style={{ lineHeight: 22 }}>
-                Theo dõi thành tích, nhiệm vụ hằng ngày, tiến độ ba cuộc kháng chiến và mở nhanh các công cụ học tập của em.
-              </Txt>
               <EquippedGearRow equipment={home.equipment} testID="dashboard-equipped-gear" />
             </View>
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            <GameButton title="Hồ sơ của em" icon={User} tone="paper" onPress={() => onJumpTab('ho-so')} testID="dashboard-open-profile" />
+            <GameButton title="Hồ sơ của em" icon={User} tone="paper" onPress={() => nav.go('ho-so')} testID="dashboard-open-profile" />
             <GameButton title="Khóa học của tôi" icon={BookOpen} tone="red" onPress={onOpenCourses} testID="dashboard-open-courses" />
           </View>
         </View>
@@ -441,15 +318,11 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
         ))}
       </View>
 
-      {/* Bố cục 2 cột cân bằng chiều cao: Tiến độ 3 chiến dịch + Lối tắt nhanh | Thẻ học viên, Cấp độ, Nhiệm vụ & Giải đấu */}
-      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 18, alignItems: wide ? 'stretch' : 'flex-start' }}>
-        <View style={{ flex: wide ? 1.45 : undefined, width: wide ? undefined : '100%', minWidth: 0, gap: 16 }}>
-          {/* Tiến độ 3 chiến dịch */}
+      <SagaRail session={session} nav={nav} wide={wide} lead={
           <BlockCard pad={compact ? 16 : 20} style={{ gap: 14 }} testID="dashboard-campaigns">
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
               <View style={{ gap: 2 }}>
                 <Txt f="heavy" size={18} color={S.ink}>Tiến độ ba cuộc kháng chiến</Txt>
-                <Txt size={13} color={S.muted}>Hoàn thành từng phần để thăng bậc Khoa bảng</Txt>
               </View>
               <Pressable accessibilityRole="button" onPress={onOpenCourses} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: S.mint }}>
                 <Txt f="heavy" size={12.5} color={S.deep}>Xem lớp học →</Txt>
@@ -474,58 +347,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             </View>
           </BlockCard>
 
-          {/* Lối tắt nhanh */}
-          <BlockCard pad={compact ? 16 : 20} style={{ gap: 14, ...(wide ? { flex: 1 } : {}) }} testID="dashboard-shortcuts">
-            <View style={{ gap: 2 }}>
-              <Txt f="heavy" size={18} color={S.ink}>Lối tắt học tập nhanh</Txt>
-              <Txt size={13} color={S.muted}>
-                {gated ? 'Tham gia một lớp học để mở khóa đầy đủ các mục luyện tập, kỳ thi và trợ lý AI.' : 'Chuyển nhanh tới các mục ôn luyện, kỳ thi, nhiệm vụ và hộp thư.'}
-              </Txt>
-            </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-              {shortcuts.map((it) => (
-                <Pressable key={it.id} testID={`dashboard-go-${it.id}`} disabled={it.disabled} onPress={it.onPress}
-                  accessibilityRole="button" accessibilityLabel={it.title} accessibilityState={{ disabled: Boolean(it.disabled) }}
-                  style={({ pressed }) => ({
-                    flexGrow: 1, flexShrink: 1, flexBasis: compact ? 140 : 210, minHeight: 78,
-                    padding: 13, borderRadius: 16, backgroundColor: pressed ? S.paper2 : S.canvas,
-                    borderWidth: 2, borderBottomWidth: 4, borderColor: S.line,
-                    flexDirection: 'row', alignItems: 'center', gap: 11,
-                    opacity: it.disabled ? 0.5 : 1,
-                    transform: [{ translateY: pressed ? 1 : 0 }],
-                  })}>
-                  {it.icon3d ? (
-                    <Image
-                      source={it.icon3d}
-                      style={[
-                        { width: 42, height: 42, flexShrink: 0 },
-                        Platform.OS === 'web' ? ({ filter: 'drop-shadow(0 3px 4px rgba(45, 22, 5, 0.25))' } as object) : null,
-                      ]}
-                      resizeMode="contain"
-                    />
-                  ) : (
-                    <IconBadge icon={it.icon} color={it.color} size={38} />
-                  )}
-                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Txt f="heavy" size={14} color={S.ink} numberOfLines={1} style={{ flexShrink: 1 }}>{it.title}</Txt>
-                      {it.badge ? (
-                        <View style={{ backgroundColor: it.color, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 }}>
-                          <Txt f="heavy" size={10.5} color="#ffffff">{it.badge > 99 ? '99+' : it.badge}</Txt>
-                        </View>
-                      ) : null}
-                    </View>
-                    <Txt size={12} color={S.muted} numberOfLines={2}>{it.sub}</Txt>
-                  </View>
-                </Pressable>
-              ))}
-            </View>
-          </BlockCard>
-        </View>
-
-        {/* Cột phải (chế độ dashboard gọn, bỏ lặp 4 chỉ số & Ôn tập/Kỳ thi để cao bằng cột trái) */}
-        <SagaRail session={session} nav={nav} wide={wide} dashboard />
-      </View>
+      } />
       {streakChestModal ? (
         <ChestOpening
           session={session}

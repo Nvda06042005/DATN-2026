@@ -355,7 +355,7 @@ export const ProfileLook: React.FC<{ session: Session; onChanged: () => void }> 
           </View>
         </View>
       ) : null}
-      <Txt size={11} color={c.muc3}>{w.equipped.frame ? `Đang dùng ${w.equipped.frame.name}. ` : 'Mở hòm báu trên bản đồ để nhận khung ảnh và danh hiệu. '}Xem đầy đủ huy hiệu, khung ảnh, logo và khoa bảng tại mục Hồ sơ của em.</Txt>
+      {w.equipped.frame ? null : <Txt size={13} color={c.muc3}>Mở hòm báu trên bản đồ để nhận khung ảnh và danh hiệu.</Txt>}
     </View>
   );
 };

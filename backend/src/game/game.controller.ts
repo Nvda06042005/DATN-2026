@@ -49,6 +49,8 @@ export class GameController {
 
   // ------------------------------------------------------------------ học sinh
   @Get('me') @Roles('student') me(@CurrentUser() user: UserRow) { return this.game.me(user); }
+  /** Vào học mỗi ngày: +5 điểm và tính chuỗi ngày học (04/12/2026) */
+  @Post('check-in') @Roles('student') @HttpCode(200) checkIn(@CurrentUser() user: UserRow) { return this.game.checkIn(user); }
 
   /** Phần cấu hình học sinh cần biết để hiển thị (không gồm giá trị nội bộ) */
   @Get('config') @Roles('student', 'teacher', 'school_admin', 'root_admin')

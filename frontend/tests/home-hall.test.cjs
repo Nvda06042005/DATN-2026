@@ -76,7 +76,7 @@ test('Bảng vàng trên trang công khai là ví dụ, không gọi API xếp h
   // 30/11/2026: điều kiện 5 bậc theo luật 3 phần của trò chơi hiện tại (lib/scholar-rank.ts), không còn "Khối 6 – 9 / bốn khối" của bản cũ
   assert.match(hall, /import \{ RANKS \} from '@\/lib\/scholar-rank';/);
   assert.doesNotMatch(hall, /Khối [6-9]|bốn khối/);
-  assert.match(read('lib', 'scholar-rank.ts'), /need: 'Đạt đủ sao ở cả ba phần'/);
+  assert.match(read('lib', 'scholar-rank.ts'), /need: 'Đủ sao cả ba phần'/);
 });
 
 test('nền khung video là tranh bàn kế trận Bạch Đằng; lời mời cuối trang là tranh pixel', () => {

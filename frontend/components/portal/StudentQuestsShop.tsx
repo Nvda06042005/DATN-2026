@@ -1,75 +1,32 @@
 /**
- * Hai màn hình mới trong mục học tập của học sinh:
- *  1. `QuestsScreen` ("Nhiệm vụ"): kết hợp giao diện Sắc Việt với mô hình nhiệm vụ của `fuctionlist` và `main` –
- *     nhiệm vụ tháng, nhiệm vụ hằng ngày / hằng tuần có thanh tiến độ & hòm báu, quà đăng nhập 7 ngày (nhận thật qua /api/game/gift/claim),
- *     lịch chuỗi ngày học (/api/game/streak), chọn mục tiêu điểm ngày (/api/game/goal) và bảng "Cách kiếm KN & Vàng".
+ * Hai màn hình của học sinh:
+ *  1. `QuestsScreen` ("Nhiệm vụ", xếp gọn lại ngày 04/12/2026): nhiệm vụ hôm nay / tuần này, bảng xếp hạng tuần của lớp (chuyển từ Bộ thẻ sang), chuỗi ngày học,
+ *     quà mỗi ngày (/api/game/gift/claim) và mục tiêu điểm ngày (/api/game/goal).
  *  2. `ShopScreen` ("Cửa hàng" – Chợ phiên Thăng Long): mua trang phục, vũ khí, cờ hiệu, đóng băng chuỗi ngày, hồi tim, gợi ý 50/50
  *     qua /api/game/shop & /api/game/shop/:id/buy, mặc / cất qua /api/game/appearance, xem trước nhân vật trực tiếp cùng
  *     kho khung ảnh đại diện – danh hiệu – nhân vật qua /api/saga/cosmetics.
  * Mọi điểm, vàng, vật phẩm và quyền mở khóa đều do máy chủ xác thực.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Image, Pressable, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import {
-  Archive, ArrowRight, Award, BookOpen, Check, Clock, Coins, Flame, Gift, Lock, RotateCcw, ShieldCheck, ShoppingBag, Snowflake, Sparkles, Star, Store, Swords, Target, User, Zap,
+  Archive, Award, Check, Coins, Flame, Gift, Lock, ShieldCheck, ShoppingBag, Snowflake, Sparkles, Star, Target, Trophy, User,
 } from 'lucide-react-native';
 import * as game from '@/api/gameApi';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
-import { Mascot } from '@/components/art';
 import type { Session } from '@/components/auth';
 import { iconOf } from '@/components/portal/GameKit';
 import { LoadState, Meter, SagaPage, num, useLoad, type SagaNav } from '@/components/portal/SagaKit';
 import { AvatarEquipmentStage, AvatarPicker, CharacterAvatar, FlagMark, FramedAvatar, TitleBadge } from '@/components/portal/SagaLook';
-import { ChestArt } from '@/components/portal/SagaRail';
+import { QuestRow, StreakWeek, useQuests } from '@/components/portal/SagaRail';
 import { BlockCard, GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { HallTitle } from '@/components/portal/StudentHall';
-import { BADGE_ART, FLAG_ART, FRAME_ART, QUEST_3D_ICON, SHOP_ITEM_ART, TITLE_ART } from '@/components/portal/StudentPackMedia';
-import { Btn, Card, Chip, Segmented, Sheet, Spinner, Txt, useToast } from '@/components/ui';
+import { BADGE_ART, FLAG_ART, FRAME_ART, SHOP_ITEM_ART, TITLE_ART } from '@/components/portal/StudentPackMedia';
+import { Btn, Card, Chip, Segmented, Sheet, Txt, useToast } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
-import type { IconType } from '@/types/game';
-import type { BadgeItem, GameQuest, GameQuests, GiftState, Hud, Shop, ShopItem, StreakCalendar } from '@/types/gamification';
+import type { BadgeItem, Board, GameQuest, GiftState, Shop, ShopItem, StreakCalendar } from '@/types/gamification';
 import type { LookItem, LookSlot, StudyBoosterItem, StudyBoostersView, Wardrobe } from '@/types/saga';
-
-// ---------------------------------------------------------------------- tiện ích thời gian (giờ Việt Nam UTC+7)
-const VN = 7 * 3600_000;
-const parseResetMs = (iso?: string, fallbackDay?: string, fallbackTime = '00:00:00'): number => {
-  if (iso) {
-    const parsed = Date.parse(iso);
-    if (!Number.isNaN(parsed)) return parsed;
-  }
-  return fallbackDay ? Date.parse(`${fallbackDay}T${fallbackTime}+07:00`) : Date.now() + 3600_000;
-};
-const formatCountdown = (targetMs: number, nowMs: number): string => {
-  const diffMin = Math.max(1, Math.ceil((targetMs - nowMs) / 60_000));
-  const days = Math.floor(diffMin / (24 * 60));
-  const hours = Math.floor((diffMin % (24 * 60)) / 60);
-  const mins = diffMin % 60;
-  if (days > 0) return hours > 0 ? `${days} NGÀY ${hours} GIỜ` : `${days} NGÀY`;
-  if (hours > 0) return mins > 0 ? `${hours} GIỜ ${mins} PHÚT` : `${hours} GIỜ`;
-  return `${mins} PHÚT`;
-};
-const vnNow = (): Date => new Date(Date.now() + VN);
-
-const QUEST_ICON: Record<string, { icon: IconType; color: string; bg: string }> = {
-  xp_earned: { icon: Zap, color: '#b45309', bg: '#fef3c7' },
-  correct_answers: { icon: Target, color: '#15803d', bg: '#dcfce7' },
-  nodes_completed: { icon: BookOpen, color: '#0369a1', bg: '#e0f2fe' },
-  lessons_completed: { icon: BookOpen, color: '#0369a1', bg: '#e0f2fe' },
-  perfect_quizzes: { icon: Sparkles, color: '#7e22ce', bg: '#f3e8ff' },
-  battles_completed: { icon: Swords, color: '#b91c1c', bg: '#fee2e2' },
-  study_minutes: { icon: Clock, color: '#0369a1', bg: '#e0f2fe' },
-};
-
-const EARN_RULES: ReadonlyArray<{ text: string; xp: string; gold: string }> = [
-  { text: 'Hoàn thành 1 chặng học lần đầu', xp: '+100–200', gold: '+30–80' },
-  { text: 'Mở hòm báu trên bản đồ chiến dịch', xp: '+15–60', gold: '+25–100' },
-  { text: 'Hoàn thành nhiệm vụ hằng ngày', xp: '+15–45', gold: '+5–25' },
-  { text: 'Hoàn thành nhiệm vụ tuần', xp: '+60–150', gold: '+25–75' },
-  { text: 'Điểm danh quà hằng ngày (7 ngày)', xp: '–', gold: '+10–50 + Đóng băng' },
-];
-
-const DAY_NAMES = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 const GoldPill: React.FC<{ gold: number; testID?: string }> = ({ gold, testID }) => (
   <View
@@ -87,380 +44,130 @@ const GoldPill: React.FC<{ gold: number; testID?: string }> = ({ gold, testID })
 );
 
 // ---------------------------------------------------------------------- 1. Màn hình NHIỆM VỤ
-const QuestItemCard: React.FC<{ q: GameQuest; onGo?: () => void }> = ({ q, onGo }) => {
-  const { c } = useTheme();
-  const meta = QUEST_ICON[q.metric] ?? { icon: Star, color: '#b45309', bg: '#fef3c7' };
-  const questArt = QUEST_3D_ICON[q.metric] ?? QUEST_3D_ICON.default;
-  const done = Boolean(q.completed_at);
-  const ratio = q.target > 0 ? Math.min(1, q.progress / q.target) : 0;
-  const shown = Math.min(q.progress, q.target);
+const MEDAL = ['#eab308', '#94a3b8', '#c2703d'];
+/** Bảng xếp hạng tuần của lớp (chưa có lớp hoặc lớp không xem được thì lấy của trường): năm bạn dẫn đầu, hạng của em và số điểm còn thiếu để vượt bạn đứng trên */
+const WeekBoard: React.FC<{ session: Session; nav: SagaNav }> = ({ session, nav }) => {
+  const board = useLoad<Board>(session, async (t) => {
+    try { return await game.leaderboard(t, { scope: 'class', period: 'week' }); } catch (e) {
+      if ((e as { status?: number }).status === 401) throw e;
+      return game.leaderboard(t, { scope: 'school', period: 'week' });
+    }
+  }, [nav.home?.hud.xp]);
+  const b = board.data;
+  const list = b?.entries ?? [];
+  const mine = list.find((e) => e.me);
+  const above = mine ? list.filter((e) => e.xp > mine.xp).pop() : undefined;
+  const cheer = !b || b.disabled ? null
+    : !mine || !mine.xp ? 'Làm một nhiệm vụ để có tên trên bảng nhé!'
+    : above ? `Thêm ${num(above.xp - mine.xp + 1)} điểm là em vượt ${above.name}!` : 'Em đang dẫn đầu, giữ vững nhé!';
   return (
-    <View
-      testID={`quest-row-${q.id}`}
-      accessible
-      accessibilityLabel={`${q.title}: ${shown} trên ${q.target}${done ? ', đã hoàn thành' : ''}. Thưởng ${q.reward_xp} kinh nghiệm${q.reward_gold ? `, ${q.reward_gold} vàng` : ''}`}
-      style={{
-        borderRadius: 18, borderWidth: 2, borderBottomWidth: 4,
-        borderColor: done ? '#86efac' : S.line,
-        backgroundColor: done ? '#f0fdf4' : '#ffffff',
-        padding: 14, gap: 10,
-      }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: done ? '#dcfce7' : meta.bg, alignItems: 'center', justifyContent: 'center' }}>
-          {done ? <Check size={22} color="#15803d" strokeWidth={3} /> : <Image source={questArt} style={{ width: 36, height: 36 }} resizeMode="contain" />}
-        </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <Txt f="heavy" size={15} color={done ? '#166534' : S.ink} style={{ flexShrink: 1 }}>{q.title}</Txt>
-            {done ? <Chip text="Đã xong" icon={Check} bg="#dcfce7" fg="#166534" /> : null}
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            {q.reward_xp > 0 ? <Chip text={`+${q.reward_xp} KN`} icon={Zap} bg="#fef3c7" fg="#92400e" /> : null}
-            {q.reward_gold > 0 ? <Chip text={`+${q.reward_gold} vàng`} icon={Coins} bg="#fff7ed" fg="#9a3412" /> : null}
-          </View>
-        </View>
-        <ChestArt size={42} state={done ? 'opened' : 'locked'} />
+    <BlockCard pad={16} bg="#fffdf5" color="#e6c88a" style={{ gap: 10 }} testID="week-board">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Trophy size={22} color="#b45309" strokeWidth={2.4} />
+        <Txt f="heavy" size={18} color={S.ink} style={{ flex: 1 }} accessibilityRole="header">Bảng xếp hạng tuần</Txt>
+        {b ? <Txt f="bold" size={13} color={S.muted}>{b.label}</Txt> : null}
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <View style={{ flex: 1, height: 12, borderRadius: 6, backgroundColor: '#efe6d5', overflow: 'hidden' }}>
-          <View style={{ height: '100%', width: `${Math.round(ratio * 100)}%`, borderRadius: 6, backgroundColor: done ? S.green : '#e09a1a' }} />
+      {!b ? <LoadState loading={board.loading} error={board.error} onRetry={board.reload} /> : b.disabled ? <Txt size={14} color={S.muted}>{b.message}</Txt> : (
+        <View>
+          {list.filter((e, i) => i < 5 || e.me).map((e) => (
+            <View key={`${e.rank}-${e.name}`} accessible accessibilityLabel={`Hạng ${e.rank}: ${e.name}, ${num(e.xp)} điểm`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 8, borderRadius: 12, backgroundColor: e.me ? '#fdeccb' : 'transparent' }}>
+              <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: e.xp > 0 ? MEDAL[e.rank - 1] ?? 'transparent' : 'transparent' }}>
+                <Txt f="heavy" size={14} color={e.rank <= 3 && e.xp > 0 ? '#ffffff' : S.muted}>{e.rank}</Txt>
+              </View>
+              <Txt f={e.me ? 'heavy' : 'bold'} size={15} color={e.me ? S.red : S.ink} numberOfLines={1} style={{ flex: 1 }}>{e.name}</Txt>
+              <Txt f="heavy" size={14} color={S.ink}>{num(e.xp)}</Txt>
+            </View>
+          ))}
         </View>
-        <Txt f="heavy" size={13} color={done ? '#166534' : c.muc2}>{shown}/{q.target}</Txt>
-        {!done && onGo ? (
-          <Btn title="Làm ngay" icon={ArrowRight} tone="giay" size="sm" onPress={onGo} label={`Thực hiện nhiệm vụ ${q.title}`} />
-        ) : null}
-      </View>
-    </View>
+      )}
+      {cheer ? <View style={{ borderRadius: 12, backgroundColor: S.red, paddingHorizontal: 12, paddingVertical: 9 }}><Txt f="heavy" size={14} color="#ffffff" center testID="board-cheer">{cheer}</Txt></View> : null}
+    </BlockCard>
   );
 };
 
 export const QuestsScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ session, nav }) => {
-  const { c } = useTheme();
   const toast = useToast();
   const { width } = useWindowDimensions();
   const wide = width >= 1040;
-  const [tick, setTick] = useState(0);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  const [busyGift, setBusyGift] = useState(false);
-  const [busyGoal, setBusyGoal] = useState(false);
-
-  const quests = useLoad<GameQuests>(session, (t) => game.gameQuests(t), [tick, nav.home?.hud.xp]);
-  const gift = useLoad<GiftState>(session, (t) => game.giftState(t), [tick]);
-  const streak = useLoad<StreakCalendar>(session, (t) => game.streakCalendar(t), [tick, nav.home?.hud.xp]);
-  const hudLoad = useLoad<Hud>(session, (t) => game.gameMe(t), [tick, nav.home?.hud.xp]);
-
-  const dailyResetMs = quests.data ? parseResetMs(quests.data.resets.daily_at, quests.data.resets.daily, '00:00:00') : null;
-  const weeklyResetMs = quests.data ? parseResetMs(quests.data.resets.weekly_at, quests.data.resets.weekly, '18:00:00') : null;
-  const nearestResetMs = dailyResetMs && weeklyResetMs ? Math.min(dailyResetMs, weeklyResetMs) : (dailyResetMs ?? weeklyResetMs);
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      const t = Date.now();
-      setNowMs(t);
-      if (nearestResetMs && t >= nearestResetMs) setTick((n) => n + 1);
-    }, 30_000);
-    let exact: ReturnType<typeof setTimeout> | null = null;
-    if (nearestResetMs) {
-      const wait = nearestResetMs - Date.now() + 1000;
-      if (wait > 0 && wait <= 6 * 3600_000) {
-        exact = setTimeout(() => { setNowMs(Date.now()); setTick((n) => n + 1); }, wait);
-      }
-    }
-    return () => {
-      clearInterval(id);
-      if (exact) clearTimeout(exact);
-    };
-  }, [nearestResetMs]);
-
-  const home = nav.home;
-  const hud = hudLoad.data;
+  const [period, setPeriod] = useState<'daily' | 'weekly'>('daily');
+  const [busy, setBusy] = useState(false);
+  const quests = useQuests(session, nav);
+  const xp = nav.home?.hud.xp;
+  const gift = useLoad<GiftState>(session, (t) => game.giftState(t), [xp]);
+  const streak = useLoad<StreakCalendar>(session, (t) => game.streakCalendar(t), [xp]);
+  const hud = nav.home?.hud;
   const g = gift.data;
-  const calDays = streak.data?.days ?? [];
-  const firstOffset = calDays[0] ? (new Date(`${calDays[0].day}T12:00:00Z`).getUTCDay() + 6) % 7 : 0;
-  const calCells = useMemo(() => [...Array.from({ length: firstOffset }, () => null), ...calDays], [firstOffset, calDays]);
+  const today = g?.days.find((d) => d.day === g.today_day);
+  const d = quests.data;
+  const list = d?.[period] ?? [];
+  const count = (qs: GameQuest[]): string => `${qs.filter((x) => x.completed_at).length}/${qs.length}`;
+  const month = new Date(Date.now() + 7 * 3600_000).getUTCMonth() + 1;
 
-  const now = vnNow();
-  const month = now.getUTCMonth() + 1;
-  const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), month, 0)).getUTCDate();
-  const monthLeft = daysInMonth - now.getUTCDate() + 1;
-  const monthly = quests.data?.monthly ?? { completed: 0, target: 20 };
-
-  const claimDailyGift = async (): Promise<void> => {
-    setBusyGift(true);
-    try {
-      const res = await game.claimGift(session.token);
-      gift.set(res.state);
-      toast(`Đã nhận quà ngày ${res.day}: +${res.gold} vàng${res.freeze ? ' và 1 Đóng băng chuỗi' : ''}!`);
-      nav.refresh();
-      setTick((n) => n + 1);
-    } catch (e) {
-      toast(errorMessage(e, 'Chưa thể nhận quà lúc này.'));
-    } finally {
-      setBusyGift(false);
-    }
+  const run = async (work: () => Promise<string>): Promise<void> => {
+    setBusy(true);
+    try { toast(await work()); nav.refresh(); } catch (e) { toast(errorMessage(e)); } finally { setBusy(false); }
   };
-
-  const changeGoal = async (goal: number): Promise<void> => {
-    setBusyGoal(true);
-    try {
-      const nextHud = await game.setDailyGoal(session.token, goal);
-      hudLoad.set(nextHud);
-      toast(`Đã đặt mục tiêu mỗi ngày: ${goal} điểm KN`);
-      nav.refresh();
-    } catch (e) {
-      toast(errorMessage(e, 'Chưa đổi được mục tiêu.'));
-    } finally {
-      setBusyGoal(false);
-    }
-  };
-
-  const goActionFor = (q: GameQuest): void => {
-    if (q.metric === 'correct_answers' || q.metric === 'perfect_quizzes') {
-      nav.go('cau-hoi');
-    } else {
-      nav.go('chien-dich');
-    }
-  };
-
-
-  const dailyDone = (quests.data?.daily ?? []).filter((x) => Boolean(x.completed_at)).length;
-  const dailyTotal = quests.data?.daily.length ?? 0;
+  const claim = (): Promise<void> => run(async () => {
+    const res = await game.claimGift(session.token);
+    gift.set(res.state);
+    return `Em nhận được ${res.gold} vàng${res.freeze ? ' và 1 Đóng băng chuỗi' : ''}!`;
+  });
+  const changeGoal = (goal: number): Promise<void> => run(async () => { await game.setDailyGoal(session.token, goal); return `Mục tiêu mỗi ngày: ${goal} điểm`; });
 
   return (
-    <SagaPage testID="saga-quests" max={1260}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-        <HallTitle eyebrow="NHIỆM VỤ ĐÔNG A" ink="Hoàn thành nhiệm vụ," red="nhận vàng & kinh nghiệm" />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <GoldPill gold={hud?.gold ?? home?.hud.gold ?? 0} testID="quests-gold-pill" />
-          <GameButton title="Mở Cửa hàng" icon={Store} tone="paper" size="sm" onPress={() => nav.go('cua-hang')} testID="quests-open-shop" />
-        </View>
+    <SagaPage testID="saga-quests" max={1180}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+        <Txt f="heavy" size={26} color="#24130B" accessibilityRole="header">Nhiệm vụ</Txt>
+        <GoldPill gold={hud?.gold ?? 0} testID="quests-gold-pill" />
       </View>
-
-      {/* Banner nhiệm vụ tháng */}
-      <View
-        testID="quests-monthly-banner"
-        style={{
-          borderRadius: 22, backgroundColor: S.red, borderBottomWidth: 6, borderBottomColor: S.redDeep,
-          padding: 20, gap: 12,
-        }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-            <View style={{ backgroundColor: '#ffffff', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
-              <Txt f="heavy" size={11} color={S.red} style={{ letterSpacing: 0.8 }}>THỬ THÁCH THÁNG {month}</Txt>
-            </View>
+      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 18, alignItems: 'flex-start' }}>
+        <BlockCard pad={18} style={{ flex: wide ? 1.35 : undefined, width: wide ? undefined : '100%', minWidth: 0, gap: 8 }} testID="quests-list">
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <Segmented<'daily' | 'weekly'> label="Nhiệm vụ hôm nay hoặc tuần này" value={period} onChange={setPeriod}
+              options={[{ value: 'daily', label: `Hôm nay${d ? ` ${count(d.daily)}` : ''}` }, { value: 'weekly', label: `Tuần này${d ? ` ${count(d.weekly)}` : ''}` }]} />
+            {d ? <Txt f="bold" size={13} color="#b45309">{quests.left[period]}</Txt> : null}
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-            <Clock size={14} color="#ffe9c2" />
-            <Txt f="heavy" size={12} color="#ffe9c2">CÒN {monthLeft} NGÀY</Txt>
-          </View>
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-          <View style={{ flex: 1, minWidth: 220, gap: 8 }}>
-            <Txt f="heavy" size={22} color="#ffffff">Hoàn thành {monthly.target} nhiệm vụ trong tháng {month}</Txt>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={{ flex: 1, height: 18, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.28)', overflow: 'hidden', justifyContent: 'center' }}>
-                <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.round(Math.min(1, monthly.completed / Math.max(1, monthly.target)) * 100)}%`, backgroundColor: S.gold, borderRadius: 9 }} />
-                <Txt f="heavy" size={11} center color="#4a2600">{Math.min(monthly.completed, monthly.target)} / {monthly.target}</Txt>
-              </View>
+          {!d ? <LoadState loading={quests.loading} error={quests.error} onRetry={quests.reload} />
+            : list.map((x, i) => <QuestRow key={x.id} q={x} last={i === list.length - 1} onPress={() => nav.go(x.metric === 'correct_answers' ? 'thach-dau' : 'chien-dich')} />)}
+          {d?.monthly ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 2, borderTopColor: S.line, paddingTop: 12 }} testID="quests-month">
+              <Txt f="bold" size={13.5} color={S.muted}>Tháng {month}</Txt>
+              <Meter value={d.monthly.completed / Math.max(1, d.monthly.target)} height={10} color={S.red} label={`Tháng này em xong ${d.monthly.completed} trên ${d.monthly.target} nhiệm vụ`} style={{ flex: 1 }} />
+              <Txt f="heavy" size={13.5}>{Math.min(d.monthly.completed, d.monthly.target)}/{d.monthly.target}</Txt>
             </View>
-          </View>
-          <Mascot size={56} mood="happy" />
-        </View>
-      </View>
-
-      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 22, alignItems: 'flex-start' }}>
-        {/* Cột chính: Nhiệm vụ ngày, Nhiệm vụ tuần, Quà điểm danh 7 ngày */}
-        <View style={{ flex: wide ? 1.4 : undefined, width: wide ? undefined : '100%', minWidth: 0, gap: 20 }}>
-          {/* Nhiệm vụ hằng ngày */}
-          <BlockCard pad={18} style={{ gap: 12 }} testID="quests-daily-section">
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <Target size={20} color={S.red} strokeWidth={2.5} />
-                <Txt f="heavy" size={18} color={S.ink}>Nhiệm vụ hằng ngày</Txt>
-                {dailyTotal > 0 ? <Chip text={`${dailyDone}/${dailyTotal} xong`} bg={dailyDone === dailyTotal ? '#dcfce7' : '#fef3c7'} fg={dailyDone === dailyTotal ? '#166534' : '#92400e'} /> : null}
-              </View>
-              {quests.data && dailyResetMs ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Clock size={14} color="#b45309" />
-                  <Txt f="heavy" size={12} color="#b45309">LÀM MỚI SAU {formatCountdown(dailyResetMs, nowMs)} (24H · 00:00)</Txt>
-                </View>
-              ) : null}
-            </View>
-            {!quests.data ? <LoadState loading={quests.loading} error={quests.error} onRetry={quests.reload} /> : (
-              <View style={{ gap: 10 }}>
-                {quests.data.daily.map((q) => <QuestItemCard key={q.id} q={q} onGo={() => goActionFor(q)} />)}
-              </View>
-            )}
-          </BlockCard>
-
-          {/* Nhiệm vụ tuần này */}
-          <BlockCard pad={18} style={{ gap: 12 }} testID="quests-weekly-section">
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <Swords size={20} color="#0369a1" strokeWidth={2.5} />
-                <Txt f="heavy" size={18} color={S.ink}>Nhiệm vụ tuần này</Txt>
-              </View>
-              {quests.data && weeklyResetMs ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Clock size={14} color="#0369a1" />
-                  <Txt f="heavy" size={12} color="#0369a1">LÀM MỚI CN 18:00 · CÒN {formatCountdown(weeklyResetMs, nowMs)}</Txt>
-                </View>
-              ) : null}
-            </View>
-            {!quests.data ? <LoadState loading={quests.loading} error={quests.error} onRetry={quests.reload} /> : (
-              quests.data.weekly.length ? (
-                <View style={{ gap: 10 }}>
-                  {quests.data.weekly.map((q) => <QuestItemCard key={q.id} q={q} onGo={() => goActionFor(q)} />)}
-                </View>
-              ) : <Txt size={14} color={S.muted}>Tuần này chưa có nhiệm vụ nào.</Txt>
-            )}
-          </BlockCard>
-
-          {/* Quà đăng nhập hằng ngày 7 ngày */}
-          <BlockCard pad={18} bg="#fffdf5" color="#e6c88a" style={{ gap: 12 }} testID="quests-gift-section">
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Gift size={22} color="#b45309" strokeWidth={2.4} />
-                <View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <Txt f="heavy" size={18} color={S.ink}>Quà điểm danh hằng ngày</Txt>
-                  </View>
-                  <Txt size={12.5} color={S.muted}>Điểm danh đủ 7 ngày liên tiếp để nhận thêm Đóng băng chuỗi ngày.</Txt>
-                </View>
-              </View>
-              <GameButton
-                title={g?.claimed_today ? 'Đã nhận hôm nay' : 'Nhận quà ngay'}
-                icon={g?.claimed_today ? Check : Gift}
-                tone={g?.claimed_today ? 'paper' : 'gold'}
-                size="sm"
-                disabled={!g || g.claimed_today || busyGift}
-                onPress={claimDailyGift}
-                testID="gift-claim"
-              />
-            </View>
-            {!g ? <LoadState loading={gift.loading} error={gift.error} onRetry={gift.reload} /> : (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {g.days.map((d) => {
-                  const got = d.day < g.today_day || (d.day === g.today_day && g.claimed_today);
-                  const nowDay = d.day === g.today_day && !g.claimed_today;
-                  return (
-                    <View
-                      key={d.day}
-                      accessible
-                      accessibilityLabel={`Ngày ${d.day}: ${d.gold} vàng${d.freeze ? ' và 1 Đóng băng chuỗi' : ''}${got ? ', đã nhận' : ''}`}
-                      style={{
-                        flexGrow: 1, flexBasis: 74, minHeight: 74, borderRadius: 14,
-                        borderWidth: nowDay ? 3 : 2,
-                        borderColor: nowDay ? S.red : got ? '#86efac' : S.line,
-                        backgroundColor: got ? '#dcfce7' : nowDay ? '#fff7ed' : '#ffffff',
-                        alignItems: 'center', justifyContent: 'center', gap: 3, paddingVertical: 6,
-                      }}>
-                      <Txt f="bold" size={11} color={nowDay ? S.red : S.muted}>Ngày {d.day}</Txt>
-                      {got ? <Check size={18} color="#15803d" strokeWidth={3} />
-                        : d.freeze ? <Snowflake size={18} color="#0284c7" />
-                        : <Coins size={18} color="#d97706" />}
-                      <Txt f="heavy" size={13} color={S.ink}>+{d.gold}</Txt>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-          </BlockCard>
-        </View>
-
-        {/* Cột phụ: Mục tiêu mỗi ngày, Chuỗi ngày học, Cách kiếm KN & Vàng */}
-        <View style={{ flex: wide ? 1 : undefined, width: wide ? undefined : '100%', minWidth: 0, gap: 18 }}>
-          {/* Mục tiêu mỗi ngày */}
-          {hud ? (
-            <BlockCard pad={16} style={{ gap: 10 }} testID="quests-daily-goal">
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <Txt f="heavy" size={16} color={S.ink}>Mục tiêu mỗi ngày</Txt>
-                <Chip text={`${hud.daily.xp}/${hud.daily.goal} KN`} bg={hud.daily.reached ? '#dcfce7' : '#fef3c7'} fg={hud.daily.reached ? '#166534' : '#92400e'} />
-              </View>
-              <Meter value={hud.daily.goal > 0 ? Math.min(1, hud.daily.xp / hud.daily.goal) : 0} height={11} color={hud.daily.reached ? S.green : S.red} label={`Mục tiêu hôm nay: ${hud.daily.xp} trên ${hud.daily.goal} KN`} />
-              <Txt size={13} color={S.muted}>
-                {hud.daily.reached ? 'Hôm nay em đã đạt mục tiêu, chuỗi ngày học đã được giữ vững!' : `Còn ${Math.max(0, hud.daily.goal - hud.daily.xp)} điểm KN nữa để hoàn thành mục tiêu hôm nay.`}
-              </Txt>
-              <View style={{ opacity: busyGoal ? 0.6 : 1 }}>
-                <Segmented<number>
-                  label="Chọn mức mục tiêu mỗi ngày"
-                  value={hud.daily.selected}
-                  onChange={(v) => { if (!busyGoal) void changeGoal(v); }}
-                  options={hud.daily.options.map((o) => ({ value: o, label: `${o} KN` }))}
-                />
-              </View>
-            </BlockCard>
           ) : null}
+        </BlockCard>
 
-          {/* Chuỗi ngày học & Lịch */}
-          <BlockCard pad={16} style={{ gap: 10 }} testID="quests-streak-card">
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: '#ffedd5', alignItems: 'center', justifyContent: 'center' }}>
-                <Flame size={24} color="#ea580c" fill={(hud?.streak.current ?? home?.hud.streak.current ?? 0) > 0 ? '#ea580c' : 'transparent'} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Txt f="heavy" size={18} color={S.ink}>Chuỗi {hud?.streak.current ?? home?.hud.streak.current ?? 0} ngày</Txt>
-                <Txt size={12.5} color={S.muted}>
-                  Kỷ lục: {hud?.streak.longest ?? home?.hud.streak.longest ?? 0} ngày · Đóng băng: {hud?.streak.freezes ?? home?.hud.streak.freezes ?? 0}/{hud?.streak.freeze_max ?? home?.hud.streak.freeze_max ?? 2}
-                </Txt>
+        <View style={{ flex: wide ? 1 : undefined, width: wide ? undefined : '100%', minWidth: 0, gap: 16 }}>
+          <WeekBoard session={session} nav={nav} />
+          <BlockCard pad={16} style={{ gap: 12 }} testID="quests-streak">
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Flame size={24} color="#ea580c" fill={hud?.streak.current ? '#ea580c' : 'transparent'} />
+              <Txt f="heavy" size={18} color={S.ink} style={{ flex: 1 }}>Chuỗi {hud?.streak.current ?? 0} ngày</Txt>
+              <View accessible accessibilityLabel={`Em có ${hud?.streak.freezes ?? 0} Đóng băng chuỗi`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Snowflake size={17} color="#0284c7" /><Txt f="heavy" size={14} color="#0c4a6e">{hud?.streak.freezes ?? 0}</Txt>
               </View>
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#eff6ff', borderRadius: 12, padding: 10 }}>
-              <Snowflake size={16} color="#0284c7" />
-              <Txt size={12.5} color="#0c4a6e" style={{ flex: 1 }}>Nếu lỡ nghỉ một ngày, Đóng băng chuỗi sẽ tự giữ chuỗi giúp em (có thể mua thêm ở Cửa hàng).</Txt>
-            </View>
-            {streak.loading && !streak.data ? <Spinner /> : calDays.length > 0 ? (
-              <View style={{ gap: 4 }} accessibilityLabel={`Lịch ${calDays.length} ngày gần nhất`}>
-                <View style={{ flexDirection: 'row', gap: 4 }}>
-                  {DAY_NAMES.map((d) => <View key={d} style={{ flex: 1, alignItems: 'center' }}><Txt f="bold" size={11} color={c.muc3}>{d}</Txt></View>)}
-                </View>
-                {Array.from({ length: Math.ceil(calCells.length / 7) }, (_, row) => (
-                  <View key={row} style={{ flexDirection: 'row', gap: 4 }}>
-                    {Array.from({ length: 7 }, (_, col) => {
-                      const d = calCells[row * 7 + col];
-                      if (!d) return <View key={col} style={{ flex: 1, height: 32 }} />;
-                      return (
-                        <View
-                          key={col}
-                          accessible
-                          accessibilityLabel={`${d.day}: ${d.reached ? 'đạt mục tiêu' : `${d.xp} KN`}`}
-                          style={{
-                            flex: 1, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
-                            borderWidth: d.today ? 2 : 1, borderColor: d.today ? S.red : d.reached ? '#86efac' : S.line,
-                            backgroundColor: d.reached ? '#dcfce7' : '#ffffff',
-                          }}>
-                          {d.reached ? <Check size={15} color="#15803d" strokeWidth={3} /> : <Txt size={11} color={d.today ? S.red : c.muc3}>{d.day.slice(8)}</Txt>}
-                        </View>
-                      );
-                    })}
-                  </View>
-                ))}
+            {streak.data ? <StreakWeek days={streak.data.days} /> : null}
+            {g && today ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: S.line, paddingTop: 12 }}>
+                <Gift size={22} color="#b45309" strokeWidth={2.4} />
+                <Txt f="bold" size={14.5} style={{ flex: 1 }}>Quà hôm nay: {today.gold} vàng{today.freeze ? ' và 1 Đóng băng chuỗi' : ''}</Txt>
+                <GameButton title={g.claimed_today ? 'Đã nhận' : 'Nhận quà'} tone={g.claimed_today ? 'paper' : 'gold'} size="sm" disabled={g.claimed_today || busy} onPress={() => { void claim(); }} testID="gift-claim" />
               </View>
             ) : null}
           </BlockCard>
-
-          {/* Cách kiếm KN & Vàng (từ nhánh fuctionlist) */}
-          <BlockCard pad={16} style={{ gap: 10 }} testID="quests-earn-rules">
-            <Txt f="heavy" size={16} color={S.ink}>Cách kiếm KN & Vàng</Txt>
-            <View style={{ borderRadius: 12, borderWidth: 1, borderColor: S.line, overflow: 'hidden' }}>
-              <View style={{ flexDirection: 'row', backgroundColor: S.paper2, paddingHorizontal: 10, paddingVertical: 7 }}>
-                <Txt f="heavy" size={12} color={S.muted} style={{ flex: 1 }}>Hoạt động</Txt>
-                <Txt f="heavy" size={12} color={S.muted} style={{ width: 72, textAlign: 'right' }}>KN</Txt>
-                <Txt f="heavy" size={12} color={S.muted} style={{ width: 92, textAlign: 'right' }}>Vàng</Txt>
+          {hud ? (
+            <BlockCard pad={16} style={{ gap: 10 }} testID="quests-daily-goal">
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                <Txt f="heavy" size={16} color={S.ink}>Mục tiêu hôm nay</Txt>
+                <Txt f="heavy" size={15} color={hud.daily.reached ? '#166534' : '#92400e'}>{hud.daily.xp}/{hud.daily.goal} điểm</Txt>
               </View>
-              {EARN_RULES.map((r, i) => (
-                <View key={r.text} style={{ flexDirection: 'row', paddingHorizontal: 10, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderTopColor: S.line, alignItems: 'center' }}>
-                  <Txt size={12.5} color={S.ink} style={{ flex: 1, paddingRight: 6 }}>{r.text}</Txt>
-                  <Txt f="heavy" size={12} color={S.red} style={{ width: 72, textAlign: 'right' }}>{r.xp}</Txt>
-                  <Txt f="heavy" size={12} color="#b45309" style={{ width: 92, textAlign: 'right' }}>{r.gold}</Txt>
-                </View>
-              ))}
-            </View>
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-              <GameButton title="Vào học ngay" icon={BookOpen} tone="red" size="sm" onPress={() => nav.go('chien-dich')} />
-              <GameButton title="Ôn tập câu hỏi" icon={RotateCcw} tone="paper" size="sm" onPress={() => nav.go('cau-hoi')} />
-            </View>
-          </BlockCard>
+              <Meter value={hud.daily.xp / Math.max(1, hud.daily.goal)} height={10} color={hud.daily.reached ? S.green : S.red} label={`Hôm nay em có ${hud.daily.xp} trên ${hud.daily.goal} điểm`} />
+              <Segmented<number> label="Chọn mục tiêu mỗi ngày" value={hud.daily.selected} onChange={(v) => { if (!busy) void changeGoal(v); }} options={hud.daily.options.map((o) => ({ value: o, label: `${o}` }))} />
+            </BlockCard>
+          ) : null}
         </View>
       </View>
     </SagaPage>

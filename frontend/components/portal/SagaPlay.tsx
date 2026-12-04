@@ -1,26 +1,24 @@
 /**
- * Hành trình Đông A – phần chơi trong game Phaser: nhập vai khám phá, trận đánh theo lượt và màn Bạch Đằng 1288.
+ * Hành trình Đông A – bước 4/5 · Vào trận đánh: mở TopDownGameScreen; bên dưới là trận đánh theo lượt và màn Bạch Đằng kiểu cũ (game Phaser).
  * Mỗi màn chỉ có một GameViewport (một game Phaser). Giao diện React giữ phần chữ, nút lệnh và hộp thoại (thẻ, nút và nhãn của các cổng quản trị);
  * cảnh game lo di chuyển, hoạt ảnh và chọn ô / chọn đơn vị. Hai bên trao đổi qua GameBridge theo sự kiện. Mọi lệnh đi tới máy chủ kèm mã lệnh và số thứ tự;
  * máy chủ quyết định kết quả, giao diện chỉ dựng lại từ sự kiện trả về.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { Anchor, ArrowDown, ArrowUp, BookOpen, Check, Flag, Flame, Footprints, Lightbulb, Minus, Play, RotateCcw, Shield, SkipForward, Sparkles, Swords, Wheat, X } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
 import { GameViewport } from '@/components/portal/GameViewport';
 import { TopDownGameScreen } from '@/components/portal/TopDownGameScreen';
-import { WorldScreen } from '@/components/portal/WorldScreen';
-import { WorldEmbed } from '@/components/portal/WorldViewport';
 import { BlockTitle, Flash, LoadState, Meter, OptionButton, SagaHeader, SagaPage, StarRow, num, useFlash, useKeys, type SagaNav } from '@/components/portal/SagaKit';
 import { chapterForStageCode } from '@/lib/topdown-chapters';
-import { Btn, Card, Chip, InfoNote, Inset, Sheet, Txt } from '@/components/ui';
+import { Btn, Card, Chip, Inset, Sheet, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { GameBridge } from '@/game/bridge';
 import { play } from '@/lib/saga-sound';
-import { isWorldSession, type BattleFinished, type BattleSession, type BdEvent, type BdUnit, type BdView, type StageDetail, type TacticsEvent, type TacticsUnit, type TacticsView, type WorldSession, type XY } from '@/types/saga';
+import type { BattleFinished, BattleSession, BdEvent, BdUnit, BdView, StageDetail, TacticsEvent, TacticsUnit, TacticsView, XY } from '@/types/saga';
 
 const TACTICS_ASPECT = 960 / 540;
 const BD_ASPECT = 960 / 520;
@@ -31,49 +29,7 @@ function useLatest<T>(value: T): React.MutableRefObject<T> { const ref = useRef(
 /** Thẻ viền mảnh của các trang quản trị */
 const Box: React.FC<{ children: React.ReactNode; pad?: number; style?: object; testID?: string }> = ({ children, pad = 12, style, testID }) => <Card flat pad={pad} style={{ borderRadius: 12, ...style }} testID={testID}>{children}</Card>;
 
-// ---------------------------------------------------------------------- nhập vai khám phá
-
-/**
- * Bước Nhập vai (21/11/2026): cả 13 chặng mở thế giới khối vuông 3D chơi chung cùng lớp (WorldScreen); cảnh nhập vai 2D cũ đã gỡ khỏi giao diện theo yêu cầu
- * "xóa 9 chặng còn lại vẫn dùng cảnh nhập vai 2D" (dữ liệu cũ trong cơ sở dữ liệu giữ nguyên, không xóa). Màn này chỉ nạp / tải lại phiên của máy chủ.
- */
-export const ExploreScreen: React.FC<StageProps> = ({ session, nav, stageId, campaignNo }) => {
-  const ctx = useLatest({ session, nav });
-  const [world, setWorld] = useState<WorldSession | null>(null);
-  const [missing, setMissing] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [round, setRound] = useState(0);
-  const restart = useRef(false);
-  // ứng dụng gốc: trang website trong WebView tự mở phiên (không tạo hai phiên)
-  const native = Platform.OS !== 'web';
-  useEffect(() => {
-    if (native) return undefined;
-    let live = true;
-    setLoading(true); setError(null); setMissing(false);
-    saga.startExplore(session.token, stageId, restart.current, ctx.current.nav.classId).then((v) => {
-      if (!live) return;
-      restart.current = false;
-      if (isWorldSession(v)) setWorld(v); else { setWorld(null); setMissing(true); }
-      setLoading(false);
-    }).catch((e) => { if (!live) return; if (statusOf(e) === 401) ctx.current.session.expired(); setError(errorMessage(e)); setLoading(false); });
-    return () => { live = false; };
-  }, [ctx, native, session.token, stageId, round]);
-  const back = (): void => nav.back('chien-dich', { c: campaignNo, s: stageId, v: null });
-  if (native) return <WorldEmbed token={session.token} userId={session.user.id} schoolCode={session.user.school_code ?? null} classId={nav.classId ?? null} stageId={stageId} campaignNo={campaignNo} onBack={back} />;
-  if (world) {
-    return <WorldScreen key={world.session_id} session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} initial={world}
-      onRestart={() => { restart.current = true; setWorld(null); setRound((n) => n + 1); }} onReload={() => { setWorld(null); setRound((n) => n + 1); }} />;
-  }
-  return (
-    <SagaPage testID="saga-explore" max={1060}>
-      <SagaHeader title="Khám phá thêm (3D)" subtitle="Không bắt buộc để qua chặng · chơi chung cùng lớp" back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: back }} />
-      {missing ? <InfoNote>Chặng này chưa có thế giới khối. Em quay lại bảng thông tin chặng nhé.</InfoNote> : <LoadState loading={loading} error={error} onRetry={() => setRound((n) => n + 1)} />}
-    </SagaPage>
-  );
-};
-
-// ---------------------------------------------------------------------- trận đánh: Bước 4 Xuất trận — Game 2D Top-Down toàn màn hình 60fps (12 chương chiến dịch & Sổ Tay Sử Việt)
+// ---------------------------------------------------------------------- bước 4/5 · Vào trận đánh
 export const BattleScreen: React.FC<StageProps> = (p) => {
   const { session, nav, stageId, campaignNo } = p;
   const [stageInfo, setStageInfo] = useState<StageDetail | null>(null);
@@ -98,7 +54,7 @@ export const BattleScreen: React.FC<StageProps> = (p) => {
         if (st.state === 'locked') {
           setError(st.lock_reason ?? 'Chặng này đang khóa. Hãy hoàn thành chặng trước để mở.');
         } else if (st.has_battle && !st.practice.passed) {
-          setError(`Hãy đạt ít nhất ${st.pass_percent}% ở Bước 3: Hội đồng quân sự trước khi vào Bước 4: Xuất trận.`);
+          setError('Em trả lời đúng đủ câu hỏi ở bước 3 rồi mới vào trận nhé.');
         }
         setLoading(false);
       }).catch((e) => { if (!live) return; if (statusOf(e) === 401) ctx.current.expired(); setError(errorMessage(e)); setLoading(false); });
@@ -119,9 +75,9 @@ export const BattleScreen: React.FC<StageProps> = (p) => {
   if (loading || error || !stageInfo) {
     return (
       <SagaPage testID="saga-battle" max={900}>
-        <SagaHeader title="Xuất trận" subtitle="Bước 4/5 · Game 2D Top-Down toàn màn hình" back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: backToStage }} />
+        <SagaHeader title="Vào trận đánh" subtitle="Bước 4/5" back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: backToStage }} />
         <LoadState loading={loading} error={error} onRetry={() => again(false)} />
-        {error ? <Btn title="Vào Hội đồng quân sự" icon={Footprints} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'luyen' }, 'replace')} testID="battle-to-practice" /> : null}
+        {error ? <Btn title="Trả lời câu hỏi" icon={Footprints} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'luyen' }, 'replace')} testID="battle-to-practice" /> : null}
       </SagaPage>
     );
   }
@@ -157,8 +113,8 @@ const ResultSheet: React.FC<{ finished: BattleFinished; reasonText: string | nul
     <Sheet open persistent onClose={onStage} title={finished.won ? 'Chiến thắng!' : 'Trận đánh chưa thắng'}
       footer={<View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
         <Btn title="Về chặng" tone="giay" onPress={onStage} testID="battle-stage" />
-        {finished.won ? <Btn title="Đánh lại lấy 3 sao" icon={RotateCcw} tone="giay" onPress={onRetry} testID="battle-retry" /> : <Btn title="Xem lại thẻ Binh thư" icon={BookOpen} tone="giay" onPress={onLesson} testID="battle-lesson" />}
-        {finished.won ? <Btn title="Sử quan tổng kết" icon={Play} tone="son" onPress={onContinue} testID="battle-continue" /> : <Btn title="Đánh lại" icon={RotateCcw} tone="son" onPress={onRetry} testID="battle-retry" />}
+        {finished.won ? <Btn title="Đánh lại lấy 3 sao" icon={RotateCcw} tone="giay" onPress={onRetry} testID="battle-retry" /> : <Btn title="Học lại thẻ" icon={BookOpen} tone="giay" onPress={onLesson} testID="battle-lesson" />}
+        {finished.won ? <Btn title="Xem kết quả" icon={Play} tone="son" onPress={onContinue} testID="battle-continue" /> : <Btn title="Đánh lại" icon={RotateCcw} tone="son" onPress={onRetry} testID="battle-retry" />}
       </View>}>
       <View style={{ gap: 12 }} testID="battle-result">
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
@@ -362,7 +318,7 @@ const TacticsHost: React.FC<HostProps<TacticsView>> = ({ session, nav, stageId, 
   );
   return (
     <SagaPage testID="saga-battle" max={1320}>
-      <SagaHeader title={view.title} subtitle={`Bước 4/5 · Xuất trận · ${view.objective_text}`} back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.go('chien-dich', { ...stage, v: null }, 'replace') }} />
+      <SagaHeader title={view.title} subtitle={`Bước 4/5 · Vào trận đánh · ${view.objective_text}`} back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.go('chien-dich', { ...stage, v: null }, 'replace') }} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
         <Chip text={`Vòng ${view.round}/${view.max_rounds}`} bg={c.adminCanvas} fg={c.muc} />
         <Chip text={`Quân lương: ${view.supply.ally}`} icon={Wheat} bg={c.vangNhat} fg={c.vangChu} />
@@ -640,7 +596,7 @@ const BachDangHost: React.FC<HostProps<BdView>> = ({ session, nav, stageId, camp
   );
   return (
     <SagaPage testID="saga-bachdang" max={1320}>
-      <SagaHeader title={view.title} subtitle={view.stage ? `Bước 4/5 · Xuất trận · ${view.stage.place} · ${view.stage.date_label}` : 'Bước 4/5 · Xuất trận'} back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.go('chien-dich', { ...stage, v: null }, 'replace') }} />
+      <SagaHeader title={view.title} subtitle={view.stage ? `Bước 4/5 · Vào trận đánh · ${view.stage.place} · ${view.stage.date_label}` : 'Bước 4/5 · Vào trận đánh'} back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.go('chien-dich', { ...stage, v: null }, 'replace') }} />
       {wide ? (
         <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
           <View style={{ width: fieldW }}>{field}</View>

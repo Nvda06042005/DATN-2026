@@ -1,6 +1,6 @@
 /**
  * Hình vẽ của sảnh học sinh (20/11/2026, theo yêu cầu "kiểu như VL-LEGEND" – chỉ lấy thể loại, không dùng hình / tên / bố cục của trang mẫu):
- *  - Scholar: nhân vật chibi nam / nữ trong năm bộ trang phục theo danh hiệu Học trò → Thái học sinh → Thám hoa → Bảng nhãn → Trạng nguyên;
+ *  - Scholar: nhân vật chibi nam / nữ trong năm bộ trang phục theo năm danh hiệu (lib/scholar-rank.ts);
  *  - PalaceScene: cung điện tưởng tượng cho màn mở đầu;
  *  - RankScene: năm bức tranh phong tục khoa cử (đèn sách, lều chõng, xướng danh, bảng vàng, vinh quy).
  * Tất cả do nhóm tự vẽ bằng SVG, là tranh cách điệu – không phục dựng trang phục, kiến trúc hay nghi lễ của riêng một triều đại.

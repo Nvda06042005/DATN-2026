@@ -4,7 +4,7 @@
   "rate": "-4%",
   "pitch": "+12Hz"
  },
- "outro_text": "Chuyện đến đây là hết rồi. Giờ mình cùng nhận quân lệnh nhé!",
+ "outro_text": "Chuyện đến đây là hết rồi. Giờ mình cùng nhận nhiệm vụ nhé!",
  "clips": {
   "bach-dang/00": {
    "key": "d11e5bb9",
@@ -189,17 +189,17 @@
    ]
   },
   "binh-le-nguyen/00": {
-   "key": "6bdfedfc",
-   "ms": 15456,
+   "key": "e00a33a3",
+   "ms": 15480,
    "at": [
     100,
     1549,
-    12578
+    12552
    ],
    "end": [
     9,
     181,
-    221
+    220
    ]
   },
   "binh-le-nguyen/01": {
@@ -1307,15 +1307,15 @@
    ]
   },
   "ket-thuc": {
-   "key": "a7bade79",
-   "ms": 5208,
+   "key": "5d506858",
+   "ms": 5232,
    "at": [
     100,
     2513
    ],
    "end": [
     26,
-    60
+    59
    ]
   },
   "rut-lui-1285/00": {

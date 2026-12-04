@@ -1,16 +1,16 @@
 /**
- * TỰ SINH bởi scripts/build-story-voice.py – không sửa tay. Giọng đọc của Rồng Con cho video "Rồng Con kể chuyện" (bước 1 · Quân lệnh):
+ * TỰ SINH bởi scripts/build-story-voice.py – không sửa tay. Giọng đọc của Rồng Con cho video "Rồng Con kể chuyện" (bước 1 · Nghe kể chuyện):
  * vi-VN-HoaiMyNeural (tốc độ -4%, cao độ +12Hz). `key` = khóa chữ hiển thị, `at` = mốc bắt đầu từng câu (ms),
  * `end` = vị trí cuối từng câu trong chữ hiển thị (để cắt phụ đề đúng chữ gốc).
  */
 import type { VoiceClip } from '@/lib/story-voice';
 
-export const OUTRO_TEXT = "Chuyện đến đây là hết rồi. Giờ mình cùng nhận quân lệnh nhé!";
-export const OUTRO_VOICE: VoiceClip = { src: require('@/assets/story-voice/ket-thuc.mp3'), key: 'a7bade79', ms: 5208, at: [100, 2513], end: [26, 60] };
+export const OUTRO_TEXT = "Chuyện đến đây là hết rồi. Giờ mình cùng nhận nhiệm vụ nhé!";
+export const OUTRO_VOICE: VoiceClip = { src: require('@/assets/story-voice/ket-thuc.mp3'), key: '5d506858', ms: 5232, at: [100, 2513], end: [26, 59] };
 
 export const STORY_VOICE: Record<string, { greeting: VoiceClip; pages: VoiceClip[] }> = {
   'binh-le-nguyen': {
-    greeting: { src: require('@/assets/story-voice/binh-le-nguyen/00.mp3'), key: '6bdfedfc', ms: 15456, at: [100, 1549, 12578], end: [9, 181, 221] },
+    greeting: { src: require('@/assets/story-voice/binh-le-nguyen/00.mp3'), key: 'e00a33a3', ms: 15480, at: [100, 1549, 12552], end: [9, 181, 220] },
     pages: [
       { src: require('@/assets/story-voice/binh-le-nguyen/01.mp3'), key: '8a34d569', ms: 32472, at: [100, 3151, 7344, 14544, 19479, 26419], end: [31, 87, 205, 282, 386, 482] },
       { src: require('@/assets/story-voice/binh-le-nguyen/02.mp3'), key: 'e305cea7', ms: 43248, at: [100, 5768, 11094, 21133, 28802, 33255], end: [35, 117, 257, 387, 437, 538] },

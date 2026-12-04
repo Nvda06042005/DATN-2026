@@ -254,14 +254,18 @@ const userRow = async (id: number) => (await db.query<any>('SELECT * FROM app_us
   // ------------------------------------------------------------------ HK.HS.064/065, HK.SYS.003
   const earn = async (id: number, xp: number, key: string) => { const u = await userRow(id); return tx((q) => game.awardXp(q, u, xp, 'node', key)); };
 
-  test('HK.HS.064/065 + SYS.003 chuỗi ngày chỉ tăng khi đạt mục tiêu ngày; bỏ lỡ thì về 0, đóng băng giữ chuỗi; lịch chuỗi và chuỗi dài nhất; huy hiệu 7 ngày', async () => {
-    await earn(f.S3.id, 50, 'streak-0');
-    expect((await me(f.S3.token)).streak).toMatchObject({ current: 1, longest: 1, at_risk: false });
+  test('HK.HS.064/065 + SYS.003 chuỗi ngày tăng vào ngày có điểm, kể cả 5 điểm vào học; bỏ lỡ thì về 0, đóng băng giữ chuỗi; lịch chuỗi và chuỗi dài nhất; huy hiệu 7 ngày', async () => {
+    // 04/12/2026: lần vào học đầu tiên mỗi ngày được 5 điểm và tính một ngày học, chưa cần đủ mục tiêu ngày
+    const visit = async () => (await api('POST', '/api/game/check-in', undefined, f.S3.token)).body;
+    expect((await me(f.S3.token)).checked_in).toBe(false);
+    expect(await visit()).toEqual({ xp: 5, streak: 1 });
+    expect(await visit()).toEqual({ xp: 0, streak: 1 });
+    expect(await me(f.S3.token)).toMatchObject({ checked_in: true, daily: { xp: 5, reached: false }, streak: { current: 1, longest: 1, at_risk: false } });
     await earn(f.S3.id, 10, 'streak-0b');
     expect((await me(f.S3.token)).streak.current).toBe(1); // cùng ngày không tăng thêm
     clock.advance(DAY);
     expect((await me(f.S3.token)).streak).toMatchObject({ current: 1, at_risk: true }); // chưa học hôm nay: chuỗi còn nhưng sắp mất
-    await earn(f.S3.id, 50, 'streak-1');
+    expect(await visit()).toEqual({ xp: 5, streak: 2 });
     expect((await me(f.S3.token)).streak).toMatchObject({ current: 2, longest: 2, at_risk: false });
     clock.advance(2 * DAY); // bỏ lỡ một ngày, không có vật phẩm đóng băng
     expect((await me(f.S3.token)).streak).toMatchObject({ current: 0, longest: 2 });
@@ -285,7 +289,8 @@ const userRow = async (id: number) => (await db.query<any>('SELECT * FROM app_us
     expect(calendar).toMatchObject({ current: 7, longest: 7 });
     expect(calendar.days).toHaveLength(35);
     expect(calendar.days.filter((d: any) => d.reached).length).toBeGreaterThanOrEqual(7);
-    expect(calendar.days[34]).toMatchObject({ today: true, reached: true });
+    expect(calendar.days[34]).toMatchObject({ today: true, reached: true, counted: true });
+    expect(calendar.days.filter((d: any) => d.counted).length).toBeGreaterThan(calendar.days.filter((d: any) => d.reached).length); // ngày chỉ vào học cũng được tính
   });
 
   test('HK.SYS.003 việc chạy nền bù chuỗi ngày cho người đã nghỉ lâu', async () => {
@@ -644,5 +649,17 @@ const userRow = async (id: number) => (await db.query<any>('SELECT * FROM app_us
     }
     expect((await api('GET', '/api/game/admin/cards', undefined, f.A.token)).status).toBe(200);
     expect((await api('GET', '/api/game/admin/contests', undefined, f.T1.token)).status).toBe(403);
+  });
+
+  // 05/12/2026: trước đây khóa chéo nhau (deadlock) nên học sinh thấy "Lỗi máy chủ" ở lần vào học đầu tiên trong ngày
+  test('sang ngày mới, nhiều trang tải cùng lúc với lần vào học đầu tiên đều chạy được', async () => {
+    const pages = ['/api/game/me', '/api/game/quests', '/api/game/league', '/api/saga/home', '/api/game/quests', '/api/game/me', '/api/game/shop'];
+    for (let day = 0; day < 8; day += 1) {
+      clock.advance(DAY);
+      const done = await Promise.all([...pages.map((p) => api('GET', p, undefined, f.S3.token)), api('POST', '/api/game/check-in', undefined, f.S3.token)]);
+      expect(done.map((r) => r.status)).toEqual(done.map(() => 200));
+    }
+    const quests = (await api('GET', '/api/game/quests', undefined, f.S3.token)).body;
+    expect(new Set(quests.daily.map((x: any) => x.title)).size).toBe(quests.daily.length); // không giao trùng nhiệm vụ
   });
 });

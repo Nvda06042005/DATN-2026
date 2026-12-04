@@ -8,7 +8,7 @@
  * và thang danh hiệu (`RANKS`, `scholarRank` ở lib/scholar-rank.ts).
  *
  * Danh hiệu là cách hiển thị tiến độ do máy chủ trả về (/api/saga/home) – không trao thưởng, không lưu gì ở giao diện:
- *   Học trò (bắt đầu) → Thái học sinh (xong Phần 1 · 1258) → Thám hoa (xong Phần 2 · 1285) → Bảng nhãn (xong Phần 3 · 1287–1288)
+ *   Học trò (bắt đầu) → Học trò chăm chỉ (xong Phần 1 · 1258) → Học trò giỏi (xong Phần 2 · 1285) → Học trò xuất sắc (xong Phần 3 · 1287–1288)
  *   → Trạng nguyên (đủ sao tối đa của cả ba phần).
  */
 import React from 'react';

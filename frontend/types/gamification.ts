@@ -19,6 +19,8 @@ export interface Hud {
   league: { tier: number; name: string }; gift: { available: boolean };
   /** Điểm hành động hôm nay để dùng kỹ năng nhân vật và hiệu ứng đang chờ (Sprint 7, HK.HS.072) */
   ap?: { current: number; max: number }; buffs?: Record<string, number>;
+  /** hôm nay em đã nhận điểm vào học chưa (04/12/2026) */
+  checked_in?: boolean;
 }
 export interface GameConfig {
   hearts: { enabled: boolean; max: number; regen_hours: number; per_practice_correct: number }; daily_goal_options: number[]; gift: { gold: number[]; freeze_on_day7: boolean };
@@ -44,7 +46,7 @@ export interface GameQuest { id: number; title: string; metric: string; target: 
 export interface GameQuests { daily: GameQuest[]; weekly: GameQuest[]; monthly?: { completed: number; target: number }; resets: { daily: string; weekly: string; daily_at?: string; weekly_at?: string } }
 export interface GiftState { claimed_today: boolean; streak: number; today_day: number; days: Array<{ day: number; gold: number; freeze: boolean }> }
 export interface GiftClaim { day: number; streak: number; gold: number; freeze: boolean; state: GiftState }
-export interface StreakCalendar { current: number; longest: number; freezes: number; days: Array<{ day: string; xp: number; goal: number; reached: boolean; today: boolean }> }
+export interface StreakCalendar { current: number; longest: number; freezes: number; days: Array<{ day: string; xp: number; goal: number; reached: boolean; counted?: boolean; today: boolean }> }
 
 export interface Celebration { id: number; kind: 'level_up' | 'badge' | 'card' | 'goal' | 'quest' | 'gift' | 'league' | 'contest'; payload: Record<string, any>; created_at: string }
 

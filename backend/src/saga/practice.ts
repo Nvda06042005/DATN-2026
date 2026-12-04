@@ -85,8 +85,6 @@ export interface StudyCue {
 /** Trạng thái của một câu trong phiên luyện tập (lưu ở máy chủ) */
 export interface SlotState {
   item_id: number; kind: ItemKind; seed: number; done: boolean; score: number;
-  /** Phương án học sinh đã chọn ở câu quyết định chiến thuật (dùng cho bảng "Em và lịch sử" ở Sử quan tổng kết) */
-  chosen?: string | null;
   /** Ghép cặp: mã thẻ -> mã cặp (chỉ máy chủ biết), các cặp đã ghép và số lần ghép sai */
   tokens?: Record<string, string>; matched?: string[]; misses?: number;
   /** Các phương án sai đã loại bởi Gợi ý 50/50 hoặc Khiên Cơ Hội Thứ Hai */
@@ -138,6 +136,13 @@ export function publicItem(item: ItemRow, slot: SlotState): Record<string, unkno
   return { ...base, campaign_no: l.campaign_no, spots: seededShuffle(l.spots, slot.seed).map((s, i) => ({ id: s.id, letter: String.fromCharCode(65 + i), x: s.x, y: s.y })) };
 }
 
+/** Số giây đọc đề trước khi tính giờ: khoảng 2 chữ mỗi giây, thêm vài giây nhìn phương án. Em đọc xong sớm thì bấm trả lời ngay */
+export function readSeconds(view: Record<string, any>): number {
+  const texts: unknown[] = [view.prompt, view.situation, ...((view.options ?? view.items ?? []) as Opt[]).map((o) => o.text)];
+  const words = texts.filter((t): t is string => typeof t === 'string').join(' ').trim().split(/\s+/).length;
+  return Math.min(45, Math.max(8, Math.round(words / 2.2) + 4));
+}
+
 export interface AnswerOutcome {
   /** Câu đã xong chưa (ghép cặp cần nhiều lượt) */
   done: boolean;
@@ -169,7 +174,6 @@ export function gradeItem(item: ItemRow, slot: SlotState, answer: unknown): Answ
     const t = d as TacticData;
     const chosen = t.options.find((o) => o.id === a.choice);
     const best = t.options.find((o) => o.score === 2)!;
-    slot.chosen = chosen?.id ?? null;
     return finish(chosen ? chosen.score / 2 : 0, { correct_id: best.id, chosen: chosen?.id ?? null, feedback: chosen?.feedback ?? null, best_feedback: best.feedback });
   }
   if (item.kind === 'sequence') {
@@ -196,13 +200,4 @@ export function gradeItem(item: ItemRow, slot: SlotState, answer: unknown): Answ
   const misses = slot.misses ?? 0;
   const out = finish(misses <= PAIR_FREE_MISSES ? 1 : misses <= PAIR_HALF_MISSES ? 0.5 : 0, { match, left, right, matched: total, pairs_total: total, misses, pairs: (d as PairsData).pairs });
   return { ...out, correct: match };
-}
-
-/** Tổng kết lượt luyện tập: phần trăm (làm tròn), đạt hay chưa theo ngưỡng của chặng và số sao kiến thức */
-export function tally(slots: SlotState[], passPercent: number): { percent: number; passed: boolean; stars: number; right: number; total: number } {
-  const total = slots.length;
-  const sum = slots.reduce((n, s) => n + (s.done ? s.score : 0), 0);
-  const percent = total ? Math.round((sum / total) * 100) : 0;
-  const passed = percent >= passPercent;
-  return { percent, passed, stars: !passed ? 0 : percent >= 95 ? 3 : percent >= 85 ? 2 : 1, right: slots.filter((s) => s.done && s.score >= 1).length, total };
 }

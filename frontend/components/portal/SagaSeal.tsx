@@ -1,15 +1,15 @@
 /**
- * Bước 2/5 · Học thẻ Binh thư – trò "Khắc ấn Binh thư" (03/12/2026). Người dùng xem bản phác ba phương án và chọn áp dụng theo phương án đề xuất;
+ * Bước 2/5 · Học thẻ kiến thức – trò đóng dấu thẻ (03/12/2026; tên cũ: "Khắc ấn Binh thư"). Người dùng xem bản phác ba phương án và chọn áp dụng theo phương án đề xuất;
  * thay thẻ lật tự bấm "Đã nhớ" (không biết em nhớ thật hay không, học xong thì không mở lại thẻ được).
  *   Đọc thẻ → thẻ úp lại (giấu cả tiêu đề vì tiêu đề có thể lộ đáp án) → điền một chỗ trống, không tính giờ.
- *   Đúng ngay lần đầu: ấn vàng. Sai: thẻ mở lại để đọc rồi chọn tiếp, đúng thì được ấn son. Máy chủ chấm và nhớ ấn; đáp án không gửi về trình duyệt.
- *   Đủ thẻ: màn hoàn thành có sao, phần thưởng, quyển Binh thư mở lại được từng thẻ, khắc lại để lấy ấn vàng, và đường vào Hội đồng quân sự.
- *   Khắc lại thẻ đã có ấn là trò "Bắt lỗi Rồng Con" (04/12/2026, phương án 2 của bản phác): Rồng Con kể lại thẻ bằng ba câu, em chỉ ra câu kể sai.
- * Chỉ học được sau khi nhận Quân lệnh và câu đủ 3 gợi ý ở bước 1.
+ *   Đúng ngay lần đầu: dấu vàng. Sai: thẻ mở lại để đọc rồi chọn tiếp, đúng thì được dấu đỏ. Máy chủ chấm và nhớ dấu; đáp án không gửi về trình duyệt.
+ *   Đủ thẻ: màn hoàn thành có sao, phần thưởng, các thẻ mở lại được, chơi lại để lấy dấu vàng, và đường sang bước 3 Trả lời câu hỏi.
+ *   Chơi lại thẻ đã có dấu là trò "Bắt lỗi Rồng Con" (04/12/2026, phương án 2 của bản phác): Rồng Con kể lại thẻ bằng ba câu, em chỉ ra câu kể sai.
+ * Chỉ học được sau khi nhận nhiệm vụ và câu đủ 3 gợi ý ở bước 1.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, Linking, Pressable, View, useWindowDimensions } from 'react-native';
-import { ArrowRight, Check, ExternalLink, RotateCcw, ScrollText, Star, Swords } from 'lucide-react-native';
+import { ArrowRight, Check, ExternalLink, RotateCcw, ScrollText, Star } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
@@ -25,19 +25,19 @@ import type { CardSealMark, LessonCard, LessonView, LoreCollect, StageDetail } f
 type StageProps = { session: Session; nav: SagaNav; stageId: number; campaignNo: number };
 type Step = 'read' | 'try' | 'sealed';
 
-/** Màu ấn: vàng = đúng ngay lần đầu, son = đúng sau khi đọc lại */
+/** Màu dấu: vàng = đúng ngay lần đầu, đỏ (`son`) = đúng sau khi đọc lại */
 const SEAL: Record<CardSealMark, { name: string; bg: string; line: string; ink: string }> = {
-  vang: { name: 'ấn vàng', bg: S.gold, line: S.goldDeep, ink: '#3d2600' },
-  son: { name: 'ấn son', bg: S.red, line: S.redDeep, ink: '#ffffff' },
+  vang: { name: 'dấu vàng', bg: S.gold, line: S.goldDeep, ink: '#3d2600' },
+  son: { name: 'dấu đỏ', bg: S.red, line: S.redDeep, ink: '#ffffff' },
 };
 
-/** Dấu ấn vuông nhỏ; chưa có ấn thì hiện số thứ tự thẻ */
+/** Con dấu vuông nhỏ; chưa có dấu thì hiện số thứ tự thẻ */
 const SealMark: React.FC<{ mark: CardSealMark | null; no: number; active?: boolean; size?: number }> = ({ mark, no, active = false, size = 46 }) => {
   const m = mark ? SEAL[mark] : null;
   return (
-    <View accessible accessibilityLabel={`Thẻ ${no}: ${m ? m.name : active ? 'đang học' : 'chưa có ấn'}`} testID={`seal-slot-${no}`}
+    <View accessible accessibilityLabel={`Thẻ ${no}: ${m ? m.name : active ? 'đang học' : 'chưa có dấu'}`} testID={`seal-slot-${no}`}
       style={{ width: size, height: size, borderRadius: size * 0.24, borderWidth: 3, borderColor: m ? m.line : active ? S.red : S.line2, backgroundColor: m ? m.bg : S.canvas, alignItems: 'center', justifyContent: 'center' }}>
-      <Txt f="heavy" size={size * 0.33} color={m ? m.ink : S.ink}>{m ? 'ẤN' : no}</Txt>
+      {m ? <Check size={size * 0.5} color={m.ink} strokeWidth={3.5} /> : <Txt f="heavy" size={size * 0.33} color={S.ink}>{no}</Txt>}
     </View>
   );
 };
@@ -53,7 +53,7 @@ const Stamp: React.FC<{ mark: CardSealMark; still: boolean }> = ({ mark, still }
   return (
     <Animated.View testID={`seal-stamp-${mark}`} accessibilityLiveRegion="polite" style={{ alignSelf: 'center', opacity: drop.interpolate({ inputRange: [0, 0.4], outputRange: [0, 1], extrapolate: 'clamp' }),
       transform: [{ rotate: '-7deg' }, { scale: drop.interpolate({ inputRange: [0, 1], outputRange: [2, 1] }) }], borderWidth: 5, borderRadius: 14, borderColor: SEAL[mark].line, paddingHorizontal: 22, paddingVertical: 8 }}>
-      <Txt f="heavy" size={25} color={gold ? '#7a5200' : '#b3241a'}>{gold ? 'ẤN VÀNG' : 'ẤN SON'}</Txt>
+      <Txt f="heavy" size={25} color={gold ? '#7a5200' : '#b3241a'}>{gold ? 'DẤU VÀNG' : 'DẤU ĐỎ'}</Txt>
     </Animated.View>
   );
 };
@@ -104,7 +104,7 @@ const Reread: React.FC<{ card: LessonCard }> = ({ card }) => (
   <View testID="seal-reread" style={{ borderRadius: 16, borderWidth: 2, borderColor: S.line2, backgroundColor: '#fffdf6', padding: 14 }}><CardText card={card} title={19} /></View>
 );
 
-/** "Bắt lỗi Rồng Con": chỉ nhầm thì thẻ mở ra để so lại, chỉ đúng thì câu kể được sửa và thẻ đóng ấn */
+/** "Bắt lỗi Rồng Con": chỉ nhầm thì thẻ mở ra để so lại, chỉ đúng thì câu kể được sửa và thẻ được đóng dấu */
 const SlipGame: React.FC<{ card: LessonCard; lines: string[]; fix: LoreCollect['fix'] | null; mark: CardSealMark; wrong: string[]; picked: string; busy: boolean; wide: boolean; onPick: (id: string) => void; children: React.ReactNode }> = ({ card, lines, fix, mark, wrong, picked, busy, wide, onPick, children }) => (
   <View style={{ flexDirection: wide ? 'row' : 'column', gap: 18, alignItems: wide ? 'flex-start' : 'stretch' }}>
     <BlockCard color={S.line2} bg="#fffdf6" style={{ flex: wide ? 1 : undefined, gap: 16 }} testID="slip-story">
@@ -113,7 +113,7 @@ const SlipGame: React.FC<{ card: LessonCard; lines: string[]; fix: LoreCollect['
         <View style={{ flex: wide ? undefined : 1, gap: 6 }} accessibilityLiveRegion="polite">
           <Txt f="displayHeavy" size={wide ? 22 : 18.5} color={S.ink} center={wide} accessibilityRole="header">{fix ? `À đúng rồi, là “${fix.right}”!` : `Tớ kể lại thẻ “${card.title}”, nhưng nhớ nhầm một chỗ.`}</Txt>
           <Txt f="semibold" size={16} color={S.muted} center={wide} style={{ lineHeight: 23 }}>
-            {fix ? (mark === 'son' ? 'Cảm ơn em! Lần sau chỉ ra ngay câu sai là được ấn vàng.' : wrong.length ? 'Cảm ơn em! Ấn vàng vẫn là của em.' : 'Em dạy lại được cho tớ, vậy là em nhớ thẻ này rồi.')
+            {fix ? (mark === 'son' ? 'Cảm ơn em! Lần sau chỉ ra ngay câu sai là được dấu vàng.' : wrong.length ? 'Cảm ơn em! Dấu vàng vẫn là của em.' : 'Em dạy lại được cho tớ, vậy là em nhớ thẻ này rồi.')
               : wrong.length ? 'Câu đó tớ kể đúng mà. Em đọc lại thẻ rồi chọn câu khác nhé.' : 'Em chỉ giúp tớ câu nào sai nhé.'}
           </Txt>
         </View>
@@ -146,9 +146,9 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
   const detail = useLoad<StageDetail>(session, (t) => saga.stage(t, stageId), [stageId]);
   const [seals, setSeals] = useState<Record<string, CardSealMark | null> | null>(null);
   const [have, setHave] = useState<string[] | null>(null);
-  /** thẻ còn phải khắc của lượt này; null = theo tiến độ máy chủ gửi */
+  /** thẻ còn phải học của lượt này; null = theo tiến độ máy chủ gửi */
   const [queue, setQueue] = useState<string[] | null>(null);
-  /** thẻ đã có ấn của lượt khắc lại: chơi "Bắt lỗi Rồng Con" thay cho câu điền cũ */
+  /** thẻ đã có dấu của lượt chơi lại: chơi "Bắt lỗi Rồng Con" thay cho câu điền cũ */
   const [slips, setSlips] = useState<string[]>([]);
   const [fix, setFix] = useState<LoreCollect['fix'] | null>(null);
   const [phase, setStep] = useState<Step>('read');
@@ -163,13 +163,13 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
   const marks = seals ?? view?.seals ?? {};
   const lore = have ?? view?.lore ?? [];
   const todo = cards.filter((x) => !lore.includes(x.id));
-  // kiểu thẻ lật cũ: em đã xem đủ thẻ nhưng chưa bấm hoàn thành, máy chủ chưa mở Hội đồng → khắc ấn từ thẻ đầu
+  // kiểu thẻ lật cũ: em đã xem đủ thẻ nhưng chưa bấm hoàn thành, máy chủ chưa mở bước 3 → học từ thẻ đầu
   const deck = queue ?? (todo.length || view?.done ? todo : cards).map((x) => x.id);
   const card = cards.find((x) => x.id === deck[0]) ?? null;
   const slip = card && slips.includes(card.id) ? card.slip ?? null : null;
   const step: Step = slip && phase === 'read' ? 'try' : phase; // bắt lỗi thì vào thẳng câu đố, không đọc thẻ trước
   const ordered = detail.data ? (detail.data.steps.order ?? 'done') === 'done' : true;
-  /** Máy tính: thẻ mở lại khi chọn sai hoặc đã đóng ấn. Điện thoại: thẻ ở trên khung câu hỏi nên giữ gấp, chữ cần đọc lại hiện ngay trong khung câu hỏi */
+  /** Máy tính: thẻ mở lại khi chọn sai hoặc đã đóng dấu. Điện thoại: thẻ ở trên khung câu hỏi nên giữ gấp, chữ cần đọc lại hiện ngay trong khung câu hỏi */
   const folded = step !== 'read' && (!wide || (step === 'try' && !wrong.length));
 
   const send = async (answer?: string): Promise<void> => {
@@ -194,7 +194,7 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
   const start = (): void => { if (card?.seal) { setStep('try'); play('tap'); } else void send(); };
   const turn = (ids: string[]): void => { setQueue(ids); setStep('read'); setWrong([]); setFix(null); play('tap'); };
   const next = (): void => turn(deck.slice(1));
-  /** Khắc lại các thẻ chưa có ấn vàng; đủ ấn vàng rồi thì chơi lại cả quyển */
+  /** Chơi lại các thẻ chưa có dấu vàng; đủ dấu vàng rồi thì chơi lại mọi thẻ */
   const again = (): void => {
     const rest = cards.filter((x) => marks[x.id] !== 'vang');
     const list = rest.length ? rest : cards;
@@ -212,33 +212,33 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
   const sealed = card && step === 'sealed' ? (
     <>
       <Stamp key={card.id} mark={marks[card.id] ?? 'son'} still={still} />
-      <GameButton title={deck.length > 1 ? 'Thẻ tiếp theo' : 'Mở quyển Binh thư'} icon={ArrowRight} size="lg" onPress={next} testID="seal-next" style={{ alignSelf: 'stretch' }} />
+      <GameButton title={deck.length > 1 ? 'Thẻ tiếp theo' : 'Xem các thẻ của em'} icon={ArrowRight} size="lg" onPress={next} testID="seal-next" style={{ alignSelf: 'stretch' }} />
     </>
   ) : null;
 
   return (
     <SagaPage testID="saga-lesson" max={1120}>
-      <SagaHeader title={view ? view.stage.title : 'Học thẻ Binh thư'} subtitle={view ? `Bước 2/5 · Học thẻ Binh thư · ${view.stage.date_label}` : 'Bước 2/5 · Học thẻ Binh thư'}
+      <SagaHeader title={view ? view.stage.title : 'Học thẻ kiến thức'} subtitle={view ? `Bước 2/5 · Học thẻ kiến thức · ${view.stage.date_label}` : 'Bước 2/5 · Học thẻ kiến thức'}
         back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.back('chien-dich', { c: campaignNo, s: stageId, v: null }) }}
         actions={view ? <View style={{ flexDirection: 'row', gap: 8 }}>{cards.map((x, i) => <SealMark key={x.id} no={i + 1} mark={marks[x.id] ?? null} active={card?.id === x.id} />)}</View> : undefined} />
       {!view ? <LoadState loading={data.loading} error={data.error} onRetry={data.reload} /> : !ordered && !view.done ? (
         <BlockCard style={{ gap: 10 }} testID="lesson-need-order">
-          <Txt f="displayHeavy" size={20} color={S.ink}>Nhận Quân lệnh trước đã!</Txt>
-          <Txt size={15} color={S.muted} style={{ lineHeight: 22 }}>Nghe Rồng Con kể nguồn gốc, bấm nhận lệnh và câu đủ 3 gợi ý cho Hội đồng quân sự rồi mới học thẻ nhé.</Txt>
-          <GameButton title="Về bước 1: Quân lệnh" icon={ScrollText} onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'lenh' }, 'replace')} testID="lesson-to-order" />
+          <Txt f="displayHeavy" size={20} color={S.ink}>Em nghe kể chuyện trước nhé!</Txt>
+          <Txt size={15} color={S.muted} style={{ lineHeight: 22 }}>Nghe Rồng Con kể, nhận nhiệm vụ và câu đủ 3 gợi ý thì mới học thẻ được.</Txt>
+          <GameButton title="Về bước 1: Nghe kể chuyện" icon={ScrollText} onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'lenh' }, 'replace')} testID="lesson-to-order" />
         </BlockCard>
       ) : card && slip ? (
         <SlipGame card={card} lines={slip.lines} fix={fix} mark={marks[card.id] ?? 'son'} wrong={wrong} picked={picked} busy={busy} wide={wide} onPick={(id) => { void send(id); }}><Flash text={flash} />{sealed}</SlipGame>
       ) : card ? (
         <View style={{ flexDirection: wide ? 'row' : 'column', gap: 18, alignItems: wide ? 'flex-start' : 'stretch' }}>
-          {/* thẻ: đọc → úp lại khi thử sức → mở lại khi chọn sai hoặc đã đóng ấn */}
+          {/* thẻ: đọc → úp lại khi thử sức → mở lại khi chọn sai hoặc đã đóng dấu */}
           <BlockCard pad={0} color={S.line2} bg="#fffdf6" style={{ flex: wide ? 1 : undefined, overflow: 'hidden' }} testID="seal-card">
             <CardPicture card={card} campaignNo={campaignNo} height={wide ? 250 : 180} />
             <View style={{ padding: 18, gap: 10 }}>
               {folded ? (
                 <>
                   <Txt f="displayHeavy" size={22} color={S.ink} accessibilityRole="header">{step === 'sealed' ? card.title : 'Thẻ đã úp lại'}</Txt>
-                  <Txt size={16} color={S.muted}>{step === 'sealed' ? 'Đã vào quyển Binh thư của em.' : 'Em còn nhớ không?'}</Txt>
+                  <Txt size={16} color={S.muted}>{step === 'sealed' ? 'Thẻ này là của em rồi.' : 'Em còn nhớ không?'}</Txt>
                 </>
               ) : <CardText card={card} title={23} />}
             </View>
@@ -248,9 +248,9 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <Image source={AVATAR_ART[step === 'sealed' ? 'rong-con-vui' : 'rong-con-hoc-gia']} style={{ width: 96, height: 96 }} resizeMode="contain" accessibilityLabel="Rồng Con" />
               <Txt f="semibold" size={16.5} color={S.ink} style={{ flex: 1, lineHeight: 24 }} accessibilityLiveRegion="polite">
-                {step === 'read' ? (card.seal ? 'Đọc kỹ thẻ này nhé. Lát nữa tớ úp thẻ lại rồi đố em một chỗ, đúng ngay lần đầu là được ấn vàng!' : 'Đọc kỹ thẻ này nhé.')
+                {step === 'read' ? (card.seal ? 'Đọc kỹ thẻ này nhé. Lát nữa tớ úp thẻ lại rồi đố em, đúng ngay lần đầu là được dấu vàng!' : 'Đọc kỹ thẻ này nhé.')
                   : step === 'try' ? (wrong.length ? 'Chưa đúng. Tớ mở lại thẻ rồi, em đọc rồi chọn lại nhé.' : 'Điền vào chỗ trống, không nhìn thẻ nha!')
-                    : marks[card.id] === 'vang' ? 'Nhớ ngay lần đầu! Ấn vàng là của em.' : 'Đúng rồi! Thẻ này được đóng ấn son.'}
+                    : marks[card.id] === 'vang' ? 'Nhớ ngay lần đầu! Dấu vàng là của em.' : 'Đúng rồi! Thẻ này được đóng dấu đỏ.'}
               </Txt>
             </View>
             {!wide && step === 'try' && wrong.length ? <Reread card={card} /> : null}
@@ -270,7 +270,7 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
               );
             }) : null}
             <Flash text={flash} />
-            {step === 'read' ? <GameButton title={card.seal ? 'Đọc xong, thử sức' : 'Đọc xong, đóng ấn'} icon={ArrowRight} size="lg" disabled={busy} onPress={start} testID="seal-start" style={{ alignSelf: 'stretch' }} /> : null}
+            {step === 'read' ? <GameButton title={card.seal ? 'Đọc xong, thử sức' : 'Đọc xong, đóng dấu'} icon={ArrowRight} size="lg" disabled={busy} onPress={start} testID="seal-start" style={{ alignSelf: 'stretch' }} /> : null}
             {sealed}
           </BlockCard>
         </View>
@@ -282,7 +282,7 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
   );
 };
 
-/** Màn hoàn thành: sao, phần thưởng, quyển Binh thư mở lại được từng thẻ */
+/** Màn hoàn thành: sao, phần thưởng, các thẻ mở lại được */
 const Finish: React.FC<{ view: LessonView; marks: Record<string, CardSealMark | null>; detail: StageDetail | null; campaignNo: number; wide: boolean; onAgain: () => void; onCouncil: () => void }> = ({ view, marks, detail, campaignNo, wide, onAgain, onCouncil }) => {
   const { width } = useWindowDimensions();
   const [open, setOpen] = useState(view.cards[0]?.id ?? '');
@@ -301,7 +301,7 @@ const Finish: React.FC<{ view: LessonView; marks: Record<string, CardSealMark | 
   );
   const book = (
     <BlockCard key="book" color={S.line2} bg="#fffdf6" style={{ flex: wide ? 1.7 : undefined, gap: 14 }} testID="seal-book">
-      <Txt f="displayHeavy" size={21} color={S.ink} accessibilityRole="header">Quyển Binh thư của em</Txt>
+      <Txt f="displayHeavy" size={21} color={S.ink} accessibilityRole="header">Các thẻ của em</Txt>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
         {view.cards.map((x, i) => (
           <Pressable key={x.id} testID={`seal-reopen-${x.id}`} accessibilityRole="button" accessibilityState={{ selected: x.id === card.id }} accessibilityLabel={`Mở lại thẻ ${x.title}`} onPress={() => setOpen(x.id)}
@@ -330,11 +330,10 @@ const Finish: React.FC<{ view: LessonView; marks: Record<string, CardSealMark | 
         {stat(`+${view.reward_xp ?? 10}`, 'kinh nghiệm')}
         {hints ? stat(String(hints), 'gợi ý mang theo') : null}
       </View>
-      <GameButton title="Vào Hội đồng quân sự" icon={Swords} tone="gold" size="lg" onPress={onCouncil} testID="lesson-finish" style={{ alignSelf: 'stretch' }} />
-      <GameButton title={!sealed ? 'Khắc ấn các thẻ này' : gold < n ? 'Bắt lỗi Rồng Con để lấy ấn vàng' : 'Chơi Bắt lỗi Rồng Con'} icon={sealed ? RotateCcw : Check} tone="paper" size="sm" onPress={onAgain} testID="seal-again" style={{ alignSelf: 'stretch' }} />
-      <Txt size={14} color="#f9e6d8" center>{`Trả lời đúng đủ ${detail?.council?.target ?? 6} câu, mỗi câu ${detail?.council?.limit_s ?? 10} giây.`}</Txt>
+      <GameButton title="Trả lời câu hỏi" icon={ArrowRight} tone="gold" size="lg" onPress={onCouncil} testID="lesson-finish" style={{ alignSelf: 'stretch' }} />
+      <GameButton title={!sealed ? 'Đóng dấu các thẻ này' : gold < n ? 'Bắt lỗi Rồng Con để lấy dấu vàng' : 'Chơi Bắt lỗi Rồng Con'} icon={sealed ? RotateCcw : Check} tone="paper" size="sm" onPress={onAgain} testID="seal-again" style={{ alignSelf: 'stretch' }} />
     </View>
   );
-  // điện thoại thấy kết quả trước, máy tính thấy quyển Binh thư bên trái: thứ tự đọc luôn khớp thứ tự nhìn
+  // điện thoại thấy kết quả trước, máy tính thấy các thẻ bên trái: thứ tự đọc luôn khớp thứ tự nhìn
   return <View style={{ flexDirection: wide ? 'row' : 'column', gap: 18, alignItems: wide ? 'flex-start' : 'stretch' }} testID="lesson-done">{wide ? [book, result] : [result, book]}</View>;
 };

@@ -1,12 +1,17 @@
 # Tiến độ xây dựng Hào Khí Đông A (theo mã HK.*)
 
+## Trang học sinh gọn hơn, thêm Thách đấu – 04/12/2026
+
+- Chín việc người dùng yêu cầu, xem [Hành trình Đông A, mục 16](HANH_TRINH_DONG_A.md). Migration 101.
+- Phần khám phá 3D (hai mục 21/11/2026 ngay bên dưới) đã xóa khỏi mã; dữ liệu giữ nguyên.
+
 ## Thế giới khối cả 13 chặng, phần thưởng, Sổ sử Đông A – 21/11/2026 (đợt 2)
 
 - Bản đồ khối phần 1 (1258) và phần 2 (1285) và nhiệm vụ cho 9 chặng còn lại; **bỏ cảnh nhập vai 2D** (xóa `game/explore-scene.ts`, giữ dữ liệu `content.explore` trong cơ sở dữ liệu).
 - Bước mới `give` / `pick` / `drill`; danh hiệu "Người giữ làng", "Đồng lòng giữ nước"; mở tuyến vận chuyển (đi thuyền giữa hai bến); dấu ấn trên bản đồ theo chặng đã xong; Sổ sử Đông A (sắp xếp sự kiện sau mỗi cuộc kháng chiến, 30 XP lần đầu xếp đúng).
 - Dân binh đặt nốt phần "cả lớp" khi em chơi một mình hoặc mất kết nối chung; vùng đầy vẫn dời khối cũ nhất. Ứng dụng gốc (22/11, người dùng chọn) nhúng thế giới khối của website trong WebView (`react-native-webview`), chuyển sẵn phiên và lớp, website ở chế độ `embed=1` ẩn khung; nút "Mở trên trình duyệt" chỉ còn dự phòng.
 - 22/11: tự chơi thêm "Bình Than" (trao cờ), "Diên Hồng" (luyện đội hình, danh hiệu) "Bình Lệ Nguyên" (có trận đánh ở giữa) và "Bí mật lòng sông" (Bạch Đằng: con nước, trận Bạch Đằng) bằng chuột; đánh xong quay lại đúng chỗ vào trận; chạm xuyên núi / đá che khuất; đứng trong vùng thì tự chấm lại khi con nước đổi; sang bước khác thì cất vật đang cầm; chơi bằng chuột nốt 8 nhiệm vụ còn lại (cả 13 đã chơi trọn) – không đặt vật lên chỗ người đang đứng, dân binh không đặt sát người, không tự nhốt mình, bị vây thì tự ra chỗ trống; trên điện thoại lời thoại không còn đẩy cảnh 3D ra khỏi màn hình; đường tự tìm tránh vùng khác của bước chọn nơi / luyện đội hình; migration 082 sửa lời hiệu lệnh không dựa vào trái / phải; khung hoàn thiện Sổ sử khi đủ 3 trang.
-- Migration 081 (`hk_world_awards` có RLS, bản đồ phần 1–2, `content.world` cho 9 chặng). Kiểm tra: backend world.spec 8 + saga.spec 15, frontend 214, tự chơi trọn "Vườn không nhà trống" bằng chuột trên trình duyệt thật. Chi tiết: [Thế giới khối](THE_GIOI_KHOI.md).
+- Migration 081 (`hk_world_awards` có RLS, bản đồ phần 1–2, `content.world` cho 9 chặng). Kiểm tra: backend world.spec 8 + saga.spec 15, frontend 214, tự chơi trọn "Vườn không nhà trống" bằng chuột trên trình duyệt thật.
 
 ## Thế giới khối vuông của bước Nhập vai – 21/11/2026
 
@@ -15,7 +20,7 @@ Người dùng gửi cấu trúc trò chơi khối vuông (khám phá – thu th
 - Bản đồ khối 48 × 36 ô (Thăng Long, cửa ải, trại tiền quân, kho trong núi, làng, rừng, sông Bạch Đằng có bãi bồi, đài chỉ huy, đảo Vân Đồn) và 4 nhiệm vụ: Chuẩn bị đón giặc, Trinh sát đoàn thuyền lương, Giặc cạn lương ở Vạn Kiếp, Bí mật lòng sông (đúng 5 thao tác và 3 câu giải thích người dùng đề xuất). Trận đánh sẵn có của chặng nằm trong nhiệm vụ.
 - Máy chủ: `backend/src/saga/world.ts` (luật thuần), `world.hub.ts`, `world.gateway.ts` (Socket.IO `/world`), `saga.service.ts` (phiên `state.v = 2`, ghi khối của phòng, phát thay đổi sau khi giao dịch xong); API `GET/POST /api/saga/world/look`; migration 080.
 - Giao diện: `game/world3d.ts` (three.js nạp động), `WorldViewport.web.tsx`, `WorldScreen.tsx`, `lib/world-map.ts`, `lib/world-socket.ts`; `ExploreScreen` mở thế giới khối khi máy chủ trả phiên khối.
-- Kiểm tra: backend `world.spec.ts` + `saga.spec.ts` + `migrations.spec.ts` (60/60), frontend `tests/world.test.cjs`, chụp trên trình duyệt thật (cảnh 3D, tạo nhân vật, bạn cùng lớp vào phòng, nói chuyện, thu thập, chế tạo, điện thoại). Chi tiết và phần chưa làm: [Thế giới khối](THE_GIOI_KHOI.md).
+- Kiểm tra: backend `world.spec.ts` + `saga.spec.ts` + `migrations.spec.ts` (60/60), frontend `tests/world.test.cjs`, chụp trên trình duyệt thật (cảnh 3D, tạo nhân vật, bạn cùng lớp vào phòng, nói chuyện, thu thập, chế tạo, điện thoại). Chi tiết và phần chưa làm: [Thế giới khối](HANH_TRINH_DONG_A.md).
 
 ## Bản đồ kể chuyện 2D theo phản hồi cụ thể – 21/11/2026
 

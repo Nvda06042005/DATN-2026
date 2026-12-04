@@ -30,4 +30,4 @@ export class GameBridge {
   }
 }
 
-export type GameKind = 'explore' | 'tactics' | 'bachdang';
+export type GameKind = 'tactics' | 'bachdang';
