@@ -517,6 +517,8 @@ export const PracticeScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
   const item = sess && sess.index < sess.items.length ? sess.items[sess.index] : null;
   const target = sess?.target ?? detail.data?.council?.target ?? 6;
   const right = sess?.right ?? 0;
+  // câu điền của thẻ Binh thư không nằm trong kho câu hỏi nên làm sai cũng không vào mục Câu hỏi ôn tập
+  const toReview = (sess?.items ?? []).some((x) => x.score !== null && x.score < 1 && !x.generated);
   const send = async (action: Record<string, unknown>): Promise<import('@/types/saga').ActResult<PracticeSession, AnswerOutcome & { timer?: { limit_s: number; left_ms: number } | null; ready?: boolean }, PracticeFinished> | null> => {
     if (!sess) return null;
     try {
@@ -635,7 +637,7 @@ export const PracticeScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
             Đúng {finished.right}/{finished.answered ?? finished.total} câu đã trả lời · chính xác {finished.accuracy ?? finished.percent}% · tốt nhất của em {finished.best}%
           </Txt>
           {finished.xp ? <Chip text={`+${finished.xp} điểm kinh nghiệm`} icon={Sparkles} bg={c.thongNhat} fg={c.thongChu} style={{ alignSelf: 'center' }} /> : null}
-          {(finished.wrong ?? 0) > 0 ? <Txt size={13.5} color={c.muc2} center>Các câu em trả lời sai đã vào mục Câu hỏi ôn tập để ôn lại.</Txt> : null}
+          {toReview ? <Txt size={13.5} color={c.muc2} center>Các câu em trả lời sai đã vào mục Câu hỏi ôn tập để ôn lại.</Txt> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center', marginTop: 6 }}>
             {finished.passed
               ? hasBattle && !completed
