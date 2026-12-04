@@ -78,7 +78,7 @@ export const STORY_VOICE: Record<string, { greeting: VoiceClip; pages: VoiceClip
       { src: require('@/assets/story-voice/rut-lui-1285/03.mp3'), key: 'e3accb21', ms: 44112, at: [100, 2292, 7552, 14141, 20247, 26055, 35690], end: [21, 82, 190, 297, 385, 546, 684] },
       { src: require('@/assets/story-voice/rut-lui-1285/04.mp3'), key: 'a95ded05', ms: 44160, at: [100, 2292, 11536, 19909, 29375, 32487], end: [21, 179, 315, 471, 508, 690] },
       { src: require('@/assets/story-voice/rut-lui-1285/05.mp3'), key: 'efd4c3e2', ms: 36600, at: [100, 2122, 11667, 17044, 24115, 31380], end: [18, 151, 247, 364, 492, 570] },
-      { src: require('@/assets/story-voice/rut-lui-1285/06.mp3'), key: 'b9983744', ms: 35568, at: [100, 2669, 11914, 17188, 23398, 30443], end: [29, 187, 270, 368, 481, 562] },
+      { src: require('@/assets/story-voice/rut-lui-1285/06.mp3'), key: 'dc4ab3d6', ms: 35304, at: [100, 2669, 11654, 16927, 23138, 30182], end: [29, 182, 265, 363, 476, 557] },
       { src: require('@/assets/story-voice/rut-lui-1285/07.mp3'), key: '593e072f', ms: 43680, at: [100, 2292, 6914, 10104, 13659, 17826, 23763, 28659, 33997, 38294], end: [20, 88, 127, 174, 236, 331, 396, 444, 508, 594] },
       { src: require('@/assets/story-voice/rut-lui-1285/08.mp3'), key: 'ce91bff0', ms: 40800, at: [100, 2422, 12969, 19792, 26380, 36979], end: [23, 209, 329, 427, 599, 655] },
     ],

@@ -307,6 +307,7 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     // 093: chỗ sách tranh ghi khác thì theo thẻ Binh thư / sử liệu
     expect(texts['rut-lui-1285']).toMatch(/Ta thà làm ma nước Nam/);
     expect(texts['rut-lui-1285']).toMatch(/bãi Đà Mạc/);
+    expect(texts['rut-lui-1285']).toMatch(/còn gọi là bãi Mạn Trù/); // 04/12/2026: Toàn thư chú là Mạn Trù, trước ghi nhầm 'Mạn Trò'
     expect(texts['tay-ket']).toMatch(/24 tháng 6 năm 1285/);
     expect(texts['bach-dang']).toMatch(/9 tháng 4 năm 1288/);
     expect(texts['dien-hong']).not.toMatch(/50 vạn/);

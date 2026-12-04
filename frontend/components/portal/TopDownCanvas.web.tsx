@@ -1,7 +1,7 @@
 /**
  * Engine Game 2D Top-Down toàn màn hình (60fps) nâng cấp đồ họa minh họa 2D chi tiết + 5 chế độ chơi đa dạng:
  *   1. `council-plan`: Bàn kế sách & lên kế hoạch trực tiếp trên bản đồ 2D (Bình Than – Diên Hồng, Sa bàn Nội Bàng).
- *   2. `thanh-da`: Thực thi kế Vườn không nhà trống (Thanh dã): sơ tán kho lương xuống thuyền & phá cầu cản địch (Phù Lỗ – Thăng Long, Mạn Trò).
+ *   2. `thanh-da`: Thực thi kế Vườn không nhà trống (Thanh dã): sơ tán kho lương xuống thuyền & phá cầu cản địch (Phù Lỗ – Thăng Long, Đà Mạc).
  *   3. `stealth-sabotage`: Thủy đặc công Yết Kiêu lặn sâu tàng hình tránh đèn tuần tra & đục thủng đáy chiến thuyền đêm.
  *   4. `bach-dang-master`: Trận Bạch Đằng 4 giai đoạn thực thụ (Triều rút tự tay cắm cọc gỗ lim → Triều cường dụ địch qua bãi cọc → Nước rút cọc nhô làm địch mắc bẫy & thả bè hỏa công → Bắt sống Ô Mã Nhi & Phàn Tiếp). Có cơ chế SAI-PHẠT thật nếu cắm cọc chắn cửa lạch mai phục, phóng hỏa công quá sớm khi triều cao, hoặc để hạm đội địch lọt khe hở thoát ra biển!
  *   5. `combat-push`: Các trận then chốt giàu bối cảnh (Bình Lệ Nguyên hộ giá xuống bến Lãnh Mỹ, Đông Bộ Đầu đánh úp đêm đuốc, Hàm Tử cùng quân Tống Triệu Trung, Chương Dương phá đồn giải phóng Thăng Long, Vạn Kiếp – Tây Kết diệt Toa Đô & Thoát Hoan chui ống đồng, Hải chiến Vân Đồn diệt 70 thuyền lương Trương Văn Hổ).
@@ -285,7 +285,7 @@ function buildTerrainLayer(theme: BattlefieldTheme): HTMLCanvasElement {
     drawPavilion(160, 480, 150, 95, '#854d0e', 'THAO TRƯỜNG SÁT THÁT');
     for (const [tx, ty] of [[110, 290], [115, 740], [380, 760], [790, 740], [1340, 240], [1350, 680], [740, 395]]) drawTree(tx, ty, 34);
   } else if (theme === 'man-tro') {
-    // Bãi nổi Mạn Trò giữa sông Hồng + bờ Tây Thăng Long sơ tán + chiến lũy Bảo Nghĩa vương!
+    // Bãi Đà Mạc giữa sông Hồng + bờ Tây Thăng Long sơ tán + chiến lũy Bảo Nghĩa vương!
     g.fillStyle = '#5a7f3c'; g.fillRect(0, 0, 260, WORLD_H);
     g.fillStyle = '#bfa271'; g.fillRect(245, 0, 26, WORLD_H);
     drawHut(65, 210, 66, 44); drawHut(65, 620, 66, 44);

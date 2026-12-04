@@ -375,7 +375,7 @@ test('Bước 4 Xuất trận: Game 2D Top-Down toàn màn hình 60fps, 12 chư�
   for (const doctrine of ['Lấy nhu chế cương', 'Vườn không nhà trống', 'Khoan thư sức dân', 'Đại vương Thượng Quốc Công']) {
     assert.ok(chapters.includes(doctrine), doctrine);
   }
-  for (const field of ['Bình Lệ Nguyên', 'Cầu Phù Lỗ', 'Đông Bộ Đầu', 'Mạn Trò', 'Hàm Tử', 'Chương Dương', 'Vân Đồn', 'Sông Bạch Đằng']) {
+  for (const field of ['Bình Lệ Nguyên', 'Cầu Phù Lỗ', 'Đông Bộ Đầu', 'Đà Mạc', 'Hàm Tử', 'Chương Dương', 'Vân Đồn', 'Sông Bạch Đằng']) {
     assert.ok(chapters.includes(field), field);
   }
   // Engine 2D 60fps: WASD / Arrow + Space + pointerdown chạm mặt đất + mũi tên vàng + nút kỹ năng lớn + 5 chế độ chơi (bàn kế sách, thanh dã, thủy đặc công, Bạch Đằng 4 giai đoạn có sai-phạt) + hậu sự Ô Mã Nhi
@@ -576,6 +576,8 @@ test('01/12/2026: địa danh chỉ giữ tên cũ – không chú thích tỉnh
   for (const f of [['constants', 'heroes.ts'], ['lib', 'personalized-roadmap.ts'], ['lib', 'topdown-chapters.ts']]) assert.doesNotMatch(read(...f), modernNote, f.join('/'));
   // tên cũ vẫn còn
   assert.match(read('constants', 'heroes.ts'), /origin: 'Làng Phù Ủng',/);
+  // 04/12/2026: Toàn thư ghi Trần Bình Trọng ở bãi Đà Mạc (Mạn Trù), 6 đợt tấn công – không phải "Mạn Trò", "7 ngày đêm"
+  assert.doesNotMatch(read('lib', 'topdown-chapters.ts'), /Mạn Trò|7 ngày/);
   assert.match(read('lib', 'topdown-chapters.ts'), /place: 'Cửa Hàm Tử',/);
 });
 

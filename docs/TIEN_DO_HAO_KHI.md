@@ -1733,3 +1733,11 @@ Người dùng: "đăng nhập lại lâu lắm", sau đó "tiếp tục". Đo t
 - Gộp lượt ở lớp cơ sở dữ liệu, giữ nguyên RLS theo trường; các màn hay dùng hỏi những phần độc lập cùng lúc. Không đổi cấu trúc bảng.
 - Bước 2 "Khắc ấn Binh thư": chấm một câu còn khoảng 0,6 giây, nút đang chọn hiện dấu chờ.
 - Số đo, cách viết tiếp: `docs/TOC_DO_TRANG.md`.
+
+## Phiếu rà soát câu hỏi lịch sử cho giáo viên (04/12/2026)
+
+Người dùng: "tiếp tục", sau khi được đề xuất đưa 53 câu điền của bước 2 cho giáo viên Lịch sử rà lại.
+
+- Phiếu Word `Phiếu rà soát câu hỏi lịch sử - Khắc ấn Binh thư.docx` nằm ở thư mục làm việc của người dùng, không đưa vào Git. 53 câu, ô Đúng / Cần sửa, cột ghi chú, nguồn của từng chặng. Trang đầu có bảy chỗ tài liệu ghi khác nhau để giáo viên quyết: câu 10, 23, 28, 35, 36, 38, 43.
+- Khi giáo viên trả phiếu: sửa thẻ và câu điền bằng một migration mới; đổi "ma nước Nam" / "quỷ nước Nam" thì đổi ở cả trang chủ, trận đánh và Tiểu Tướng.
+- Lỗi phát hiện khi soạn phiếu, đã sửa: tên bãi "Mạn Trò" thành **Đà Mạc** (Toàn thư chú là Mạn Trù; migration 098, `topdown-chapters.ts`) và "ghìm chân giặc 7 ngày đêm" thành "6 đợt tấn công" (không có nguồn nào ghi 7 ngày đêm).
