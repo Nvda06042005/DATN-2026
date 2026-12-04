@@ -576,8 +576,8 @@ test('01/12/2026: địa danh chỉ giữ tên cũ – không chú thích tỉnh
   for (const f of [['constants', 'heroes.ts'], ['lib', 'personalized-roadmap.ts'], ['lib', 'topdown-chapters.ts']]) assert.doesNotMatch(read(...f), modernNote, f.join('/'));
   // tên cũ vẫn còn
   assert.match(read('constants', 'heroes.ts'), /origin: 'Làng Phù Ủng',/);
-  // 04/12/2026: Toàn thư ghi Trần Bình Trọng ở bãi Đà Mạc (Mạn Trù), 6 đợt tấn công – không phải "Mạn Trò", "7 ngày đêm"
-  assert.doesNotMatch(read('lib', 'topdown-chapters.ts'), /Mạn Trò|7 ngày/);
+  // 04/12/2026: Toàn thư ghi Trần Bình Trọng ở bãi Đà Mạc (Mạn Trù), 6 đợt tấn công – không phải "Mạn Trò", "7 ngày đêm"; thuyền ngự nghi binh ra Ngọc Sơn
+  assert.doesNotMatch(read('lib', 'topdown-chapters.ts'), /Mạn Trò|7 ngày|Trà Cổ|ghi danh trong Trung Hưng/);
   assert.match(read('lib', 'topdown-chapters.ts'), /place: 'Cửa Hàm Tử',/);
 });
 

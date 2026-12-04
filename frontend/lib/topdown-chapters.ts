@@ -856,7 +856,7 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       keyFacts: [
         'Đà Mạc là một bãi trên sông Hồng; Đại Việt sử ký toàn thư chú là bãi Mạn Trù.',
         'Nhờ Trần Bình Trọng ghìm chân giặc, vua Trần và đại quân rút an toàn về phủ Thiên Trường.',
-        'Cùng thời gian đó, Trần Hưng Đạo dùng kế nghi binh thuyền ngự lên Trà Cổ để đưa hai vua bí mật vào Thanh Hóa thoát hai gọng kìm.',
+        'Thế giặc bức bách, hai vua đi thuyền nhỏ, sai người đưa thuyền ngự ra Ngọc Sơn để đánh lừa giặc, rồi vượt biển vào Thanh Hóa.',
       ],
       quote: 'Ta thà làm quỷ nước Nam còn hơn làm vương đất Bắc. Nay đã bị bắt, chỉ có chết mà thôi, việc gì phải hỏi lôi thôi!',
       quoteBy: 'Bảo Nghĩa vương Trần Bình Trọng (1259 – 1285)',
@@ -1455,7 +1455,7 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       keyFacts: [
         'Yết Kiêu và Dã Tượng là hai gia nô tâm phúc nổi tiếng trung nghĩa của Trần Hưng Đạo, từng thà làm gia nô suốt đời chứ không mang tiếng bất trung.',
         'Hưng Đạo Vương ví công lao tầng lớp bình dân như "sáu trụ xương cánh giúp chim hồng hộc bay cao".',
-        'Sau chiến thắng 1288, cả Yết Kiêu và Dã Tượng đều được triều đình trọng thưởng và ghi danh trong Trung Hưng thực lục.',
+        'Sau chiến thắng 1288, ai xông lên trước phá trận giặc, lập kỳ công thì được chép vào tập Trung hưng thực lục.',
       ],
       quote: 'Chim hồng hộc có thể bay cao được tất phải nhờ vào sáu trụ xương cánh.',
       quoteBy: 'Hưng Đạo Đại Vương Trần Quốc Tuấn ca ngợi tướng sĩ bình dân',
