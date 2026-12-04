@@ -385,9 +385,9 @@ describe('file migration', () => {
   });
 
   test('014 giữ nguyên lớp, giáo viên, học sinh hiện có: tạo năm học, mã tham gia (079: theo quy ước), bảng giáo viên–lớp', async () => {
-    // Chỉ bản sao tạm của file 014–016 được dời đi; migration trong repo giữ nguyên
+    // Chỉ bản sao tạm của file từ 014 trở đi được dời đi (so bằng số: 100 trở lên không bắt đầu bằng 0); migration trong repo giữ nguyên
     const held = new Map<string, string>();
-    for (const f of readdirSync(dir).filter((x) => /^0(1[4-9]|[2-9][0-9])_/.test(x))) {
+    for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql') && Number(x.split('_')[0]) >= 14)) {
       renameSync(join(dir, f), join(dir, `${f}.held`));
       held.set(f, `${f}.held`);
     }
