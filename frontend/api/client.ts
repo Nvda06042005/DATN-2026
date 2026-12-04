@@ -56,9 +56,26 @@ export function wakeServer(): void {
   fetch(`${API_BASE_URL}/api/health`, { signal: timeoutSignal(90_000) }).catch(() => undefined);
 }
 
+/** Lệnh đọc đã gọi sẵn (khóa = phiên + địa chỉ), mỗi lệnh dùng một lần trong 10 giây */
+const ahead = new Map<string, { at: number; sent: Promise<unknown> }>();
+/** Gọi sẵn một lệnh đọc mà màn sắp hiện sẽ cần; lần `apiRequest` tới cùng địa chỉ dùng luôn kết quả này thay vì chờ từ đầu (04/12/2026) */
+export function prefetch(path: string, token: string): void {
+  const key = `${token} ${path}`;
+  const old = ahead.get(key);
+  if (!API_BASE_URL || (old && Date.now() - old.at < 10_000)) return;
+  const sent = apiRequest(path, { token });
+  sent.catch(() => undefined);
+  ahead.set(key, { at: Date.now(), sent });
+}
+
 export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   requireBase();
   const method = opts.method ?? (opts.body !== undefined ? 'POST' : 'GET');
+  const ready = method === 'GET' && opts.token ? ahead.get(`${opts.token} ${path}`) : undefined;
+  if (ready) {
+    ahead.delete(`${opts.token} ${path}`);
+    if (Date.now() - ready.at < 10_000) return ready.sent as Promise<T>;
+  } else if (method !== 'GET') ahead.clear(); // vừa ghi dữ liệu: kết quả gọi sẵn có thể đã cũ
   const send = () => fetch(`${API_BASE_URL}${path}`, {
     method,
     headers: {

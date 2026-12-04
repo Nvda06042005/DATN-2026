@@ -465,7 +465,7 @@ export class SagaService {
     const [quests, all, progress, due, lore, maps, fish, streakChest, wardrobe] = await Promise.all([
       this.game.quests(user), this.stages(q), this.progressMap(q, user.id), this.dueByStage(q, user.id), this.loreMap(q, user.id),
       q<Record<string, any>>('SELECT campaign_no, title, short_title, years, enemy, places, summary FROM hk_saga_maps ORDER BY campaign_no'),
-      this.fishMap(q, user.id), this.streakChestState(q, user.id, hud.streak.current), this.wardrobe(q, user),
+      this.fishMap(q, user.id), this.streakChestState(q, user.id, hud.streak.current), this.wardrobe(q, user, true),
     ]);
     const briefs = all.map((s) => this.brief(s, all, progress, due, lore, fish));
     const campaigns = maps.map((m) => {
@@ -679,9 +679,10 @@ export class SagaService {
   }
 
   /** Kho trang phục: khung ảnh đại diện, cờ hiệu (logo), ảnh đại diện nhân vật và danh hiệu */
-  private async wardrobe(q: Q, user: UserRow) {
+  /** `view`: chỉ để xem, không khóa dòng người chơi */
+  private async wardrobe(q: Q, user: UserRow, view = false) {
     const [player, chests, all, progress, owned, awards] = await Promise.all([
-      this.game.fresh(q, user), this.openedChests(q, user.id), this.stages(q), this.progressMap(q, user.id),
+      view ? this.game.peek(q, user) : this.game.fresh(q, user), this.openedChests(q, user.id), this.stages(q), this.progressMap(q, user.id),
       q<{ card_code: string }>('SELECT card_code FROM hk_saga_user_cards WHERE user_id = $1', [user.id]), this.awardsOf(q, user),
     ]);
     const opened = new Set([...chests].map((k) => k.replace(/^hq:chest:/, '')).filter((k) => !k.startsWith('streak')));
@@ -750,7 +751,7 @@ export class SagaService {
   }
 
   async cosmetics(user: UserRow) {
-    return this.db.tx((q) => this.wardrobe(q, user));
+    return this.db.tx((q) => this.wardrobe(q, user, true));
   }
 
   /** Đổi vàng lấy khung ảnh đại diện, cờ hiệu góc ảnh, danh hiệu hoặc ảnh đại diện nhân vật trong Cửa hàng, lưu vào Kho đồ và trang bị ngay */
@@ -826,9 +827,9 @@ export class SagaService {
     return Date.parse(b.xp_boost_until) > this.game.clock.now().getTime() ? 2 : 1;
   }
 
-  private async boostersView(q: Q, user: UserRow) {
+  private async boostersView(q: Q, user: UserRow, view = false) {
     const [p, [hintsRow]] = await Promise.all([
-      this.game.fresh(q, user),
+      view ? this.game.peek(q, user) : this.game.fresh(q, user),
       q<{ n: string }>("SELECT COALESCE(sum(i.qty), 0) AS n FROM hk_inventory i JOIN hk_shop_items s ON s.id = i.item_id WHERE i.user_id = $1 AND s.kind = 'hint'", [user.id]),
     ]);
     const b = this.normalizeBoosters((p.appearance as Record<string, unknown> | null)?.saga_boosters);
@@ -848,7 +849,7 @@ export class SagaService {
   }
 
   async boosters(user: UserRow) {
-    return this.db.tx((q) => this.boostersView(q, user));
+    return this.db.tx((q) => this.boostersView(q, user, true));
   }
 
   async buyBooster(user: UserRow, code: string) {

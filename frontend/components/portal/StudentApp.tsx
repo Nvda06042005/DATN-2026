@@ -23,7 +23,7 @@ import * as authApi from '@/api/authApi';
 import * as game from '@/api/gameApi';
 import * as platform from '@/api/platformApi';
 import * as saga from '@/lib/saga-api';
-import { errorMessage } from '@/api/client';
+import { errorMessage, prefetch } from '@/api/client';
 import type { NavLeaf } from '@/components/admin/AdminWorkspace';
 import { useLoad } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
@@ -143,6 +143,8 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   const goSiteHome = useCallback(() => { router.push('/' as Href); }, [router]);
   const focused = useIsFocused();
   const navigation = useNavigation();
+  // Bảng điều khiển cần thêm nhiệm vụ và giải đấu sau khi có dữ liệu trang đầu: gọi sẵn cùng lúc để không phải chờ nối đuôi
+  useEffect(() => { if (tab === 'bang-dieu-khien') for (const path of ['/api/game/quests', '/api/game/league']) prefetch(path, session.token); }, [session.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const home = useHome(session, focused);
   // lớp của em, tin nhắn và mã lớp điền sẵn (mở từ tin nhắn) – 16/11/2026
   const [classTick, setClassTick] = useState(0);

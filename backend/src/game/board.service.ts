@@ -150,7 +150,7 @@ export class BoardService {
     return this.db.tx(async (q) => {
       await this.settleLeagues(q);
       const now = this.clock.now();
-      const [p, wk, s] = await Promise.all([this.game.fresh(q, user), this.settings.leagueWeek(q, now), this.settings.get()]);
+      const [p, wk, s] = await Promise.all([this.game.peek(q, user), this.settings.leagueWeek(q, now), this.settings.get()]);
       const week = wk.key;
       await this.game.leagueAdd(q, user, 0, now);
       // nhóm của em và những người cùng nhóm trong một câu

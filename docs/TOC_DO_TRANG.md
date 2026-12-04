@@ -19,6 +19,9 @@ Trước đợt này, mỗi truy vấn của học sinh, giáo viên và quản 
   - Lúc khởi động có thử một chuỗi thật. Cơ sở dữ liệu hoặc cổng nối không nhận thì tự gửi lần lượt như cũ (`batching = false`, có cảnh báo trong nhật ký).
 - Kiểm tra phiên đăng nhập là một câu (`sessionUser`).
 - Các màn hay dùng hỏi những phần độc lập cùng lúc.
+- Cấu hình đọc ở mọi lệnh (giới hạn tần suất, cờ tính năng, phân quyền) trả ngay bản đang giữ và đọc lại ở nền (`platform/kept.ts`); nơi sửa gọi `clear()` nên có hiệu lực ngay.
+- Màn chỉ xem dùng `game.peek()` thay cho `game.fresh()`: không khóa dòng người chơi, để các lệnh tải cùng một trang chạy song song. Thao tác có ghi vẫn dùng `fresh()`.
+- Giao diện gọi sẵn lệnh mà màn sắp hiện sẽ cần bằng `prefetch()` (`frontend/api/client.ts`), ví dụ nhiệm vụ và giải đấu ở Bảng điều khiển.
 
 ## Khi viết chức năng mới
 
@@ -41,5 +44,7 @@ Kết quả ngày 03/12/2026, cùng độ trễ 95 ms, trước và sau:
 | Trang đầu giáo viên | 4,1 giây | 1,2 giây |
 | Trang đầu quản trị trường | 12,6 giây | 1,7 giây |
 | Đăng nhập | 1,8 giây | 1,1 giây |
+
+Đợt 04/12/2026, số lượt hỏi nối đuôi của từng lệnh, trước và sau: Cửa hàng 26 → 5, hồ sơ học sinh ở trang giáo viên 18 → 5, thư nhận xét 18 → 3, hồ sơ học tập cho AI 17 → 7, lịch sử câu hỏi 13 → 4, trang lớp của học sinh 12 → 5, chi tiết câu hỏi 11 → 5, Tư liệu và Ôn tập 6 → 2.
 
 Đăng nhập trên bản thật còn thêm thời gian kiểm tra mật khẩu đã mã hóa (máy chủ miễn phí có ít CPU); phiên giữ 30 ngày nên hiếm khi gặp.

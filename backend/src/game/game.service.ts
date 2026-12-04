@@ -46,6 +46,21 @@ export class GameService {
   /** Người chơi đã cập nhật chuỗi ngày (bù các ngày đã qua) và tim (hồi theo thời gian); khóa dòng để thao tác tiếp theo an toàn */
   async fresh(q: Q, user: UserRow): Promise<PlayerRow> {
     const [p, s, max] = await Promise.all([this.ensurePlayer(q, user), this.settings.get(), this.heartsMax(q, user.id)]);
+    const patch = this.overdue(p, s, max);
+    const keys = Object.keys(patch) as Array<keyof PlayerRow>;
+    if (!keys.length) return p;
+    await q(`UPDATE hk_players SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now() WHERE user_id = $1`, [user.id, ...keys.map((k) => patch[k])]);
+    return { ...p, ...patch };
+  }
+
+  /** Như fresh() nhưng cho màn chỉ xem: không khóa dòng khi không có gì đến hạn cập nhật, để các lệnh tải cùng một trang chạy song song (04/12/2026) */
+  async peek(q: Q, user: UserRow): Promise<PlayerRow> {
+    const [[p], s, max] = await Promise.all([q<PlayerRow>('SELECT * FROM hk_players WHERE user_id = $1', [user.id]), this.settings.get(), this.heartsMax(q, user.id)]);
+    return p && !Object.keys(this.overdue(p, s, max)).length ? p : this.fresh(q, user);
+  }
+
+  /** Những cột đến hạn phải cập nhật: chuỗi ngày và tim */
+  private overdue(p: PlayerRow, s: GameSettings, max: number): Partial<PlayerRow> {
     const now = this.clock.now();
     const today = dayKey(now);
     const patch: Partial<PlayerRow> = {};
@@ -69,11 +84,7 @@ export class GameService {
     } else if (Math.abs(now.getTime() - at) > 60_000) at = now.getTime(); // tim đang đầy: mốc hồi chỉ cần đúng tới phút, đỡ một lần ghi ở mỗi lệnh
     if (hearts !== p.hearts) patch.hearts = hearts;
     if (at !== new Date(p.hearts_at).getTime()) patch.hearts_at = new Date(at);
-
-    const keys = Object.keys(patch) as Array<keyof PlayerRow>;
-    if (!keys.length) return p;
-    await q(`UPDATE hk_players SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now() WHERE user_id = $1`, [user.id, ...keys.map((k) => patch[k])]);
-    return { ...p, ...patch };
+    return patch;
   }
 
   /** Lớp của học sinh có tắt cơ chế tim không (giáo viên cấu hình, HK.HS.047): chỉ cần một lớp tắt là tắt */
@@ -207,8 +218,8 @@ export class GameService {
   apMax(level: number): number { return 3 + Math.floor((level - 1) / 2); }
 
   /** Hồi đầy điểm hành động khi sang ngày mới (giờ Việt Nam) */
-  async refreshAp(q: Q, user: UserRow): Promise<PlayerRow> {
-    const p = await this.fresh(q, user);
+  async refreshAp(q: Q, user: UserRow, view = false): Promise<PlayerRow> {
+    const p = await (view ? this.peek(q, user) : this.fresh(q, user));
     const today = dayKey(this.clock.now());
     if (p.ap_day === today) return p;
     const ap = this.apMax(p.level);
@@ -397,8 +408,7 @@ export class GameService {
       };
     }
     return this.db.tx(async (q) => {
-      await this.fresh(q, user);
-      await this.ensureQuests(q, user);
+      await Promise.all([this.peek(q, user), this.ensureQuests(q, user)]);
       const now = this.clock.now();
       const today = dayKey(now);
       const week = questWeekKey(now);
@@ -589,7 +599,7 @@ export class GameService {
   async shop(user: UserRow) {
     return this.db.tx(async (q) => {
       const [p, items, stock] = await Promise.all([
-        this.fresh(q, user), q<ItemRow>('SELECT * FROM hk_shop_items WHERE is_active ORDER BY kind, sort_order, id'), q<{ item_id: number; qty: number }>('SELECT item_id, qty FROM hk_inventory WHERE user_id = $1', [user.id]),
+        this.peek(q, user), q<ItemRow>('SELECT * FROM hk_shop_items WHERE is_active ORDER BY kind, sort_order, id'), q<{ item_id: number; qty: number }>('SELECT item_id, qty FROM hk_inventory WHERE user_id = $1', [user.id]),
       ]);
       const inv = new Map(stock.map((r) => [r.item_id, r.qty]));
       const appearance = await this.appearance(q, p);
@@ -697,7 +707,7 @@ export class GameService {
       };
     }
     return this.db.tx(async (q) => {
-      const p = await this.refreshAp(q, user);
+      const p = await this.refreshAp(q, user, true);
       const now = this.clock.now();
       const today = dayKey(now);
       const count = async (sql: string): Promise<number> => Number((await q<{ n: string }>(sql, [user.id]))[0].n);
