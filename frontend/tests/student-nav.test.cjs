@@ -413,6 +413,36 @@ test('Bước 4 Vào trận đánh (05/12/2026): 12 trận đánh ngay trên tra
   assert.doesNotMatch(screen, /localStorage|awardXp|addGold/);
 });
 
+test('05/12/2026: Thách đấu có ô "Thi cùng lớp" – nhập mã PIN thầy cô chiếu để vào phòng thi đấu trực tiếp; phòng chờ, câu hỏi (nút hình – màu khi thầy cô ẩn câu hỏi), kết quả từng câu, bục vinh quang, xem lại', () => {
+  const live = read('components', 'portal', 'SagaLive.tsx');
+  const extras = read('components', 'portal', 'SagaExtras.tsx');
+  const app = read('components', 'portal', 'StudentApp.tsx');
+  const host = read('components', 'admin', 'LiveHost.tsx');
+  assert.match(extras, /<LiveJoin session=\{session\} pin=\{pin\}/);
+  assert.match(extras, /<LiveRoom session=\{session\} roomId=\{live\.room\}/);
+  assert.match(extras, /<LiveReviewScreen session=\{session\} roomId=\{live\.review\}/);
+  // máy chủ giữ giờ và chấm điểm: giao diện chỉ dùng API và kênh thời gian thực sẵn có của phòng thi
+  for (const call of ['live.lookupPin(', 'live.joinRoom(', 'live.requestEntry(', 'live.openRooms', 'live.myMatches', 'live.myReview(', 'useLiveRoom(session.token, roomId, session.expired)', 'useRemaining(q, skew)', 'liveDeviceId()']) {
+    assert.ok(live.includes(call), call);
+  }
+  // thầy cô ẩn câu hỏi trên máy học sinh thì chỉ còn nút hình – màu; câu điền / sắp xếp / bản đồ dùng phần nhập đáp án chung
+  assert.match(live, /qv\.hidden \?/);
+  assert.match(live, /<LiveShapeButton /);
+  assert.match(live, /<QuestionInput q=\{pq\}/);
+  // rời tab khi đang trả lời thì báo thầy cô
+  assert.match(live, /visibilitychange/);
+  for (const id of ['live-join', 'live-pin-input', 'live-found', 'live-request', 'live-waiting', 'live-lobby', 'live-question', 'live-sent', 'live-result', 'live-final', 'live-review', 'live-kicked']) {
+    assert.ok(live.includes(`testID="${id}"`), id);
+  }
+  // đường dẫn ?pin= mở Thách đấu và điền sẵn mã; mã chỉ dùng một lần, xóa sau khi tra phòng xong
+  assert.match(app, /let pendingPin:/);
+  assert.match(app, /pin=\{livePin\} onPinUsed=\{\(\) => setLivePin\(null\)\}/);
+  assert.match(live, /look\(pin\)\.finally\(\(\) => onPinUsed\?\.\(\)\)/);
+  // màn chiếu của giáo viên chỉ đúng mục mới
+  assert.match(host, /mục “Thách đấu”, nhập mã PIN/);
+  assert.doesNotMatch(live, /awardXp|addGold/);
+});
+
 test('Bộ 154 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ bộ 120 ảnh & 8 vũ khí) + Trang phục khoác trực tiếp lên nhân vật + Chọn vũ khí Xuất trận', () => {
   const media = read('components', 'portal', 'StudentPackMedia.ts');
   const look = read('components', 'portal', 'SagaLook.tsx');

@@ -57,7 +57,7 @@ const Lobby: React.FC<{ view: LiveView; onKick: (id: number, name: string) => vo
     <View style={{ gap: 16 }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
         <Card style={{ flexGrow: 2, flexBasis: 360, alignItems: 'center', gap: 8, paddingVertical: 24 }}>
-          <Txt size={16} color={c.muc2}>Vào trang học sinh → mục “Thi đấu”, nhập mã PIN</Txt>
+          <Txt size={16} color={c.muc2}>Vào trang học sinh → mục “Thách đấu”, nhập mã PIN</Txt>
           <Txt f="displayHeavy" size={88} selectable testID="live-pin-display" accessibilityLabel={`Mã PIN ${view.room.pin.split('').join(' ')}`} style={{ letterSpacing: 14 }}>{view.room.pin}</Txt>
           {view.room.locked ? <Chip text="Phòng đã khóa – chỉ người đã vào hoặc được duyệt mới vào được" bg={c.vangNhat} fg={c.vangChu} icon={Lock} /> : null}
         </Card>

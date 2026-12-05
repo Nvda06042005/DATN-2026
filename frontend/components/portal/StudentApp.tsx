@@ -78,6 +78,8 @@ const HOME_CACHE = new Map<string, SagaHome>();
 let pendingReward: { token: string; stageId: number; completion: Completion } | null = null;
 /** Mã lớp mở từ tin nhắn: chuyển mục tạo màn mới nên giữ ngoài thành phần, như `pendingReward` (16/11/2026) */
 let pendingJoin: { token: string; classId: number; code: string } | null = null;
+/** Mã PIN phòng thi mở từ đường dẫn (?pin=): chuyển sang Thách đấu tạo màn mới nên giữ ngoài thành phần như `pendingJoin` (05/12/2026) */
+let pendingPin: { token: string; pin: string } | null = null;
 /**
  * Lớp em đã chọn ở danh sách lớp (bước đầu của Chiến dịch, đợt 5): nhớ trong bộ nhớ và sessionStorage của thẻ trình duyệt (chỉ mã người dùng và mã lớp,
  * không có token) để chuyển mục hay tải lại trang vẫn ở ba phần; đăng nhập lại thì bắt đầu từ danh sách lớp.
@@ -124,15 +126,20 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   const toast = useToast();
   const router = useRouter();
   const pathname = usePathname();
-  const params = useLocalSearchParams<{ tab?: string | string[]; c?: string | string[]; s?: string | string[]; v?: string | string[] }>();
+  const params = useLocalSearchParams<{ tab?: string | string[]; c?: string | string[]; s?: string | string[]; v?: string | string[]; pin?: string | string[] }>();
   const [tab, setTab] = usePortalTab<SagaTab>('bang-dieu-khien', TABS);
+  // mã PIN phòng thi trên đường dẫn (?pin=, đường dẫn thầy cô gửi): mở Thách đấu, điền sẵn mã rồi bỏ mã khỏi đường dẫn (05/12/2026)
+  const [livePin, setLivePinState] = useState<string | null>(() => (pendingPin && pendingPin.token === session.token ? pendingPin.pin : null));
+  const setLivePin = useCallback((pin: string | null) => { pendingPin = pin ? { token: session.token, pin } : null; setLivePinState(pin); }, [session.token]);
   useEffect(() => {
-    const to = OLD_TABS[one(params.tab) ?? ''];
-    if (to) {
-      const keep = Object.fromEntries(Object.entries(params as Record<string, unknown>).filter(([k, val]) => k !== 'school' && k !== 'tab' && val !== undefined));
-      router.replace({ pathname, params: { ...keep, tab: to } } as Href);
+    const pin = one(params.pin);
+    const to = pin ? (/^[0-9]{6}$/.test(pin) ? 'thach-dau' : (one(params.tab) as SagaTab | undefined)) : OLD_TABS[one(params.tab) ?? ''];
+    if (pin || to) {
+      if (pin && /^[0-9]{6}$/.test(pin)) setLivePin(pin);
+      const keep = Object.fromEntries(Object.entries(params as Record<string, unknown>).filter(([k, val]) => k !== 'school' && k !== 'tab' && k !== 'pin' && val !== undefined));
+      router.replace({ pathname, params: { ...keep, ...(to ? { tab: to } : {}) } } as Href);
     }
-  }, [params, pathname, router]);
+  }, [params, pathname, router, setLivePin]);
   // nút Trang chủ / logo ở thanh đầu: trang chủ chung của website
   const goSiteHome = useCallback(() => { router.push('/' as Href); }, [router]);
   const focused = useIsFocused();
@@ -253,7 +260,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
     )
     : route.tab === 'tro-giup' ? <HelpPage session={session} />
     : joinFirst || route.tab === 'lop-hoc' ? catalog
-    : route.tab === 'thach-dau' ? <DuelScreen session={session} nav={nav} />
+    : route.tab === 'thach-dau' ? <DuelScreen session={session} nav={nav} pin={livePin} onPinUsed={() => setLivePin(null)} />
     : route.tab === 'cua-hang' ? <ShopScreen session={session} nav={nav} />
     : route.tab === 'tin-nhan' ? <StudentInbox session={session} onRead={() => setInboxTick((n) => n + 1)} onJoinCode={(classId, code) => { setPrefill({ classId, code }); enter(null); pick('lop-hoc'); }} />
     : route.tab === 'chien-dich'

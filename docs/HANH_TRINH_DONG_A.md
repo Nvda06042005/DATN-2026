@@ -284,3 +284,10 @@ Người dùng gửi 19 ảnh và yêu cầu chín việc. Ý chung: chữ ngắ
 - Nhân vật và tướng đi cùng chỉ tự đánh khi em đang chơi (đi, chạm hoặc bấm nút trong 3 giây gần nhất), nên đứng yên không thắng được trận nào. Chọn sai kế tối đa 2 sao.
 - Bảng chọn trận: 5 thẻ một hàng trên máy tính, 2 thẻ trên điện thoại.
 - Kiểm thử `frontend/tests/battle-engine.test.cjs`: "học sinh máy" chơi cả 12 trận theo bốn kiểu (đúng / sai kế, nhanh / chậm, có / không dùng kỹ năng) đều thắng; đứng yên thì không thắng.
+
+**Thi cùng lớp** (05/12/2026, người dùng: "làm tiếp phần thách đấu và làm mã PIN do thầy cô tổ chức"; `components/portal/SagaLive.tsx`):
+
+- Đầu trang Thách đấu có ô "Thi cùng lớp": em nhập mã PIN 6 số thầy cô chiếu trên bảng, xem tên phòng, chọn hình (và biệt danh nếu thầy cô cho đổi) rồi vào phòng chờ. Phòng đã khóa thì bấm "Xin vào phòng" và chờ thầy cô duyệt (trang tự hỏi lại mỗi 5 giây).
+- Trong trận: đồng hồ theo giờ máy chủ, đáp án có hình khối và chữ cái giống màn chiếu (thứ tự có thể xáo theo từng máy). Thầy cô ẩn câu hỏi trên máy học sinh (mặc định) thì em chỉ thấy nút hình – màu. Câu chọn một đáp án bấm là gửi; câu nhiều đáp án, điền, sắp xếp, bản đồ thì bấm Gửi. Sau mỗi câu: đúng / sai, điểm, đáp án, hạng; cuối trận: bục vinh quang, hạng của em, điểm thưởng; xem lại từng câu.
+- Rời tab khi đang trả lời thì thầy cô thấy cảnh báo (nếu phòng bật). Em rời trang giữa trận thì bấm "Vào lại". Đường dẫn có `?pin=` mở thẳng Thách đấu với mã đã điền (mã chỉ dùng một lần).
+- Máy chủ là phần thi đấu trực tiếp có sẵn (`/api/live`, kênh `/api/live/ws`, `hooks/use-live-room.ts`): giữ giờ, chấm điểm, trao thưởng; không có migration mới. Màn chiếu của giáo viên ghi "mục “Thách đấu”, nhập mã PIN".

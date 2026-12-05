@@ -2,6 +2,7 @@
  * Hành trình Đông A – hai mục ngoài bản đồ:
  *   - "Thách đấu" (04/12/2026, thay Câu hỏi ôn tập, Tư liệu và Kỳ thi): hai bạn cùng lớp trả lời cùng một bộ câu, ai nhiều điểm hơn thì thắng; không có bạn nào rảnh thì
  *     đấu với Rồng Con. Bài kiểm tra thầy cô tổ chức nằm cuối trang này. Máy chủ chọn câu, giữ giờ, chấm điểm và trao thưởng.
+ *     Đầu trang có ô "Thi cùng lớp" (05/12/2026): nhập mã PIN thầy cô chiếu để vào phòng thi đấu trực tiếp (SagaLive.tsx).
  *   - "Bộ thẻ": thẻ nhân vật đã mở và huy chương (bảng xếp hạng tuần đã chuyển sang Nhiệm vụ).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -13,6 +14,7 @@ import { StudentExams } from '@/components/admin/LibraryExams';
 import type { Session } from '@/components/auth';
 import { BlockTitle, LoadState, Medal, Portrait, RARITY, SagaHeader, SagaPage, SourceLine, StarRow, num, useLoad, type SagaNav } from '@/components/portal/SagaKit';
 import { TimedQuestion, useShowFeedback, useTimedRun } from '@/components/portal/SagaLearn';
+import { LiveJoin, LiveReviewScreen, LiveRoom } from '@/components/portal/SagaLive';
 import { FramedAvatar } from '@/components/portal/SagaLook';
 import { BlockCard, GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
@@ -81,14 +83,18 @@ const DuelFight: React.FC<{ session: Session; nav: SagaNav; start: DuelStart; on
 };
 
 const ROOM = 11;
-export const DuelScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ session, nav }) => {
+export const DuelScreen: React.FC<{ session: Session; nav: SagaNav; pin?: string | null; onPinUsed?: () => void }> = ({ session, nav, pin, onPinUsed }) => {
   const { c } = useTheme();
   const [round, setRound] = useState(0);
   const [fight, setFight] = useState<DuelStart | null>(null);
   const [exam, setExam] = useState(false);
   const [all, setAll] = useState(false);
+  // "Thi cùng lớp": phòng thi đấu thầy cô tổ chức (vào bằng mã PIN) hoặc xem lại một trận đã thi
+  const [live, setLive] = useState<{ room: number } | { review: number } | null>(null);
   const data = useLoad<DuelsView>(session, saga.duels, [round]);
   if (fight) return <DuelFight session={session} nav={nav} start={fight} onExit={() => { setFight(null); setRound((n) => n + 1); nav.refresh(); }} />;
+  if (live && 'room' in live) return <LiveRoom session={session} roomId={live.room} onExit={() => { setLive(null); nav.refresh(); }} onReview={(id) => setLive({ review: id })} />;
+  if (live) return <LiveReviewScreen session={session} roomId={live.review} onBack={() => setLive(null)} />;
   const d = data.data;
   const ready = d?.mates.filter((m) => m.ready) ?? [];
   const later = (d?.mates.length ?? 0) - ready.length;
@@ -105,11 +111,12 @@ export const DuelScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
   );
   return (
     <SagaPage testID="saga-duels">
-      {exam ? null : !d ? <LoadState loading={data.loading} error={data.error} onRetry={data.reload} /> : (
+      {exam ? null : (
         <>
-          <SagaHeader title="Thách đấu" subtitle={`Trả lời ${d.size} câu, ai nhiều điểm hơn thì thắng.`}
-            actions={d.learned ? <Chip text={d.rewards_left ? `Hôm nay còn ${d.rewards_left} ván có thưởng` : 'Hôm nay em nhận đủ thưởng rồi'} icon={Sparkles} bg="#fef3c7" fg="#92400e" /> : undefined} />
-          {!d.learned ? (
+          <SagaHeader title="Thách đấu" subtitle={d ? `Trả lời ${d.size} câu, ai nhiều điểm hơn thì thắng.` : undefined}
+            actions={d?.learned ? <Chip text={d.rewards_left ? `Hôm nay còn ${d.rewards_left} ván có thưởng` : 'Hôm nay em nhận đủ thưởng rồi'} icon={Sparkles} bg="#fef3c7" fg="#92400e" /> : undefined} />
+          <LiveJoin session={session} pin={pin} onPinUsed={onPinUsed} onEnter={(id) => setLive({ room: id })} onReview={(id) => setLive({ review: id })} />
+          {!d ? <LoadState loading={data.loading} error={data.error} onRetry={data.reload} /> : !d.learned ? (
             <EmptyState title="Học chặng đầu tiên rồi hãy thách đấu nhé!" action={<GameButton title="Vào học" icon={Play} onPress={() => nav.go('chien-dich')} testID="duel-learn" />} />
           ) : (
             <>
