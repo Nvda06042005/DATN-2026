@@ -358,44 +358,56 @@ test('Hồ sơ của em, Danh hiệu, Logo cờ hiệu và Huy hiệu tương th
   assert.doesNotMatch(code(profile), /Khối 6|Khối 7|Khối 8|Khối 9|ThemeScreen|duolingo|VL[- ]?LEGEND/i);
 });
 
-test('Bước 4 Xuất trận: Game 2D Top-Down toàn màn hình 60fps, 12 chương chiến dịch từ PDF Tập 5, Visual Novel, Lựa chọn Chiến thuật, Sổ Tay Sử Việt và quân hàm Thượng Quốc Công', () => {
+test('Bước 4 Vào trận đánh (05/12/2026): 12 trận đánh ngay trên tranh vẽ, lời thoại ngắn dễ hiểu, chọn kế, câu hỏi sau trận Bạch Đằng, sổ tay và đồng bộ máy chủ', () => {
   const play = read('components', 'portal', 'SagaPlay.tsx');
   const screen = read('components', 'portal', 'TopDownGameScreen.tsx');
   const canvasWeb = read('components', 'portal', 'TopDownCanvas.web.tsx');
   const chapters = read('lib', 'topdown-chapters.ts');
+  const engine = read('lib', 'battle-engine.ts');
+  const scenes = read('lib', 'battle-scenes.ts');
+  const media = read('components', 'portal', 'BattleMedia.ts');
   const home = read('components', 'portal', 'SagaHome.tsx');
 
   assert.match(play, /<TopDownGameScreen/);
   assert.match(home, /chapterForStageCode\(d\.code, campaignNo\)/);
-  // Đủ 12 chương & 12 trang Sổ Tay Sử Việt, 3 tư duy quân sự, quân hàm lên Thượng Quốc Công
-  for (let i = 1; i <= 12; i++) assert.ok(chapters.includes(`id: ${i},`), `Chương ${i}`);
-  for (const hero of [
-    'Minh Vũ', 'Vua Trần Thái Tông', 'Lê Tần', 'Thái sư Trần Thủ Độ', 'Trần Quốc Toản',
-    'Trần Bình Trọng', 'Trần Nhật Duật', 'Trần Quang Khải', 'Phạm Ngũ Lão',
-    'Trần Khánh Dư', 'Yết Kiêu', 'Hưng Đạo Đại Vương', 'Phá cường địch, báo hoàng ân',
-  ]) assert.ok(chapters.includes(hero), hero);
-  for (const doctrine of ['Lấy nhu chế cương', 'Vườn không nhà trống', 'Khoan thư sức dân', 'Đại vương Thượng Quốc Công']) {
-    assert.ok(chapters.includes(doctrine), doctrine);
-  }
-  for (const field of ['Bình Lệ Nguyên', 'Cầu Phù Lỗ', 'Đông Bộ Đầu', 'Đà Mạc', 'Hàm Tử', 'Chương Dương', 'Vân Đồn', 'Sông Bạch Đằng']) {
+  // 12 trận, mỗi trận một trang sổ tay; tên người nói lấy từ SPEAKERS
+  for (let i = 1; i <= 12; i++) assert.ok(chapters.includes(`id: ${i},`), `Trận ${i}`);
+  for (const who of [
+    'Minh Vũ', 'Vua Trần Thái Tông', 'Lê Tần', 'Trần Thủ Độ', 'Trần Quốc Toản', 'Trần Bình Trọng',
+    'Trần Nhật Duật', 'Trần Quang Khải', 'Phạm Ngũ Lão', 'Trần Khánh Dư', 'Yết Kiêu', 'Trần Hưng Đạo',
+  ]) assert.ok(chapters.includes(`'${who}'`), who);
+  for (const field of ['Bình Lệ Nguyên', 'Phù Lỗ', 'Đông Bộ Đầu', 'Đà Mạc', 'Hàm Tử', 'Chương Dương', 'Vân Đồn', 'Bạch Đằng']) {
     assert.ok(chapters.includes(field), field);
   }
-  // Engine 2D 60fps: WASD / Arrow + Space + pointerdown chạm mặt đất + mũi tên vàng + nút kỹ năng lớn + 5 chế độ chơi (bàn kế sách, thanh dã, thủy đặc công, Bạch Đằng 4 giai đoạn có sai-phạt) + hậu sự Ô Mã Nhi
+  for (const fact of ['Phá cường địch, báo hoàng ân', 'Vườn không nhà trống', 'Khoan thư sức dân', 'Phàn Tiếp', 'Chiêu Lăng', 'đục thuyền']) {
+    assert.ok(chapters.includes(fact), fact);
+  }
+  // chữ cho học sinh THCS: không dùng tước hiệu khó hiểu
+  assert.doesNotMatch(chapters, /Thượng Quốc Công/);
+  for (const mode of ['council-plan', 'thanh-da', 'stealth-sabotage', 'bach-dang-master', 'combat-push']) {
+    assert.ok(chapters.includes(`'${mode}'`), mode);
+  }
+  assert.match(chapters, /epilogue: \{/);
+  // tranh vẽ là chiến trường (người dùng gửi ảnh 7–12); luật chơi ở lib/battle-engine.ts, kiểm thử riêng ở battle-engine.test.cjs
+  for (const art of ['binh-le-nguyen', 'phu-lo', 'dong-bo-dau', 'binh-than', 'da-mac', 'ham-tu', 'van-kiep', 'van-don', 'quan-cang', 'noi-bang', 'bach-dang']) {
+    assert.ok(media.includes(`'${art}': require('@/assets/battle/${art}.webp')`), art);
+    assert.ok(exists('assets', 'battle', `${art}.webp`), `Thiếu tranh ${art}`);
+  }
+  assert.match(scenes, /export const BATTLE_SCENES/);
+  assert.match(engine, /export function createBattle/);
+  assert.match(canvasWeb, /createBattle\(chapter/);
+  // vẽ 60 khung hình mỗi giây; phím mũi tên / WASD, Space, J và chạm vào tranh; nút đánh, nút kỹ năng lớn
   assert.match(canvasWeb, /requestAnimationFrame/);
   assert.match(canvasWeb, /pointerdown/);
   assert.match(canvasWeb, /arrowup/);
   assert.match(canvasWeb, /topdown-skill-btn/);
-  assert.match(canvasWeb, /BÃI CẠN NGÃ BA SÔNG CHANH/);
-  assert.match(canvasWeb, /CỬA LẠCH BÈ LỬA/);
-  for (const mode of ['council-plan', 'thanh-da', 'stealth-sabotage', 'bach-dang-master', 'combat-push']) {
-    assert.ok(chapters.includes(`'${mode}'`), mode);
-  }
-  assert.ok(chapters.includes('epilogueDecision'), 'Hậu sự giam giữ & xử lý Ô Mã Nhi');
-  assert.ok(chapters.includes('Phàn Tiếp') && chapters.includes('Chiêu Lăng') && chapters.includes('đục thủng đáy thuyền'));
-  // Giao diện Visual Novel, Lựa chọn Chiến thuật, Hậu sự Ô Mã Nhi, Bản Đồ 12 chương, Sổ Tay Sử Việt và đồng bộ máy chủ
+  assert.match(canvasWeb, /topdown-attack-btn/);
+  assert.match(canvasWeb, /Bè lửa của ta/);
+  // Lời thoại, chọn kế, câu hỏi sau trận, bảng chọn 12 trận, sổ tay và đồng bộ máy chủ
   for (const id of ['topdown-game-screen', 'topdown-tactic-modal', 'topdown-epilogue-modal', 'topdown-campaign-map', 'topdown-handbook-modal', 'topdown-rank-pill']) {
     assert.ok(screen.includes(id), id);
   }
+  assert.match(screen, /SPEAKERS\[say\.who\]/);
   assert.match(screen, /saga\.topDownProgress\(session\.token\)/);
   assert.match(screen, /saga\.completeTopDown\(session\.token/);
   assert.doesNotMatch(screen, /localStorage|awardXp|addGold/);
@@ -457,7 +469,8 @@ test('Bộ 154 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   assert.match(tdScreen, /testID="battle-weapon-picker"/);
   assert.match(tdScreen, /testID="topdown-weapon-btn"/);
   assert.match(tdScreen, /weaponCode=\{weaponCode\}/);
-  assert.match(tdCanvas, /const BATTLE_WEAPONS/);
+  assert.match(read('lib', 'battle-engine.ts'), /export const BATTLE_WEAPONS/);
+  assert.match(tdCanvas, /weapon: live\.current\.weaponCode/);
   for (const id of ['quests-list', 'quests-month', 'week-board', 'quests-streak', 'gift-claim', 'quests-daily-goal']) assert.ok(shop.includes(`testID="${id}"`), id);
   assert.match(shop, /testID="shop-all-avatars"/);
   assert.doesNotMatch(shop, /mẫu\)|mẫu có sẵn/);

@@ -103,7 +103,7 @@ export class SagaController {
   @Post('duels') @Roles('student') @HttpCode(200) startDuel(@CurrentUser() user: UserRow, @Body() body: DuelDto) { return this.saga.startDuel(user, body); }
 
   @Get('cards') @Roles('student') cards(@CurrentUser() user: UserRow) { return this.saga.cards(user); }
-  /** Tiến trình 12 chương Chiến dịch 2D Top-Down, Sổ Tay Sử Việt và quân hàm (thăng tới Đại vương Thượng Quốc Công) */
+  /** Tiến trình 12 trận của bước Vào trận đánh, sổ tay lịch sử và cấp (Lính mới → Đại tướng toàn thắng) */
   @Get('topdown') @Roles('student') topDown(@CurrentUser() user: UserRow) { return this.saga.topDownProgress(user); }
   @Post('topdown/complete') @Roles('student') @HttpCode(200)
   completeTopDown(@CurrentUser() user: UserRow, @Body() body: TopDownCompleteDto) { return this.saga.completeTopDown(user, body); }

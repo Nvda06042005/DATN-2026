@@ -1681,14 +1681,14 @@ export class SagaService {
 
   // ------------------------------------------------------------------ chiến dịch 2D Top-Down (12 chương & Sổ Tay Sử Việt)
   private static readonly TOPDOWN_RANKS: Array<{ level: number; min: number; name: string }> = [
-    { level: 0, min: 0, name: 'Tiểu tốt Đông A' },
-    { level: 1, min: 1, name: 'Đội trưởng Thánh Dực' },
-    { level: 2, min: 3, name: 'Hiệu úy Tiên phong' },
-    { level: 3, min: 5, name: 'Đô úy Thủy bộ' },
-    { level: 4, min: 7, name: 'Phó Đô tướng quân' },
-    { level: 5, min: 9, name: 'Thượng tướng Thái sư' },
-    { level: 6, min: 11, name: 'Quốc công Tiết chế' },
-    { level: 7, min: 12, name: 'Đại vương Thượng Quốc Công' },
+    { level: 0, min: 0, name: 'Lính mới' },
+    { level: 1, min: 1, name: 'Lính giỏi' },
+    { level: 2, min: 3, name: 'Đội trưởng' },
+    { level: 3, min: 5, name: 'Đội trưởng giỏi' },
+    { level: 4, min: 7, name: 'Tướng trẻ' },
+    { level: 5, min: 9, name: 'Tướng giỏi' },
+    { level: 6, min: 11, name: 'Đại tướng' },
+    { level: 7, min: 12, name: 'Đại tướng toàn thắng' },
   ];
 
   private normalizeTopDown(raw: unknown) {

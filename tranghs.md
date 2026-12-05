@@ -2,6 +2,8 @@
 
 > **Tệp tài liệu sống (`tranghs.md`)** ghi nhận chi tiết từng giai đoạn triển khai nâng cấp **Bước 4: Xuất trận** trên trang học sinh **Hào Khí Đông A** thành **Không gian Game 2D Top-Down toàn màn hình (60fps)** kèm **Cốt truyện Visual Novel**, **Lựa chọn Chiến thuật**, **12 Chương Chiến Dịch**, **Bản Đồ Chiến Dịch**, **12 trang Sổ Tay Sử Việt** và **Hệ thống Quân hàm thăng cấp lên Thượng Quốc Công**.
 
+> **Cập nhật 05/12/2026** (người dùng: "Xuất trận … 2D quá xấu", gửi tranh; đổi tên cho học sinh THCS dễ hiểu): bước này nay tên **Vào trận đánh**. 12 trận chơi ngay trên tranh vẽ (`lib/battle-scenes.ts`, `lib/battle-engine.ts`, `components/portal/BattleMedia.ts`); lời thoại, chọn kế và sổ tay viết lại ngắn, `lib/topdown-chapters.ts` đổi cấu trúc (`SPEAKERS`, `intro`, `outro`, `tactic`, `tasks`, `epilogue`). Cấp trận đánh đổi thành Lính mới → Lính giỏi → Đội trưởng → Đội trưởng giỏi → Tướng trẻ → Tướng giỏi → Đại tướng → Đại tướng toàn thắng. Bãi "Mạn Trò" ghi đúng là **Đà Mạc**. Các mục 2–4 dưới đây là thiết kế cũ, giữ lại để tra cứu; bản hiện tại xem `docs/HANH_TRINH_DONG_A.md` mục 16.
+
 ---
 
 ## 1. Nguồn tư liệu lịch sử gốc (đã trích xuất từ tệp nén RAR)

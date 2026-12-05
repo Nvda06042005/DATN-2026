@@ -1,0 +1,903 @@
+/**
+ * Luật chơi của bước "Vào trận đánh": chỉ tính toán, không vẽ, nên kiểm thử chơi thử được cả 12 trận.
+ * Năm kiểu trận: đánh giặc, dọn kho – phá cầu, đi bàn kế, lặn đục thuyền và trận Bạch Đằng ba bước.
+ */
+import {
+  BACH_DANG_CREEKS, BACH_DANG_SHOAL, BACH_DANG_STAKES, BATTLE_H, BATTLE_SCENES, BATTLE_W, NOI_BANG_ROAD, PHU_LO_SPANS, QUAN_CANG_PATROLS, QUAN_CANG_SHIPS,
+  type BattleScene, type Shape, type Spot,
+} from '@/lib/battle-scenes';
+import type { EnemyArchetype, TopDownChapter } from '@/lib/topdown-chapters';
+
+export interface BattleOutcome {
+  won: boolean;
+  stars: number;
+  score: number;
+  defeated: number;
+  hpPercent: number;
+  elapsedSec: number;
+  mistakes?: string[];
+  failReason?: string;
+}
+
+/** Khung trận đánh (bản web và bản điện thoại dùng chung) */
+export interface BattleCanvasProps {
+  chapter: TopDownChapter;
+  tacticBuff: boolean;
+  paused: boolean;
+  weaponCode?: string | null;
+  onFinish: (result: BattleOutcome) => void;
+  onHudTick?: (hud: { hp: number; maxHp: number; count: number; target: number }) => void;
+}
+
+export interface WeaponSpec {
+  code: string;
+  name: string;
+  dmgMul: number;
+  cd: number;
+  reach: number;
+  slashColor: string;
+  stunSec?: number;
+  wideArc?: boolean;
+  ranged?: { count: number; spread: number; speed: number; color: string; radius: number; life: number; fire?: boolean };
+}
+
+export const BATTLE_WEAPONS: Record<string, WeaponSpec> = {
+  'gay-tre': { code: 'gay-tre', name: 'Gậy tre', dmgMul: 1.0, cd: 0.36, reach: 112, slashColor: '#fde047' },
+  'kiem-sat': { code: 'kiem-sat', name: 'Kiếm sắt', dmgMul: 1.15, cd: 0.30, reach: 118, slashColor: '#e2e8f0' },
+  'truong-thuong': { code: 'truong-thuong', name: 'Trường thương Đông A', dmgMul: 1.18, cd: 0.34, reach: 158, slashColor: '#fbbf24' },
+  'dai-dao': { code: 'dai-dao', name: 'Đại đao Sát Thát', dmgMul: 1.38, cd: 0.44, reach: 140, slashColor: '#ef4444', wideArc: true },
+  'song-chuy': { code: 'song-chuy', name: 'Song chùy đồng cổ', dmgMul: 1.28, cd: 0.42, reach: 118, slashColor: '#f59e0b', stunSec: 0.95 },
+  'cung-no': {
+    code: 'cung-no', name: 'Cung nỏ', dmgMul: 1.06, cd: 0.34, reach: 116, slashColor: '#fde68a',
+    ranged: { count: 1, spread: 0, speed: 520, color: '#fef08a', radius: 6, life: 0.95 },
+  },
+  'hoa-tien': {
+    code: 'hoa-tien', name: 'Hỏa tiễn Thần cơ', dmgMul: 0.86, cd: 0.48, reach: 116, slashColor: '#fb923c',
+    ranged: { count: 3, spread: 0.16, speed: 465, color: '#f97316', radius: 7, life: 0.95, fire: true },
+  },
+  'long-tuyen-kiem': {
+    code: 'long-tuyen-kiem', name: 'Bảo kiếm Long Tuyền', dmgMul: 1.32, cd: 0.28, reach: 136, slashColor: '#fde047',
+    ranged: { count: 1, spread: 0, speed: 540, color: '#facc15', radius: 8, life: 0.65 },
+  },
+};
+export const weaponOf = (code?: string | null): WeaponSpec => BATTLE_WEAPONS[code ?? 'gay-tre'] ?? BATTLE_WEAPONS['gay-tre'];
+
+// ------------------------------------------------------------------ địa hình và đường đi
+export const CELL = 22;
+export const GRID_W = Math.ceil(BATTLE_W / CELL);
+export const GRID_H = Math.ceil(BATTLE_H / CELL);
+type Move = 'land' | 'water' | 'any';
+
+export function inShape(x: number, y: number, s: Shape): boolean {
+  let hit = false;
+  for (let i = 0, j = s.length - 2; i < s.length; j = i, i += 2) {
+    const yi = s[i + 1]; const yj = s[j + 1];
+    if ((yi > y) !== (yj > y) && x < ((s[j] - s[i]) * (y - yi)) / (yj - yi) + s[i]) hit = !hit;
+  }
+  return hit;
+}
+
+/** Bảng ô vuông của tranh: 0 không vào được, 1 đất, 2 nước */
+export function buildGround(scene: BattleScene, extraLand: Shape[] = []): Uint8Array {
+  const g = new Uint8Array(GRID_W * GRID_H);
+  const land = [...scene.land, ...extraLand];
+  for (let cy = 0; cy < GRID_H; cy += 1) {
+    for (let cx = 0; cx < GRID_W; cx += 1) {
+      const x = (cx + 0.5) * CELL; const y = (cy + 0.5) * CELL;
+      if (scene.wall?.some((s) => inShape(x, y, s))) continue;
+      g[cy * GRID_W + cx] = land.some((s) => inShape(x, y, s)) ? 1 : scene.water.some((s) => inShape(x, y, s)) ? 2 : 0;
+    }
+  }
+  return g;
+}
+
+const cellOf = (x: number, y: number) => {
+  const cx = Math.min(GRID_W - 1, Math.max(0, Math.floor(x / CELL)));
+  const cy = Math.min(GRID_H - 1, Math.max(0, Math.floor(y / CELL)));
+  return cy * GRID_W + cx;
+};
+const passes = (g: number, move: Move) => (move === 'any' ? g > 0 : move === 'land' ? g === 1 : g === 2);
+
+/** Ô đi được gần nhất quanh một điểm */
+function nearestCell(ground: Uint8Array, move: Move, x: number, y: number): number {
+  const at = cellOf(x, y);
+  if (passes(ground[at], move)) return at;
+  const cx = at % GRID_W; const cy = Math.floor(at / GRID_W);
+  let best = -1; let bd = Infinity;
+  for (let r = 1; r < 40 && best < 0; r += 1) {
+    for (let dy = -r; dy <= r; dy += 1) {
+      for (let dx = -r; dx <= r; dx += 1) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const nx = cx + dx; const ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= GRID_W || ny >= GRID_H) continue;
+        const i = ny * GRID_W + nx;
+        if (!passes(ground[i], move)) continue;
+        const d = dx * dx + dy * dy;
+        if (d < bd) { bd = d; best = i; }
+      }
+    }
+  }
+  return best;
+}
+
+/** Khoảng cách (tính theo ô) từ mọi chỗ tới một điểm; -1 là không tới được */
+function distanceField(ground: Uint8Array, move: Move, x: number, y: number): Int16Array {
+  const f = new Int16Array(GRID_W * GRID_H).fill(-1);
+  const from = nearestCell(ground, move, x, y);
+  if (from < 0) return f;
+  const queue = new Int32Array(GRID_W * GRID_H);
+  let head = 0; let tail = 0;
+  queue[tail] = from; tail += 1; f[from] = 0;
+  while (head < tail) {
+    const i = queue[head]; head += 1;
+    const cx = i % GRID_W; const cy = (i - cx) / GRID_W;
+    for (let k = 0; k < 8; k += 1) {
+      const dx = [1, -1, 0, 0, 1, 1, -1, -1][k]; const dy = [0, 0, 1, -1, 1, -1, 1, -1][k];
+      const nx = cx + dx; const ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= GRID_W || ny >= GRID_H) continue;
+      const n = ny * GRID_W + nx;
+      if (f[n] >= 0 || !passes(ground[n], move)) continue;
+      if (dx && dy && (!passes(ground[cy * GRID_W + nx], move) || !passes(ground[ny * GRID_W + cx], move))) continue;
+      f[n] = f[i] + 1; queue[tail] = n; tail += 1;
+    }
+  }
+  return f;
+}
+
+// ------------------------------------------------------------------ nhân vật và hiệu ứng
+export type FoeLook = 'rider' | 'lancer' | 'rider2' | 'boss' | 'foe' | 'foeboat' | 'junk' | 'grain' | 'moored';
+export interface Foe {
+  id: number; name: string; kind: EnemyArchetype['kind']; boss: boolean; look: FoeLook; move: Move;
+  x: number; y: number; hp: number; maxHp: number; speed: number; damage: number; ranged: boolean; r: number;
+  dir: 1 | -1; walk: number; atk: number; flash: number; stun: number; burn: number; stuck: number;
+  /** Đang ngã ngựa hoặc chìm (giây còn lại trước khi biến mất) */
+  out: number;
+  /** Hướng đèn tuần (quân cảng đêm), chặng đường đang đi, đã bị nhử (Bạch Đằng) */
+  lamp: number; leg: number; lured: boolean;
+  /** Đi theo tuyến có sẵn: thuyền tuần, đoàn kỵ binh rút chạy */
+  route?: Spot[];
+}
+export interface Ally { x: number; y: number; dir: 1 | -1; walk: number; atk: number; look: string }
+export interface Shot { x: number; y: number; vx: number; vy: number; mine: boolean; damage: number; color: string; r: number; life: number; fire?: boolean; raft?: boolean }
+export interface Puff { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: string }
+export interface Note { x: number; y: number; text: string; color: string; life: number; max: number; big?: boolean }
+export interface Arc { x: number; y: number; angle: number; r: number; color: string; life: number; max: number; wide?: boolean }
+export interface Task { id: string; x: number; y: number; verb: string; doneText: string; done: boolean }
+export type TidePhase = 'stake' | 'lure' | 'counter';
+
+const ALLY_LOOKS: Record<number, [string, string?]> = {
+  1: ['gen-xanh'], 2: ['soldier', 'soldier'], 3: ['gen-vang', 'gen-xanh'], 5: ['soldier', 'spear'], 6: ['gen-luc'],
+  7: ['gen-xanh', 'gen-vang'], 8: ['gen-luc', 'soldier'], 9: ['gen-xanh'], 12: ['gen-vang'],
+};
+const GRAIN_ROUTE: Spot[] = [[880, 80], [700, 220], [520, 400], [330, 600], [120, 720], [40, 450], [300, 380], [600, 560], [860, 260]];
+const SEA_EXIT: Spot = [1650, 520];
+
+export interface BattleOptions {
+  buff: boolean;
+  weapon?: string | null;
+  calm?: boolean;
+  random?: () => number;
+  onFinish: (r: BattleOutcome) => void;
+}
+
+/** Giặc lì đòn hơn và đánh nhẹ hơn số gốc của chương, để trận đánh kéo dài chừng một phút mà em vẫn kịp xoay xở */
+const FOE_HP = 1.7;
+const FOE_DAMAGE = 0.55;
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const gap = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
+  const scene = BATTLE_SCENES[chapter.id] ?? BATTLE_SCENES[1];
+  const mode = chapter.gameplayMode;
+  const rnd = opt.random ?? Math.random;
+  const maxHp = opt.buff ? 150 : 120;
+  const power = opt.buff ? 35 : 27;
+  const skillMax = Math.max(4, chapter.skill.cooldown - (opt.buff ? 1 : 0));
+  const fights = mode === 'combat-push' || mode === 'thanh-da';
+  let weapon = weaponOf(opt.weapon);
+
+  const s = {
+    time: 0, shake: 0, done: false,
+    /** Số giây em chưa thao tác (đi, chạm, bấm nút) */
+    quiet: 0,
+    hero: { x: scene.start[0], y: scene.start[1], dir: 1 as 1 | -1, face: 0, walk: 0, moving: false, hp: maxHp, maxHp, atk: 0, skill: 0, shield: 0, buff: 0, dive: 0, flash: 0 },
+    allies: (ALLY_LOOKS[chapter.id] ?? []).filter(Boolean).map((look, i): Ally => ({
+      x: scene.start[0] - 60 - i * 10, y: scene.start[1] + (i ? 44 : -34), dir: 1, walk: i, atk: 0.4, look: look as string,
+    })),
+    foes: [] as Foe[], shots: [] as Shot[], puffs: [] as Puff[], notes: [] as Note[], arcs: [] as Arc[],
+    tasks: Object.entries(scene.spots ?? {}).map(([id, spot]): Task => ({ id, x: spot.at[0], y: spot.at[1], verb: spot.verb, doneText: chapter.tasks?.[id] ?? '', done: false })),
+    /** Đang làm dở một việc: 0 → 1 */
+    work: null as null | { kind: 'task' | 'stake' | 'bore'; id: string; t: number; need: number },
+    goal: null as null | { x: number; y: number; task?: string; foe?: number; stake?: number; pulse: number },
+    spans: PHU_LO_SPANS.map((b) => ({ id: b.id, broken: chapter.id !== 2 })),
+    stakes: BACH_DANG_STAKES.map(() => false),
+    tide: 0.1, tidePhase: 'stake' as TidePhase, lureTime: 0, escaped: 0, blocked: [] as string[],
+    defeated: 0, target: chapter.objectiveTarget, bossDown: false, nextId: 1,
+    /** Giặc tới theo từng đợt; tướng giặc đi cùng đợt cuối */
+    wave: 0, waves: [] as number[], coming: 0, spawn: 0.4,
+    score: opt.buff ? 250 : 0, mistakes: [] as string[],
+    tip: '', tipTime: 0, warn: '', warnTime: 0,
+    ending: 0, result: null as BattleOutcome | null,
+  };
+  if (mode === 'stealth-sabotage') s.target = QUAN_CANG_SHIPS.length;
+
+  let ground = buildGround(scene, chapter.id === 2 ? PHU_LO_SPANS.map((b) => b.land) : []);
+  const groundAt = (x: number, y: number) => ground[cellOf(x, y)];
+  // tướng đi cùng đứng cùng phía với em: trên thuyền hoặc trên bờ
+  for (const al of s.allies) {
+    const c = nearestCell(ground, groundAt(scene.start[0], scene.start[1]) === 2 ? 'water' : 'land', al.x, al.y);
+    if (c >= 0) { al.x = ((c % GRID_W) + 0.5) * CELL; al.y = (Math.floor(c / GRID_W) + 0.5) * CELL; }
+  }
+  const can = (move: Move, x: number, y: number) => x > 10 && y > 10 && x < BATTLE_W - 10 && y < BATTLE_H - 4 && passes(groundAt(x, y), move);
+  /** Cỡ nhân vật theo chiều sâu của tranh */
+  const sizeAt = (y: number) => {
+    const [y1, k1, y2, k2] = scene.depth;
+    return k1 + (k2 - k1) * clamp((y - y1) / (y2 - y1), 0, 1);
+  };
+
+  // đường đi tới nhân vật của em (cho quân địch) và tới chỗ em chạm (cho nhân vật của em)
+  const fields: Partial<Record<Move, { cell: number; at: number; f: Int16Array }>> = {};
+  const fieldToHero = (move: Move) => {
+    const cell = cellOf(s.hero.x, s.hero.y);
+    const old = fields[move];
+    if (old && (old.cell === cell || s.time - old.at < 0.3)) return old.f;
+    const f = distanceField(ground, move, s.hero.x, s.hero.y);
+    fields[move] = { cell, at: s.time, f };
+    return f;
+  };
+  let goalField: { key: string; f: Int16Array } | null = null;
+
+  const clear = (move: Move, ax: number, ay: number, bx: number, by: number) => {
+    const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 12);
+    for (let i = 1; i <= n; i += 1) if (!can(move, ax + ((bx - ax) * i) / n, ay + ((by - ay) * i) / n)) return false;
+    return true;
+  };
+  /** Điểm xa nhất trên đường ngắn nhất mà đi thẳng tới được ngay */
+  const along = (f: Int16Array, x: number, y: number, move: Move): Spot | null => {
+    const at = cellOf(x, y);
+    let cx = at % GRID_W; let cy = Math.floor(at / GRID_W);
+    let v = f[at] < 0 ? 32000 : f[at];
+    let out: Spot | null = null;
+    for (let hop = 0; hop < 6; hop += 1) {
+      let bx = -1; let by = -1; let bv = v; let bd = 9;
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          const nx = cx + dx; const ny = cy + dy;
+          if ((!dx && !dy) || nx < 0 || ny < 0 || nx >= GRID_W || ny >= GRID_H) continue;
+          const n = f[ny * GRID_W + nx];
+          if (n < 0 || n >= v || n > bv) continue;
+          // không cắt góc qua chỗ bị chặn
+          if (dx && dy && v < 32000 && (f[cy * GRID_W + nx] < 0 || f[ny * GRID_W + cx] < 0)) continue;
+          const d = Math.abs(dx) + Math.abs(dy);
+          if (n < bv || d < bd) { bv = n; bx = nx; by = ny; bd = d; }
+        }
+      }
+      if (bx < 0) break;
+      cx = bx; cy = by; v = bv;
+      const px = (cx + 0.5) * CELL; const py = (cy + 0.5) * CELL;
+      if (hop > 0 && !clear(move, x, y, px, py)) break;
+      if (hop === 0 && f[at] >= 0 && !clear(move, x, y, px, py)) return [(at % GRID_W + 0.5) * CELL, (Math.floor(at / GRID_W) + 0.5) * CELL];
+      out = [px, py];
+    }
+    return out;
+  };
+  const push = (u: { x: number; y: number }, dx: number, dy: number, move: Move) => {
+    const free = !can(move, u.x, u.y);
+    if (free || can(move, u.x + dx, u.y + dy)) { u.x += dx; u.y += dy; return true; }
+    if (can(move, u.x + dx, u.y)) { u.x += dx; return true; }
+    if (can(move, u.x, u.y + dy)) { u.y += dy; return true; }
+    return false;
+  };
+
+  // ---------------------------------------------------------------- hiệu ứng
+  const puff = (x: number, y: number, color: string, n: number, speed = 110, size = 3) => {
+    const many = opt.calm ? Math.min(n, 3) : n;
+    for (let i = 0; i < many; i += 1) {
+      const a = rnd() * Math.PI * 2; const v = (0.3 + rnd() * 0.7) * speed; const life = 0.35 + rnd() * 0.4;
+      s.puffs.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7, life, max: life, size: size * (0.6 + rnd()), color });
+    }
+  };
+  const note = (x: number, y: number, text: string, color = '#ffffff', big = false) => {
+    if (s.notes.length > 14) s.notes.shift();
+    s.notes.push({ x, y, text, color, life: big ? 1.5 : 0.9, max: big ? 1.5 : 0.9, big });
+  };
+  const tip = (text: string, sec = 4) => { s.tip = text; s.tipTime = sec; };
+  const warn = (text: string, mistake?: string) => {
+    s.warn = text; s.warnTime = 3.6;
+    if (mistake && !s.mistakes.includes(mistake)) s.mistakes.push(mistake);
+  };
+  const jolt = (v: number) => { if (!opt.calm) s.shake = Math.max(s.shake, v); };
+
+  const finish = (won: boolean, patch: Partial<BattleOutcome>, wait: number) => {
+    if (s.result) return;
+    s.result = {
+      won, stars: 0, score: Math.round(s.score), defeated: s.defeated, hpPercent: Math.round((Math.max(0, s.hero.hp) / maxHp) * 100),
+      elapsedSec: Math.round(s.time), ...(s.mistakes.length ? { mistakes: [...s.mistakes] } : {}), ...patch,
+    };
+    s.ending = wait; s.goal = null; s.work = null;
+  };
+  const starsByHp = () => { const hp = (s.hero.hp / maxHp) * 100; return hp >= 65 && opt.buff ? 3 : hp >= 40 ? 2 : 1; };
+
+  // ---------------------------------------------------------------- quân địch
+  const lookOf = (kind: EnemyArchetype['kind'], boss: boolean): FoeLook => {
+    if (scene.foeMove === 'water') return kind === 'supply-ship' ? 'grain' : boss || kind === 'ship' ? 'junk' : 'foeboat';
+    if (boss) return 'boss';
+    if (kind === 'cavalry') return (['rider', 'lancer', 'rider2'] as const)[Math.floor(rnd() * 3)];
+    return 'foe';
+  };
+  const RADIUS: Record<FoeLook, number> = { rider: 24, lancer: 24, rider2: 24, boss: 30, foe: 20, foeboat: 46, junk: 56, grain: 58, moored: 64 };
+
+  const addFoe = (o: { boss?: boolean; at?: Spot; kind?: EnemyArchetype['kind']; name?: string; hp?: number; speed?: number; look?: FoeLook } = {}) => {
+    const arch = chapter.enemyTypes[Math.floor(rnd() * chapter.enemyTypes.length)];
+    const boss = Boolean(o.boss);
+    const kind = o.kind ?? (boss ? 'boss' : arch.kind);
+    const look = o.look ?? lookOf(kind, boss);
+    let at = o.at ?? (boss ? scene.boss : undefined);
+    if (!at) {
+      const far = scene.foes.filter(([x, y]) => Math.hypot(x - s.hero.x, y - s.hero.y) > 300);
+      const list = far.length ? far : scene.foes;
+      at = list[Math.floor(rnd() * list.length)];
+    }
+    const hp = o.hp ?? Math.round(FOE_HP * (boss ? 230 + chapter.id * 16 : arch.hp * (1 + (chapter.id - 1) * 0.02)));
+    const foe: Foe = {
+      id: s.nextId, name: o.name ?? (boss ? chapter.bossName : ''), kind, boss, look, move: scene.foeMove,
+      x: at[0] + (rnd() - 0.5) * 24, y: at[1] + (rnd() - 0.5) * 18, hp, maxHp: hp,
+      speed: o.speed ?? (boss ? 96 : arch.speed), damage: Math.round(FOE_DAMAGE * (boss ? 16 : arch.damage)), ranged: boss || Boolean(arch.ranged), r: RADIUS[look] * (boss ? 1.15 : 1),
+      dir: at[0] > s.hero.x ? -1 : 1, walk: rnd() * 6, atk: 1.2, flash: 0, stun: 0, burn: 0, stuck: 0, out: 0, lamp: rnd() * 6.28, leg: 0, lured: false,
+    };
+    if (kind === 'supply-ship') {
+      let bd = Infinity;
+      GRAIN_ROUTE.forEach((p, i) => { const d = Math.hypot(p[0] - foe.x, p[1] - foe.y); if (d < bd) { bd = d; foe.leg = i; } });
+    }
+    s.nextId += 1;
+    s.foes.push(foe);
+    if (boss && mode === 'combat-push') { tip(`${chapter.bossName} tới!`, 3.4); puff(foe.x, foe.y - 30, '#ef4444', 18, 150); }
+    return foe;
+  };
+
+  const hurtFoe = (e: Foe, raw: number, from?: { x: number; y: number }, color = '#ffffff') => {
+    if (e.hp <= 0) return;
+    const dmg = Math.max(5, Math.round(raw * (s.hero.buff > 0 ? 1.35 : 1)));
+    e.hp -= dmg; e.flash = 0.16;
+    const k = sizeAt(e.y);
+    if (from && e.look !== 'moored') {
+      const a = Math.atan2(e.y - from.y, e.x - from.x); const d = (e.boss ? 8 : e.move === 'water' ? 10 : 22) * k;
+      push(e, Math.cos(a) * d, Math.sin(a) * d, e.move);
+    }
+    note(e.x + (rnd() - 0.5) * 16, e.y - 70 * k, `${dmg}`, color);
+    puff(e.x, e.y - 30 * k, '#fbbf24', 6, 110);
+    if (e.hp > 0) return;
+    e.out = 0.9;
+    s.defeated += 1;
+    s.score += e.boss ? 520 : e.kind === 'supply-ship' ? 170 : 110;
+    puff(e.x, e.y - 24 * k, e.move === 'water' ? '#bae6fd' : '#e7c48a', e.boss ? 30 : 14, 150, 4);
+    if (e.boss) {
+      s.bossDown = true; jolt(9);
+      note(e.x, e.y - 100 * k, chapter.id === 8 ? 'Thoát Hoan bỏ chạy!' : chapter.id === 12 ? 'Bắt sống Ô Mã Nhi!' : `Thắng ${chapter.bossName}!`, '#fde047', true);
+    }
+    if (s.goal?.foe === e.id) s.goal = null;
+  };
+  const hurtHero = (raw: number) => {
+    const h = s.hero;
+    const dmg = h.shield > 0 ? Math.round(raw * 0.25) : raw;
+    h.hp = Math.max(0, h.hp - dmg); h.flash = 0.2; jolt(4);
+    note(h.x, h.y - 112 * sizeAt(h.y), `-${dmg}`, h.shield > 0 ? '#93c5fd' : '#fca5a5');
+  };
+  const shoot = (from: { x: number; y: number }, to: { x: number; y: number }, speed: number, damage: number, life = 1.5) => {
+    const a = Math.atan2(to.y - 30 - (from.y - 30), to.x - from.x);
+    s.shots.push({ x: from.x, y: from.y - 30, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, mine: false, damage, color: '#f87171', r: 5, life });
+  };
+
+  // ---------------------------------------------------------------- mở màn
+  if (mode === 'combat-push') {
+    const n = s.target >= 12 ? 4 : 3;
+    s.waves = Array.from({ length: n }, (_, i) => Math.floor((s.target + i) / n));
+  }
+  else if (mode === 'thanh-da') for (let i = 0; i < Math.min(2, scene.foes.length); i += 1) addFoe({ at: scene.foes[i] });
+  else if (mode === 'stealth-sabotage') {
+    QUAN_CANG_SHIPS.forEach((p, i) => addFoe({ at: p.at, kind: 'ship', look: 'moored', hp: 90, speed: 0, name: `Chiến thuyền ${i + 1}` }));
+    s.foes.forEach((f, i) => { f.x = QUAN_CANG_SHIPS[i].at[0]; f.y = QUAN_CANG_SHIPS[i].at[1]; f.lamp = i * 1.7; });
+    QUAN_CANG_PATROLS.forEach((route) => { addFoe({ at: route[0], kind: 'ship', look: 'foeboat', speed: 74, name: 'Thuyền tuần' }).route = route; });
+  }
+  tip(mode === 'bach-dang-master' ? 'Nước đang cạn: cắm cọc vào 8 chỗ sáng' : scene.goal, 5);
+
+  const alive = () => s.foes.filter((e) => e.hp > 0);
+  const fighting = () => fights || (mode === 'bach-dang-master' && s.tidePhase === 'counter');
+
+  // ---------------------------------------------------------------- đánh thường
+  const strike = () => {
+    const h = s.hero;
+    if (s.result || h.atk > 0 || s.work || !fighting()) return;
+    h.atk = weapon.cd;
+    const k = sizeAt(h.y);
+    let near: Foe | null = null; let bd = (weapon.ranged ? 360 : Math.max(170, weapon.reach + 50)) * Math.max(0.8, k);
+    for (const e of s.foes) { if (e.hp > 0) { const d = gap(h, e) - e.r * 0.5; if (d < bd) { bd = d; near = e; } } }
+    if (near) { h.face = Math.atan2(near.y - h.y, near.x - h.x); h.dir = near.x >= h.x ? 1 : -1; }
+    const boat = groundAt(h.x, h.y) === 2;
+    const reach = (boat ? Math.max(140, weapon.reach + 20) : weapon.reach) * k;
+    const dmg = Math.round(power * weapon.dmgMul);
+    const arrowsOnly = weapon.code === 'cung-no' || weapon.code === 'hoa-tien';
+    let hit = false;
+    if (!arrowsOnly) {
+      s.arcs.push({ x: h.x, y: h.y - 34 * k, angle: h.face, r: weapon.wideArc ? reach * 1.2 : reach, color: weapon.slashColor, life: 0.2, max: 0.2, wide: weapon.wideArc });
+      for (const e of s.foes) {
+        if (e.hp <= 0 || gap(h, e) > reach + e.r * k) continue;
+        if (weapon.stunSec) e.stun = Math.max(e.stun, weapon.stunSec);
+        hurtFoe(e, dmg, h); hit = true;
+      }
+    }
+    if (weapon.ranged || (boat && !hit)) {
+      const g = weapon.ranged ?? { count: 1, spread: 0, speed: 440, color: '#fbbf24', radius: 6, life: 0.75, fire: true };
+      for (let i = 0; i < g.count; i += 1) {
+        const a = h.face + (i - (g.count - 1) / 2) * g.spread;
+        s.shots.push({
+          x: h.x + Math.cos(a) * 20, y: h.y - 34 * k + Math.sin(a) * 20, vx: Math.cos(a) * g.speed, vy: Math.sin(a) * g.speed, mine: true,
+          damage: weapon.ranged ? (weapon.code === 'long-tuyen-kiem' ? Math.round(dmg * 0.68) : dmg) : Math.round(dmg * 0.8), color: g.color, r: g.radius, life: g.life, fire: g.fire,
+        });
+      }
+    }
+    if (hit) jolt(weapon.wideArc || weapon.stunSec ? 5 : 3);
+  };
+
+  // ---------------------------------------------------------------- nút chính
+  const nearTask = (d = 66) => s.tasks.find((t) => !t.done && gap(s.hero, t) <= d);
+  const moored = () => s.foes.filter((e) => e.hp > 0 && e.look === 'moored');
+  const nearShip = () => moored().find((e) => gap(s.hero, e) <= e.r + 60);
+  const nearStake = (d = 78) => BACH_DANG_STAKES.findIndex((p, i) => !s.stakes[i] && Math.hypot(p.at[0] - s.hero.x, p.at[1] - s.hero.y) <= d);
+  const nearCreek = () => BACH_DANG_CREEKS.find((c) => Math.hypot(c.at[0] - s.hero.x, c.at[1] - s.hero.y) <= c.r);
+
+  const startLure = () => {
+    if (mode !== 'bach-dang-master' || s.tidePhase !== 'stake') return;
+    s.tidePhase = 'lure'; s.lureTime = 0;
+    tip('Nước lên che kín cọc. Chèo lại gần thuyền giặc để nhử chúng vào bãi cọc', 6);
+    scene.foes.forEach((p, i) => addFoe({ at: p, boss: i === 0, kind: i === 0 ? 'boss' : 'ship', hp: i === 0 ? 360 : 190, speed: 78, look: 'junk', name: i === 0 ? chapter.bossName : undefined }));
+  };
+
+  const skill = () => {
+    const h = s.hero;
+    if (h.skill > 0) return;
+    h.skill = skillMax;
+    const k = sizeAt(h.y); const kind = chapter.skill.kind;
+    note(h.x, h.y - 130 * k, chapter.skill.name, '#fde047', true); jolt(8);
+    const ring = (r: number, color: string) => s.arcs.push({ x: h.x, y: h.y - 20 * k, angle: 0, r: r * k, color, life: 0.36, max: 0.36, wide: true });
+    const each = (r: number, fn: (e: Foe) => void) => { for (const e of s.foes) if (e.hp > 0 && gap(h, e) <= r * k + e.r) fn(e); };
+    if (kind === 'shield-wave') {
+      h.shield = 4.4; h.hp = Math.min(maxHp, h.hp + 22); ring(200, '#60a5fa');
+      each(205, (e) => { e.stun = 2.2; hurtFoe(e, power * 1.9, h, '#93c5fd'); });
+    } else if (kind === 'banner-charge') {
+      h.buff = 5.5; const a = h.face;
+      for (let i = 0; i < 11; i += 1) push(h, Math.cos(a) * 15, Math.sin(a) * 15, 'any');
+      ring(180, '#f87171'); puff(h.x, h.y - 20, '#facc15', 22, 200, 4);
+      each(215, (e) => { e.stun = 1.4; hurtFoe(e, power * 2.35, h, '#fde047'); });
+    } else if (kind === 'fire-barrage') {
+      for (let i = 0; i < 12; i += 1) {
+        const a = h.face + (i - 5.5) * 0.24;
+        s.shots.push({ x: h.x, y: h.y - 30 * k, vx: Math.cos(a) * 450, vy: Math.sin(a) * 450, mine: true, damage: Math.round(power * 1.55), color: '#fb923c', r: 9, life: 1.05, fire: true });
+      }
+    } else if (kind === 'water-strike') {
+      ring(290, '#38bdf8'); puff(h.x, h.y - 10, '#bae6fd', 26, 190, 4);
+      each(290, (e) => { e.burn = 3.5; hurtFoe(e, power * (e.kind === 'supply-ship' ? 2.9 : 2.1), h, '#7dd3fc'); });
+    } else {
+      h.buff = 5.5; h.hp = Math.min(maxHp, h.hp + 16); ring(240, '#facc15');
+      each(240, (e) => { e.stun = 2; hurtFoe(e, power * 2, h, '#fde047'); });
+    }
+  };
+
+  const act = () => {
+    const h = s.hero;
+    if (s.result || s.work) return;
+    if (mode === 'council-plan' || mode === 'thanh-da') {
+      const t = nearTask();
+      if (t) { s.work = { kind: 'task', id: t.id, t: 0, need: 1.2 }; s.goal = null; return; }
+      if (mode === 'thanh-da' && alive().some((e) => gap(h, e) < 240)) { skill(); return; }
+      const next = s.tasks.filter((x) => !x.done).sort((a, b) => gap(h, a) - gap(h, b))[0];
+      if (next) s.goal = { x: next.x, y: next.y, task: next.id, pulse: 1 };
+      return;
+    }
+    if (mode === 'stealth-sabotage') {
+      const ship = nearShip();
+      if (ship) { s.work = { kind: 'bore', id: String(ship.id), t: 0, need: 1.8 }; h.dive = Math.max(h.dive, 2); s.goal = null; return; }
+      if (h.skill <= 0) { h.skill = 6; h.dive = 4.6; puff(h.x, h.y - 6, '#7dd3fc', 14, 110); }
+      return;
+    }
+    if (mode === 'bach-dang-master') {
+      if (s.tidePhase === 'stake') {
+        const i = nearStake();
+        if (i >= 0) { s.work = { kind: 'stake', id: String(i), t: 0, need: 0.6 }; s.goal = null; return; }
+        const creek = nearCreek();
+        if (creek) {
+          if (!s.blocked.includes(creek.name)) s.blocked.push(creek.name);
+          s.score = Math.max(0, s.score - 50);
+          warn('Đừng cắm cọc ở đây! Bè lửa của quân ta giấu trong lạch này', 'Cắm cọc chặn lạch giấu bè lửa');
+          return;
+        }
+        let bi = -1; let bd = Infinity;
+        BACH_DANG_STAKES.forEach((p, k) => { const d = Math.hypot(p.at[0] - h.x, p.at[1] - h.y); if (!s.stakes[k] && d < bd) { bd = d; bi = k; } });
+        if (bi >= 0) s.goal = { x: BACH_DANG_STAKES[bi].at[0], y: BACH_DANG_STAKES[bi].at[1], stake: bi, pulse: 1 };
+        return;
+      }
+      if (h.skill > 0) return;
+      if (s.tidePhase === 'lure') {
+        h.skill = 3; note(h.x, h.y - 130, 'Đuổi theo ta đi!', '#fde047', true);
+        for (const e of s.foes) e.lured = true;
+        return;
+      }
+      h.skill = 5; jolt(8);
+      const open = BACH_DANG_CREEKS.filter((c) => !s.blocked.includes(c.name));
+      const from = open.length ? open : BACH_DANG_CREEKS.slice(0, 1);
+      const n = Math.max(3, 8 - s.blocked.length * 2);
+      for (let i = 0; i < n; i += 1) {
+        const c = from[i % from.length]; const ships = alive();
+        const e = ships.find((x) => x.stuck > 0 && rnd() < 0.7) ?? ships[i % Math.max(1, ships.length)];
+        const a = e ? Math.atan2(e.y - 20 - c.at[1], e.x - c.at[0]) + (rnd() - 0.5) * 0.16 : 0.4;
+        s.shots.push({ x: c.at[0] + (rnd() - 0.5) * 30, y: c.at[1] + (rnd() - 0.5) * 20, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300, mine: true, damage: Math.round(power * 2.1), color: '#f97316', r: 14, life: 3.4, fire: true, raft: true });
+      }
+      return;
+    }
+    skill();
+  };
+
+  /** Chạm vào tranh: tới chỗ đó, tới việc cần làm hoặc đuổi theo quân địch */
+  const tap = (x: number, y: number) => {
+    if (s.result || s.work) return;
+    const t = s.tasks.find((k) => !k.done && Math.hypot(k.x - x, k.y - 30 - y) <= 62);
+    if (t) { s.goal = { x: t.x, y: t.y, task: t.id, pulse: 1 }; return; }
+    if (mode === 'bach-dang-master' && s.tidePhase === 'stake') {
+      const i = BACH_DANG_STAKES.findIndex((p, k) => !s.stakes[k] && Math.hypot(p.at[0] - x, p.at[1] - 16 - y) <= 62);
+      if (i >= 0) { s.goal = { x: BACH_DANG_STAKES[i].at[0], y: BACH_DANG_STAKES[i].at[1], stake: i, pulse: 1 }; return; }
+    }
+    const e = s.foes.find((f) => f.hp > 0 && Math.hypot(f.x - x, f.y - 34 * sizeAt(f.y) - y) <= f.r + 30);
+    if (e && (fighting() || e.look === 'moored')) { s.goal = { x: e.x, y: e.y, foe: e.id, pulse: 1 }; return; }
+    const f = fieldToHero('any');
+    if (f[cellOf(x, y)] >= 0) { s.goal = { x, y, pulse: 1 }; return; }
+    let best = -1; let bd = Infinity;
+    for (let i = 0; i < f.length; i += 1) {
+      if (f[i] < 0) continue;
+      const d = Math.hypot(((i % GRID_W) + 0.5) * CELL - x, (Math.floor(i / GRID_W) + 0.5) * CELL - y);
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best >= 0) s.goal = { x: ((best % GRID_W) + 0.5) * CELL, y: (Math.floor(best / GRID_W) + 0.5) * CELL, pulse: 1 };
+  };
+
+  const finishWork = (w: NonNullable<typeof s.work>) => {
+    const h = s.hero;
+    if (w.kind === 'task') {
+      const t = s.tasks.find((k) => k.id === w.id);
+      if (!t || t.done) return;
+      t.done = true; s.score += 180;
+      puff(t.x, t.y - 30, '#facc15', 20, 150, 4); tip(t.doneText, 4.2);
+      const span = s.spans.find((b) => b.id === t.id);
+      if (span) {
+        span.broken = true; jolt(7);
+        const b = PHU_LO_SPANS.find((k) => k.id === t.id);
+        if (b) for (let i = 0; i < 5; i += 1) puff(b.from[0] + ((b.to[0] - b.from[0]) * i) / 4, b.from[1] + ((b.to[1] - b.from[1]) * i) / 4 + 20, '#e0f2fe', 7, 130, 4);
+        ground = buildGround(scene, PHU_LO_SPANS.filter((k) => !s.spans.find((q) => q.id === k.id)?.broken).map((k) => k.land));
+        delete fields.land; delete fields.any; goalField = null;
+        for (const e of s.foes) if (b && e.hp > 0 && inShape(e.x, e.y, b.land)) { note(e.x, e.y - 90, 'Rơi xuống sông!', '#7dd3fc', true); hurtFoe(e, 9999); }
+      }
+      const left = s.tasks.filter((k) => !k.done).length;
+      if (!left) {
+        finish(true, { stars: starsByHp(), score: s.score + 350, defeated: s.tasks.length }, chapter.id === 11 ? 9 : 1.6);
+        if (chapter.id === 11) {
+          tip('Kỵ binh giặc rút qua đây và rơi vào bẫy!', 9);
+          for (let i = 0; i < 6; i += 1) Object.assign(addFoe({ at: NOI_BANG_ROAD[0], kind: 'cavalry', speed: 250 }), { route: NOI_BANG_ROAD, leg: 0, atk: i * 0.45, x: NOI_BANG_ROAD[0][0], y: NOI_BANG_ROAD[0][1] });
+        }
+      } else if (mode === 'thanh-da' && alive().length < 3) addFoe();
+      return;
+    }
+    if (w.kind === 'bore') {
+      const e = s.foes.find((f) => String(f.id) === w.id);
+      if (e) { puff(e.x, e.y, '#7dd3fc', 26, 160, 4); hurtFoe(e, 400, undefined, '#7dd3fc'); note(e.x, e.y - 90, 'Thuyền giặc chìm!', '#7dd3fc', true); jolt(8); }
+      return;
+    }
+    const i = Number(w.id);
+    if (s.stakes[i]) return;
+    s.stakes[i] = true; s.score += 65;
+    const n = s.stakes.filter(Boolean).length;
+    puff(h.x, h.y - 10, '#d4b475', 14, 110, 4); note(h.x, h.y - 110, `${n}/8`, '#fde047', true);
+    if (n >= s.stakes.length) startLure();
+  };
+
+  // ---------------------------------------------------------------- mỗi khung hình
+  const stepHero = (dt: number, stick: { x: number; y: number }) => {
+    const h = s.hero;
+    let mx = stick.x; let my = stick.y;
+    const len = Math.hypot(mx, my);
+    if (len > 0.1) { mx /= Math.max(1, len); my /= Math.max(1, len); s.goal = null; if (s.work) s.work = null; }
+    else if (s.work) { mx = 0; my = 0; }
+    else if (s.goal) {
+      const g = s.goal;
+      g.pulse = Math.max(0, g.pulse - dt);
+      if (g.foe !== undefined) {
+        const e = s.foes.find((f) => f.id === g.foe && f.hp > 0);
+        if (!e) s.goal = null; else { g.x = e.x; g.y = e.y; }
+      }
+      if (s.goal) {
+        const d = Math.hypot(g.x - h.x, g.y - h.y);
+        const e = g.foe !== undefined ? s.foes.find((f) => f.id === g.foe) : null;
+        const stop = e ? (e.look === 'moored' ? e.r + 44 : weapon.ranged ? 220 : weapon.reach * 0.7 * sizeAt(h.y)) : 10;
+        if (d <= stop) {
+          mx = 0; my = 0;
+          if (g.task || g.stake !== undefined || e?.look === 'moored') { s.goal = null; act(); }
+          else if (!e) s.goal = null;
+        } else if (clear('any', h.x, h.y, g.x, g.y)) { mx = (g.x - h.x) / d; my = (g.y - h.y) / d; }
+        else {
+          const key = String(cellOf(g.x, g.y));
+          if (goalField?.key !== key) goalField = { key, f: distanceField(ground, 'any', g.x, g.y) };
+          const p = along(goalField.f, h.x, h.y, 'any');
+          if (p) { const q = Math.hypot(p[0] - h.x, p[1] - h.y) || 1; mx = (p[0] - h.x) / q; my = (p[1] - h.y) / q; }
+          else { mx = 0; my = 0; s.goal = null; }
+        }
+      }
+    }
+    h.moving = Math.abs(mx) + Math.abs(my) > 0.05;
+    if (!h.moving) return;
+    const boat = groundAt(h.x, h.y) === 2;
+    const v = (opt.buff ? 278 : 254) * (h.buff > 0 ? 1.18 : 1) * (boat ? 0.9 : 1) * (0.45 + 0.55 * sizeAt(h.y));
+    const ok = push(h, mx * v * dt, my * v * dt, 'any');
+    if (!ok && s.goal) s.goal = null;
+    h.face = Math.atan2(my, mx); h.walk += dt;
+    if (Math.abs(mx) > 0.12) h.dir = mx > 0 ? 1 : -1;
+    if (!opt.calm && rnd() < dt * 7) puff(h.x - h.dir * 24, h.y - 2, boat ? '#e0f2fe' : '#d9b77a', 1, 26, 4);
+  };
+
+  const stepAllies = (dt: number) => {
+    const h = s.hero;
+    s.allies.forEach((al, i) => {
+      al.atk = Math.max(0, al.atk - dt);
+      let foe: Foe | null = null; let bd = 240;
+      if (fighting()) for (const e of s.foes) { if (e.hp > 0) { const d = gap(al, e); if (d < bd) { bd = d; foe = e; } } }
+      const gx = foe ? foe.x : h.x - h.dir * (70 + i * 16); const gy = foe ? foe.y : h.y + (i ? 40 : -34);
+      const d = Math.hypot(gx - al.x, gy - al.y);
+      if (d > (foe ? 46 + foe.r : 24)) {
+        let dx = (gx - al.x) / d; let dy = (gy - al.y) / d;
+        if (!clear('any', al.x, al.y, gx, gy)) { const p = along(fieldToHero('any'), al.x, al.y, 'any'); if (p) { const q = Math.hypot(p[0] - al.x, p[1] - al.y) || 1; dx = (p[0] - al.x) / q; dy = (p[1] - al.y) / q; } }
+        const v = 226 * (0.45 + 0.55 * sizeAt(al.y));
+        push(al, dx * v * dt, dy * v * dt, 'any'); al.walk += dt;
+        if (Math.abs(dx) > 0.15) al.dir = dx > 0 ? 1 : -1;
+      }
+      // tướng đi cùng đánh theo em: em đứng yên không bấm gì thì họ cũng chờ
+      if (foe && d <= 86 + foe.r && al.atk <= 0 && s.quiet < 3) {
+        al.atk = 0.95; al.dir = foe.x >= al.x ? 1 : -1;
+        hurtFoe(foe, Math.round(power * (i ? 0.5 : 0.7)), al, '#fef3c7');
+        s.arcs.push({ x: al.x, y: al.y - 30 * sizeAt(al.y), angle: Math.atan2(foe.y - al.y, foe.x - al.x), r: 66 * sizeAt(al.y), color: '#fde68a', life: 0.16, max: 0.16 });
+      }
+    });
+  };
+
+  const stepFoes = (dt: number) => {
+    const h = s.hero;
+    for (const e of s.foes) {
+      if (e.hp <= 0) { e.out -= dt; continue; }
+      e.flash = Math.max(0, e.flash - dt); e.stun = Math.max(0, e.stun - dt); e.stuck = Math.max(0, e.stuck - dt); e.atk = Math.max(0, e.atk - dt);
+      if (e.burn > 0) {
+        const before = Math.floor(e.burn * 2); e.burn = Math.max(0, e.burn - dt);
+        if (rnd() < dt * 9) puff(e.x + (rnd() - 0.5) * e.r, e.y - 40, '#fb923c', 1, 40, 5);
+        if (Math.floor(e.burn * 2) !== before) hurtFoe(e, e.stuck > 0 ? 22 : 11, undefined, '#fdba74');
+        if (e.hp <= 0) continue;
+      }
+      const k = sizeAt(e.y); const d = gap(e, h);
+
+      if (mode === 'stealth-sabotage') {
+        if (e.route) {
+          const p = e.route[e.leg % e.route.length]; const q = Math.hypot(p[0] - e.x, p[1] - e.y);
+          if (q < 16) e.leg += 1;
+          else { e.x += ((p[0] - e.x) / q) * e.speed * dt; e.y += ((p[1] - e.y) / q) * e.speed * dt; e.dir = p[0] > e.x ? 1 : -1; e.walk += dt; }
+          e.lamp = (e.dir > 0 ? 0 : Math.PI) + Math.sin(s.time * 1.3 + e.id) * 0.7;
+        } else e.lamp += dt * 0.75;
+        if (h.dive <= 0 && d < (e.route ? 230 : 200) && !s.work) {
+          let diff = Math.atan2(h.y - e.y, h.x - e.x) - e.lamp;
+          diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+          if (Math.abs(diff) < 0.36 && e.atk <= 0) { e.atk = 1.2; note(e.x, e.y - 90, 'Bị lộ!', '#fca5a5', true); shoot(e, h, 320, 14, 1.2); }
+        }
+        continue;
+      }
+
+      if (mode === 'bach-dang-master') {
+        const inside = inShape(e.x, e.y, BACH_DANG_SHOAL);
+        if (s.tidePhase === 'counter' && s.tide < 0.5 && e.stuck <= 0 && inside) {
+          const on = BACH_DANG_STAKES.some((p, i) => s.stakes[i] && Math.hypot(p.at[0] - e.x, p.at[1] - e.y) < 92);
+          if (on) { e.stuck = 5; hurtFoe(e, 46, undefined, '#fde68a'); note(e.x, e.y - 130, 'Mắc cọc!', '#fde047', true); if (e.hp <= 0) continue; }
+        }
+        let tx = SEA_EXIT[0]; let ty = SEA_EXIT[1];
+        if (s.tidePhase === 'lure') {
+          if (d < 260) e.lured = true;
+          if (e.lured) { tx = h.x; ty = h.y; } else { tx = 900; ty = 200; }
+          if (inside && d > 120 && !e.lured) { tx = e.x; ty = e.y; }
+        }
+        const q = Math.hypot(tx - e.x, ty - e.y);
+        if (q > (s.tidePhase === 'lure' ? 130 : 20)) {
+          const v = (e.stuck > 0 ? 4 : e.speed) * k;
+          push(e, ((tx - e.x) / q) * v * dt, ((ty - e.y) / q) * v * dt, 'water'); e.walk += dt;
+          if (Math.abs(tx - e.x) > 20) e.dir = tx > e.x ? 1 : -1;
+        }
+        if (s.tidePhase === 'counter' && e.x > SEA_EXIT[0] - 40) {
+          e.hp = 0; e.out = 0; s.escaped += 1;
+          warn(`Một thuyền giặc chạy thoát ra biển (${s.escaped}/2)`, 'Để thuyền giặc chạy thoát ra biển');
+          continue;
+        }
+        if (d < 270 && e.atk <= 0 && e.stuck <= 0) { e.atk = 2.4; shoot(e, h, 270, 6); }
+        continue;
+      }
+
+      if (e.stun > 0) continue;
+      if (e.kind === 'supply-ship') {
+        const p = GRAIN_ROUTE[e.leg % GRAIN_ROUTE.length]; const q = Math.hypot(p[0] - e.x, p[1] - e.y);
+        if (q < 40) { e.leg += 1; continue; }
+        const v = e.speed * k;
+        if (!push(e, ((p[0] - e.x) / q) * v * dt, ((p[1] - e.y) / q) * v * dt, 'water')) e.leg += 1;
+        e.walk += dt; if (Math.abs(p[0] - e.x) > 14) e.dir = p[0] > e.x ? 1 : -1;
+        continue;
+      }
+      const reach = (e.r + 34) * k;
+      if (e.ranged && d < 280 * k + 40 && d > 130 * k && clear(e.move, e.x, e.y, h.x, h.y)) {
+        e.dir = h.x >= e.x ? 1 : -1;
+        if (e.atk <= 0) { e.atk = e.boss ? 1.6 : 2.2; shoot(e, h, 290, e.damage); }
+      } else if (d > reach) {
+        let gx = h.x; let gy = h.y;
+        if (!clear(e.move, e.x, e.y, h.x, h.y)) { const p = along(fieldToHero(e.move), e.x, e.y, e.move); if (p) { [gx, gy] = p; } else { gx = e.x; gy = e.y; } }
+        const q = Math.hypot(gx - e.x, gy - e.y);
+        if (q > 3) {
+          const v = e.speed * (0.45 + 0.55 * k);
+          push(e, ((gx - e.x) / q) * v * dt, ((gy - e.y) / q) * v * dt, e.move); e.walk += dt;
+          if (Math.abs(gx - e.x) > 6) e.dir = gx > e.x ? 1 : -1;
+          if (!opt.calm && rnd() < dt * 3) puff(e.x - e.dir * 20, e.y - 2, e.move === 'water' ? '#e0f2fe' : '#d9b77a', 1, 22, 4);
+        } else if (e.atk <= 0 && d < 420) { e.atk = 2.4; shoot(e, h, 280, Math.round(e.damage * 0.7)); }
+      } else if (e.atk <= 0) {
+        e.atk = 1.1; e.dir = h.x >= e.x ? 1 : -1; hurtHero(e.damage);
+        s.arcs.push({ x: e.x, y: e.y - 30 * k, angle: Math.atan2(h.y - e.y, h.x - e.x), r: 60 * k, color: '#fca5a5', life: 0.16, max: 0.16 });
+      }
+    }
+    // giãn ra cho khỏi chồng lên nhau
+    for (let i = 0; i < s.foes.length; i += 1) {
+      for (let j = i + 1; j < s.foes.length; j += 1) {
+        const a = s.foes[i]; const b = s.foes[j];
+        if (a.hp <= 0 || b.hp <= 0 || a.look === 'moored') continue;
+        const need = (a.r + b.r) * 0.8 * sizeAt(a.y); const d = gap(a, b);
+        if (d < need && d > 0.1) {
+          const m = Math.min(1.6, (need - d) * 0.1);
+          push(a, ((a.x - b.x) / d) * m, ((a.y - b.y) / d) * m, a.move); push(b, ((b.x - a.x) / d) * m, ((b.y - a.y) / d) * m, b.move);
+        }
+      }
+    }
+    s.foes = s.foes.filter((e) => e.hp > 0 || e.out > 0);
+  };
+
+  const stepShots = (dt: number) => {
+    const h = s.hero;
+    for (const p of s.shots) {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+      if (p.fire && rnd() < 0.4) puff(p.x, p.y, '#fb923c', 1, 34, p.raft ? 6 : 3);
+      if (p.mine) {
+        for (const e of s.foes) {
+          if (e.hp <= 0 || Math.hypot(p.x - e.x, p.y - (e.y - 26 * sizeAt(e.y))) > e.r * Math.max(0.7, sizeAt(e.y)) + p.r) continue;
+          if (p.fire) e.burn = Math.max(e.burn, 3.2);
+          hurtFoe(e, p.damage * (e.stuck > 0 ? 1.85 : 1), p, p.fire ? '#fdba74' : '#ffffff');
+          p.life = 0; break;
+        }
+      } else if (Math.hypot(p.x - h.x, p.y - (h.y - 34 * sizeAt(h.y))) <= 26 + p.r) { hurtHero(p.damage); p.life = 0; }
+    }
+    s.shots = s.shots.filter((p) => p.life > 0);
+  };
+
+  /** Nội Bàng: xong việc thì cho thấy đoàn kỵ binh giặc sập từng cái bẫy em vừa đặt */
+  const stepMarch = (dt: number) => {
+    const traps = s.tasks.filter((t) => t.id !== 'nb-council' && t.id !== 'nb-signal');
+    for (const e of s.foes) {
+      if (e.hp <= 0 || !e.route) continue;
+      if (e.atk > 0) { e.atk -= dt; continue; }
+      const p = e.route[e.leg];
+      if (!p) continue;
+      const d = Math.hypot(p[0] - e.x, p[1] - e.y); const v = e.speed * (0.45 + 0.55 * sizeAt(e.y));
+      if (d < 12) e.leg += 1;
+      else { e.x += ((p[0] - e.x) / d) * v * dt; e.y += ((p[1] - e.y) / d) * v * dt; e.walk += dt; if (Math.abs(p[0] - e.x) > 4) e.dir = p[0] > e.x ? 1 : -1; }
+      const i = traps.findIndex((t) => Math.hypot(t.x - e.x, t.y - e.y) < 44);
+      // mỗi bẫy bắt được hai tên, số còn lại chạy tiếp tới bẫy sau
+      if (i >= 0 && (e.id % 3 === i || i === traps.findIndex((t) => t.id === 'nb-bridge'))) {
+        e.hp = 0; e.out = 0.9; jolt(5);
+        puff(e.x, e.y - 16, '#e7c48a', 18, 150, 4); note(e.x, e.y - 60, 'Sập bẫy!', '#fde047', true);
+      }
+    }
+  };
+
+  const stepFx = (dt: number) => {
+    for (const p of s.puffs) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - dt * 2; p.vy = p.vy * (1 - dt * 2) - dt * 14; p.life -= dt; }
+    if (s.puffs.length) s.puffs = s.puffs.filter((p) => p.life > 0).slice(-160);
+    for (const a of s.arcs) a.life -= dt;
+    if (s.arcs.length) s.arcs = s.arcs.filter((a) => a.life > 0);
+    for (const n of s.notes) { n.y -= (n.big ? 20 : 40) * dt; n.life -= dt; }
+    if (s.notes.length) s.notes = s.notes.filter((n) => n.life > 0);
+    s.shake = Math.max(0, s.shake - dt * 26);
+  };
+
+  const step = (dt: number, stick: { x: number; y: number } = { x: 0, y: 0 }) => {
+    if (s.done) return;
+    s.time += dt;
+    const h = s.hero;
+    s.tipTime = Math.max(0, s.tipTime - dt); s.warnTime = Math.max(0, s.warnTime - dt);
+    if (s.result) {
+      stepFx(dt); stepMarch(dt); for (const e of s.foes) if (e.hp <= 0) e.out -= dt;
+      s.foes = s.foes.filter((e) => e.hp > 0 || e.out > 0);
+      s.ending -= dt;
+      if (s.ending <= 0) { s.done = true; opt.onFinish(s.result); }
+      return;
+    }
+    h.atk = Math.max(0, h.atk - dt); h.skill = Math.max(0, h.skill - dt); h.shield = Math.max(0, h.shield - dt);
+    h.buff = Math.max(0, h.buff - dt); h.dive = Math.max(0, h.dive - dt); h.flash = Math.max(0, h.flash - dt);
+
+    if (mode === 'bach-dang-master') {
+      const want = s.tidePhase === 'stake' ? 0.1 : s.tidePhase === 'lure' ? 1 : 0;
+      s.tide += (want - s.tide) * Math.min(1, dt * 1.2);
+      if (s.tidePhase === 'lure') {
+        s.lureTime += dt;
+        const inside = alive().filter((e) => inShape(e.x, e.y, BACH_DANG_SHOAL)).length;
+        if ((inside >= 3 && s.lureTime > 4) || (inside >= 2 && s.lureTime > 12) || s.lureTime > 24) {
+          s.tidePhase = 'counter'; h.skill = 0; jolt(8);
+          tip('Nước rút, cọc nhô lên! Thả bè lửa!', 5);
+          if (!inside) warn('Chưa nhử được thuyền giặc vào bãi cọc', 'Chưa nhử được giặc vào bãi cọc');
+        }
+      }
+    }
+
+    s.quiet = Math.hypot(stick.x, stick.y) > 0.1 || s.goal || s.work ? 0 : s.quiet + dt;
+    stepHero(dt, stick);
+    if (s.work) { const w = s.work; w.t += dt; if (w.t >= w.need) { s.work = null; finishWork(w); if (s.result) return; } }
+    // tự chém quân địch đứng sát khi em đang chơi; đứng yên không bấm gì thì không tự đánh
+    if (fighting() && h.atk <= 0 && s.quiet < 3) {
+      const k = Math.max(0.75, sizeAt(h.y)); const boat = groundAt(h.x, h.y) === 2;
+      const far = (weapon.code === 'cung-no' || weapon.code === 'hoa-tien' ? 250 : Math.max(boat ? 120 : 88, weapon.reach - 16)) * k;
+      if (s.foes.some((e) => e.hp > 0 && gap(h, e) <= far + e.r * k)) strike();
+    }
+    stepAllies(dt);
+    if (mode === 'combat-push') {
+      s.spawn -= dt;
+      if (s.coming > 0) {
+        if (s.spawn <= 0) { s.coming -= 1; s.spawn = 0.9; addFoe({ boss: s.coming === 0 && s.wave === s.waves.length }); }
+      } else if (s.wave < s.waves.length && !alive().length) {
+        s.coming = s.waves[s.wave]; s.wave += 1; s.spawn = s.wave === 1 ? 0.2 : 1.4;
+        if (s.wave > 1) { h.hp = Math.min(maxHp, h.hp + 18); tip(s.wave === s.waves.length ? 'Đợt cuối, có tướng giặc!' : `Đợt ${s.wave} đang tới`, 2.6); }
+      }
+    }
+    stepFoes(dt); stepShots(dt); stepFx(dt);
+
+    if (h.hp <= 0) finish(false, { failReason: 'Em đã hết máu. Hãy né tên và dùng kỹ năng khi bị vây nhé!' }, 0.8);
+    else if (mode === 'bach-dang-master' && s.escaped >= 2) finish(false, { failReason: 'Hai thuyền giặc đã chạy thoát. Lần sau hãy nhử chúng vào giữa bãi cọc nhé!' }, 0.8);
+    else if (mode === 'bach-dang-master' && s.tidePhase === 'counter' && !alive().length) {
+      finish(true, { stars: !s.mistakes.length && opt.buff ? 3 : s.mistakes.length <= 1 ? 2 : 1, score: s.score + 550 }, 3.2);
+    } else if (mode === 'stealth-sabotage' && !moored().length) finish(true, { stars: (h.hp / maxHp) * 100 >= 70 && opt.buff ? 3 : 2, score: s.score + 420, defeated: s.target }, 1.8);
+    else if (mode === 'combat-push' && s.bossDown && s.defeated >= s.target) {
+      finish(true, { stars: starsByHp(), score: s.score + Math.round((h.hp / maxHp) * 400) + (opt.buff ? 250 : 0) }, 1.6);
+    }
+  };
+
+  /** Số liệu cho thanh trạng thái và nút chính */
+  const hud = () => {
+    const plan = mode === 'council-plan' || mode === 'thanh-da';
+    const planted = s.stakes.filter(Boolean).length;
+    const tide = mode === 'bach-dang-master' ? s.tidePhase : null;
+    const t = plan ? nearTask() : undefined;
+    const label = plan ? (t?.verb ?? (mode === 'thanh-da' && alive().some((e) => gap(s.hero, e) < 240) ? chapter.skill.name : 'Tới chỗ tiếp theo'))
+      : mode === 'stealth-sabotage' ? (nearShip() ? 'Đục thuyền' : 'Lặn xuống')
+        : tide === 'stake' ? (nearStake() >= 0 ? 'Cắm cọc' : 'Tới chỗ cắm cọc') : tide === 'lure' ? 'Nhử giặc' : tide === 'counter' ? 'Thả bè lửa' : chapter.skill.name;
+    const free = (plan && (Boolean(t) || mode === 'council-plan' || !alive().some((e) => gap(s.hero, e) < 240))) || tide === 'stake' || (mode === 'stealth-sabotage' && Boolean(nearShip()));
+    return {
+      hp: Math.ceil(s.hero.hp), maxHp,
+      count: plan ? s.tasks.filter((k) => k.done).length : tide === 'stake' ? planted : Math.min(s.defeated, tide ? scene.foes.length : s.target),
+      target: plan ? s.tasks.length : tide === 'stake' ? s.stakes.length : tide ? scene.foes.length : s.target,
+      score: Math.round(s.score), boss: s.foes.find((e) => e.boss && e.hp > 0) ?? null,
+      label, ready: free || s.hero.skill <= 0.01, cooldown: free ? 0 : s.hero.skill, canStrike: fighting(), tide,
+      tip: s.warnTime > 0 ? s.warn : s.tipTime > 0 ? s.tip : '', bad: s.warnTime > 0,
+    };
+  };
+
+  return {
+    scene, state: s, step, hud, sizeAt, groundAt,
+    tap: (x: number, y: number) => { s.quiet = 0; tap(x, y); },
+    act: () => { s.quiet = 0; act(); },
+    strike: () => { s.quiet = 0; strike(); },
+    setWeapon: (code?: string | null) => { weapon = weaponOf(code); },
+  };
+}
+
+export type Battle = ReturnType<typeof createBattle>;

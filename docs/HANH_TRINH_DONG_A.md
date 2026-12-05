@@ -264,6 +264,7 @@ Người dùng gửi 19 ảnh và yêu cầu chín việc. Ý chung: chữ ngắ
 | Tên danh hiệu | Học trò, Học trò chăm chỉ, Học trò giỏi, Học trò xuất sắc, Trạng nguyên |
 | Hồ sơ dài dòng, chuỗi ngày học luôn 0 | Hồ sơ gọn trong một màn. Mỗi ngày vào học lần đầu: +5 điểm và tính vào chuỗi |
 | Bảng xếp hạng ở Bộ thẻ | Chuyển sang Nhiệm vụ |
+| Vào trận đánh vẽ 2D xấu, dùng ảnh 7–12 | 12 trận chơi ngay trên tranh vẽ; luật chơi giữ nguyên, lời thoại viết lại ngắn (05/12/2026) |
 
 **Thách đấu** (`DuelScreen` trong `SagaExtras.tsx`, `/api/saga/duels`, bảng `hk_duels`):
 
@@ -272,3 +273,14 @@ Người dùng gửi 19 ảnh và yêu cầu chín việc. Ý chung: chữ ngắ
 - Bài kiểm tra thầy cô tổ chức cho lớp hiện cùng trang này.
 
 **Chuỗi ngày học** (`POST /api/game/check-in`): trước đây chỉ tính ngày đủ mục tiêu điểm nên nhiều em đứng mãi ở 0. Migration 101 tính lại chuỗi từ các ngày em có điểm.
+
+**Vào trận đánh trên tranh** (05/12/2026):
+
+- Mỗi trận là một tranh vẽ do nhóm cung cấp (`frontend/assets/battle/*.webp`, `components/portal/BattleMedia.ts`). Nhân vật, ngựa, thuyền, cọc cắt từ chính các tranh (`nhan-vat.webp`, `coc-bach-dang.webp`). Bờ, nước, chỗ đi được, chỗ bắt đầu, việc phải làm và mái nhà che nhân vật khai báo ở `lib/battle-scenes.ts`.
+- Luật chơi ở `lib/battle-engine.ts`, dùng chung cho bản web và bản điện thoại. `TopDownCanvas.web.tsx` chỉ vẽ và nhận phím / chạm. Năm kiểu trận giữ nguyên: đánh lui giặc, vườn không nhà trống, đi bàn kế, lặn đục thuyền, Bạch Đằng ba giai đoạn (cắm cọc, nhử giặc, thả bè lửa).
+- Dữ liệu 12 trận ở `lib/topdown-chapters.ts`: lời thoại ngắn (`intro`, `outro`; tên người nói lấy từ `SPEAKERS`), một câu chọn kế (`tactic`), câu báo khi làm xong từng việc (`tasks`), trang sổ tay (`handbook`) và câu hỏi sau trận Bạch Đằng về Ô Mã Nhi (`epilogue`).
+- Dữ kiện theo Toàn thư như Tiểu Tướng: Đông Bộ Đầu 29/1/1258 (24 tháng Chạp); năm 1283 Trần Quốc Tuấn được giao chỉ huy toàn quân; năm 1289 Ô Mã Nhi được đưa về nước, thuyền đắm, chết đuối. Chuyện chỉ do người đời kể lại thì ghi "Tương truyền". Trận đánh không dùng "Thượng Quốc Công", "Lãnh Mỹ", "A Châu", "50 vạn".
+- Cấp trận đánh (máy chủ, `saga.service.ts`) theo số trận đã thắng 0, 1, 3, 5, 7, 9, 11, 12: Lính mới, Lính giỏi, Đội trưởng, Đội trưởng giỏi, Tướng trẻ, Tướng giỏi, Đại tướng, Đại tướng toàn thắng. API và chỗ lưu (`hk_players.appearance.saga_topdown`) giữ nguyên, không có migration.
+- Nhân vật và tướng đi cùng chỉ tự đánh khi em đang chơi (đi, chạm hoặc bấm nút trong 3 giây gần nhất), nên đứng yên không thắng được trận nào. Chọn sai kế tối đa 2 sao.
+- Bảng chọn trận: 5 thẻ một hàng trên máy tính, 2 thẻ trên điện thoại.
+- Kiểm thử `frontend/tests/battle-engine.test.cjs`: "học sinh máy" chơi cả 12 trận theo bốn kiểu (đúng / sai kế, nhanh / chậm, có / không dùng kỹ năng) đều thắng; đứng yên thì không thắng.

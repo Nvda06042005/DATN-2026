@@ -777,16 +777,16 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     } finally { await client.end(); }
   });
 
-  it('Chiến dịch 2D Top-Down 12 chương: lưu tiến trình, mở 12 trang Sổ Tay Sử Việt, thăng quân hàm lên Thượng Quốc Công và chống thưởng trùng', async () => {
+  it('Chiến dịch 2D Top-Down 12 chương: lưu tiến trình, mở 12 trang Sổ Tay Sử Việt, lên cấp và chống thưởng trùng', async () => {
     const init = await api('GET', '/api/saga/topdown');
     expect(init.status).toBe(200);
-    expect(init.body).toMatchObject({ cleared: [], handbook: [], rank: { level: 0, name: 'Tiểu tốt Đông A', cleared: 0, total: 12 } });
+    expect(init.body).toMatchObject({ cleared: [], handbook: [], rank: { level: 0, name: 'Lính mới', cleared: 0, total: 12 } });
 
     // Hoàn thành chương 1 lần đầu (+25 KN) và chơi lại không nhận thêm KN chương
     const c1 = await api('POST', '/api/saga/topdown/complete', { chapter: 1, stars: 2, score: 1200, tactic_ok: true });
     expect(c1.status).toBe(200);
     expect(c1.body).toMatchObject({ first_chapter: true, chapter_xp: 25 });
-    expect(c1.body.progress).toMatchObject({ cleared: [1], handbook: [1], stars: { '1': 2 }, scores: { '1': 1200 }, rank: { level: 1, name: 'Đội trưởng Thánh Dực' } });
+    expect(c1.body.progress).toMatchObject({ cleared: [1], handbook: [1], stars: { '1': 2 }, scores: { '1': 1200 }, rank: { level: 1, name: 'Lính giỏi' } });
 
     const c1Again = await api('POST', '/api/saga/topdown/complete', { chapter: 1, stars: 3, score: 1500, tactic_ok: true });
     expect(c1Again.status).toBe(200);
@@ -794,7 +794,7 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect(c1Again.body.progress.stars['1']).toBe(3);
     expect(c1Again.body.progress.scores['1']).toBe(1500);
 
-    // Chơi hết từ Chương 2 tới Chương 12 → đủ 12 trang Sổ Tay Sử Việt & quân hàm Đại vương Thượng Quốc Công
+    // Chơi hết từ Chương 2 tới Chương 12 → đủ 12 trang sổ tay & cấp cao nhất
     let last: any = null;
     for (let ch = 2; ch <= 12; ch++) {
       last = await api('POST', '/api/saga/topdown/complete', { chapter: ch, stars: 3, score: 1000 + ch * 100, tactic_ok: true });
@@ -802,7 +802,7 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     }
     expect(last.body.progress.cleared).toHaveLength(12);
     expect(last.body.progress.handbook).toHaveLength(12);
-    expect(last.body.progress.rank).toMatchObject({ level: 7, name: 'Đại vương Thượng Quốc Công', next_name: null, cleared: 12, total: 12 });
+    expect(last.body.progress.rank).toMatchObject({ level: 7, name: 'Đại tướng toàn thắng', next_name: null, cleared: 12, total: 12 });
 
     // Kiểm tra chỉ học sinh gọi được (giáo viên bị 403)
     expect((await call(s.base, 'GET', '/api/saga/topdown', undefined, f.T1.token)).status).toBe(403);

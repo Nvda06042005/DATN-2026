@@ -703,7 +703,7 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
       case 'order': return `Nghe Rồng Con kể rồi câu ${d.quan_lenh?.total ?? 3} gợi ý`;
       case 'lesson': return `Đã học ${loreHave}/${loreTotal} thẻ`;
       case 'practice': return `Đúng ${d.council?.target ?? 6} câu là qua${d.practice.tries ? ` · cao nhất ${d.practice.best}%` : ''}`;
-      case 'battle': return `${topDownChapter?.title ?? d.battle?.title ?? ''}${d.battle?.won ? ` · ${d.battle.stars} sao` : d.battle ? '' : ' · không bắt buộc'}`;
+      case 'battle': return `${topDownChapter?.shortTitle ?? d.battle?.title ?? ''}${d.battle?.won ? ` · ${d.battle.stars} sao` : d.battle ? '' : ' · không bắt buộc'}`;
       default: return 'Sao, điểm và phần thưởng';
     }
   };
