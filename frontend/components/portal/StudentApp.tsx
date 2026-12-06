@@ -281,7 +281,9 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
       : it.id === 'tin-nhan' && unread ? { ...it, count: unread }
       : it
   ));
-  const showSubNav = inClass && route.tab !== 'lop-hoc' && !isHeaderTab(route.tab);
+  // bước 4 · Vào trận đánh phủ kín màn hình: không dựng cột mục / thanh mục dưới đáy, kẻo trên điện thoại thanh mục đè lên nút của trận (06/12/2026)
+  const inBattle = route.tab === 'chien-dich' && route.s !== null && route.v === 'tran';
+  const showSubNav = inClass && route.tab !== 'lop-hoc' && !isHeaderTab(route.tab) && !inBattle;
   const primaryActive: PrimarySection = isHeaderTab(route.tab) && !joinFirst ? route.tab : 'khoa-hoc';
   const openPrimary = (id: PrimarySection): void => { if (id === 'trang-chu') goSiteHome(); else if (id === 'khoa-hoc') openCourses(); else pick(id); };
   const extra = (

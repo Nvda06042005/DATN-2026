@@ -370,6 +370,10 @@ test('Bước 4 Vào trận đánh (05/12/2026): 12 trận đánh ngay trên tra
 
   assert.match(play, /<TopDownGameScreen/);
   assert.match(home, /chapterForStageCode\(d\.code, campaignNo\)/);
+  // trận phủ kín màn hình: trong lớp không dựng cột mục / thanh mục dưới đáy, kẻo trên điện thoại thanh mục đè lên nút của trận (06/12/2026)
+  const app = read('components', 'portal', 'StudentApp.tsx');
+  assert.match(app, /const inBattle = route\.tab === 'chien-dich' && route\.s !== null && route\.v === 'tran';/);
+  assert.match(app, /const showSubNav = [^;]*&& !inBattle;/);
   // 12 trận, mỗi trận một trang sổ tay; tên người nói lấy từ SPEAKERS
   for (let i = 1; i <= 12; i++) assert.ok(chapters.includes(`id: ${i},`), `Trận ${i}`);
   for (const who of [

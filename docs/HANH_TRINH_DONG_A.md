@@ -283,6 +283,7 @@ Người dùng gửi 19 ảnh và yêu cầu chín việc. Ý chung: chữ ngắ
 - Cấp trận đánh (máy chủ, `saga.service.ts`) theo số trận đã thắng 0, 1, 3, 5, 7, 9, 11, 12: Lính mới, Lính giỏi, Đội trưởng, Đội trưởng giỏi, Tướng trẻ, Tướng giỏi, Đại tướng, Đại tướng toàn thắng. API và chỗ lưu (`hk_players.appearance.saga_topdown`) giữ nguyên, không có migration.
 - Nhân vật và tướng đi cùng chỉ tự đánh khi em đang chơi (đi, chạm hoặc bấm nút trong 3 giây gần nhất), nên đứng yên không thắng được trận nào. Chọn sai kế tối đa 2 sao.
 - Bảng chọn trận: 5 thẻ một hàng trên máy tính, 2 thẻ trên điện thoại.
+- Đường vào (06/12/2026, người dùng hỏi trận đánh "nằm ở đâu, cần nằm ở mục số 4"): Khóa học → VÀO LỚP → Học → Rồng Con đứng ở chặng → Vào chặng → bảng "Năm bước của chặng" → **4. Vào trận đánh** (mở khi xong bước 3). Mỗi chặng mở trận của chặng đó (`chapterForStageCode`). Trận phủ kín màn hình; lúc này trang không dựng cột mục và thanh mục dưới đáy (`inBattle` trong `StudentApp.tsx`), vì trên điện thoại thanh mục từng đè lên nút Tiếp và nút hành động của trận.
 - Kiểm thử `frontend/tests/battle-engine.test.cjs`: "học sinh máy" chơi cả 12 trận theo bốn kiểu (đúng / sai kế, nhanh / chậm, có / không dùng kỹ năng) đều thắng; đứng yên thì không thắng.
 
 **Thi cùng lớp** (05/12/2026, người dùng: "làm tiếp phần thách đấu và làm mã PIN do thầy cô tổ chức"; `components/portal/SagaLive.tsx`):
