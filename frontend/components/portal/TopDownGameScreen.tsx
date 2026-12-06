@@ -11,7 +11,7 @@ import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
 import { BATTLE_THUMBS } from '@/components/portal/BattleMedia';
 import { Portrait, StarRow, type SagaNav } from '@/components/portal/SagaKit';
-import { SHOP_ITEM_ART } from '@/components/portal/StudentPackMedia';
+import { AVATAR_ART, SHOP_ITEM_ART } from '@/components/portal/StudentPackMedia';
 import { TopDownCanvas } from '@/components/portal/TopDownCanvas';
 import { Btn, Txt, useToast } from '@/components/ui';
 import type { BattleOutcome } from '@/lib/battle-engine';
@@ -273,6 +273,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
 
   const talk = phase === 'intro' ? chapter.intro : phase === 'outro' ? chapter.outro : [];
   const say = talk[line] ?? null;
+  const narrator = say?.who === 'rong-con';
   const afterTalk: Phase = phase === 'intro' ? 'tactic' : chapter.epilogue ? 'epilogue' : 'victory';
   // lời thoại hiện dần từng chữ; bấm Tiếp khi chưa hiện hết thì hiện hết ngay
   useEffect(() => {
@@ -371,14 +372,17 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
           {/* giấy viền đôi: viền vàng đậm ngoài, chỉ mảnh trong; chân dung trong khung tròn, tên người nói trên nhãn son */}
           <View style={{ width: '100%', maxWidth: 820, alignSelf: 'center', backgroundColor: PAPER, borderRadius: 20, borderWidth: 3, borderColor: LINE, padding: 4, ...LIFT }}>
             <View style={{ borderRadius: 15, borderWidth: 1, borderColor: '#dcc48f', padding: compact ? 11 : 15, gap: 10 }}>
-              <View style={{ flexDirection: say.who === 'minh-vu' ? 'row-reverse' : 'row', alignItems: 'center', gap: 14 }}>
-                <View style={{ borderRadius: 999, borderWidth: 3, borderColor: LINE, padding: 2, backgroundColor: '#f3e6c8' }}>
-                  <View style={{ width: compact ? 60 : 84, height: compact ? 60 : 84, borderRadius: 999, overflow: 'hidden' }}>
-                    <Portrait code={say.who} size={compact ? 60 : 84} round />
+              {/* Rồng Con là người kể (bên phải, nhãn xanh), nhân vật lịch sử nói bên trái (nhãn son) */}
+              <View style={{ flexDirection: narrator ? 'row-reverse' : 'row', alignItems: 'center', gap: 14 }}>
+                <View style={{ borderRadius: 999, borderWidth: 3, borderColor: narrator ? '#4f8a5b' : LINE, padding: 2, backgroundColor: narrator ? '#e7f3e2' : '#f3e6c8' }}>
+                  <View style={{ width: compact ? 60 : 84, height: compact ? 60 : 84, borderRadius: 999, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+                    {narrator
+                      ? <Image source={AVATAR_ART['rong-con-vui']} style={{ width: compact ? 56 : 78, height: compact ? 56 : 78 }} resizeMode="contain" accessibilityLabel="Rồng Con" />
+                      : <Portrait code={say.who} size={compact ? 60 : 84} round />}
                   </View>
                 </View>
                 <View style={{ flex: 1, gap: 6 }}>
-                  <View style={{ alignSelf: 'flex-start', backgroundColor: RED, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 3 }}>
+                  <View style={{ alignSelf: 'flex-start', backgroundColor: narrator ? '#2f6b45' : RED, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 3 }}>
                     <Txt f="heavy" size={14.5} color="#fff6df">{SPEAKERS[say.who]}</Txt>
                   </View>
                   <Txt size={compact ? 15 : 16} color={INK} style={{ lineHeight: compact ? 23 : 25 }}>

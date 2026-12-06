@@ -377,9 +377,15 @@ test('Bước 4 Vào trận đánh (05/12/2026): 12 trận đánh ngay trên tra
   // 12 trận, mỗi trận một trang sổ tay; tên người nói lấy từ SPEAKERS
   for (let i = 1; i <= 12; i++) assert.ok(chapters.includes(`id: ${i},`), `Trận ${i}`);
   for (const who of [
-    'Minh Vũ', 'Vua Trần Thái Tông', 'Lê Tần', 'Trần Thủ Độ', 'Trần Quốc Toản', 'Trần Bình Trọng',
+    'Rồng Con', 'Vua Trần Thái Tông', 'Lê Tần', 'Trần Thủ Độ', 'Trần Quốc Toản', 'Trần Bình Trọng',
     'Trần Nhật Duật', 'Trần Quang Khải', 'Phạm Ngũ Lão', 'Trần Khánh Dư', 'Yết Kiêu', 'Trần Hưng Đạo',
   ]) assert.ok(chapters.includes(`'${who}'`), who);
+  // 06/12/2026 (người dùng: "lời thoại phải thật chính xác, không phải thoại không"): không còn nhân vật hư cấu nói câu đệm;
+  // Rồng Con kể bối cảnh, nhân vật lịch sử nói lời sử chép; các chỗ từng sai so với Toàn thư không được quay lại
+  assert.doesNotMatch(chapters, /who: 'minh-vu'/);
+  assert.doesNotMatch(chapters, /giặc Bụt|Hơn 400|đổ cả thóc xuống biển|còn hơn làm vương|nấp sẵn trong lau sậy/);
+  for (const t of ['bắt được quân lương, khí giới', '400 chiếc thuyền', 'Tương truyền Yết Kiêu', 'một đồ đồng', 'giặc Phật', 'Trình Bằng Phi', 'chứ không thèm làm vương đất Bắc']) assert.ok(chapters.includes(t), t);
+  assert.match(screen, /const narrator = say\?\.who === 'rong-con';/);
   for (const field of ['Bình Lệ Nguyên', 'Phù Lỗ', 'Đông Bộ Đầu', 'Đà Mạc', 'Hàm Tử', 'Chương Dương', 'Vân Đồn', 'Bạch Đằng']) {
     assert.ok(chapters.includes(field), field);
   }
