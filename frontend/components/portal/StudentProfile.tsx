@@ -1,5 +1,5 @@
 /**
- * Màn "Hồ sơ của em", xếp gọn lại ngày 04/12/2026 theo yêu cầu người dùng: thẻ của em và chỉ số, chuỗi ngày học, đường tới Trạng nguyên, huy hiệu.
+ * Màn "Hồ sơ" (trước 06/12/2026 tên "Hồ sơ của em"), xếp gọn lại ngày 04/12/2026 theo yêu cầu người dùng: thẻ của em và chỉ số, chuỗi ngày học, đường tới Trạng nguyên, huy hiệu.
  * Đổi ảnh nhân vật, khung, cờ hiệu, danh hiệu nằm trong hộp "Đổi ảnh đại diện" (chỉ hiện món em đã mở, món còn khóa xem ở Cửa hàng);
  * tên đăng nhập, mã, email, lớp, mật khẩu nằm trong hộp "Tài khoản".
  */
@@ -71,7 +71,7 @@ export const StudentProfileScreen: React.FC<{ session: Session; nav: SagaNav; sc
   return (
     <SagaPage testID="saga-profile" max={1180}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-        <Txt f="heavy" size={26} color="#24130B" accessibilityRole="header">Hồ sơ của em</Txt>
+        <Txt f="heavy" size={26} color="#1f3328" accessibilityRole="header">Hồ sơ</Txt>
         <View style={{ flexDirection: 'row', gap: 8 }} testID="profile-actions">
           <Btn title="Tài khoản" icon={User} tone="giay" onPress={() => setOpen('account')} testID="profile-account" />
           <Btn title="Đăng xuất" icon={LogOut} tone="giay" onPress={() => session.logout()} testID="profile-logout" />
@@ -80,19 +80,19 @@ export const StudentProfileScreen: React.FC<{ session: Session; nav: SagaNav; sc
 
       <View style={{ flexDirection: wide ? 'row' : 'column', gap: 18, alignItems: 'flex-start' }}>
         <View style={{ flex: wide ? 1 : undefined, width: wide ? undefined : '100%', minWidth: 0, gap: 16 }}>
-          <BlockCard pad={20} bg="#7E1616" color="#5a0f0f" style={{ gap: 16 }} testID="profile-hero">
+          <BlockCard pad={20} bg="#b8261b" color="#8a1b12" style={{ gap: 16 }} testID="profile-hero">
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
               {face(84)}
               <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-                <Txt f="heavy" size={22} color="#FFF6E5" numberOfLines={2}>{name}</Txt>
-                <Txt f="semibold" size={14} color="#F3E3C8" numberOfLines={2}>{[className ?? home.learner.class_name, schoolName].filter(Boolean).join(' · ')}</Txt>
+                <Txt f="heavy" size={22} color="#ffffff" numberOfLines={2}>{name}</Txt>
+                <Txt f="semibold" size={14} color="#fff4d3" numberOfLines={2}>{[className ?? home.learner.class_name, schoolName].filter(Boolean).join(' · ')}</Txt>
                 {home.look?.title ? <TitleBadge title={home.look.title} testID="profile-title" /> : null}
               </View>
             </View>
             <View style={{ gap: 7 }} testID="profile-level">
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                <Txt f="heavy" size={15} color="#FFF6E5">Cấp {lv.level} · {lv.title}</Txt>
-                {lv.next_xp ? <Txt f="semibold" size={13.5} color="#F3E3C8">Còn {num(lv.next_xp - lv.xp)} điểm lên cấp {lv.level + 1}</Txt> : null}
+                <Txt f="heavy" size={15} color="#ffffff">Cấp {lv.level} · {lv.title}</Txt>
+                {lv.next_xp ? <Txt f="semibold" size={13.5} color="#fff4d3">Còn {num(lv.next_xp - lv.xp)} điểm lên cấp {lv.level + 1}</Txt> : null}
               </View>
               <Meter value={lv.progress / 100} height={11} color={S.gold} label={`Tiến độ lên cấp tiếp theo: ${lv.progress}%`} />
             </View>
@@ -129,7 +129,7 @@ export const StudentProfileScreen: React.FC<{ session: Session; nav: SagaNav; sc
                 const now = i === rank.level;
                 return (
                   <View key={r.key} accessible accessibilityLabel={`${r.name}: ${now ? 'em đang ở đây' : i < rank.level ? 'đã đạt' : `chưa đạt, ${r.need}`}`} testID={`rank-${i}`}
-                    style={{ flex: 1, minWidth: 0, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 14, borderWidth: 2, borderColor: now ? S.red : 'transparent', backgroundColor: now ? '#fff1dc' : 'transparent' }}>
+                    style={{ flex: 1, minWidth: 0, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 14, borderWidth: 2, borderColor: now ? S.red : 'transparent', backgroundColor: now ? '#fff4d3' : 'transparent' }}>
                     <Image source={RANK_ART[i]} resizeMode="contain" style={[{ width: '86%', height: 76, opacity: i > rank.level ? 0.42 : 1 }, gray(i > rank.level)]} />
                     <Txt f={now ? 'heavy' : 'bold'} size={12} color={now ? S.red : S.ink} center>{r.name}</Txt>
                   </View>

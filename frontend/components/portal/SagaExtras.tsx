@@ -30,7 +30,7 @@ interface DuelStart { opponent?: number; duel?: number }
 const RESULT: Record<DuelResult, { text: string; bg: string; fg: string; title: (name: string) => string }> = {
   win: { text: 'Thắng', bg: '#dcfce7', fg: '#166534', title: () => 'Em thắng rồi!' },
   lose: { text: 'Thua', bg: '#fee2e2', fg: '#991b1b', title: (name) => `${name} thắng ván này` },
-  draw: { text: 'Hòa', bg: '#fef3c7', fg: '#92400e', title: (name) => `Em hòa với ${name}` },
+  draw: { text: 'Hòa', bg: '#fff4d3', fg: '#6b4a07', title: (name) => `Em hòa với ${name}` },
   waiting: { text: 'Chờ bạn', bg: '#e0f2fe', fg: '#075985', title: (name) => `Chờ ${name} trả lời nhé!` },
 };
 
@@ -64,7 +64,7 @@ const DuelFight: React.FC<{ session: Session; nav: SagaNav; start: DuelStart; on
             {score(finished.name, finished.theirs, S.ink)}
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
-            {finished.xp ? <Chip text={`+${finished.xp} điểm`} icon={Sparkles} bg="#fef3c7" fg="#92400e" /> : null}
+            {finished.xp ? <Chip text={`+${finished.xp} điểm`} icon={Sparkles} bg="#fff4d3" fg="#6b4a07" /> : null}
             {finished.gold ? <Chip text={`+${finished.gold} vàng`} icon={Coins} bg="#fff7ed" fg="#9a3412" /> : null}
           </View>
           <GameButton title="Đấu ván khác" icon={Swords} onPress={onExit} testID="duel-done" style={{ alignSelf: 'center' }} />
@@ -73,7 +73,7 @@ const DuelFight: React.FC<{ session: Session; nav: SagaNav; start: DuelStart; on
         <>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }} testID="duel-progress">
             <Txt f="heavy" size={16}>Câu {Math.min(run.total, q.outcome ? run.index : run.index + 1)}/{run.total}</Txt>
-            <Chip text={`${num(run.points)} điểm`} icon={Sparkles} bg="#fef3c7" fg="#92400e" />
+            <Chip text={`${num(run.points)} điểm`} icon={Sparkles} bg="#fff4d3" fg="#6b4a07" />
           </View>
           <TimedQuestion session={session} q={q} />
         </>
@@ -114,7 +114,7 @@ export const DuelScreen: React.FC<{ session: Session; nav: SagaNav; pin?: string
       {exam ? null : (
         <>
           <SagaHeader title="Thách đấu" subtitle={d ? `Trả lời ${d.size} câu, ai nhiều điểm hơn thì thắng.` : undefined}
-            actions={d?.learned ? <Chip text={d.rewards_left ? `Hôm nay còn ${d.rewards_left} ván có thưởng` : 'Hôm nay em nhận đủ thưởng rồi'} icon={Sparkles} bg="#fef3c7" fg="#92400e" /> : undefined} />
+            actions={d?.learned ? <Chip text={d.rewards_left ? `Hôm nay còn ${d.rewards_left} ván có thưởng` : 'Hôm nay em nhận đủ thưởng rồi'} icon={Sparkles} bg="#fff4d3" fg="#6b4a07" /> : undefined} />
           <LiveJoin session={session} pin={pin} onPinUsed={onPinUsed} onEnter={(id) => setLive({ room: id })} onReview={(id) => setLive({ review: id })} />
           {!d ? <LoadState loading={data.loading} error={data.error} onRetry={data.reload} /> : !d.learned ? (
             <EmptyState title="Học chặng đầu tiên rồi hãy thách đấu nhé!" action={<GameButton title="Vào học" icon={Play} onPress={() => nav.go('chien-dich')} testID="duel-learn" />} />

@@ -65,7 +65,7 @@ const CardPicture: React.FC<{ card: LessonCard; campaignNo: number; height: numb
   const art = storyArt({ art: card.pic ?? null }, campaignNo);
   const tall = art.fit === 'scene' && art.aspect < 1;
   return (
-    <View style={{ height, backgroundColor: art.fit === 'map' ? '#efe2c8' : '#d4edf7', overflow: 'hidden' }}>
+    <View style={{ height, backgroundColor: art.fit === 'map' ? '#dceef5' : '#d4edf7', overflow: 'hidden' }}>
       <Image source={art.src} accessibilityIgnoresInvertColors resizeMode={art.fit === 'scene' ? 'cover' : 'contain'}
         style={tall ? { width: '100%', height: 'auto', aspectRatio: art.aspect, transform: [{ translateY: `-${SCENE_TOP[card.pic ?? ''] ?? 34}%` }] } : { width: '100%', height: '100%' }} />
     </View>
@@ -101,13 +101,13 @@ const SealOption: React.FC<{ id: string; no: number; label: string; tone: keyof 
 
 /** Chữ của thẻ để đọc lại */
 const Reread: React.FC<{ card: LessonCard }> = ({ card }) => (
-  <View testID="seal-reread" style={{ borderRadius: 16, borderWidth: 2, borderColor: S.line2, backgroundColor: '#fffdf6', padding: 14 }}><CardText card={card} title={19} /></View>
+  <View testID="seal-reread" style={{ borderRadius: 16, borderWidth: 2, borderColor: S.line2, backgroundColor: '#ffffff', padding: 14 }}><CardText card={card} title={19} /></View>
 );
 
 /** "Bắt lỗi Rồng Con": chỉ nhầm thì thẻ mở ra để so lại, chỉ đúng thì câu kể được sửa và thẻ được đóng dấu */
 const SlipGame: React.FC<{ card: LessonCard; lines: string[]; fix: LoreCollect['fix'] | null; mark: CardSealMark; wrong: string[]; picked: string; busy: boolean; wide: boolean; onPick: (id: string) => void; children: React.ReactNode }> = ({ card, lines, fix, mark, wrong, picked, busy, wide, onPick, children }) => (
   <View style={{ flexDirection: wide ? 'row' : 'column', gap: 18, alignItems: wide ? 'flex-start' : 'stretch' }}>
-    <BlockCard color={S.line2} bg="#fffdf6" style={{ flex: wide ? 1 : undefined, gap: 16 }} testID="slip-story">
+    <BlockCard color={S.line2} bg="#ffffff" style={{ flex: wide ? 1 : undefined, gap: 16 }} testID="slip-story">
       <View style={{ flexDirection: wide ? 'column' : 'row', alignItems: 'center', gap: wide ? 8 : 12 }}>
         <Image source={AVATAR_ART[fix ? 'rong-con-dang-yeu' : 'rong-con-vui']} style={{ width: wide ? 200 : 96, height: wide ? 200 : 96 }} resizeMode="contain" accessibilityLabel="Rồng Con" />
         <View style={{ flex: wide ? undefined : 1, gap: 6 }} accessibilityLiveRegion="polite">
@@ -232,7 +232,7 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
       ) : card ? (
         <View style={{ flexDirection: wide ? 'row' : 'column', gap: 18, alignItems: wide ? 'flex-start' : 'stretch' }}>
           {/* thẻ: đọc → úp lại khi thử sức → mở lại khi chọn sai hoặc đã đóng dấu */}
-          <BlockCard pad={0} color={S.line2} bg="#fffdf6" style={{ flex: wide ? 1 : undefined, overflow: 'hidden' }} testID="seal-card">
+          <BlockCard pad={0} color={S.line2} bg="#ffffff" style={{ flex: wide ? 1 : undefined, overflow: 'hidden' }} testID="seal-card">
             <CardPicture card={card} campaignNo={campaignNo} height={wide ? 250 : 180} />
             <View style={{ padding: 18, gap: 10 }}>
               {folded ? (
@@ -300,7 +300,7 @@ const Finish: React.FC<{ view: LessonView; marks: Record<string, CardSealMark | 
     </View>
   );
   const book = (
-    <BlockCard key="book" color={S.line2} bg="#fffdf6" style={{ flex: wide ? 1.7 : undefined, gap: 14 }} testID="seal-book">
+    <BlockCard key="book" color={S.line2} bg="#ffffff" style={{ flex: wide ? 1.7 : undefined, gap: 14 }} testID="seal-book">
       <Txt f="displayHeavy" size={21} color={S.ink} accessibilityRole="header">Các thẻ của em</Txt>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
         {view.cards.map((x, i) => (

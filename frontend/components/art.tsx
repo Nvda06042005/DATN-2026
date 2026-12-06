@@ -306,14 +306,14 @@ const PATTERN_BG = require('../assets/hoa-tiet-nen.png');
 
 /** Họa tiết trống đồng – võ sĩ thời Trần lặp liền mạch làm nền chìm nhẹ cho các khối ngoài ảnh bìa */
 export const PatternOverlay: React.FC<{ opacity?: number }> = ({ opacity }) => {
-  const { dark } = useTheme();
+  const { c, dark } = useTheme();
   return (
     <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
       <Image
         source={PATTERN_BG}
         accessible={false}
         resizeMode="repeat"
-        style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', opacity: opacity ?? (dark ? 0.065 : 0.08) }]}
+        style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', opacity: opacity ?? (dark ? 0.065 : 0.08) }, c.hoaTiet ? { tintColor: c.hoaTiet } : null]}
       />
     </View>
   );

@@ -210,6 +210,49 @@ export const PHASE_REAL: Record<string, { title: string; date: string; text: str
   },
 };
 
+/**
+ * 13 chặng của trang học sinh (Hành trình Đông A – bảng `hk_saga_stages`, chặng đã công bố của ba phần), chép lại cho trang chủ công khai
+ * (06/12/2026, người dùng: "Chín màn chiến dịch" và "Ba lần kháng chiến" "cập nhật theo trang học sinh"); trang chủ không gọi API nên giữ bản chép ở đây.
+ * Migration mới đổi tên / ngày / tóm tắt chặng thì sửa cả danh sách này. `no` là số thứ tự trong phần, như nhãn "1. Bình Lệ Nguyên" trên bản đồ của học sinh.
+ */
+export type SagaStageKind = 'battle' | 'strategy' | 'council' | 'prepare';
+export const STAGE_KIND_LABEL: Record<SagaStageKind, string> = { battle: 'Trận đánh', strategy: 'Kế sách', council: 'Hội nghị', prepare: 'Chuẩn bị' };
+export const SAGA_STAGES: ReadonlyArray<{ code: string; part: 1 | 2 | 3; no: number; title: string; place: string; date: string; kind: SagaStageKind; summary: string }> = [
+  { code: 'binh-le-nguyen', part: 1, no: 1, title: 'Bình Lệ Nguyên', place: 'Bình Lệ Nguyên', date: '17/1/1258', kind: 'battle', summary: 'Trận đánh mở đầu: vua Trần Thái Tông đích thân chỉ huy, thế trận bất lợi nên chủ động lui quân để giữ lực lượng.' },
+  { code: 'vuon-khong-nha-trong', part: 1, no: 2, title: 'Vườn không nhà trống', place: 'Thăng Long – sông Thiên Mạc', date: '18 – 28/1/1258', kind: 'strategy', summary: 'Triều đình rời Thăng Long, nhân dân cất giấu lương thực. Quân Mông Cổ chiếm kinh thành trống và lâm vào cảnh thiếu lương.' },
+  { code: 'dong-bo-dau', part: 1, no: 3, title: 'Đông Bộ Đầu', place: 'Bến Đông Bộ Đầu (Thăng Long)', date: '29/1/1258', kind: 'battle', summary: 'Ngày 29/1/1258, quân Trần từ Thiên Mạc ngược sông đánh úp quân Mông Cổ ở Đông Bộ Đầu, giải phóng Thăng Long.' },
+  { code: 'binh-than', part: 2, no: 1, title: 'Hội nghị Bình Than', place: 'Bến Bình Than', date: 'Cuối năm 1282', kind: 'council', summary: 'Chuẩn bị trước khi giặc sang: vua Trần Nhân Tông họp vương hầu, tướng lĩnh bàn kế đánh, kế phòng và chia quân giữ nơi hiểm yếu.' },
+  { code: 'dien-hong', part: 2, no: 2, title: 'Hội nghị Diên Hồng', place: 'Điện Diên Hồng (Thăng Long)', date: 'Đầu năm 1285', kind: 'council', summary: 'Thượng hoàng Trần Thánh Tông hỏi các bô lão nên hòa hay nên đánh; muôn người cùng hô “Đánh!”. Hịch tướng sĩ khích lệ quân sĩ.' },
+  { code: 'rut-lui-1285', part: 2, no: 3, title: 'Rút lui chiến lược', place: 'Thăng Long → Thiên Trường', date: 'Tháng 2/1285', kind: 'strategy', summary: 'Trước thế giặc mạnh, quân Trần rời Thăng Long, làm “vườn không nhà trống”. Trần Bình Trọng chặn giặc ở bãi Đà Mạc để triều đình rút lui an toàn.' },
+  { code: 'ham-tu', part: 2, no: 4, title: 'Hàm Tử', place: 'Cửa Hàm Tử', date: 'Tháng 5/1285', kind: 'battle', summary: 'Mở đầu cuộc tổng phản công: Trần Nhật Duật đánh thắng ở Hàm Tử; trong quân có tướng Triệu Trung và những người Tống cũ.' },
+  { code: 'chuong-duong', part: 2, no: 5, title: 'Chương Dương', place: 'Bến Chương Dương', date: 'Tháng 6/1285', kind: 'battle', summary: 'Trần Quang Khải cùng Phạm Ngũ Lão, Trần Quốc Toản đánh tan thủy quân Nguyên ở bến Chương Dương rồi giải phóng Thăng Long.' },
+  { code: 'tay-ket', part: 2, no: 6, title: 'Tây Kết', place: 'Tây Kết', date: '24/6/1285', kind: 'battle', summary: 'Đạo quân Toa Đô bị cô lập và bị đánh tan ở Tây Kết; Thoát Hoan rút chạy về nước. Cuộc kháng chiến lần thứ hai thắng lợi.' },
+  { code: 'chuan-bi-1287', part: 3, no: 1, title: 'Thế giặc năm nay dễ phá', place: 'Thăng Long', date: 'Năm 1287', kind: 'prepare', summary: 'Chuẩn bị trước khi giặc sang lần thứ ba: quân Nguyên chia ba đường, có thủy quân lớn và đoàn thuyền lương; Trần Quốc Tuấn tin chắc thắng.' },
+  { code: 'van-don', part: 3, no: 2, title: 'Vân Đồn', place: 'Vân Đồn – Cửa Lục', date: 'Cuối 12/1287 – đầu 1/1288', kind: 'battle', summary: 'Trần Khánh Dư đón đánh đoàn thuyền lương của Trương Văn Hổ. Mất lương, quân Nguyên rơi vào thế bị động.' },
+  { code: 'van-kiep-1288', part: 3, no: 3, title: 'Giặc cạn lương ở Vạn Kiếp', place: 'Thăng Long – Vạn Kiếp', date: 'Tháng 2 – 3/1288', kind: 'strategy', summary: 'Không có lương, Thoát Hoan bỏ Thăng Long về Vạn Kiếp, bị tập kích liên tục rồi quyết định rút quân theo hai đường thủy, bộ.' },
+  { code: 'bach-dang', part: 3, no: 4, title: 'Bạch Đằng', place: 'Cửa sông Bạch Đằng', date: '9/4/1288', kind: 'battle', summary: 'Trận quyết chiến: quân Trần đóng cọc ở cửa sông, nhử thủy quân Ô Mã Nhi vào trận địa lúc nước lên và phản công khi nước rút.' },
+];
+
+/** Tọa độ chuẩn (0..1) của từng chặng và chỗ đứng nhân vật chibi trên ba bản đồ minh họa (HALL_ART.map1..3): lộ trình của học sinh và bản đồ ở trang chủ dùng chung */
+export const STAGE_SPOT: Record<string, { x: number; y: number; chibi: [number, number] }> = {
+  // Phần 1 · 1258
+  'binh-le-nguyen': { x: 0.60, y: 0.24, chibi: [0.75, 0.24] },
+  'vuon-khong-nha-trong': { x: 0.31, y: 0.62, chibi: [0.16, 0.60] },
+  'dong-bo-dau': { x: 0.85, y: 0.77, chibi: [0.70, 0.86] },
+  // Phần 2 · 1285
+  'binh-than': { x: 0.59, y: 0.14, chibi: [0.85, 0.13] },
+  'dien-hong': { x: 0.14, y: 0.24, chibi: [0.34, 0.21] },
+  'rut-lui-1285': { x: 0.15, y: 0.56, chibi: [0.17, 0.72] },
+  'ham-tu': { x: 0.64, y: 0.46, chibi: [0.46, 0.57] },
+  'chuong-duong': { x: 0.84, y: 0.30, chibi: [0.69, 0.28] },
+  'tay-ket': { x: 0.77, y: 0.68, chibi: [0.18, 0.71] },
+  // Phần 3 · 1287–1288
+  'chuan-bi-1287': { x: 0.15, y: 0.47, chibi: [0.27, 0.33] },
+  'van-don': { x: 0.86, y: 0.38, chibi: [0.74, 0.29] },
+  'van-kiep-1288': { x: 0.42, y: 0.37, chibi: [0.28, 0.71] },
+  'bach-dang': { x: 0.77, y: 0.72, chibi: [0.28, 0.71] },
+};
+
 export const PHASE_BY_ID: Record<string, PhaseDef> = Object.fromEntries(PHASES.map((p) => [p.id, p]));
 
 export const CAMPAIGNS: Array<{ id: 1 | 2 | 3; name: string; years: string; desc: string; place: PlaceId; joinHeroes?: string[] }> = [

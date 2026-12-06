@@ -23,6 +23,7 @@ import { HALL_ART } from '@/components/portal/HallMedia';
 import { HALL, HallTitle } from '@/components/portal/StudentHall';
 import { RANKS, scholarRank } from '@/lib/scholar-rank';
 import { chapterForStageCode } from '@/lib/topdown-chapters';
+import { STAGE_SPOT } from '@/constants/campaigns';
 import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { Btn, Chip, Inset, Segmented, Sheet, Txt, useToast } from '@/components/ui';
@@ -44,7 +45,8 @@ type MyClass = Awaited<ReturnType<typeof authApi.myClasses>>[number];
  * hai chặng, bóng chữ "BẮT ĐẦU / HỌC TIẾP", Rồng Con em điều khiển và các nhân vật danh hiệu em đã nhận (RANK_ON_MAP).
  * Trạng thái, sao, hòm do máy chủ trả về; bấm chặng mở bảng thông tin chặng ngay trên trang.
  */
-const PART_EDGE: Record<number, string> = { 1: '#0f5e2c', 2: '#8f300a', 3: '#7f1d1d' };
+/** Viền đáy dải tiêu đề phần (màu đậm của TONE: tán cây, sông, thảm đỏ) */
+const PART_EDGE: Record<number, string> = { 1: '#1f4a26', 2: '#1c5d7a', 3: '#8a1b12' };
 /**
  * Năm nhân vật chibi (tách nền từ bộ 5 bậc danh hiệu) nhận dần theo tiến độ – tối 30/11/2026, người dùng: "chia mỗi nơi học đến đâu mới
  * được nhận, chứ không phải cố định 5 nhân vật chung 1 bản đồ". Mỗi nhân vật đứng ở nơi em đạt bậc đó và chỉ hiện khi đã đạt (thang danh hiệu
@@ -67,25 +69,6 @@ const PATH_MAP: Record<number, { src: ImageSourcePropType; w: number; h: number 
   2: { src: HALL_ART.map2, w: 691, h: 1024 },
   3: { src: HALL_ART.map3, w: 1024, h: 766 },
 };
-/** Tọa độ chuẩn (0..1) các chặng và vị trí đứng nhân vật chibi trên 3 bản đồ chiến dịch */
-const STAGE_SPOT: Record<string, { x: number; y: number; chibi: [number, number] }> = {
-  // Phần 1 · 1258
-  'binh-le-nguyen': { x: 0.60, y: 0.24, chibi: [0.75, 0.24] },
-  'vuon-khong-nha-trong': { x: 0.31, y: 0.62, chibi: [0.16, 0.60] },
-  'dong-bo-dau': { x: 0.85, y: 0.77, chibi: [0.70, 0.86] },
-  // Phần 2 · 1285
-  'binh-than': { x: 0.59, y: 0.14, chibi: [0.85, 0.13] },
-  'dien-hong': { x: 0.14, y: 0.24, chibi: [0.34, 0.21] },
-  'rut-lui-1285': { x: 0.15, y: 0.56, chibi: [0.17, 0.72] },
-  'ham-tu': { x: 0.64, y: 0.46, chibi: [0.46, 0.57] },
-  'chuong-duong': { x: 0.84, y: 0.30, chibi: [0.69, 0.28] },
-  'tay-ket': { x: 0.77, y: 0.68, chibi: [0.18, 0.71] },
-  // Phần 3 · 1287–1288
-  'chuan-bi-1287': { x: 0.15, y: 0.47, chibi: [0.27, 0.33] },
-  'van-don': { x: 0.86, y: 0.38, chibi: [0.74, 0.29] },
-  'van-kiep-1288': { x: 0.42, y: 0.37, chibi: [0.28, 0.71] },
-  'bach-dang': { x: 0.77, y: 0.72, chibi: [0.28, 0.71] },
-};
 /** Tọa độ hòm báu (sau chặng k và hòm cuối phần) trên 3 bản đồ chiến dịch */
 const CHEST_SPOT: Record<number, Record<number, [number, number]>> = {
   1: { 1: [0.45, 0.54], 2: [0.56, 0.88], 3: [0.88, 0.56] },
@@ -102,7 +85,7 @@ type PathChest = { box: SagaChest; x: number; y: number };
 
 const nodeLook = (st: StageBrief, no: number): { face: string; edge: string; fg: string; icon: IconType } => {
   if (st.state === 'done') return { face: S.gold, edge: S.goldDeep, fg: '#5a3d00', icon: Check };
-  if (st.state === 'locked') return { face: '#f2e6cf', edge: '#a68d67', fg: '#6b5638', icon: Lock };
+  if (st.state === 'locked') return { face: '#e3edf2', edge: '#9fb3bf', fg: '#4d6155', icon: Lock };
   return { face: TONE[no].main, edge: PART_EDGE[no], fg: '#ffffff', icon: st.battle_mode ? Swords : st.state === 'learning' ? BookOpen : Play };
 };
 
@@ -366,14 +349,14 @@ const PathPart: React.FC<{
             <View style={{ position: 'absolute', bottom: 2, width: chibiW * 0.74, height: 13, borderRadius: 999, backgroundColor: 'rgba(26,16,6,0.38)' }} />
             {next ? <Bounce>{figure}</Bounce> : figure}
             {!got ? (
-              <View style={{ position: 'absolute', top: 2, right: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: next ? tone.main : '#5c4b34', borderWidth: 2, borderColor: '#ffffff', alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ position: 'absolute', top: 2, right: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: next ? tone.main : '#4d6155', borderWidth: 2, borderColor: '#ffffff', alignItems: 'center', justifyContent: 'center' }}>
                 <Lock size={13} color="#ffffff" strokeWidth={2.8} />
               </View>
             ) : null}
             <View style={{ position: 'absolute', bottom: -22, ...tagSide }}>
-              <View style={{ backgroundColor: got ? 'rgba(255,252,244,0.97)' : 'rgba(250,246,238,0.94)', borderRadius: 10, borderWidth: 2, borderColor: got ? '#b8860b' : next ? tone.main : '#9a8a72', paddingHorizontal: 7, paddingVertical: 1, alignItems: 'center' }}>
-                <Txt f="heavy" size={11} color={got ? S.ink : '#5c4b34'} numberOfLines={1}>{r.name}</Txt>
-                <Txt f="bold" size={9.5} color={got ? '#8a6a12' : next ? tone.text : '#6b5b44'} numberOfLines={1}>{got ? 'Đã nhận' : next ? `Sắp nhận · ${r.short}` : r.short}</Txt>
+              <View style={{ backgroundColor: got ? 'rgba(255,252,244,0.97)' : 'rgba(250,246,238,0.94)', borderRadius: 10, borderWidth: 2, borderColor: got ? '#b8860b' : next ? tone.main : '#9fb3bf', paddingHorizontal: 7, paddingVertical: 1, alignItems: 'center' }}>
+                <Txt f="heavy" size={11} color={got ? S.ink : '#4d6155'} numberOfLines={1}>{r.name}</Txt>
+                <Txt f="bold" size={9.5} color={got ? '#8a6a12' : next ? tone.text : '#4d6155'} numberOfLines={1}>{got ? 'Đã nhận' : next ? `Sắp nhận · ${r.short}` : r.short}</Txt>
               </View>
             </View>
           </View>
@@ -450,8 +433,8 @@ const PathPart: React.FC<{
                 </>
               )}
             </Pressable>
-            <View pointerEvents="none" style={{ position: 'absolute', top: nodeSize + 7, left: lblLeft, width: labelW, backgroundColor: 'rgba(255,252,244,0.96)', borderRadius: 11, borderWidth: 2, borderColor: current ? tone.main : '#7c5a2b', paddingHorizontal: 8, paddingVertical: 3, alignItems: 'center', ...(Platform.OS === 'web' ? { boxShadow: '0 3px 10px rgba(28,16,6,0.34)' } as object : {}) }}>
-              <Txt f="heavy" size={12} color={st.state === 'locked' ? '#5c4b34' : S.ink} numberOfLines={2} center style={{ lineHeight: 15 }}>{st.order}. {st.title}</Txt>
+            <View pointerEvents="none" style={{ position: 'absolute', top: nodeSize + 7, left: lblLeft, width: labelW, backgroundColor: 'rgba(255,252,244,0.96)', borderRadius: 11, borderWidth: 2, borderColor: current ? tone.main : '#4d6155', paddingHorizontal: 8, paddingVertical: 3, alignItems: 'center', ...(Platform.OS === 'web' ? { boxShadow: '0 3px 10px rgba(28,16,6,0.34)' } as object : {}) }}>
+              <Txt f="heavy" size={12} color={st.state === 'locked' ? '#4d6155' : S.ink} numberOfLines={2} center style={{ lineHeight: 15 }}>{st.order}. {st.title}</Txt>
               {st.stars > 0 ? <StarRow n={st.stars} size={12} /> : <Txt size={10} color={S.muted} numberOfLines={1}>{st.date_label}</Txt>}
             </View>
           </View>
@@ -466,26 +449,26 @@ const PathPart: React.FC<{
         <DrumSun size={240} color="#ffffff" opacity={0.16} style={{ position: 'absolute', right: -70, top: -90 }} />
         <View style={{ padding: 16, paddingLeft: 18, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
           <View style={{ flex: 1, minWidth: 210, gap: 3 }}>
-            <Txt f="heavy" size={12} color="#ffe9c2" style={{ letterSpacing: 1.6 }}>PHẦN {no} · {tone.years}{camp.completed ? ' · ĐÃ CHINH PHỤC' : ''}</Txt>
+            <Txt f="heavy" size={12} color="#ffffff" style={{ letterSpacing: 1.6 }}>PHẦN {no} · {tone.years}{camp.completed ? ' · ĐÃ CHINH PHỤC' : ''}</Txt>
             <Txt f="heavy" size={21} color="#ffffff" accessibilityRole="header" style={{ lineHeight: 27 }}>{camp.title}</Txt>
-            <Txt f="semibold" size={13} color="#fff4e2">{camp.done}/{camp.stages} chặng · {camp.stars}/{camp.max_stars} sao{!camp.available ? ' · mở khi xong phần trước' : ''}</Txt>
+            <Txt f="semibold" size={13} color="#ffffff">{camp.done}/{camp.stages} chặng · {camp.stars}/{camp.max_stars} sao{!camp.available ? ' · mở khi xong phần trước' : ''}</Txt>
           </View>
         </View>
       </View>
       {!view ? <LoadState loading={loading} error={error} onRetry={onRetry} /> : (
-        <View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)} onTouchStart={onActivate} style={{ borderRadius: 24, overflow: 'hidden', borderWidth: 3, borderBottomWidth: 6, borderColor: active ? tone.main : '#c8a566', backgroundColor: '#2d4a1e' }}>
+        <View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)} onTouchStart={onActivate} style={{ borderRadius: 24, overflow: 'hidden', borderWidth: 3, borderBottomWidth: 6, borderColor: active ? tone.main : '#a9cfe0', backgroundColor: '#2d4a1e' }}>
           {mapW > 0 ? (scrolls
             ? <ScrollView ref={scrollRef} horizontal showsHorizontalScrollIndicator scrollEventThrottle={16} onScroll={(e) => { scrollX.current = e.nativeEvent.contentOffset.x; }}>{mapCanvas}</ScrollView>
             : mapCanvas) : <View style={{ height: 420 }} />}
           {mapW > 0 && route.pts.length ? (
-            <View testID={`suu-pad-${no}`} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: 10, backgroundColor: '#f8ecd6', borderTopWidth: 2, borderTopColor: '#c8a566' }}>
+            <View testID={`suu-pad-${no}`} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: 10, backgroundColor: '#d9f0fa', borderTopWidth: 2, borderTopColor: '#a9cfe0' }}>
               <Image source={WALKER_ART} style={{ width: 44, height: 44 }} resizeMode="contain" accessibilityLabel="Rồng Con" />
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 {([['left', [-1, 0], ChevronLeft, 'Rồng Con đi sang trái'], ['up', [0, -1], ChevronUp, 'Rồng Con đi lên'], ['down', [0, 1], ChevronDown, 'Rồng Con đi xuống'], ['right', [1, 0], ChevronRight, 'Rồng Con đi sang phải']] as const).map(([key, dir, Icon, label]) => (
                   <Pressable key={key} testID={`suu-${key}-${no}`} accessibilityRole="button" accessibilityLabel={label}
                     onPressIn={() => startMove([dir[0], dir[1]])} onPressOut={stopMove}
-                    style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? tone.main : '#ffffff', borderWidth: 2, borderBottomWidth: 4, borderColor: pressed ? PART_EDGE[no] : '#c8a566' })}>
-                    {({ pressed }) => <Icon size={24} color={pressed ? '#ffffff' : '#5c4b34'} strokeWidth={2.8} />}
+                    style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? tone.main : '#ffffff', borderWidth: 2, borderBottomWidth: 4, borderColor: pressed ? PART_EDGE[no] : '#a9cfe0' })}>
+                    {({ pressed }) => <Icon size={24} color={pressed ? '#ffffff' : '#4d6155'} strokeWidth={2.8} />}
                   </Pressable>
                 ))}
               </View>
@@ -744,7 +727,7 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
             ))}
           </View>
 
-          <View testID="order-steps" style={{ backgroundColor: '#fffdf8', borderRadius: 16, borderWidth: 1, borderColor: '#e6decb', padding: 14, gap: 10 }}>
+          <View testID="order-steps" style={{ backgroundColor: '#ffffff', borderRadius: 16, borderWidth: 1, borderColor: '#cfe5ef', padding: 14, gap: 10 }}>
             <Txt f="bold" size={15} color={c.logoInk}>Năm bước của chặng</Txt>
             {STAGE_STEPS.map((r) => {
               const s = stepState(r.key);
@@ -757,22 +740,22 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
                   accessibilityLabel={`Bước ${r.n}, ${r.title}: ${s === 'done' ? 'đã xong' : s === 'ready' ? 'sẵn sàng' : 'chưa mở'}. ${stepNote(r.key)}`}
                   style={({ pressed }) => ({
                     flexDirection: 'row', alignItems: 'center', gap: 12, padding: 11, borderRadius: 12,
-                    borderWidth: isNow ? 2 : 1, borderColor: isNow ? c.son : '#e6decb',
-                    backgroundColor: s === 'locked' ? '#f3ede1' : '#fffdf9',
+                    borderWidth: isNow ? 2 : 1, borderColor: isNow ? c.son : '#cfe5ef',
+                    backgroundColor: s === 'locked' ? '#eef8fc' : '#ffffff',
                     opacity: pressed && can ? 0.86 : 1,
                   })}>
                   <View style={{
                     width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
-                    backgroundColor: s === 'done' ? '#e1f2e6' : isNow ? c.son : '#ebe3d3',
+                    backgroundColor: s === 'done' ? '#e1f2e6' : isNow ? c.son : '#dceef5',
                   }}>
                     {s === 'done'
                       ? <Check size={18} color="#1f7a3e" strokeWidth={3} />
                       : s === 'locked'
-                        ? <Lock size={16} color="#8a7c6a" />
+                        ? <Lock size={16} color="#5c7064" />
                         : <Icon size={18} color={isNow ? '#ffffff' : c.muc2} />}
                   </View>
                   <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-                    <Txt f="bold" size={14.5} color={s === 'locked' ? '#6d6050' : c.logoInk}>{r.n}. {r.title}</Txt>
+                    <Txt f="bold" size={14.5} color={s === 'locked' ? '#5c7064' : c.logoInk}>{r.n}. {r.title}</Txt>
                     <Txt size={12.5} color={c.muc2}>{stepNote(r.key)}</Txt>
                   </View>
                   {can ? <ChevronRight size={17} color={c.muc2} /> : null}
@@ -781,13 +764,13 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
             })}
           </View>
 
-          <View testID="order-rewards" style={{ backgroundColor: '#f3ede1', borderRadius: 16, borderWidth: 1, borderColor: '#e6decb', padding: 14, gap: 10 }}>
+          <View testID="order-rewards" style={{ backgroundColor: '#eef8fc', borderRadius: 16, borderWidth: 1, borderColor: '#cfe5ef', padding: 14, gap: 10 }}>
             <Txt f="bold" size={14.5} color={c.logoInk}>Phần thưởng lần đầu</Txt>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
               <View style={{ backgroundColor: '#faede8', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 }}>
                 <Txt f="bold" size={12.5} color={c.son}>+{d.rewards.xp} KN</Txt>
               </View>
-              <View style={{ backgroundColor: '#fbf1d7', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 }}>
+              <View style={{ backgroundColor: '#fff4d3', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 }}>
                 <Txt f="bold" size={12.5} color="#8a5a00">+{d.rewards.gold} vàng</Txt>
               </View>
               {d.rewards.has_badge ? <Chip text="Huy hiệu" icon={Award} bg={c.sonNhat} fg={c.sonChu} /> : null}

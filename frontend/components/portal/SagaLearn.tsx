@@ -41,7 +41,7 @@ const LoreSheet: React.FC<{ card: LessonCard; onClose: () => void }> = ({ card, 
         {card.facts.length ? (
           <View style={{ borderRadius: 12, borderWidth: 1, borderColor: c.adminLine, overflow: 'hidden' }}>
             {card.facts.map((f, idx) => (
-              <View key={`${f.label}${idx}`} style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: idx ? 1 : 0, borderTopColor: c.adminLine, backgroundColor: idx % 2 ? c.the : '#faf6ee' }}>
+              <View key={`${f.label}${idx}`} style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: idx ? 1 : 0, borderTopColor: c.adminLine, backgroundColor: idx % 2 ? c.the : '#f4fafd' }}>
                 <Txt f="bold" size={13} color={c.muc2} style={{ width: 112 }}>{f.label}</Txt>
                 <Txt f="semibold" size={13.5} style={{ flex: 1 }}>{f.value}</Txt>
               </View>
@@ -261,7 +261,7 @@ const LocateBody: React.FC<BodyProps> = ({ session, item, outcome, busy, onAnswe
   return (
     <View style={{ gap: 10 }}>
       <View style={{ alignItems: 'center', width: '100%' }}>
-        <View style={{ width: '100%', maxWidth: maxW, aspectRatio: ratio, borderRadius: 16, overflow: 'hidden', borderWidth: 2, borderColor: '#d9c49e', backgroundColor: '#f5ead6' }}>
+        <View style={{ width: '100%', maxWidth: maxW, aspectRatio: ratio, borderRadius: 16, overflow: 'hidden', borderWidth: 2, borderColor: '#a9cfe0', backgroundColor: '#eef8fc' }}>
           <Image source={mapSource(map)} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityLabel="Bản đồ của cuộc kháng chiến, có các điểm đánh chữ để chọn" />
           {spots.map((p) => {
             const m = markOf(p.id);
@@ -356,7 +356,7 @@ const StudyAidBar: React.FC<{
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
         <Txt f="bold" size={13} color={c.muc2}>Trợ giúp:</Txt>
         {xpLeftMin > 0 ? (
-          <Chip text={`x2 KN đang bật · còn ~${xpLeftMin}p`} icon={Sparkles} bg="#fef3c7" fg="#92400e" />
+          <Chip text={`x2 KN đang bật · còn ~${xpLeftMin}p`} icon={Sparkles} bg="#fff4d3" fg="#6b4a07" />
         ) : xpQty > 0 ? (
           <Pressable
             onPress={onActivateXp}
@@ -370,7 +370,7 @@ const StudyAidBar: React.FC<{
               opacity: pressed ? 0.82 : 1,
             })}>
             {SHOP_ITEM_ART['nhan-doi-kn'] ? <Image source={SHOP_ITEM_ART['nhan-doi-kn']} style={{ width: 20, height: 20 }} resizeMode="contain" /> : null}
-            <Txt f="heavy" size={12} color="#92400e">Bật x2 KN ({xpQty})</Txt>
+            <Txt f="heavy" size={12} color="#6b4a07">Bật x2 KN ({xpQty})</Txt>
           </Pressable>
         ) : null}
         {aids.map((a) => {
@@ -389,7 +389,7 @@ const StudyAidBar: React.FC<{
                 paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999,
                 borderWidth: 1.5,
                 borderColor: a.active ? '#15803d' : a.qty > 0 ? c.dong : c.adminLine,
-                backgroundColor: a.active ? '#dcfce7' : a.done ? c.adminCanvas : a.qty > 0 ? '#fffdf5' : c.the,
+                backgroundColor: a.active ? '#dcfce7' : a.done ? c.adminCanvas : a.qty > 0 ? '#ffffff' : c.the,
                 opacity: pressed ? 0.8 : a.done ? 0.65 : a.qty === 0 && !a.active ? 0.72 : 1,
               })}>
               {art ? <Image source={art} style={{ width: 20, height: 20 }} resizeMode="contain" /> : null}
@@ -402,10 +402,10 @@ const StudyAidBar: React.FC<{
         })}
       </View>
       {item.cue ? (
-        <Card flat pad={12} style={{ borderRadius: 12, backgroundColor: '#fffbeb', borderColor: '#e6c88a', gap: 4 }} testID="study-cue-box">
+        <Card flat pad={12} style={{ borderRadius: 12, backgroundColor: '#fffbeb', borderColor: '#a9cfe0', gap: 4 }} testID="study-cue-box">
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             {SHOP_ITEM_ART['cuon-su-goi-mo'] ? <Image source={SHOP_ITEM_ART['cuon-su-goi-mo']} style={{ width: 22, height: 22 }} resizeMode="contain" /> : null}
-            <Txt f="bold" size={13} color="#92400e">Cuộn Sử Gợi Mở (không lộ đáp án)</Txt>
+            <Txt f="bold" size={13} color="#6b4a07">Cuộn Sử Gợi Mở (không lộ đáp án)</Txt>
           </View>
           {item.cue.objective ? <Txt f="semibold" size={13} color={c.muc}>Mục tiêu: {item.cue.objective}</Txt> : null}
           <Txt size={13} color={c.muc2} style={{ lineHeight: 19 }}>{item.cue.hint_text}</Txt>
@@ -453,10 +453,10 @@ const Countdown: React.FC<{ leftMs: number; limitS: number }> = ({ leftMs, limit
   const low = sec <= 3;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} accessibilityLabel={`Còn ${sec} giây`} testID="council-timer">
-      <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: low ? c.son : '#2d2118', borderWidth: 3, borderColor: low ? '#ffd2c8' : '#f2c66d' }}>
+      <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: low ? c.son : '#1f3328', borderWidth: 3, borderColor: low ? '#ffd2c8' : '#f2c66d' }}>
         <Txt f="heavy" size={21} color="#ffffff">{sec}</Txt>
       </View>
-      <View style={{ flex: 1, height: 10, borderRadius: 99, backgroundColor: '#efe4cf', overflow: 'hidden' }}>
+      <View style={{ flex: 1, height: 10, borderRadius: 99, backgroundColor: '#dceef5', overflow: 'hidden' }}>
         <View style={{ width: `${Math.max(0, Math.min(100, (leftMs / (limitS * 1000)) * 100))}%`, height: '100%', backgroundColor: low ? c.son : '#1f8a4c' }} />
       </View>
     </View>
@@ -469,9 +469,9 @@ const ReadingBar: React.FC<{ leftMs: number; totalMs: number; seconds: number; b
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 }} testID="council-reading">
       <View style={{ flex: 1, gap: 6 }}>
-        <Txt f="bold" size={14.5} color="#6b4410">Đọc câu hỏi trước nhé, bấm Bắt đầu mới tính {seconds} giây.</Txt>
-        <View style={{ height: 6, borderRadius: 99, backgroundColor: '#efe4cf', overflow: 'hidden' }}>
-          <View style={{ width: `${Math.max(0, Math.min(100, (leftMs / totalMs) * 100))}%`, height: '100%', backgroundColor: '#d9a441' }} />
+        <Txt f="bold" size={14.5} color="#6b4a07">Đọc câu hỏi trước nhé, bấm Bắt đầu mới tính {seconds} giây.</Txt>
+        <View style={{ height: 6, borderRadius: 99, backgroundColor: '#dceef5', overflow: 'hidden' }}>
+          <View style={{ width: `${Math.max(0, Math.min(100, (leftMs / totalMs) * 100))}%`, height: '100%', backgroundColor: '#e7b64c' }} />
         </View>
       </View>
       <Btn title="Bắt đầu" icon={Play} tone="son" loading={busy} onPress={onStart} testID="council-start" />
@@ -592,9 +592,9 @@ export const TimedQuestion: React.FC<{ session: Session; q: TimedRun; aid?: Reac
   if (!shown) return <LoadState loading error={null} onRetry={() => undefined} />;
   return (
     <>
-      <Card flat pad={16} style={{ borderRadius: 14, backgroundColor: '#2d2118', borderColor: '#3f2f22', gap: 4 }} testID={`practice-item-${shown.kind}`}>
+      <Card flat pad={16} style={{ borderRadius: 14, backgroundColor: '#1f3328', borderColor: '#1f4a26', gap: 4 }} testID={`practice-item-${shown.kind}`}>
         <Txt f="bold" size={11.5} color="#f2c66d" upper>{shown.generated ? 'Điền từ còn thiếu' : shown.kind_label}</Txt>
-        <Txt f="bold" size={18} color="#fff9ef" accessibilityRole="header" style={{ lineHeight: 26 }}>{shown.prompt}</Txt>
+        <Txt f="bold" size={18} color="#ffffff" accessibilityRole="header" style={{ lineHeight: 26 }}>{shown.prompt}</Txt>
       </Card>
       {!clock || outcome ? null : clock.reading && item ? <ReadingBar leftMs={clock.leftMs} totalMs={clock.total} seconds={item.limit_s} busy={busy} onStart={() => { void q.begin(); }} /> : <Countdown leftMs={clock.leftMs} limitS={clock.total / 1000} />}
       {outcome ? null : aid}
@@ -685,7 +685,7 @@ export const PracticeScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }} accessible accessibilityLabel={`Đã đúng ${right} trên ${target} câu`} testID="council-progress">
             <Txt f="bold" size={14} color={c.logoInk}>Đúng {right}/{target}</Txt>
             {Array.from({ length: target }).map((_, i) => (
-              <View key={i} style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: i < right ? '#1f8a4c' : '#efe4cf' }}>
+              <View key={i} style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: i < right ? '#1f8a4c' : '#dceef5' }}>
                 {i < right ? <Check size={13} color="#ffffff" strokeWidth={3} /> : null}
               </View>
             ))}
@@ -702,9 +702,9 @@ export const PracticeScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
                   const tag = card.tag ?? LORE_TAG_FALLBACK[card.kind] ?? card.kind_label;
                   return (
                     <Pressable key={card.id} onPress={() => setPeekCard(card)} accessibilityRole="button" accessibilityLabel={`Xem lại thẻ ${tag}: ${card.title}`}
-                      style={({ pressed }) => ({ flexGrow: 1, flexBasis: 140, maxWidth: 220, minHeight: 52, borderRadius: 10, padding: 10, backgroundColor: ['#2f5563', '#8b1e1e', '#5b4632'][k % 3], opacity: pressed ? 0.86 : 1 })}>
-                      <Txt f="bold" size={10.5} color="#f5cf7b" upper>{tag}</Txt>
-                      <Txt f="semibold" size={12} color="#fff7ea" numberOfLines={2}>{card.title}</Txt>
+                      style={({ pressed }) => ({ flexGrow: 1, flexBasis: 140, maxWidth: 220, minHeight: 52, borderRadius: 10, padding: 10, backgroundColor: ['#1c5d7a', '#8a1b12', '#2c6334'][k % 3], opacity: pressed ? 0.86 : 1 })}>
+                      <Txt f="bold" size={10.5} color="#f7d36b" upper>{tag}</Txt>
+                      <Txt f="semibold" size={12} color="#ffffff" numberOfLines={2}>{card.title}</Txt>
                     </Pressable>
                   );
                 })}
@@ -768,13 +768,13 @@ export const SummaryScreen: React.FC<StageProps> = ({ session, nav, stageId, cam
     <SagaPage testID="saga-summary" max={760}>
       {!sum || !r ? <LoadState loading={data.loading} error={data.error} onRetry={data.reload} /> : (
         <>
-          <View testID="summary-banner" style={{ borderRadius: 18, overflow: 'hidden', backgroundColor: '#8b1a12', paddingVertical: 22, paddingHorizontal: 16, alignItems: 'center', gap: 8 }}>
+          <View testID="summary-banner" style={{ borderRadius: 18, overflow: 'hidden', backgroundColor: '#8a1b12', paddingVertical: 22, paddingHorizontal: 16, alignItems: 'center', gap: 8 }}>
             <Txt f="displayHeavy" size={26} color="#ffffff" center accessibilityRole="header" style={{ lineHeight: 34 }}>{verdict}</Txt>
             <StarRow n={r.stars} size={34} />
-            <Txt f="semibold" size={14} color="#fbe3d4" center>{sum.stage.place} · {sum.stage.date_label}</Txt>
+            <Txt f="semibold" size={14} color="#fbe4df" center>{sum.stage.place} · {sum.stage.date_label}</Txt>
           </View>
 
-          <Card flat pad={16} style={{ borderRadius: 16, gap: 10, backgroundColor: '#fff8ec', borderColor: '#ecdcc2' }} testID="summary-points">
+          <Card flat pad={16} style={{ borderRadius: 16, gap: 10, backgroundColor: '#eef8fc', borderColor: '#cfe5ef' }} testID="summary-points">
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
               <Txt f="bold" size={15} color={c.muc2}>Tổng điểm của chặng</Txt>
               <Txt f="displayHeavy" size={34} color={c.logoInk}>{num(r.total_points)}</Txt>
@@ -783,7 +783,7 @@ export const SummaryScreen: React.FC<StageProps> = ({ session, nav, stageId, cam
               { label: 'Trả lời câu hỏi', value: `${r.knowledge_percent}%`, hint: `${r.practice_tries} lượt` },
               ...(r.battle ? [{ label: r.battle.title, value: `${num(r.battle.score)} điểm`, hint: `${r.battle.stars} sao · ${r.battle.tries} lượt` }] : []),
             ].map((x) => (
-              <View key={x.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: 1, borderColor: '#ecdcc2', paddingTop: 10 }}>
+              <View key={x.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: 1, borderColor: '#cfe5ef', paddingTop: 10 }}>
                 <Txt f="semibold" size={15} color={c.muc} style={{ flex: 1 }}>{x.label}</Txt>
                 <View style={{ alignItems: 'flex-end' }}>
                   <Txt f="displayHeavy" size={19} color={c.logoInk}>{x.value}</Txt>
@@ -793,7 +793,7 @@ export const SummaryScreen: React.FC<StageProps> = ({ session, nav, stageId, cam
             ))}
           </Card>
 
-          <Card flat pad={16} style={{ borderRadius: 16, gap: 8, backgroundColor: '#ffffff', borderColor: '#ecdcc2' }} testID="summary-rewards">
+          <Card flat pad={16} style={{ borderRadius: 16, gap: 8, backgroundColor: '#ffffff', borderColor: '#cfe5ef' }} testID="summary-rewards">
             <Txt f="bold" size={15} color={c.muc2}>Phần thưởng</Txt>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 22, rowGap: 4 }}>
               <Txt f="displayHeavy" size={21} color={c.logoInk}>+{num(sum.rewards.xp)} <Txt size={15} color={c.muc2}>kinh nghiệm</Txt></Txt>

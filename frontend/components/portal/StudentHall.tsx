@@ -28,16 +28,17 @@ export const HALL = {
   red: '#b8261b',
   redDeep: '#8f1f17',
   lacquer: '#5b1a14',
-  gold: '#e3b244',
+  gold: '#e7b64c',
   goldBright: '#ffc75f',
   goldHover: '#f9f871',
   goldSoft: '#f6dc97',
   ribbon: '#cca574',
-  paper: '#fffaf0',
-  paperLine: '#ecd9b4',
-  ink: '#2b1d16',
-  muted: '#5f5246',
-  wood: '#6b3416',
+  /** 06/12/2026: nền, chữ theo gam cảnh Hoàng thành (SKY_COURT) thay giấy dó / chữ nâu */
+  paper: '#eef8fc',
+  paperLine: '#cfe5ef',
+  ink: '#1f3328',
+  muted: '#4d6155',
+  wood: '#462d1b',
 };
 
 export { RANKS, scholarRank, type RankState };

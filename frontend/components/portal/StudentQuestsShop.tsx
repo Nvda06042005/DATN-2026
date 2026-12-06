@@ -6,6 +6,8 @@
  *     qua /api/game/shop & /api/game/shop/:id/buy, mặc / cất qua /api/game/appearance, xem trước nhân vật trực tiếp cùng
  *     kho khung ảnh đại diện – danh hiệu – nhân vật qua /api/saga/cosmetics.
  * Mọi điểm, vàng, vật phẩm và quyền mở khóa đều do máy chủ xác thực.
+ * 06/12/2026 (người dùng: "cho nó ngang hàng nhau… toàn bộ trong cửa hàng"): ô vàng / cấp / đóng băng cùng chiều cao với nút Kho đồ; mọi lưới thẻ
+ * chia cột đều theo bề ngang đo được (`EvenGrid`) nên hàng cuối không giãn rộng hơn hàng trên; đầu thẻ, nút Thử / Xem thử / Mặc định cùng cỡ với nút Mua.
  */
 import React, { useMemo, useState } from 'react';
 import { Image, Pressable, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
@@ -28,20 +30,61 @@ import { useTheme } from '@/hooks/use-theme';
 import type { BadgeItem, Board, GameQuest, GiftState, Shop, ShopItem, StreakCalendar } from '@/types/gamification';
 import type { LookItem, LookSlot, StudyBoosterItem, StudyBoostersView, Wardrobe } from '@/types/saga';
 
-const GoldPill: React.FC<{ gold: number; testID?: string }> = ({ gold, testID }) => (
+/** Ô số liệu ở đầu trang (vàng, cấp, đóng băng, x2 KN): cùng chiều cao 43 với nút khối cỡ nhỏ để cả hàng ngang bằng nhau */
+const StatPill: React.FC<{ icon: typeof Coins; text: string; bg: string; edge: string; fg: string; label?: string; testID?: string }> = ({ icon: Icon, text, bg, edge, fg, label, testID }) => (
   <View
     testID={testID}
     accessible
-    accessibilityLabel={`Em đang có ${num(gold)} vàng`}
+    accessibilityLabel={label ?? text}
     style={{
-      flexDirection: 'row', alignItems: 'center', gap: 6,
-      backgroundColor: '#fef3c7', borderWidth: 2, borderBottomWidth: 4, borderColor: '#d99a06',
-      borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6,
+      height: 43, flexDirection: 'row', alignItems: 'center', gap: 6,
+      backgroundColor: bg, borderWidth: 2, borderBottomWidth: 4, borderColor: edge,
+      borderRadius: 999, paddingHorizontal: 14,
     }}>
-    <Coins size={18} color="#b45309" strokeWidth={2.4} />
-    <Txt f="heavy" size={15} color="#78350f">{num(gold)} vàng</Txt>
+    <Icon size={17} color={fg} strokeWidth={2.4} />
+    <Txt f="heavy" size={14.5} color={fg} numberOfLines={1}>{text}</Txt>
   </View>
 );
+
+const GoldPill: React.FC<{ gold: number; testID?: string }> = ({ gold, testID }) => (
+  <StatPill icon={Coins} text={`${num(gold)} vàng`} label={`Em đang có ${num(gold)} vàng`} bg="#fff4d3" edge="#c78d2c" fg="#6b4a07" testID={testID} />
+);
+
+/**
+ * Lưới cột đều: đo bề ngang thật rồi chia số cột theo bề ngang nhỏ nhất của thẻ; mọi thẻ cùng bề ngang, thẻ cùng hàng cùng chiều cao
+ * (hàng cuối không còn thẻ giãn rộng hơn hàng trên). Chưa đo xong thì thẻ tự giãn như cũ.
+ */
+const EvenGrid: React.FC<{ min: number; gap?: number; testID?: string; children: (width: number | undefined) => React.ReactNode }> = ({ min, gap = 12, testID, children }) => {
+  const [w, setW] = useState(0);
+  const cols = w > 0 ? Math.max(1, Math.floor((w + gap) / (min + gap))) : 0;
+  const cell = cols ? Math.floor((w - gap * (cols - 1)) / cols) : undefined;
+  return (
+    <View testID={testID} onLayout={(e) => { const nw = Math.floor(e.nativeEvent.layout.width); setW((old) => (old === nw ? old : nw)); }}
+      style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
+      {children(cell)}
+    </View>
+  );
+};
+/** Bề ngang nhỏ nhất của thẻ vật phẩm (đủ cho giá + nút Thử + nút Mua trên một hàng) và thẻ khung / cờ / danh hiệu / nhân vật */
+const ITEM_MIN = 250;
+const LOOK_MIN = 180;
+/** Bề ngang một thẻ trong `EvenGrid` (chưa đo xong thì giãn theo bề ngang tối thiểu) */
+const cellStyle = (cell: number | undefined, min: number) => (cell ? { width: cell } : { flexGrow: 1, flexBasis: min });
+
+/** Nút nhỏ phụ (Thử, Xem thử, Mặc định, Đang gắn): cùng chiều cao mặt nút khối cỡ nhỏ (40 + 3 viền đáy) */
+const SmallPill: React.FC<{ text: string; onPress?: () => void; active?: boolean; tone?: 'plain' | 'green'; icon?: typeof Check; label?: string; testID?: string }> = ({ text, onPress, active = false, tone = 'plain', icon: Icon, label, testID }) => {
+  const fg = tone === 'green' ? '#1f4a26' : active ? '#6b4a07' : S.muted;
+  const face = (
+    <View style={{ minHeight: 40, paddingHorizontal: 11, borderRadius: 12, borderWidth: tone === 'green' ? 0 : 1.5, borderColor: active ? '#c78d2c' : S.line,
+      backgroundColor: tone === 'green' ? '#e3f1e0' : active ? '#fff4d3' : S.paper2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+      {Icon ? <Icon size={14} color={fg} strokeWidth={3} /> : null}
+      <Txt f="heavy" size={12} color={fg} numberOfLines={1}>{text}</Txt>
+    </View>
+  );
+  return onPress ? (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label ?? text} testID={testID} style={({ pressed }) => ({ paddingBottom: 3, opacity: pressed ? 0.8 : 1 })}>{face}</Pressable>
+  ) : <View style={{ paddingBottom: 3 }} testID={testID}>{face}</View>;
+};
 
 // ---------------------------------------------------------------------- 1. Màn hình NHIỆM VỤ
 const MEDAL = ['#eab308', '#94a3b8', '#c2703d'];
@@ -61,7 +104,7 @@ const WeekBoard: React.FC<{ session: Session; nav: SagaNav }> = ({ session, nav 
     : !mine || !mine.xp ? 'Làm một nhiệm vụ để có tên trên bảng nhé!'
     : above ? `Thêm ${num(above.xp - mine.xp + 1)} điểm là em vượt ${above.name}!` : 'Em đang dẫn đầu, giữ vững nhé!';
   return (
-    <BlockCard pad={16} bg="#fffdf5" color="#e6c88a" style={{ gap: 10 }} testID="week-board">
+    <BlockCard pad={16} bg="#ffffff" color="#a9cfe0" style={{ gap: 10 }} testID="week-board">
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Trophy size={22} color="#b45309" strokeWidth={2.4} />
         <Txt f="heavy" size={18} color={S.ink} style={{ flex: 1 }} accessibilityRole="header">Bảng xếp hạng tuần</Txt>
@@ -71,7 +114,7 @@ const WeekBoard: React.FC<{ session: Session; nav: SagaNav }> = ({ session, nav 
         <View>
           {list.filter((e, i) => i < 5 || e.me).map((e) => (
             <View key={`${e.rank}-${e.name}`} accessible accessibilityLabel={`Hạng ${e.rank}: ${e.name}, ${num(e.xp)} điểm`}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 8, borderRadius: 12, backgroundColor: e.me ? '#fdeccb' : 'transparent' }}>
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 8, borderRadius: 12, backgroundColor: e.me ? '#fff4d3' : 'transparent' }}>
               <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: e.xp > 0 ? MEDAL[e.rank - 1] ?? 'transparent' : 'transparent' }}>
                 <Txt f="heavy" size={14} color={e.rank <= 3 && e.xp > 0 ? '#ffffff' : S.muted}>{e.rank}</Txt>
               </View>
@@ -118,7 +161,7 @@ export const QuestsScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ ses
   return (
     <SagaPage testID="saga-quests" max={1180}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-        <Txt f="heavy" size={26} color="#24130B" accessibilityRole="header">Nhiệm vụ</Txt>
+        <Txt f="heavy" size={26} color="#1f3328" accessibilityRole="header">Nhiệm vụ</Txt>
         <GoldPill gold={hud?.gold ?? 0} testID="quests-gold-pill" />
       </View>
       <View style={{ flexDirection: wide ? 'row' : 'column', gap: 18, alignItems: 'flex-start' }}>
@@ -162,7 +205,7 @@ export const QuestsScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ ses
             <BlockCard pad={16} style={{ gap: 10 }} testID="quests-daily-goal">
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
                 <Txt f="heavy" size={16} color={S.ink}>Mục tiêu hôm nay</Txt>
-                <Txt f="heavy" size={15} color={hud.daily.reached ? '#166534' : '#92400e'}>{hud.daily.xp}/{hud.daily.goal} điểm</Txt>
+                <Txt f="heavy" size={15} color={hud.daily.reached ? '#166534' : '#6b4a07'}>{hud.daily.xp}/{hud.daily.goal} điểm</Txt>
               </View>
               <Meter value={hud.daily.xp / Math.max(1, hud.daily.goal)} height={10} color={hud.daily.reached ? S.green : S.red} label={`Hôm nay em có ${hud.daily.xp} trên ${hud.daily.goal} điểm`} />
               <Segmented<number> label="Chọn mục tiêu mỗi ngày" value={hud.daily.selected} onChange={(v) => { if (!busy) void changeGoal(v); }} options={hud.daily.options.map((o) => ({ value: o, label: `${o}` }))} />
@@ -195,9 +238,9 @@ const SHOP_TABS: ReadonlyArray<{ value: ShopTabKey; label: string }> = [
 ];
 
 const SOURCE_META: Record<'free' | 'achievement' | 'shop', { label: string; bg: string; fg: string }> = {
-  free: { label: 'Có sẵn', bg: '#f1e8d6', fg: '#5c4632' },
+  free: { label: 'Có sẵn', bg: '#dceef5', fg: '#1c5d7a' },
   achievement: { label: 'Đạt khi chơi', bg: '#dcfce7', fg: '#166534' },
-  shop: { label: 'Đã mua', bg: '#fef3c7', fg: '#92400e' },
+  shop: { label: 'Đã mua', bg: '#fff4d3', fg: '#6b4a07' },
 };
 
 export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ session, nav }) => {
@@ -394,7 +437,7 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
   const unlockedAvatars = avatarItems.filter((a) => a.unlocked);
   const totalOwnedCount = ownedWearables.length + unlockedFrames.length + unlockedFlags.length + unlockedTitles.length + unlockedAvatars.length;
 
-  const lookCard = (slot: LookSlot | null, kind: 'frame' | 'flag' | 'title' | 'avatar', options?: { inventoryMode?: boolean }) => {
+  const lookCard = (slot: LookSlot | null, kind: 'frame' | 'flag' | 'title' | 'avatar', options?: { inventoryMode?: boolean; cell?: number }) => {
     const locked = slot ? !slot.unlocked : false;
     const active = kind === 'frame'
       ? (w?.equipped.frame?.code ?? null) === (slot?.code ?? null)
@@ -447,10 +490,10 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
         key={`${options?.inventoryMode ? 'inv-' : ''}${kind}-${slot?.code ?? 'none'}`}
         testID={`${options?.inventoryMode ? 'inv' : 'shop'}-look-${kind}-${slot?.code ?? 'none'}`}
         style={{
-          flexGrow: 1, flexBasis: 175, maxWidth: 240, minHeight: 182, borderRadius: 16,
+          ...cellStyle(options?.cell, LOOK_MIN), minHeight: 190, borderRadius: 16,
           borderWidth: 2, borderBottomWidth: 4,
-          borderColor: active ? S.green : previewing ? '#d97706' : S.line,
-          backgroundColor: active ? '#f0fdf4' : previewing ? '#fffbeb' : '#ffffff',
+          borderColor: active ? S.green : previewing ? '#c78d2c' : S.line,
+          backgroundColor: active ? '#f1f8ef' : previewing ? '#ffffff' : '#ffffff',
           padding: 12, gap: 8, alignItems: 'center', justifyContent: 'space-between',
         }}>
         <Pressable
@@ -484,11 +527,9 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
           {locked && slot && slot.need !== 'Mua bằng vàng tại Cửa hàng' ? <Txt size={11} color={S.muted} center numberOfLines={2}>{slot.need}</Txt> : null}
         </Pressable>
 
+        <View style={{ minHeight: 43, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 6 }}>
         {active ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 }}>
-            <Check size={14} color="#15803d" strokeWidth={3} />
-            <Txt f="heavy" size={12.5} color="#15803d">Đang gắn</Txt>
-          </View>
+          <SmallPill text="Đang gắn" icon={Check} tone="green" />
         ) : !locked ? (
           <GameButton
             title={slot ? 'Trang bị ngay' : 'Bỏ dùng'}
@@ -499,7 +540,7 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
             testID={`${options?.inventoryMode ? 'inv' : 'shop'}-equip-${kind}-${slot?.code ?? 'none'}`}
           />
         ) : canBuy && slot ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
+          <>
             <GameButton
               title={shortGold ? `Thiếu ${num((slot.price ?? 0) - gold)}` : `${num(slot.price ?? 0)} vàng`}
               icon={Coins}
@@ -509,26 +550,17 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
               onPress={() => setConfirmCosmetic({ kind, slot })}
               testID={`shop-buy-${kind}-${slot.code}`}
             />
-            <Pressable
-              onPress={handleCardPress}
-              accessibilityRole="button"
-              style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 10, borderWidth: 1, borderColor: previewing ? '#d97706' : S.line, backgroundColor: previewing ? '#fef3c7' : S.paper2 }}>
-              <Txt f="bold" size={11} color={previewing ? '#92400e' : S.muted}>{previewing ? 'Đang xem' : 'Xem thử'}</Txt>
-            </Pressable>
-          </View>
+            <SmallPill text={previewing ? 'Đang xem' : 'Xem thử'} active={previewing} onPress={handleCardPress} label={`Xem thử ${slot.name}`} />
+          </>
         ) : (
-          <Pressable
-            onPress={handleCardPress}
-            accessibilityRole="button"
-            style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, borderWidth: 1, borderColor: previewing ? '#d97706' : S.line, backgroundColor: previewing ? '#fef3c7' : S.paper2 }}>
-            <Txt f="bold" size={11.5} color={previewing ? '#92400e' : S.muted}>{previewing ? 'Đang xem thử' : 'Bấm xem thử'}</Txt>
-          </Pressable>
+          <SmallPill text={previewing ? 'Đang xem thử' : 'Bấm xem thử'} active={previewing} onPress={handleCardPress} label={slot ? `Xem thử ${slot.name}` : undefined} />
         )}
+        </View>
       </View>
     );
   };
 
-  const renderShopItemCard = (item: ShopItem, inventoryMode = false) => {
+  const renderShopItemCard = (item: ShopItem, inventoryMode = false, cell?: number) => {
     const art = SHOP_ITEM_ART[item.code];
     const Icon = iconOf(item.icon);
     const wearable = item.kind === 'outfit' || item.kind === 'weapon' || item.kind === 'banner';
@@ -555,14 +587,14 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
         key={`${inventoryMode ? 'inv-' : ''}${item.id}`}
         testID={`${inventoryMode ? 'inv' : 'shop'}-item-${item.code}`}
         style={{
-          flexGrow: 1, flexBasis: wide ? 240 : 210, maxWidth: wide ? 360 : '100%',
+          ...cellStyle(cell, ITEM_MIN),
           borderRadius: 18, borderWidth: 2, borderBottomWidth: 5,
-          borderColor: item.equipped ? S.green : previewing ? '#d97706' : item.locked ? '#e5dccb' : S.line,
-          backgroundColor: item.equipped ? '#f0fdf4' : previewing ? '#fffbeb' : '#ffffff',
+          borderColor: item.equipped ? S.green : previewing ? '#c78d2c' : S.line,
+          backgroundColor: item.equipped ? '#f1f8ef' : previewing ? '#ffffff' : '#ffffff',
           padding: 14, gap: 10, justifyContent: 'space-between', opacity: item.locked ? 0.82 : 1,
         }}>
         <View style={{ gap: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, minHeight: 64 }}>
             <Pressable
               onPress={wearable && !item.owned ? previewWearable : undefined}
               disabled={!wearable || item.owned}
@@ -586,8 +618,8 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
           {item.description ? <Txt size={13} color={S.muted} style={{ lineHeight: 18 }}>{item.description}</Txt> : null}
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 4, flexWrap: 'wrap' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <View style={{ minHeight: 43, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8, paddingTop: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1, minHeight: 40, marginBottom: 3 }}>
             {item.locked ? (
               <>
                 <Lock size={14} color={S.muted} />
@@ -599,27 +631,19 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
               <Txt f="bold" size={12.5} color="#0369a1">Tặng ở cấp {item.min_level}</Txt>
             ) : (
               <>
-                <Coins size={15} color="#b45309" />
-                <Txt f="heavy" size={14} color="#92400e">{num(item.price)} vàng</Txt>
+                <Coins size={15} color="#a86d12" />
+                <Txt f="heavy" size={14} color="#6b4a07">{num(item.price)} vàng</Txt>
               </>
             )}
           </View>
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
             {wearable && !item.owned ? (
-              <Pressable
-                onPress={previewWearable}
-                accessibilityRole="button"
-                style={{ paddingHorizontal: 9, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: previewing ? '#d97706' : S.line, backgroundColor: previewing ? '#fef3c7' : S.paper2 }}>
-                <Txt f="bold" size={11.5} color={previewing ? '#92400e' : S.muted}>{previewing ? 'Đang thử' : 'Thử'}</Txt>
-              </Pressable>
+              <SmallPill text={previewing ? 'Đang thử' : 'Thử'} active={previewing} onPress={previewWearable} label={`Thử ${item.name}`} />
             ) : null}
             {wearable && item.owned ? (
               item.equipped && isStarter ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, backgroundColor: '#dcfce7' }}>
-                  <Check size={14} color="#15803d" strokeWidth={3} />
-                  <Txt f="heavy" size={12} color="#15803d">Mặc định</Txt>
-                </View>
+                <SmallPill text="Mặc định" icon={Check} tone="green" />
               ) : (
                 <GameButton
                   title={item.equipped ? 'Cất' : 'Trang bị'}
@@ -647,7 +671,7 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
     );
   };
 
-  const renderStudyBoosterCard = (b: StudyBoosterItem) => {
+  const renderStudyBoosterCard = (b: StudyBoosterItem, cell?: number) => {
     const art = SHOP_ITEM_ART[b.code];
     const full = b.qty >= b.max_qty;
     const short = !full && b.price > gold;
@@ -656,14 +680,14 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
         key={b.code}
         testID={`shop-booster-${b.code}`}
         style={{
-          flexGrow: 1, flexBasis: wide ? 240 : 210, maxWidth: wide ? 360 : '100%',
+          ...cellStyle(cell, ITEM_MIN),
           borderRadius: 18, borderWidth: 2, borderBottomWidth: 5,
-          borderColor: b.qty > 0 ? '#86efac' : S.line,
-          backgroundColor: b.qty > 0 ? '#f8fff9' : '#ffffff',
+          borderColor: b.qty > 0 ? '#9fd29a' : S.line,
+          backgroundColor: b.qty > 0 ? '#f6fbf4' : '#ffffff',
           padding: 14, gap: 10, justifyContent: 'space-between',
         }}>
         <View style={{ gap: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, minHeight: 64 }}>
             <View style={{ width: 60, height: 60, borderRadius: 16, backgroundColor: `${b.color}16`, borderWidth: 1.5, borderColor: `${b.color}44`, alignItems: 'center', justifyContent: 'center', padding: 3 }}>
               {art ? <Image source={art} style={{ width: 54, height: 54 }} resizeMode="contain" /> : <Sparkles size={24} color={b.color} />}
             </View>
@@ -676,15 +700,15 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
             </View>
           </View>
           <Txt size={13} color={S.muted} style={{ lineHeight: 18 }}>{b.description}</Txt>
-          <Txt size={11.5} color="#7a6855">Dùng tại: {b.where} · {b.inspired_by}</Txt>
+          <Txt size={11.5} color={S.muted}>Dùng tại: {b.where} · {b.inspired_by}</Txt>
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 4, flexWrap: 'wrap' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Coins size={15} color="#b45309" />
-            <Txt f="heavy" size={14} color="#92400e">{num(b.price)} vàng</Txt>
+        <View style={{ minHeight: 43, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8, paddingTop: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1, minHeight: 40, marginBottom: 3 }}>
+            <Coins size={15} color="#a86d12" />
+            <Txt f="heavy" size={14} color="#6b4a07">{num(b.price)} vàng</Txt>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
             {b.activatable && b.qty > 0 ? (
               <GameButton
                 title={xpBoostMin > 0 ? `+15p (${xpBoostMin}p)` : 'Kích hoạt'}
@@ -723,11 +747,11 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
     <SagaPage testID="saga-shop" max={1280}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
         <HallTitle eyebrow="CHỢ PHIÊN THĂNG LONG" ink="Cửa hàng &" red="Kho đồ Đông A" />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 1, maxWidth: '100%' }} testID="shop-header-stats">
           <GoldPill gold={gold} testID="shop-gold-balance" />
-          <Chip text={`Cấp ${level}`} icon={Star} bg="#fee2e2" fg="#991b1b" />
-          <Chip text={`Đóng băng: ${freezes}`} icon={Snowflake} bg="#e0f2fe" fg="#075985" />
-          {xpBoostMin > 0 ? <Chip text={`x2 KN · ~${xpBoostMin}p`} icon={Sparkles} bg="#fef3c7" fg="#92400e" /> : null}
+          <StatPill icon={Star} text={`Cấp ${level}`} bg="#fbe4df" edge="#e3a79e" fg="#8a1b12" />
+          <StatPill icon={Snowflake} text={`Đóng băng: ${freezes}`} bg="#dceef5" edge="#9fc9dc" fg="#1c5d7a" />
+          {xpBoostMin > 0 ? <StatPill icon={Sparkles} text={`x2 KN · ~${xpBoostMin}p`} bg="#fff4d3" edge="#c78d2c" fg="#6b4a07" /> : null}
           <GameButton
             title={`Kho đồ (${totalOwnedCount})`}
             icon={Archive}
@@ -742,9 +766,9 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
       <View style={{ flexDirection: wide ? 'row' : 'column', gap: 22, alignItems: 'flex-start' }}>
         {/* Cột trái: Khung trưng bày nhân vật trực tiếp — hiển thị đầy đủ ảnh đại diện, khung, logo góc, danh hiệu + 3 trang bị xung quanh */}
         <View style={{ width: wide ? 320 : '100%', gap: 16 }}>
-          <BlockCard pad={18} bg="#fffdf5" color={hasPreview ? '#d97706' : '#e6c88a'} style={{ alignItems: 'center', gap: 10 }} testID="shop-preview-card">
+          <BlockCard pad={18} bg="#ffffff" color={hasPreview ? '#d97706' : '#a9cfe0'} style={{ alignItems: 'center', gap: 10 }} testID="shop-preview-card">
             {hasPreview ? (
-              <Chip text="Đang xem thử (chưa lưu)" bg="#fef3c7" fg="#92400e" />
+              <Chip text="Đang xem thử (chưa lưu)" bg="#fff4d3" fg="#6b4a07" />
             ) : (
               <Chip text="Đang hiển thị trên hồ sơ" icon={Check} bg="#dcfce7" fg="#166534" />
             )}
@@ -763,7 +787,7 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
             {hasPreview ? (
               <Btn title="Bỏ xem thử" tone="ghost" size="sm" onPress={() => setPreviewLook({})} testID="shop-preview-reset" />
             ) : null}
-            <View style={{ alignSelf: 'stretch', borderTopWidth: 1, borderTopColor: '#eddcb9', paddingTop: 10, gap: 7 }} testID="shop-equipped-list">
+            <View style={{ alignSelf: 'stretch', borderTopWidth: 1, borderTopColor: '#cfe5ef', paddingTop: 10, gap: 7 }} testID="shop-equipped-list">
               <Txt f="bold" size={11.5} color={S.muted} style={{ letterSpacing: 0.5 }}>TRANG BỊ TRÊN KHUNG ĐẠI DIỆN</Txt>
               {equippedSummaryRows.map((row) => (
                 <View key={row.label} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -787,7 +811,7 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
             </Txt>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               <GameButton title="Làm nhiệm vụ kiếm vàng" icon={Target} tone="paper" size="sm" onPress={() => nav.go('nhiem-vu')} />
-              <GameButton title="Hồ sơ của em" icon={User} tone="paper" size="sm" onPress={() => nav.go('ho-so')} />
+              <GameButton title="Hồ sơ" icon={User} tone="paper" size="sm" onPress={() => nav.go('ho-so')} />
             </View>
           </BlockCard>
         </View>
@@ -802,7 +826,7 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
             ) : (
               <View style={{ gap: 18 }} testID="shop-inventory-section">
                 {/* Thanh tóm tắt tổng số vật phẩm trong Kho đồ */}
-                <BlockCard pad={16} bg="#fffdf5" color="#e6c88a" style={{ gap: 10 }}>
+                <BlockCard pad={16} bg="#ffffff" color="#a9cfe0" style={{ gap: 10 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                       <Archive size={20} color={S.red} strokeWidth={2.4} />
@@ -814,9 +838,9 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
                     Tất cả vật phẩm em đạt được khi hoàn thành chặng, mở hòm báu, lên cấp hoặc đổi bằng vàng đều lưu tại đây. Chọn bất kỳ món nào để gắn ngay lên khung đại diện!
                   </Txt>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                    <Chip text={`Trang bị: ${ownedWearables.length}/${allItems.filter((i) => i.kind === 'outfit' || i.kind === 'weapon' || i.kind === 'banner').length}`} bg="#f1e8d6" fg={S.ink} />
+                    <Chip text={`Trang bị: ${ownedWearables.length}/${allItems.filter((i) => i.kind === 'outfit' || i.kind === 'weapon' || i.kind === 'banner').length}`} bg="#dceef5" fg={S.ink} />
                     <Chip text={`Nhân vật: ${unlockedAvatars.length}/${avatarItems.length}`} bg="#ede9fe" fg="#5b21b6" />
-                    <Chip text={`Khung ảnh: ${unlockedFrames.length}/${w.frames.length}`} bg="#fef3c7" fg="#92400e" />
+                    <Chip text={`Khung ảnh: ${unlockedFrames.length}/${w.frames.length}`} bg="#fff4d3" fg="#6b4a07" />
                     <Chip text={`Logo góc ảnh: ${unlockedFlags.length}/${(w.flags ?? []).length}`} bg="#fee2e2" fg="#991b1b" />
                     <Chip text={`Danh hiệu: ${unlockedTitles.length}/${w.titles.length}`} bg="#e0f2fe" fg="#075985" />
                     <Chip text={`Huy hiệu: ${earnedBadges.length}/${(badges.data ?? []).length}`} bg="#dcfce7" fg="#166534" />
@@ -826,9 +850,7 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
                 {/* 1. Trang phục, Vũ khí & Cờ hiệu đã sở hữu */}
                 <BlockCard pad={16} style={{ gap: 12 }} testID="inv-wearables">
                   <Txt f="heavy" size={16} color={S.ink}>Trang phục, Vũ khí & Cờ hiệu đang có ({ownedWearables.length})</Txt>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-                    {ownedWearables.map((item) => renderShopItemCard(item, true))}
-                  </View>
+                  <EvenGrid min={ITEM_MIN}>{(cell) => ownedWearables.map((item) => renderShopItemCard(item, true, cell))}</EvenGrid>
                 </BlockCard>
 
                 {/* 2. Khung ảnh đại diện đã mở */}
@@ -837,29 +859,20 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
                     <Txt f="heavy" size={16} color={S.ink}>Khung ảnh đại diện đã mở ({unlockedFrames.length}/{w.frames.length})</Txt>
                     <Btn title="Xem thêm ở Cửa hàng" tone="ghost" size="sm" onPress={() => setTab('look')} />
                   </View>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                    {lookCard(null, 'frame', { inventoryMode: true })}
-                    {unlockedFrames.map((f) => lookCard(f, 'frame', { inventoryMode: true }))}
-                  </View>
+                  <EvenGrid min={LOOK_MIN} gap={10}>{(cell) => [lookCard(null, 'frame', { inventoryMode: true, cell }), ...unlockedFrames.map((f) => lookCard(f, 'frame', { inventoryMode: true, cell }))]}</EvenGrid>
                 </BlockCard>
 
                 {/* 3. Logo cờ hiệu góc ảnh đã mở */}
                 <BlockCard pad={16} style={{ gap: 12 }} testID="inv-flags">
                   <Txt f="heavy" size={16} color={S.ink}>Logo cờ hiệu góc ảnh đã mở ({unlockedFlags.length}/{(w.flags ?? []).length})</Txt>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                    {lookCard(null, 'flag', { inventoryMode: true })}
-                    {unlockedFlags.map((fl) => lookCard(fl, 'flag', { inventoryMode: true }))}
-                  </View>
+                  <EvenGrid min={LOOK_MIN} gap={10}>{(cell) => [lookCard(null, 'flag', { inventoryMode: true, cell }), ...unlockedFlags.map((fl) => lookCard(fl, 'flag', { inventoryMode: true, cell }))]}</EvenGrid>
                 </BlockCard>
 
                 {/* 4. Danh hiệu đã đạt */}
                 <BlockCard pad={16} style={{ gap: 12 }} testID="inv-titles">
                   <Txt f="heavy" size={16} color={S.ink}>Danh hiệu đã đạt ({unlockedTitles.length}/{w.titles.length})</Txt>
                   {unlockedTitles.length ? (
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                      {lookCard(null, 'title', { inventoryMode: true })}
-                      {unlockedTitles.map((t) => lookCard(t, 'title', { inventoryMode: true }))}
-                    </View>
+                    <EvenGrid min={LOOK_MIN} gap={10}>{(cell) => [lookCard(null, 'title', { inventoryMode: true, cell }), ...unlockedTitles.map((t) => lookCard(t, 'title', { inventoryMode: true, cell }))]}</EvenGrid>
                   ) : (
                     <Txt size={13} color={S.muted}>Chưa có danh hiệu nào. Mở hòm báu trên bản đồ chiến dịch hoặc hoàn thành nhiệm vụ thế giới khối để nhận danh hiệu nhé!</Txt>
                   )}
@@ -878,14 +891,14 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
                 <BlockCard pad={16} style={{ gap: 10 }} testID="inv-support">
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                     <Txt f="heavy" size={16} color={S.ink}>Vật phẩm & Sách lược hỗ trợ học tập đang giữ</Txt>
-                    {xpBoostMin > 0 ? <Chip text={`x2 KN đang bật · còn ~${xpBoostMin} phút`} icon={Sparkles} bg="#fef3c7" fg="#92400e" /> : null}
+                    {xpBoostMin > 0 ? <Chip text={`x2 KN đang bật · còn ~${xpBoostMin} phút`} icon={Sparkles} bg="#fff4d3" fg="#6b4a07" /> : null}
                   </View>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                    {supportItems.map((it) => {
+                  <EvenGrid min={205} gap={10}>{(cell) => [
+                    ...supportItems.map((it) => {
                       const art = SHOP_ITEM_ART[it.code];
                       const qty = it.qty ?? 0;
                       return (
-                        <View key={it.id} style={{ flexGrow: 1, flexBasis: 205, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, borderWidth: 1.5, borderColor: qty > 0 ? '#86efac' : S.line, backgroundColor: '#ffffff' }}>
+                        <View key={it.id} style={{ ...cellStyle(cell, 205), minHeight: 70, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, borderWidth: 1.5, borderColor: qty > 0 ? '#9fd29a' : S.line, backgroundColor: '#ffffff' }}>
                           {art ? <Image source={art} style={{ width: 42, height: 42 }} resizeMode="contain" /> : null}
                           <View style={{ flex: 1, minWidth: 0 }}>
                             <Txt f="heavy" size={13.5} color={S.ink} numberOfLines={1}>{it.name}</Txt>
@@ -895,11 +908,11 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
                           </View>
                         </View>
                       );
-                    })}
-                    {studyBoosters.map((b) => {
+                    }),
+                    ...studyBoosters.map((b) => {
                       const art = SHOP_ITEM_ART[b.code];
                       return (
-                        <View key={b.code} style={{ flexGrow: 1, flexBasis: 205, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, borderWidth: 1.5, borderColor: b.qty > 0 ? '#86efac' : S.line, backgroundColor: '#ffffff' }}>
+                        <View key={b.code} style={{ ...cellStyle(cell, 205), minHeight: 70, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, borderWidth: 1.5, borderColor: b.qty > 0 ? '#9fd29a' : S.line, backgroundColor: '#ffffff' }}>
                           {art ? <Image source={art} style={{ width: 42, height: 42 }} resizeMode="contain" /> : null}
                           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                             <Txt f="heavy" size={13.5} color={S.ink} numberOfLines={1}>{b.name}</Txt>
@@ -912,8 +925,8 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
                           </View>
                         </View>
                       );
-                    })}
-                  </View>
+                    }),
+                  ]}</EvenGrid>
                 </BlockCard>
 
                 {/* 7. Huy hiệu đã đạt */}
@@ -926,14 +939,12 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
                     <Btn title="Xem tất cả ở Hồ sơ" tone="ghost" size="sm" onPress={() => nav.go('ho-so')} />
                   </View>
                   {earnedBadges.length ? (
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                      {earnedBadges.map((b) => (
-                        <View key={b.id} style={{ width: 112, padding: 10, borderRadius: 14, borderWidth: 1, borderColor: '#e6c88a', backgroundColor: '#fffdf5', alignItems: 'center', gap: 6 }}>
-                          {BADGE_ART[b.code] ? <Image source={BADGE_ART[b.code]} style={{ width: 52, height: 52 }} resizeMode="contain" /> : null}
-                          <Txt f="bold" size={12} center numberOfLines={2} color={S.ink}>{b.name}</Txt>
-                        </View>
-                      ))}
-                    </View>
+                    <EvenGrid min={112} gap={10}>{(cell) => earnedBadges.map((b) => (
+                      <View key={b.id} style={{ ...cellStyle(cell, 112), padding: 10, borderRadius: 14, borderWidth: 1.5, borderColor: S.line, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'flex-start', gap: 6 }}>
+                        <View style={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }}>{BADGE_ART[b.code] ? <Image source={BADGE_ART[b.code]} style={{ width: 52, height: 52 }} resizeMode="contain" /> : null}</View>
+                        <Txt f="bold" size={12} center numberOfLines={2} color={S.ink}>{b.name}</Txt>
+                      </View>
+                    ))}</EvenGrid>
                   ) : (
                     <Txt size={13} color={S.muted}>Chưa mở huy hiệu nào. Hoàn thành chặng đầu tiên hoặc giữ chuỗi học để nhận huy hiệu nhé!</Txt>
                   )}
@@ -948,20 +959,14 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
                     <Txt f="heavy" size={16} color={S.ink}>Ảnh đại diện nhân vật ({unlockedAvatars.length}/{avatarItems.length} đã sở hữu)</Txt>
                     <Txt size={12} color={S.muted}>Đổi bằng vàng để mở khóa thêm Rồng Con, nhân vật Đông A và danh tướng nhà Trần</Txt>
                   </View>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                    {lookCard(null, 'avatar')}
-                    {avatarItems.map((a) => lookCard(a, 'avatar'))}
-                  </View>
+                  <EvenGrid min={LOOK_MIN} gap={10}>{(cell) => [lookCard(null, 'avatar', { cell }), ...avatarItems.map((a) => lookCard(a, 'avatar', { cell }))]}</EvenGrid>
                 </BlockCard>
                 <BlockCard pad={16} style={{ gap: 10 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
                     <Txt f="heavy" size={16} color={S.ink}>Khung ảnh đại diện ({unlockedFrames.length}/{w.frames.length} đã sở hữu)</Txt>
                     <Txt size={12} color={S.muted}>Đổi bằng vàng để gắn trực tiếp quanh ảnh đại diện</Txt>
                   </View>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                    {lookCard(null, 'frame')}
-                    {w.frames.map((f) => lookCard(f, 'frame'))}
-                  </View>
+                  <EvenGrid min={LOOK_MIN} gap={10}>{(cell) => [lookCard(null, 'frame', { cell }), ...w.frames.map((f) => lookCard(f, 'frame', { cell }))]}</EvenGrid>
                 </BlockCard>
                 {w.flags?.length ? (
                   <BlockCard pad={16} style={{ gap: 10 }}>
@@ -969,20 +974,14 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
                       <Txt f="heavy" size={16} color={S.ink}>Logo cờ hiệu góc ảnh ({unlockedFlags.length}/{w.flags.length} đã sở hữu)</Txt>
                       <Txt size={12} color={S.muted}>Đổi bằng vàng để gắn nổi bật ở góc phải khung ảnh đại diện</Txt>
                     </View>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                      {lookCard(null, 'flag')}
-                      {w.flags.map((fl) => lookCard(fl, 'flag'))}
-                    </View>
+                    <EvenGrid min={LOOK_MIN} gap={10}>{(cell) => [lookCard(null, 'flag', { cell }), ...(w.flags ?? []).map((fl) => lookCard(fl, 'flag', { cell }))]}</EvenGrid>
                   </BlockCard>
                 ) : null}
                 <BlockCard pad={16} style={{ gap: 10 }}>
                   <Txt f="heavy" size={16} color={S.ink}>Danh hiệu chiến công ({unlockedTitles.length}/{w.titles.length} đã sở hữu)</Txt>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                    {lookCard(null, 'title')}
-                    {[...w.titles]
-                      .sort((a, b) => Number(Boolean(TITLE_ART[b.code])) - Number(Boolean(TITLE_ART[a.code])))
-                      .map((t) => lookCard(t, 'title'))}
-                  </View>
+                  <EvenGrid min={LOOK_MIN} gap={10}>{(cell) => [lookCard(null, 'title', { cell }), ...[...w.titles]
+                    .sort((a, b) => Number(Boolean(TITLE_ART[b.code])) - Number(Boolean(TITLE_ART[a.code])))
+                    .map((t) => lookCard(t, 'title', { cell }))]}</EvenGrid>
                 </BlockCard>
               </View>
             )
@@ -995,10 +994,10 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
             </Card>
           ) : (
             <View style={{ gap: 18 }}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }} testID="shop-items-grid">
-                {filteredItems.map((item) => renderShopItemCard(item, false))}
-                {(tab === 'support' || tab === 'all') ? studyBoosters.map((b) => renderStudyBoosterCard(b)) : null}
-              </View>
+              <EvenGrid min={ITEM_MIN} testID="shop-items-grid">{(cell) => [
+                ...filteredItems.map((item) => renderShopItemCard(item, false, cell)),
+                ...((tab === 'support' || tab === 'all') ? studyBoosters.map((b) => renderStudyBoosterCard(b, cell)) : []),
+              ]}</EvenGrid>
 
               {/* Trên tab "Tất cả", trưng bày thêm Ảnh đại diện, Khung ảnh, Logo cờ hiệu và Danh hiệu đổi bằng vàng */}
               {tab === 'all' && w ? (
@@ -1009,9 +1008,7 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
                         <Txt f="heavy" size={16} color={S.ink}>Ảnh đại diện nhân vật</Txt>
                         <Txt size={12} color={S.muted}>Đổi bằng vàng để mở khóa thêm Rồng Con, nhân vật Đông A và danh tướng nhà Trần</Txt>
                       </View>
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                        {avatarItems.map((a) => lookCard(a, 'avatar'))}
-                      </View>
+                      <EvenGrid min={LOOK_MIN} gap={10}>{(cell) => avatarItems.map((a) => lookCard(a, 'avatar', { cell }))}</EvenGrid>
                     </BlockCard>
                   ) : null}
 
@@ -1020,9 +1017,7 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
                       <Txt f="heavy" size={16} color={S.ink}>Khung ảnh đại diện</Txt>
                       <Txt size={12} color={S.muted}>Đổi bằng vàng để mở khóa và gắn lên khung ảnh đại diện</Txt>
                     </View>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                      {w.frames.map((f) => lookCard(f, 'frame'))}
-                    </View>
+                    <EvenGrid min={LOOK_MIN} gap={10}>{(cell) => w.frames.map((f) => lookCard(f, 'frame', { cell }))}</EvenGrid>
                   </BlockCard>
 
                   {w.flags?.length ? (
@@ -1031,9 +1026,7 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
                         <Txt f="heavy" size={16} color={S.ink}>Logo cờ hiệu góc ảnh</Txt>
                         <Txt size={12} color={S.muted}>Đổi bằng vàng để gắn nổi bật lên góc ảnh đại diện</Txt>
                       </View>
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                        {w.flags.map((fl) => lookCard(fl, 'flag'))}
-                      </View>
+                      <EvenGrid min={LOOK_MIN} gap={10}>{(cell) => (w.flags ?? []).map((fl) => lookCard(fl, 'flag', { cell }))}</EvenGrid>
                     </BlockCard>
                   ) : null}
 
@@ -1043,11 +1036,9 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
                         <Txt f="heavy" size={16} color={S.ink}>Danh hiệu chiến công</Txt>
                         <Txt size={12} color={S.muted}>Gồm 20 dải danh hiệu vẽ tay Hào Khí Đông A — đổi bằng vàng để trang bị ngay</Txt>
                       </View>
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                        {[...w.titles]
-                          .sort((a, b) => Number(Boolean(TITLE_ART[b.code])) - Number(Boolean(TITLE_ART[a.code])))
-                          .map((t) => lookCard(t, 'title'))}
-                      </View>
+                      <EvenGrid min={LOOK_MIN} gap={10}>{(cell) => [...w.titles]
+                        .sort((a, b) => Number(Boolean(TITLE_ART[b.code])) - Number(Boolean(TITLE_ART[a.code])))
+                        .map((t) => lookCard(t, 'title', { cell }))}</EvenGrid>
                     </BlockCard>
                   ) : null}
                 </>
@@ -1078,7 +1069,7 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
             ) : null}
             {confirm.description ? <Txt size={14} color={S.ink}>{confirm.description}</Txt> : null}
             <Txt size={14} color={S.muted} style={{ lineHeight: 21 }}>
-              Sau khi mua, vật phẩm được cất vào <Txt f="heavy" size={14} color={S.ink}>Kho đồ của em</Txt> và còn lại <Txt f="heavy" size={14} color="#92400e">{num(Math.max(0, gold - confirm.price))} vàng</Txt>.
+              Sau khi mua, vật phẩm được cất vào <Txt f="heavy" size={14} color={S.ink}>Kho đồ của em</Txt> và còn lại <Txt f="heavy" size={14} color="#6b4a07">{num(Math.max(0, gold - confirm.price))} vàng</Txt>.
             </Txt>
           </View>
         </Sheet>
@@ -1116,7 +1107,7 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
               </Txt>
             ) : null}
             <Txt size={14} color={S.muted}>
-              Còn lại sau khi đổi: <Txt f="heavy" size={14} color="#92400e">{num(Math.max(0, gold - (confirmCosmetic.slot.price ?? 0)))} vàng</Txt>.
+              Còn lại sau khi đổi: <Txt f="heavy" size={14} color="#6b4a07">{num(Math.max(0, gold - (confirmCosmetic.slot.price ?? 0)))} vàng</Txt>.
             </Txt>
           </View>
         </Sheet>
@@ -1146,7 +1137,7 @@ export const ShopScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ sessi
               Dùng tại: {confirmBooster.where} · Đang giữ {confirmBooster.qty}/{confirmBooster.max_qty}
             </Txt>
             <Txt size={14} color={S.muted}>
-              Sau khi mua còn lại: <Txt f="heavy" size={14} color="#92400e">{num(Math.max(0, gold - confirmBooster.price))} vàng</Txt>.
+              Sau khi mua còn lại: <Txt f="heavy" size={14} color="#6b4a07">{num(Math.max(0, gold - confirmBooster.price))} vàng</Txt>.
             </Txt>
           </View>
         </Sheet>

@@ -729,10 +729,10 @@ export const PaperBg: React.FC = () => {
       <Svg width="100%" height="100%">
         <Defs>
           <Pattern id={`d${id}`} width="18" height="18" patternUnits="userSpaceOnUse">
-            <Circle cx="9" cy="9" r="1.2" fill={dark ? 'rgba(148,163,184,0.09)' : 'rgba(146,64,14,0.08)'} />
+            <Circle cx="9" cy="9" r="1.2" fill={dark ? 'rgba(148,163,184,0.09)' : c.hoaTiet ? 'rgba(44,127,161,0.08)' : 'rgba(146,64,14,0.08)'} />
           </Pattern>
           <Pattern id={`w${id}`} width="120" height="60" patternUnits="userSpaceOnUse">
-            <Path d="M0 40 Q15 28 30 40 T60 40 T90 40 T120 40" fill="none" stroke={dark ? 'rgba(56,189,248,0.08)' : 'rgba(180,83,9,0.07)'} strokeWidth="2" />
+            <Path d="M0 40 Q15 28 30 40 T60 40 T90 40 T120 40" fill="none" stroke={dark ? 'rgba(56,189,248,0.08)' : c.hoaTiet ? 'rgba(44,127,161,0.07)' : 'rgba(180,83,9,0.07)'} strokeWidth="2" />
           </Pattern>
         </Defs>
         <Rect width="100%" height="100%" fill={`url(#d${id})`} />

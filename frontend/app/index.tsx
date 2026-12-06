@@ -13,7 +13,7 @@ import { BackToTop, Header, HomeSections, NAV } from '@/components/home';
 import { openShowcaseTab } from '@/components/home-hall';
 import { FxProvider } from '@/components/motion';
 import { PaperBg } from '@/components/ui';
-import { PALETTES } from '@/constants/theme';
+import { HOME_PALETTE } from '@/constants/theme';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { useSmoothScroll } from '@/hooks/use-smooth-scroll';
 import { ThemeContext } from '@/hooks/use-theme';
@@ -21,7 +21,8 @@ import { ThemeContext } from '@/hooks/use-theme';
 const WEB = Platform.OS === 'web';
 
 /** Trang chủ không có nút đổi sáng/tối (bỏ ngày 29/10/2026): luôn dùng bảng màu sáng trong ThemeContext riêng, nên các màn khác của app không bị ảnh hưởng */
-const HOME_THEME = { c: PALETTES.light, dark: false };
+/** Trang chủ dùng gam cảnh Hoàng thành (06/12/2026) */
+const HOME_THEME = { c: HOME_PALETTE, dark: false };
 
 export default function Home() {
   return (

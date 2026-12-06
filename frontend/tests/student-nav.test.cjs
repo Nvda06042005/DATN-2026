@@ -186,10 +186,11 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   assert.match(home, /<SagaRail session=\{session\} nav=\{nav\} wide=\{wide\} \/>/);
   assert.match(read('lib', 'saga-api.ts'), /export const openChest = /);
   const rail = read('components', 'portal', 'SagaRail.tsx');
-  for (const id of ['saga-rail', 'home-metrics', 'home-level', 'rail-league', 'rail-league-open', 'rail-quests', 'rail-quests-open', 'rail-duel', 'home-duel', 'league-sheet']) assert.ok(rail.includes(`testID="${id}"`), id);
-  assert.match(rail, /game\.leagueView\(t\)/);
+  for (const id of ['saga-rail', 'home-metrics', 'home-level', 'rail-quests', 'rail-quests-open', 'rail-duel', 'home-duel']) assert.ok(rail.includes(`testID="${id}"`), id);
+  // 06/12/2026 (ảnh 6 người dùng gửi: "tìm kiếm chỗ nào giống vậy thì xóa luôn"): bỏ thẻ Giải đấu tuần ("Giải Đồng · XEM BẢNG · Em đang xếp hạng #…") ở cột phải
+  for (const gone of ['rail-league', 'league-sheet', 'LeagueSheet', 'leagueView', 'XEM BẢNG', 'VÙNG LÊN HẠNG', 'VÙNG XUỐNG HẠNG']) assert.ok(!rail.includes(gone), `đã bỏ ${gone}`);
   assert.match(rail, /game\.gameQuests\(t\)/);
-  for (const t of ['VÙNG LÊN HẠNG', 'VÙNG XUỐNG HẠNG', 'XEM TẤT CẢ', 'XEM BẢNG']) assert.ok(rail.includes(t), t);
+  assert.ok(rail.includes('XEM TẤT CẢ'));
   assert.doesNotMatch(rail, /duolingo\.com|\.png'\)|require\(/i);
   // 17/11/2026: khung ảnh đại diện (vòng màu xoay, quầng sáng, tia lấp lánh) và danh hiệu (viền nhấp nháy) nhận từ hòm báu, kiểu quà sự kiện của game
   const look = read('components', 'portal', 'SagaLook.tsx');
@@ -269,7 +270,9 @@ test('30/11/2026: trang học sinh không còn sảnh "Trang chủ" riêng – n
   assert.match(app, /const goSiteHome = useCallback\(\(\) => \{ router\.push\('\/' as Href\); \}, \[router\]\);/);
   assert.match(app, /if \(id === 'trang-chu'\) goSiteHome\(\);/);
   assert.match(ws, /accessibilityLabel="Về trang chủ Đông A" onPress=\{\(\) => onPrimary\('trang-chu'\)\} testID="student-go-home"/);
-  for (const t of ["label: 'Trang chủ'", "label: 'Bảng điều khiển'", "label: 'Khóa học của tôi'", "label: 'Thách đấu'", "label: 'Cửa hàng'", "label: 'Hỏi Tiểu Tướng'", "label: 'Hồ sơ của em'", "label: 'Trợ giúp'", 'testID="student-class-subnav"']) assert.ok(ws.includes(t), t);
+  // 06/12/2026 (ảnh 5): bỏ chữ "Trang chủ" ở thanh đầu (logo vẫn mở trang chủ website), đổi tên "Khóa học", "Hồ sơ", "Trợ lý học tập"
+  for (const t of ["label: 'Bảng điều khiển'", "label: 'Khóa học'", "label: 'Thách đấu'", "label: 'Cửa hàng'", "label: 'Trợ lý học tập'", "label: 'Hồ sơ'", "label: 'Trợ giúp'", 'testID="student-class-subnav"']) assert.ok(ws.includes(t), t);
+  for (const t of ["label: 'Trang chủ'", 'Khóa học của tôi', 'Hỏi Tiểu Tướng', 'Hồ sơ của em']) assert.ok(!ws.includes(t), `đã bỏ ${t}`);
   assert.match(app, /<StudentDashboard/);
   assert.match(read('components', 'portal', 'StudentDashboard.tsx'), /scholarRank\(home\?\.campaigns\)/);
   // thang danh hiệu: hình SVG tự vẽ, không tải ảnh ngoài; áo Trạng nguyên đỏ son
@@ -342,7 +345,7 @@ test('Hồ sơ của em, Danh hiệu, Logo cờ hiệu và Huy hiệu tương th
   const shop = read('components', 'portal', 'StudentQuestsShop.tsx');
   const code = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-  assert.ok(read('components', 'portal', 'StudentWorkspace.tsx').includes("{ id: 'ho-so', label: 'Hồ sơ của em'"));
+  assert.ok(read('components', 'portal', 'StudentWorkspace.tsx').includes("{ id: 'ho-so', label: 'Hồ sơ'"));
   assert.ok(app.includes('<StudentProfileScreen '));
   assert.match(look, /export const FlagMark: React\.FC/);
   for (const frameCode of ['go-moc', 'dong-co', 'dong-bo-dau', 'lua-dong-a', 'chuong-duong', 'bach-dang', 'rong-thoi-tran', 'hoa-sen-vang']) assert.ok(look.includes(`'${frameCode}'`), frameCode);
@@ -528,12 +531,20 @@ test('Bộ 154 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   assert.ok(!exists('components', 'portal', 'ClassCoopShow.tsx'), 'Đã xóa hoàn toàn ClassCoopShow.tsx');
   assert.match(rail, /QUEST_3D_ICON\[q\.metric\]/);
   assert.match(rail, /AVATAR_ART\['rong-con-vua'\]/);
-  assert.match(ws, /WORKSPACE_BG\.dongaWood/);
-  assert.match(ws, /WORKSPACE_BG\.dongaWoodRich/);
+  // 06/12/2026: nền gỗ đổi thành nền trời theo gam cảnh Hoàng thành (trang chủ và trang học sinh cùng một bảng màu)
+  assert.doesNotMatch(ws, /WORKSPACE_BG/);
+  assert.match(ws, /SKY_COURT as K/);
   assert.match(ws, /NAV_3D_ICON\[id\]/);
   assert.match(ws, /PRIMARY_3D_ICON\[id\]/);
-  assert.match(ws, /testID="student-donga-wood-bg"/);
-  assert.match(classes, /WORKSPACE_BG\.dongaWoodRich/);
+  assert.match(ws, /testID="student-sky-bg"/);
+  assert.doesNotMatch(classes, /WORKSPACE_BG/);
+  // 07/12/2026: máy tính hẹp hơn 1440 px (laptop 1366) dùng mục gọn hơn để thanh đầu vẫn một hàng; hẹp nữa thì hàng mục riêng, chia đều
+  assert.match(ws, /const tight = !phone && width < 1440;/);
+  assert.match(ws, /gap: phone \|\| tight \? 5 : 7,/);
+  assert.match(ws, /const inline = !phone && \(need > 0 && box\.row > 0 \? need <= room : width >= 1500\);/);
+  assert.match(ws, /justifyContent: phone \? 'flex-start' : 'space-evenly'/);
+  // chip vàng / cấp / đóng băng của Cửa hàng xuống dòng trong bề ngang màn hình (không bị cắt trên điện thoại)
+  assert.match(shop, /flexWrap: 'wrap', flexShrink: 1, maxWidth: '100%' \}\} testID="shop-header-stats"/);
   assert.match(look, /AVATAR_ART\[code\]/);
   assert.match(look, /FRAME_ART\[frame\.code\]/);
   assert.match(look, /FLAG_ART\[flag\.code\]/);
@@ -562,8 +573,8 @@ test('Bộ 154 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   assert.match(kit, /export const mapSpotPos/);
   assert.doesNotMatch(kit, /ban-do-khang-chien-[123]\.webp/);
   assert.doesNotMatch(pubHome, /ban-do-khang-chien-[123]\.webp/);
-  // 30/11/2026: trang chủ khôi phục bản 27/11 – khối Ba lần kháng chiến dùng tranh bản đồ minh họa người dùng gửi (ban-do-minh-hoa-1..3.jpg)
-  assert.match(pubHome, /ban-do-minh-hoa-1\.jpg/);
+  // 06/12/2026: khối Ba lần kháng chiến của trang chủ dùng chung ba tranh bản đồ của lộ trình học sinh (có ghim chặng, STAGE_SPOT)
+  assert.match(pubHome, /HALL_ART\.map1/);
   assert.match(learn, /mapSpotPos\(/);
   // bước 2 không còn nhặt thẻ trên bản đồ (30/11/2026) và không còn thẻ lật tự bấm "Đã nhớ" (03/12/2026, xem bài "Khắc ấn Binh thư")
   assert.doesNotMatch(learn, /FlipCard|flash-remember/);

@@ -11,13 +11,14 @@ import { Plus, X } from 'lucide-react-native';
 import { BackToTop, FooterSection, Header, INK_LINE, INK_SOFT } from '@/components/home';
 import { Txt, PaperBg } from '@/components/ui';
 import type { FaqParagraph } from '@/constants/faq';
-import { PALETTES } from '@/constants/theme';
+import { HOME_PALETTE } from '@/constants/theme';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { useSmoothScroll } from '@/hooks/use-smooth-scroll';
 import { ThemeContext, useTheme } from '@/hooks/use-theme';
 
 const WEB = Platform.OS === 'web';
-const INFO_THEME = { c: PALETTES.light, dark: false };
+/** Cùng gam cảnh Hoàng thành với trang chủ (06/12/2026) */
+const INFO_THEME = { c: HOME_PALETTE, dark: false };
 
 export type InfoTab = 'terms' | 'faq' | 'credits';
 

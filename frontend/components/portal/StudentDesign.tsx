@@ -10,32 +10,39 @@ import { Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } 
 import { BookOpen, Coins, Flag, Flame, Star } from 'lucide-react-native';
 import { Txt } from '@/components/ui';
 import { Chibi, DrumSun, VnScene, type ChibiKind, type VnSceneKind } from '@/components/portal/StudentArt';
-import { PALETTES, type Palette } from '@/constants/theme';
+import { PALETTES, SKY_COURT as K, type Palette } from '@/constants/theme';
 import type { IconType } from '@/types/game';
 import type { SagaHome } from '@/types/saga';
 
+/**
+ * 06/12/2026 (người dùng gửi ảnh góc phải khung đầu trang chủ: "những gam màu này chỉnh lại cho hết toàn bộ trang chủ và trang học sinh"): bỏ nền giấy dó /
+ * chữ nâu, dùng gam cảnh Hoàng thành (`SKY_COURT`): nền sương trời, mây trắng, chữ xanh mực, đỏ thảm làm màu chính, vàng gạch cho phần thưởng,
+ * xanh lá tươi cho tiến độ (giữ #46a840 vì chữ tối đặt trên nền này cần đủ tương phản), xanh sông cho thông tin.
+ */
 export const STUDENT = {
-  ink: '#2b1d12', muted: '#6b5644', canvas: '#fff8ec', paper2: '#f8ecd6', white: '#ffffff', line: '#ecdcc2', line2: '#dcc39b',
-  /** đỏ son – màu chính (giữ tên khóa cũ `teal` / `deep` / `mint`) */
-  teal: '#c8261c', deep: '#9c1a12', mint: '#fdebe3', red: '#d6281e', redDeep: '#a11a12',
-  gold: '#ffc23a', goldDeep: '#d99300', goldSoft: '#fff3d1', goldInk: '#6e4b00',
-  green: '#46a840', greenDeep: '#2e7d2c', greenSoft: '#e6f4dc', greenInk: '#245f1d',
-  jade: '#1f8a70', jadeSoft: '#dcf2ea', indigo: '#2d4a8a', indigoSoft: '#e3e9f6', orange: '#e8751a', orangeSoft: '#ffeedd',
-  blue: '#2a6fb0',
+  ink: K.ink, muted: K.inkSoft, canvas: K.skyMist, paper2: K.skySoft, white: '#ffffff', line: K.line, line2: K.line2,
+  /** đỏ thảm – màu chính (giữ tên khóa cũ `teal` / `deep` / `mint`) */
+  teal: K.red, deep: K.redDeep, mint: K.redSoft, red: K.red, redDeep: K.redDeep,
+  gold: K.gold, goldDeep: K.mortar, goldSoft: K.goldSoft, goldInk: K.goldInk,
+  green: '#46a840', greenDeep: K.forest, greenSoft: K.forestSoft, greenInk: K.forestDeep,
+  jade: K.river, jadeSoft: K.riverSoft, indigo: K.riverDeep, indigoSoft: K.riverSoft, orange: '#e8751a', orangeSoft: '#ffeedd',
+  blue: K.river,
 };
 
 /** Chỉ áp dụng trong StudentApp: bảng màu của giáo viên và quản trị giữ nguyên. */
 export const STUDENT_PALETTE: Palette = {
   ...PALETTES.light,
-  giay: STUDENT.canvas, giay2: STUDENT.paper2, the: STUDENT.white, the2: '#fff4e0',
-  muc: STUDENT.ink, muc2: STUDENT.muted, muc3: '#7a6450',
+  giay: STUDENT.canvas, giay2: STUDENT.paper2, the: STUDENT.white, the2: '#f4fafd',
+  muc: STUDENT.ink, muc2: STUDENT.muted, muc3: '#5c7064',
   vien: STUDENT.line, vien2: STUDENT.line2,
   // đỏ son vẫn là màu báo sai / lỗi (đáp án sai, lỗi nhập, lỗi máy chủ) như trước, chỉ tươi hơn
-  son: STUDENT.red, sonDam: STUDENT.redDeep, sonNhat: '#fde4dc', sonChu: '#b3241a',
+  son: STUDENT.red, sonDam: STUDENT.redDeep, sonNhat: K.redSoft, sonChu: K.red,
   ngoc: STUDENT.green, ngocDam: STUDENT.greenDeep, ngocNhat: STUDENT.greenSoft, ngocChu: STUDENT.greenInk,
   vang: STUDENT.gold, vangDam: STUDENT.goldDeep, vangNhat: STUDENT.goldSoft, vangChu: STUDENT.goldInk,
-  logoInk: STUDENT.ink, logoPaper: STUDENT.canvas, logoRed: STUDENT.red, logoGold: '#e3b244',
-  adminLine: STUDENT.line, adminCanvas: '#fdf3e2', adminTint: STUDENT.mint,
+  logoInk: STUDENT.ink, logoPaper: STUDENT.canvas, logoRed: STUDENT.red, logoGold: K.brick,
+  adminLine: STUDENT.line, adminCanvas: '#f2f9fc', adminTint: STUDENT.mint,
+  xanhMuc: K.ink, xanhMuc2: K.inkSoft, bienXanh: K.line, nhan: K.river, troi5: K.skySoft, bong: 'rgba(28, 93, 122, 0.12)',
+  cloudGoldTip: K.cloudShade, cloudGoldBase: K.cloud, cloudGoldEdge: K.line2, cloudGoldShadow: K.riverDeep, hoaTiet: K.river,
 };
 
 type GameTone = 'red' | 'gold' | 'green' | 'paper';
@@ -95,7 +102,7 @@ export function AdventureHero({ eyebrow = 'HÀO KHÍ ĐÔNG A', title, subtitle,
   const { width } = useWindowDimensions();
   const compact = width < 760;
   return (
-    <View testID="student-adventure-hero" style={{ borderRadius: 26, overflow: 'hidden', borderWidth: 2, borderBottomWidth: 6, borderColor: '#e6cfa6', backgroundColor: STUDENT.canvas }}>
+    <View testID="student-adventure-hero" style={{ borderRadius: 26, overflow: 'hidden', borderWidth: 2, borderBottomWidth: 6, borderColor: '#a9cfe0', backgroundColor: STUDENT.canvas }}>
       {compact ? (
         <View style={{ height: 176 }}>
           <AdventureScene variant={variant} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
@@ -112,7 +119,7 @@ export function AdventureHero({ eyebrow = 'HÀO KHÍ ĐÔNG A', title, subtitle,
         </>
       )}
       <View style={{ padding: compact ? 20 : 28, paddingRight: compact ? 20 : 300, minHeight: compact ? undefined : 290, justifyContent: 'center' }}>
-        <View style={{ gap: 12, backgroundColor: compact ? 'transparent' : 'rgba(255,248,236,0.93)', borderRadius: 22, padding: compact ? 0 : 22, maxWidth: 560, borderWidth: compact ? 0 : 2, borderColor: '#efdcb8' }}>
+        <View style={{ gap: 12, backgroundColor: compact ? 'transparent' : 'rgba(255,255,255,0.93)', borderRadius: 22, padding: compact ? 0 : 22, maxWidth: 560, borderWidth: compact ? 0 : 2, borderColor: '#cfe5ef' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <View style={{ backgroundColor: STUDENT.red, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 3 }}><Txt f="heavy" size={11} color="#ffffff" style={{ letterSpacing: 1.6 }}>{eyebrow}</Txt></View>
           </View>

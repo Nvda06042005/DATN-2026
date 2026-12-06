@@ -19,7 +19,8 @@ import { BrandLogo, Mascot } from '@/components/art';
 import { ProfileSheet } from '@/components/profile';
 import { Avatar, Btn, Card, Field, Inset, PaperBg, Sheet, Spinner, Txt, useToast } from '@/components/ui';
 import { useSystemBrand } from '@/hooks/use-system-brand';
-import { useTheme } from '@/hooks/use-theme';
+import { HOME_PALETTE } from '@/constants/theme';
+import { ThemeContext, useTheme } from '@/hooks/use-theme';
 import { readToken, readTokenNow, saveToken } from '@/lib/storage';
 import { forgetVerifiedUser, peekVerifiedUser, rememberVerifiedUser } from '@/lib/verified-session';
 import { deepLinkParams, schoolSessionPath } from '@/lib/school-session';
@@ -38,6 +39,11 @@ export const ROLE_LABEL: Record<AuthRole, string> = { root_admin: 'Quản trị 
 
 /** Cổng quản trị: không hiện nút, liên kết về trang chủ hay trang khác */
 export const isAdminPortal = (p: Portal | 'app'): p is 'root_admin' | 'school_admin' => p === 'root_admin' || p === 'school_admin';
+
+/** Màn chờ phiên của học sinh dùng gam trời xanh như trang học sinh (06/12/2026); giáo viên vẫn nền giấy */
+const STUDENT_WAIT_THEME = { c: HOME_PALETTE, dark: false };
+const StudentTone: React.FC<{ on: boolean; children: React.ReactNode }> = ({ on, children }) =>
+  on ? <ThemeContext.Provider value={STUDENT_WAIT_THEME}>{children}</ThemeContext.Provider> : <>{children}</>;
 
 /** Tiêu đề tab trình duyệt (web) */
 export const useDocumentTitle = (title: string) => {
@@ -202,10 +208,12 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
 
   if (reconnecting) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: isAdminPortal(portal) ? c.the : undefined }}>
-        {isAdminPortal(portal) ? null : <PaperBg />}
-        <SessionWaiting message={offline!} onRetry={() => setAttempt((n) => n + 1)} />
-      </View>
+      <StudentTone on={portal === 'student'}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: isAdminPortal(portal) ? c.the : undefined }}>
+          {isAdminPortal(portal) ? null : <PaperBg />}
+          <SessionWaiting message={offline!} onRetry={() => setAttempt((n) => n + 1)} />
+        </View>
+      </StudentTone>
     );
   }
   if (checking && (!token || !user)) {
@@ -218,11 +226,13 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
       );
     }
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-        <PaperBg />
-        <Mascot size={120} mood="happy" bob />
-        <Spinner label="Đang kiểm tra phiên đăng nhập…" />
-      </View>
+      <StudentTone on={portal === 'student'}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+          <PaperBg />
+          <Mascot size={120} mood="happy" bob />
+          <Spinner label="Đang kiểm tra phiên đăng nhập…" />
+        </View>
+      </StudentTone>
     );
   }
   if (!user || !token) {
@@ -240,28 +250,32 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
   if (user.must_change_password) {
     // Màn hình chính bị khóa: chỉ có cửa sổ đặt mật khẩu mới (không đóng được), đổi xong mới vào trang
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24 }}>
-        <PaperBg />
-        {school ? <SchoolBadge school={school} /> : null}
-        <Mascot size={110} mood="sleepy" accessory={isAdminPortal(portal) ? 'crown' : 'scholar'} />
-        <Txt f="display" size={18} color={c.muc2} center>
-          Trang đang khóa – hãy đặt mật khẩu mới để tiếp tục
-        </Txt>
-        <Sheet open persistent onClose={() => undefined} title="Đặt mật khẩu mới" subtitle={`${school ? `${school.name} · ` : ''}Bắt buộc ở lần đăng nhập đầu tiên`}>
-          <ChangePasswordForm user={user} token={token} forced onDone={saved} onCancel={() => { void logout(); }} />
-        </Sheet>
-      </View>
+      <StudentTone on={portal === 'student'}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24 }}>
+          <PaperBg />
+          {school ? <SchoolBadge school={school} /> : null}
+          <Mascot size={110} mood="sleepy" accessory={isAdminPortal(portal) ? 'crown' : 'scholar'} />
+          <Txt f="display" size={18} color={c.muc2} center>
+            Trang đang khóa – hãy đặt mật khẩu mới để tiếp tục
+          </Txt>
+          <Sheet open persistent onClose={() => undefined} title="Đặt mật khẩu mới" subtitle={`${school ? `${school.name} · ` : ''}Bắt buộc ở lần đăng nhập đầu tiên`}>
+            <ChangePasswordForm user={user} token={token} forced onDone={saved} onCancel={() => { void logout(); }} />
+          </Sheet>
+        </View>
+      </StudentTone>
     );
   }
   if (user.role === 'student' && !user.profile_confirmed_at) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-        <PaperBg />
-        <ConfirmProfileSheet session={{ token, updateUser }} onLogout={() => { void logout(); }} />
-      </View>
+      <StudentTone on>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <PaperBg />
+          <ConfirmProfileSheet session={{ token, updateUser }} onLogout={() => { void logout(); }} />
+        </View>
+      </StudentTone>
     );
   }
-  if (changing) return <ChangePasswordScreen user={user} token={token} forced={false} onDone={saved} onCancel={() => setChanging(false)} />;
+  if (changing) return <StudentTone on={portal === 'student'}><ChangePasswordScreen user={user} token={token} forced={false} onDone={saved} onCancel={() => setChanging(false)} /></StudentTone>;
   return (
     <>
       {children({

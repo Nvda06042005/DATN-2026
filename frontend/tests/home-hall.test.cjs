@@ -2,6 +2,8 @@
  * Trang chủ 27/11/2026 (người dùng gửi ảnh các chỗ sửa): các khối lấy từ sảnh nhánh feat/giao_dien_hs_than_thien nằm đúng chỗ, khối "Các vị vua thời Trần"
  * đã xóa và mục "Danh tướng" trỏ tới khu Bậc danh hiệu / Nhân vật thời Trần (mở sẵn thẻ Nhân vật), thứ tự menu trùng thứ tự trên trang,
  * khu trưng bày + Bảng vàng theo tông logo, rèm Bảng vàng khép / mở, bản đồ minh họa chỉ ở trang chủ, Bảng vàng công khai là ví dụ.
+ * 06/12/2026 (người dùng gửi 7 ảnh): đã xóa khối "Khám phá Đông A" (Tính năng) và sân khấu Bảng vàng; "Chín màn chiến dịch" và "Ba lần kháng chiến"
+ * theo 13 chặng và bản đồ có ghim của trang học sinh; cả trang theo gam cảnh Hoàng thành (SKY_COURT / HOME_PALETTE).
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,11 +13,13 @@ const test = require('node:test');
 const root = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8');
 const exists = (...p) => fs.existsSync(path.join(root, ...p));
+/** Bỏ chú thích để chỉ kiểm mã đang chạy */
+const code = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-test('thứ tự khối trang chủ và neo "danh-tuong"; khối Các vị vua thời Trần đã xóa', () => {
+test('thứ tự khối trang chủ và neo "danh-tuong"; khối Các vị vua thời Trần, Tính năng và Bảng vàng đã xóa', () => {
   const home = read('components', 'home.tsx');
   const body = home.slice(home.indexOf('export const HomeSections'));
-  const order = ['<PhaseCampaignGallery', '<TrangNguyenSection', '<HomeVideo', '<ShowcaseSection', 'id="danh-tuong"', '<TranShowcase initial="ranks"', '<BoardStage', '<ExplorerSection', '<QuotesSection', '<GallerySection', '<HowSection', '<ClosingSection'];
+  const order = ['<PhaseCampaignGallery', '<TrangNguyenSection', '<HomeVideo', 'id="danh-tuong"', '<TranShowcase initial="ranks"', '<ExplorerSection', '<QuotesSection', '<GallerySection', '<HowSection', '<ClosingSection'];
   let at = -1;
   for (const tag of order) {
     const i = body.indexOf(tag);
@@ -27,50 +31,79 @@ test('thứ tự khối trang chủ và neo "danh-tuong"; khối Các vị vua t
   assert.equal((body.match(/<TranShowcase /g) || []).length, 1, 'chỉ một khu trưng bày');
   assert.ok(!home.includes('HeroGallery'), 'không còn lưới ảnh tượng');
   for (const f of [['components', 'hero-gallery.tsx'], ['components', 'hero-photo.tsx'], ['components', 'lore-chip.tsx'], ['constants', 'hero-photos.ts'], ['assets', 'hero-photos']]) assert.ok(!exists(...f), `${f.join('/')} đã xóa`);
+  // 06/12/2026 ("xóa Bảng vàng và xóa hình ảnh 4"): không còn khối "Khám phá Đông A – Nơi học sinh khám phá lịch sử" (mục Tính năng) và sân khấu Bảng vàng
+  for (const gone of ['ShowcaseSection', 'HistoryShowcase', 'BoardStage', "'kham-pha'", 'Tính năng']) assert.ok(!code(home).includes(gone), `đã xóa ${gone}`);
+  assert.ok(!exists('components', 'history-showcase.tsx'), 'history-showcase.tsx đã xóa');
+  assert.doesNotMatch(read('components', 'home-hall.tsx'), /export const BoardStage|home-board-/);
 });
 
 test('thanh điều hướng: thứ tự trùng trang, "Danh tướng" mở thẻ Nhân vật rồi cuộn tới khu trưng bày', () => {
   const home = read('components', 'home.tsx');
   const nav = home.slice(home.indexOf('export const NAV'), home.indexOf('] as const;', home.indexOf('export const NAV')));
   const ids = [...nav.matchAll(/id: '([a-z-]+)'/g)].map((m) => m[1]);
-  assert.deepEqual(ids, ['kham-pha', 'danh-tuong', 'khang-chien', 'cach-hoat-dong', 'cau-hoi']);
+  assert.deepEqual(ids, ['danh-tuong', 'khang-chien', 'cach-hoat-dong', 'cau-hoi']);
   const foot = home.slice(home.indexOf('const FOOT_LINKS'), home.indexOf('];', home.indexOf('const FOOT_LINKS')));
-  assert.deepEqual([...foot.matchAll(/id: '([a-z-]+)'/g)].map((m) => m[1]), ['home', 'kham-pha', 'danh-tuong', 'khang-chien', 'cach-hoat-dong', 'cau-hoi']);
+  assert.deepEqual([...foot.matchAll(/id: '([a-z-]+)'/g)].map((m) => m[1]), ['home', 'danh-tuong', 'khang-chien', 'cach-hoat-dong', 'cau-hoi']);
   const index = read('app', 'index.tsx');
   assert.match(index, /import \{ openShowcaseTab \} from '@\/components\/home-hall';/);
   assert.match(index, /if \(id === 'danh-tuong'\) openShowcaseTab\('heroes'\);/);
   assert.match(read('components', 'home-hall.tsx'), /export function openShowcaseTab\(mode: ShowcaseMode\): void/);
 });
 
-test('khu trưng bày và Bảng vàng theo tông logo; rèm khép / mở; hiệu ứng đứng yên khi giảm chuyển động', () => {
+test('trang chủ và trang công khai theo gam cảnh Hoàng thành (06/12/2026); giáo viên, quản trị giữ bảng sáng cũ', () => {
+  const theme = read('constants', 'theme.ts');
+  for (const color of ["sky: '#8fd3ec'", "forest: '#2c6334'", "brick: '#e7b64c'", "gold: '#f3c552'", "red: '#b8261b'", "river: '#2c7fa1'", "cream: '#f2e2b8'"]) assert.ok(theme.includes(color), `có màu ${color}`);
+  assert.match(theme, /export const HOME_PALETTE: Palette = \{\n  \.\.\.light,/);
+  assert.match(read('app', 'index.tsx'), /const HOME_THEME = \{ c: HOME_PALETTE, dark: false \};/);
+  assert.match(read('components', 'info-page.tsx'), /const INFO_THEME = \{ c: HOME_PALETTE, dark: false \};/);
+  assert.match(read('app', '_layout.tsx'), /const LIGHT = \{ c: PALETTES\.light, dark: false \};/);
+  assert.match(read('components', 'art.tsx'), /c\.hoaTiet \? \{ tintColor: c\.hoaTiet \} : null/);
   const hall = read('components', 'home-hall.tsx');
-  for (const color of ["ink: '#23382f'", "red: '#b53520'", "gold: '#dfb66f'", "paper: '#faf4e7'"]) assert.ok(hall.includes(color), `có màu logo ${color}`);
-  for (const old of ['#3a0f44', '#061636', '#d9532e', '#ee8a4a', 'StageBackdrop']) assert.ok(!hall.includes(old), `bỏ màu / phông cũ ${old}`);
-  assert.match(hall, /testID="home-board-curtain-left"/);
-  assert.match(hall, /testID="home-board-curtain-right"/);
-  // đổi Tuần / Tháng / Từ đầu: khép (về 0) rồi mới thay bảng và mở (về 1)
-  assert.match(hall, /Animated\.timing\(open, \{ toValue: 0,[^]*?setShown\(p\);\s*Animated\.timing\(open, \{ toValue: 1/);
-  assert.match(hall, /if \(reduce\) \{ open\.setValue\(1\); opened\.current = true;/);
+  assert.match(hall, /ink: K\.ink, inkDeep: K\.forestDeep,/);
+  for (const old of ["'#23382f'", "'#dfb66f'", "'#faf4e7'", '#24292f', '#1890ff', '#3b2d1f']) assert.ok(!hall.includes(old), `bỏ màu cũ ${old}`);
   assert.match(hall, /const live = seen && onScreen && !reduce;/);
   assert.match(hall, /testID="home-cast-stage"/);
+  // màn chờ phiên, nối lại, đổi mật khẩu, xác nhận hồ sơ của học sinh cùng gam trời; vai trò khác vẫn PALETTES.light
+  const auth = read('components', 'auth.tsx');
+  assert.match(auth, /const STUDENT_WAIT_THEME = \{ c: HOME_PALETTE, dark: false \};/);
+  assert.ok((auth.match(/<StudentTone on=\{portal === 'student'\}>/g) || []).length >= 4, 'màn chờ, nối lại, đổi mật khẩu của học sinh');
+  assert.match(auth, /<StudentTone on>\s*<View[^>]*>\s*<PaperBg \/>\s*<ConfirmProfileSheet/);
+  // trang chủ gọi trợ lý AI bằng tên mục của trang học sinh ("Trợ lý học tập")
+  for (const f of ['home.tsx', 'home-hall.tsx']) assert.ok(!code(read('components', f)).includes('Tiểu Tướng'), `${f} dùng tên Trợ lý học tập`);
+  assert.match(hall, /cùng Trợ lý học tập mọi lúc/);
 });
 
-// 30/11/2026: trang chủ khôi phục bản 27/11; trang học sinh là của nhánh feat/giao_dien_hs_than_thien (bản đồ HALL_ART.map1..3, HALL_CHARACTERS) nên không kiểm ở đây
-test('trang chủ dùng tranh bản đồ minh họa người dùng gửi, không dùng bản đồ gốc', () => {
+// 06/12/2026: "Ba lần kháng chiến" cập nhật theo trang học sinh – ba tranh bản đồ của lộ trình học sinh, ghim chặng ở cùng vị trí (STAGE_SPOT dùng chung)
+test('khối Ba lần kháng chiến dùng bản đồ của trang học sinh, ghim chặng đúng vị trí trên lộ trình học sinh', () => {
   const home = read('components', 'home.tsx');
-  for (const n of [1, 2, 3]) {
-    assert.match(home, new RegExp(`require\\('\\.\\./assets/ban-do-minh-hoa-${n}\\.jpg'\\)`));
-    assert.ok(exists('assets', `ban-do-minh-hoa-${n}.jpg`));
-  }
-  assert.ok(!/require\('\.\.\/assets\/ban-do-khang-chien-/.test(home), 'trang chủ không còn dùng bản đồ gốc');
+  for (const n of [1, 2, 3]) assert.match(home, new RegExp(`${n}: \\{ src: HALL_ART\\.map${n}, w: `));
+  assert.ok(!code(home).includes('ban-do-minh-hoa-'), 'không còn tranh bản đồ cũ của trang chủ');
+  assert.ok(!/require\('\.\.\/assets\/ban-do-khang-chien-/.test(home), 'trang chủ không dùng bản đồ gốc');
+  assert.match(home, /STAGE_SPOT\[s\.code\]/);
+  assert.match(read('components', 'portal', 'SagaHome.tsx'), /import \{ STAGE_SPOT \} from '@\/constants\/campaigns';/);
   assert.match(home, /không theo tỉ lệ/);
 });
 
-test('Bảng vàng trên trang công khai là ví dụ, không gọi API xếp hạng; nhân vật dùng HERO_PROFILE', () => {
+test('"Mười ba chặng hành trình" chép đúng 13 chặng của trang học sinh (3 / 6 / 4); trang chủ không gọi API', () => {
+  const camp = read('constants', 'campaigns.ts');
+  const start = camp.indexOf('export const SAGA_STAGES');
+  const block = camp.slice(start, camp.indexOf('];', start));
+  const rows = [...block.matchAll(/\{ code: '([a-z0-9-]+)', part: (\d), no: (\d), title: '([^']+)', place: '([^']+)', date: '([^']+)'/g)];
+  assert.equal(rows.length, 13);
+  assert.deepEqual([1, 2, 3].map((n) => rows.filter((r) => Number(r[2]) === n).length), [3, 6, 4]);
+  const spots = camp.slice(camp.indexOf('export const STAGE_SPOT'));
+  const dir = path.join(root, '..', 'database', 'migrations');
+  const migrations = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+  for (const [, code, , , title, place, date] of rows) {
+    assert.ok(spots.includes(`'${code}': { x:`), `có vị trí ghim ${code}`);
+    for (const t of [code, title, place, date]) assert.ok(migrations.includes(t), `${t} có trong dữ liệu chặng của trang học sinh`);
+  }
+  const home = read('components', 'home.tsx');
+  assert.match(home, /title="Mười ba chặng" accent="hành trình"/);
+  assert.match(home, /SAGA_STAGES\.map\(\(s\) =>/);
+  assert.ok(!/PHASE_REAL|\bPHASES\b|màn chơi|Chín màn/.test(code(home)), 'không còn chín màn cũ');
   const hall = read('components', 'home-hall.tsx');
   assert.ok(!/apiRequest|leaderboard|saga-api|game-api/.test(hall), 'không gọi API từ trang chủ');
-  assert.match(hall, /Ví dụ minh họa/);
-  assert.match(hall, /Biệt danh trong bảng là ví dụ/);
   assert.match(hall, /import \{ HERO_PROFILE \} from '@\/constants\/heroes'/);
   assert.ok(!/Diên Hồng \(1284\)/.test(hall.slice(hall.indexOf('const CAST'))), 'dữ liệu nhân vật không ghi Hội nghị Diên Hồng năm 1284');
   // 30/11/2026: điều kiện 5 bậc theo luật 3 phần của trò chơi hiện tại (lib/scholar-rank.ts), không còn "Khối 6 – 9 / bốn khối" của bản cũ
@@ -101,12 +134,12 @@ test('thư viện tranh (ảnh 15) ngay sau Lời ông cha còn vang mãi; tự 
   assert.equal((hall.match(/\{ key: '[a-z0-9-]+', title: '/g) || []).filter(Boolean).length >= 10, true);
 });
 
-test('dải mây ngăn khu trưng bày với Bảng vàng: cùng màu đáy hai khối, có hiệu ứng như các chỗ nối khác', () => {
+test('chỗ nối quanh khu trưng bày sau khi xóa Tính năng và Bảng vàng: mây nền sáng treo xuống đầu khu, mọc lên ở chân khu', () => {
   const home = read('components', 'home.tsx');
   const body = home.slice(home.indexOf('export const HomeSections'));
-  assert.match(body, /<TranShowcase initial="ranks" \/>\s*<\/View>\s*\{\/\*[^*]*\*\/\}\s*<CloudPair upper=\{SHOWCASE_EDGE\} lower=\{SHOWCASE_EDGE\} wide=\{wide\} variant=\{1\} \/>\s*<BoardStage/);
+  assert.match(body, /<HomeVideo [^>]*\/>\s*\{\/\*[^*]*\*\/\}\s*<SectionCloud color=\{c\.logoPaper\} rim wide=\{wide\} variant=\{2\} \/>/);
+  assert.match(body, /<TranShowcase initial="ranks" \/>\s*<\/View>\s*<SectionCloud color=\{c\.logoPaper\} rim wide=\{wide\} direction="up" variant=\{0\} \/>\s*<ExplorerSection/);
   const hall = read('components', 'home-hall.tsx');
   assert.match(hall, /export const SHOWCASE_EDGE = LOGO\.inkDeep;/);
-  assert.match(hall, /linear-gradient\(180deg, rgba\(21,38,32,0\) 72%, \$\{SHOWCASE_EDGE\} 100%\)/);
-  assert.match(hall, /testID="home-board-stage" style=\{\{ width: '100%', overflow: 'hidden', backgroundColor: LOGO\.inkDeep \}\}/);
+  assert.match(hall, /linear-gradient\(180deg, rgba\(31,74,38,0\) 72%, \$\{SHOWCASE_EDGE\} 100%\)/);
 });

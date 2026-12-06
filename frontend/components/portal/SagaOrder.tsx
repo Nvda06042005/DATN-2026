@@ -262,7 +262,7 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
           ) : null}
 
           {phase === 'order' ? (
-            <BlockCard pad={18} color={S.deep} bg="#fff5e6" style={{ gap: 12 }} testID="order-card">
+            <BlockCard pad={18} color={S.deep} bg="#ffffff" style={{ gap: 12 }} testID="order-card">
               <View style={{ alignItems: 'center', gap: 4 }}>
                 <Txt f="heavy" size={13} color={S.deep} style={{ letterSpacing: 2 }}>NHIỆM VỤ</Txt>
                 <Txt f="displayHeavy" size={22} color={S.ink} center accessibilityRole="header">{d.title}</Txt>

@@ -18,18 +18,21 @@ import type { Session } from '@/components/auth';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { BADGE_ART } from '@/components/portal/StudentPackMedia';
 import { Btn, Spinner, Txt } from '@/components/ui';
-import { PALETTES } from '@/constants/theme';
+import { PALETTES, SKY_COURT as K } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { IconType } from '@/types/game';
 import type { Completion, SagaHome, SagaMapInfo, SourceRef, StageState } from '@/types/saga';
 
 // ---------------------------------------------------------------------- màu (bảng màu sáng chung của các cổng quản trị)
 const L = PALETTES.light;
-/** Ba cuộc kháng chiến: màu nhấn (thanh tiến độ, viền bản đồ), nền nhạt và chữ của nhãn */
+/**
+ * Ba cuộc kháng chiến: màu nhấn (thanh tiến độ, viền bản đồ), nền nhạt và chữ của nhãn. 06/12/2026: theo gam cảnh Hoàng thành như trang chủ –
+ * Phần 1 xanh tán cây, Phần 2 xanh sông, Phần 3 đỏ thảm (chữ trắng trên `main`, chữ `text` trên `soft`).
+ */
 export const TONE: Record<number, { main: string; soft: string; text: string; label: string; years: string }> = {
-  1: { main: L.moc, soft: L.mocNhat, text: L.mocChu, label: 'Lần I', years: '1258' },
-  2: { main: L.hoa, soft: L.hoaNhat, text: L.hoaChu, label: 'Lần II', years: '1285' },
-  3: { main: L.son, soft: L.sonNhat, text: L.sonChu, label: 'Lần III', years: '1287–1288' },
+  1: { main: K.forest, soft: K.forestSoft, text: K.forestDeep, label: 'Lần I', years: '1258' },
+  2: { main: K.river, soft: K.riverSoft, text: K.riverDeep, label: 'Lần II', years: '1285' },
+  3: { main: K.red, soft: K.redSoft, text: K.redDeep, label: 'Lần III', years: '1287–1288' },
 };
 export const RARITY: Record<string, { label: string; main: string; soft: string; stars: number }> = {
   common: { label: 'Thường', main: L.dich, soft: L.dichNhat, stars: 1 }, rare: { label: 'Hiếm', main: L.thuyChu, soft: L.thuyNhat, stars: 2 },
@@ -138,8 +141,8 @@ export const SagaHeader: React.FC<{ title: string; subtitle?: string; back?: { l
     {back ? <Btn title={back.label} icon={ChevronLeft} tone="ghost" size="sm" onPress={back.onPress} label={back.hint ?? back.label} testID="saga-back" style={{ marginLeft: -10 }} /> : null}
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 13 }}>
       <View style={{ flex: 1, minWidth: 200, gap: 6 }}>
-        <Txt f="heavy" size={26} color="#24130B" accessibilityRole="header">{title}</Txt>
-        {subtitle ? <Txt f="semibold" size={15.5} color="#4A3422" style={{ lineHeight: 24 }}>{subtitle}</Txt> : null}
+        <Txt f="heavy" size={26} color={K.ink} accessibilityRole="header">{title}</Txt>
+        {subtitle ? <Txt f="semibold" size={15.5} color={K.inkSoft} style={{ lineHeight: 24 }}>{subtitle}</Txt> : null}
       </View>
       {actions ? <View style={{ maxWidth: '100%' }}>{actions}</View> : null}
     </View>

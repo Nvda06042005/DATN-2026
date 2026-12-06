@@ -51,7 +51,7 @@ import type { Completion, SagaHome } from '@/types/saga';
  * 04/12/2026 (người dùng yêu cầu): bỏ Câu hỏi ôn tập, Tư liệu, Kỳ thi; thêm Thách đấu; Thách đấu và Cửa hàng nằm trên thanh đầu trang.
  */
 const TABS: readonly SagaTab[] = ['bang-dieu-khien', 'chien-dich', 'thach-dau', 'cua-hang', 'nhiem-vu', 'bo-the', 'ho-so', 'hoi', 'lop-hoc', 'tin-nhan', 'tro-giup'];
-/** Các mục nằm trên thanh đầu trang (không thuộc cột mục học tập bên trong Khóa học của tôi) */
+/** Các mục nằm trên thanh đầu trang (không thuộc cột mục học tập bên trong Khóa học) */
 const HEADER_TABS = ['bang-dieu-khien', 'thach-dau', 'cua-hang', 'hoi', 'ho-so', 'tro-giup'] as const;
 const isHeaderTab = (t: SagaTab): t is (typeof HEADER_TABS)[number] => (HEADER_TABS as readonly SagaTab[]).includes(t);
 /** Chưa vào lớp nào: mở được các mục này, mục khác hiện danh sách lớp để em đăng ký bằng mã (16/11/2026) */
@@ -59,7 +59,7 @@ const BEFORE_CLASS: readonly SagaTab[] = ['bang-dieu-khien', 'ho-so', 'hoi', 'ch
 /** Đường dẫn cũ → mục hiện nay */
 const OLD_TABS: Record<string, SagaTab> = { ai: 'hoi', 'trang-chu': 'bang-dieu-khien', 'cau-hoi': 'thach-dau', 'ky-thi': 'thach-dau', 'tu-lieu': 'thach-dau' };
 const STEPS: readonly SagaStep[] = ['lenh', 'hoc', 'luyen', 'tran', 'tong-ket'];
-/** Cột mục học tập bên trong Khóa học của tôi */
+/** Cột mục học tập bên trong Khóa học */
 const NAV: ReadonlyArray<NavLeaf<SagaTab>> = [
   { id: 'chien-dich', label: 'Học', icon: BookOpen },
   { id: 'nhiem-vu', label: 'Nhiệm vụ', icon: Target },
@@ -145,7 +145,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   const focused = useIsFocused();
   const navigation = useNavigation();
   // Bảng điều khiển cần thêm nhiệm vụ và giải đấu sau khi có dữ liệu trang đầu: gọi sẵn cùng lúc để không phải chờ nối đuôi
-  useEffect(() => { if (tab === 'bang-dieu-khien') for (const path of ['/api/game/quests', '/api/game/league']) prefetch(path, session.token); }, [session.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tab === 'bang-dieu-khien') prefetch('/api/game/quests', session.token); }, [session.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const home = useHome(session, focused);
   // vào học lần đầu trong ngày: +5 điểm và ngày hôm nay được tính vào chuỗi ngày học (04/12/2026)
   const newDay = home.data?.hud.checked_in === false;
@@ -172,7 +172,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   useEffect(() => { if (focused) platform.prefs(session.token).then(setPrefs).catch(() => undefined); }, [focused, session.token]);
   const profile = useLoad(() => authApi.getProfile(session.token), [session.token, session.user.profile_confirmed_at, session.user.avatar_url, session.user.nickname, session.user.bio], session.expired);
-  // đồng bộ tức thì tên hiển thị / ảnh đại diện khi chỉnh sửa ở Hồ sơ cá nhân hoặc Hồ sơ của em
+  // đồng bộ tức thì tên hiển thị / ảnh đại diện khi chỉnh sửa ở Hồ sơ cá nhân hoặc mục Hồ sơ
   const userSyncKey = `${session.user.avatar_url ?? ''}|${session.user.nickname ?? ''}|${session.user.bio ?? ''}`;
   const prevSyncKey = useRef(userSyncKey);
   useEffect(() => {
@@ -233,7 +233,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   const openCourses = (): void => { setLeftClass(true); enter(null); pick('lop-hoc'); };
   const unread = (inbox.data ?? []).filter((m) => !m.read_at).length;
   const stage = route.s !== null && route.c !== null && route.v !== null ? { session, nav, stageId: route.s, campaignNo: route.c } : null;
-  // Khóa học của tôi: danh sách lớp của trường (vách gỗ thẻ Khuê Văn Các); bấm VÀO LỚP mới vào bên trong lớp với thanh con các mục học tập
+  // Khóa học: danh sách lớp của trường (vách gỗ thẻ Khuê Văn Các); bấm VÀO LỚP mới vào bên trong lớp với thanh con các mục học tập
   const catalog = (
     <StudentCatalog session={session} home={home.data} onInbox={() => pick('tin-nhan')} unreadInbox={unread} prefill={prefill} onPrefillUsed={() => setPrefill(null)}
       onJoined={(k) => { setClassTick((n) => n + 1); nav.refresh(); enter(k.id); pick('chien-dich'); }} onEnter={(k) => { enter(k.id); pick('chien-dich'); }} />
@@ -254,7 +254,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
     : route.tab === 'ho-so' ? <StudentProfileScreen session={session} nav={nav} schoolName={profile.data?.school?.name ?? null} className={cls?.name ?? (myClasses.data ?? []).find((k) => k.is_active)?.name ?? null} />
     : route.tab === 'hoi' ? (
       <SagaPage testID="saga-ask">
-        <SagaHeader title="Hỏi Tiểu Tướng" subtitle="Hỏi bất cứ điều gì về ba lần kháng chiến." />
+        <SagaHeader title="Trợ lý học tập" subtitle="Hỏi bất cứ điều gì về ba lần kháng chiến." />
         <StudentAiHub session={session} onOpen={(type, id) => setCite({ type, id })} onPractice={() => pick('thach-dau')} onLearn={() => pick('chien-dich')} />
       </SagaPage>
     )

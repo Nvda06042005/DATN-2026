@@ -17,7 +17,7 @@ Giao diện bám theo các khung hình của video giới thiệu (`HaoKhiDongA_
 | Bộ thẻ (`bo-the`) | Thẻ nhân vật đã mở, huy chương |
 | Tin nhắn (`tin-nhan`) | Hộp thư và mã tham gia lớp |
 | Thách đấu (`thach-dau`), Cửa hàng (`cua-hang`) | Nằm trên thanh đầu trang |
-| Hỏi Tiểu Tướng (`hoi`), Hồ sơ (`ho-so`), Trợ giúp (`tro-giup`) | Nằm trên thanh đầu trang |
+| Trợ lý học tập (`hoi`), Hồ sơ (`ho-so`), Trợ giúp (`tro-giup`) | Nằm trên thanh đầu trang (06/12/2026 đổi tên từ Hỏi Tiểu Tướng; không còn mục Trang chủ – logo mở trang chủ chung) |
 | Khung học sinh | Logo ở menu, tên mục và trường ở thanh đầu; các chỉ số thành tích thật trên màn hình rộng, cài đặt, thông báo, hồ sơ, đăng xuất; menu có Đổi mật khẩu. Âm thanh mặc định tắt, không có nút loa trên thanh đầu |
 
 **Giao diện hiện hành (20/11/2026):** khung riêng `StudentWorkspace`, bảng màu sáng xanh ngọc – vàng, nút có chiều sâu, sảnh chọn lớp và ba cổng chiến dịch có phong cảnh minh họa. Cấp độ, vàng, chuỗi ngày, tiến độ và nhiệm vụ lấy từ máy chủ. Các màn học dùng tiêu đề Manrope và bộ thành phần hiện có với bảng màu học sinh; giữ nguyên bản đồ gốc. Mục Khảo sát không khôi phục. Khung `AdminWorkspace` của giáo viên / quản trị giữ nguyên. Xem [thiết kế và giới hạn kiểm tra](GIAO_DIEN_HOC_SINH.md).

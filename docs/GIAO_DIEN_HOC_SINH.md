@@ -56,3 +56,15 @@ Kiểm tra: `npm run typecheck`, `npm test` (thêm bài "Sắc Việt" trong `te
 - Cột mục học tập trong lớp còn bốn mục: Học, Nhiệm vụ, Bộ thẻ, Tin nhắn. Điện thoại hiện bốn mục này ở thanh dưới đáy.
 - **Nhiệm vụ** (`QuestsScreen`): nhiệm vụ ngày / tuần bên trái; bảng xếp hạng tuần, chuỗi ngày học và quà bên phải.
 - **Hồ sơ** (`StudentProfile.tsx`): nhân vật, số liệu, chuỗi ngày học, danh hiệu, huy hiệu trong một màn. Đổi hình, khung và danh hiệu nằm trong một bảng mở ra.
+
+## Gam cảnh Hoàng thành, thanh đầu chia đều, Cửa hàng thẳng hàng (06/12/2026)
+
+Người dùng gửi 7 ảnh: "Những gam màu này chỉnh lại cho hết toàn bộ trang chủ và trang học sinh luôn đi" (ảnh 1 là mép phải tranh Hoàng thành ở đầu trang chủ), chỉnh thanh đầu cho đều và bỏ chữ Trang chủ, đổi tên mục, xóa thẻ giải đấu, Cửa hàng "ngang hàng nhau".
+
+- **Bảng màu** `SKY_COURT` (`constants/theme.ts`) lấy từ tranh: trời xanh, mây trắng, xanh lá cây, vàng gạch, đỏ thảm viền vàng, xanh sông. Trang học sinh dùng qua `STUDENT` / `STUDENT_PALETTE` (`StudentDesign.tsx`): nền trời nhạt, thẻ trắng, nút chính đỏ thảm, phần thưởng vàng, tiến độ xanh lá, nút phụ xanh sông; Phần 1 / 2 / 3 là xanh lá / xanh sông / đỏ (`TONE` trong `SagaKit.tsx`, giống trang chủ). Cột mục học tập trong lớp là dải xanh lá cây; dưới thanh đầu có dải thảm đỏ viền vàng. Màn chờ phiên, nối lại, đổi mật khẩu, xác nhận hồ sơ của học sinh (`StudentTone` trong `components/auth.tsx`) cùng gam này. Tranh vẽ (nhân vật, rương, huy chương, bản đồ, trận đánh) giữ màu gốc. Giáo viên và quản trị **không đổi** (`PALETTES.light`). Thay phần "nền giấy dó, đỏ son, xanh tre" của mục "Sắc Việt" ở trên.
+- **Thanh đầu**: 7 mục Bảng điều khiển, Khóa học, Thách đấu, Cửa hàng, Trợ lý học tập, Hồ sơ, Trợ giúp; **không còn mục Trang chủ** (logo vẫn mở trang chủ chung `/`). Các mục chia đều (`space-evenly`); đủ chỗ thì nằm cùng hàng với logo (đo bề ngang thật; dưới 1440 px mục gọn hơn một chút để laptop 1366 px vẫn một hàng), thiếu chỗ (khoảng dưới 1366 px) thì xuống hàng riêng, vẫn chia đều; điện thoại vuốt ngang. Thay câu "tám mục, nhãn ngắn dưới 1640 px" của mục 04/12.
+- **Tên mục**: Khóa học của tôi → **Khóa học**, Hồ sơ của em → **Hồ sơ**, Hỏi Tiểu Tướng → **Trợ lý học tập** (đường dẫn `tab=hoi` giữ nguyên; trợ lý bên trong vẫn tên Tiểu Tướng). Trang chủ cũng gọi là Trợ lý học tập.
+- **Bỏ thẻ Giải đấu tuần** ở cột Góc thành tích (cùng bảng "Xem bảng", vùng lên / xuống hạng); bảng xếp hạng tuần của lớp ở Nhiệm vụ giữ nguyên.
+- **Cửa hàng**: các lưới thẻ chia cột đều (`EvenGrid`), thẻ cùng hàng cao bằng nhau, giá và nút Thử / Mua nằm trên một đường đáy; chip vàng / cấp / đóng băng cùng cỡ, xuống dòng trên màn hẹp.
+
+Kiểm tra: `tests/student-nav.test.cjs`, `tests/home-hall.test.cjs`; chụp bản web xuất ở 1280, 1366, 1440, 1920 và 390 px (thanh đầu, Bảng điều khiển, Khóa học, Thách đấu, Cửa hàng, Trợ lý học tập, Hồ sơ, Trợ giúp, năm bước của chặng, màn chờ phiên).

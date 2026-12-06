@@ -99,8 +99,8 @@ const DragonStreakCard: React.FC<{
     <BlockCard
       testID="dashboard-dragon-streak"
       pad={14}
-      bg="#fffdf6"
-      color={chest.ready ? '#e6a825' : '#ebd4aa'}
+      bg="#ffffff"
+      color={chest.ready ? '#e6a825' : '#cfe5ef'}
       style={{ flexGrow: 1.25, flexShrink: 1, flexBasis: compact ? 220 : 275, gap: 9, justifyContent: 'space-between' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <Animated.View
@@ -118,9 +118,9 @@ const DragonStreakCard: React.FC<{
         </Animated.View>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-            <Txt f="bold" size={13.5} color="#4A3525" numberOfLines={1}>Chuỗi ngày học</Txt>
-            <View style={{ backgroundColor: '#fef3c7', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1.5, borderWidth: 1, borderColor: '#f5c26b' }}>
-              <Txt f="heavy" size={10.5} color="#92400e">Kỷ lục {longest}</Txt>
+            <Txt f="bold" size={13.5} color="#1f3328" numberOfLines={1}>Chuỗi ngày học</Txt>
+            <View style={{ backgroundColor: '#fff4d3', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1.5, borderWidth: 1, borderColor: '#f5c26b' }}>
+              <Txt f="heavy" size={10.5} color="#6b4a07">Kỷ lục {longest}</Txt>
             </View>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
@@ -143,8 +143,8 @@ const DragonStreakCard: React.FC<{
             testID="dragon-energy-bar"
             style={{
               height: 13, borderRadius: 999,
-              backgroundColor: '#f3e3c8',
-              borderWidth: 1.5, borderColor: chest.ready ? '#d97706' : '#e2c28d',
+              backgroundColor: '#dceef5',
+              borderWidth: 1.5, borderColor: chest.ready ? '#d97706' : '#a9cfe0',
               overflow: 'hidden', position: 'relative', justifyContent: 'center',
             }}>
             <Animated.View
@@ -177,7 +177,7 @@ const DragonStreakCard: React.FC<{
                 style={{
                   position: 'absolute', top: 0, bottom: 0,
                   left: `${(slot / 7) * 100}%`, width: 1.5,
-                  backgroundColor: 'rgba(122, 74, 24, 0.24)',
+                  backgroundColor: 'rgba(28, 93, 122, 0.24)',
                 }}
               />
             ))}
@@ -264,14 +264,14 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   return (
     <SagaPage testID="student-dashboard" max={1420}>
       {/* Khối chào mừng & nút vào học nhanh */}
-      <BlockCard pad={compact ? 18 : 24} bg="#fffbf2" color="#d8b67c" style={{ gap: 16 }}>
+      <BlockCard pad={compact ? 18 : 24} bg="#ffffff" color="#f3c552" style={{ gap: 16 }}>
         <View style={{ flexDirection: wide ? 'row' : 'column', alignItems: wide ? 'center' : 'flex-start', justifyContent: 'space-between', gap: 16 }}>
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 16, minWidth: 0 }}>
             <FramedAvatar name={session.user.full_name} uri={session.user.avatar_url} size={compact ? 54 : 66} frame={home.look?.frame} preset={home.look?.avatar} flag={home.look?.flag} outfit={home.equipment?.outfit} />
             <View style={{ flex: 1, gap: 7, minWidth: 0 }}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                 <View style={{ backgroundColor: '#FDE68A', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4, borderWidth: 1.5, borderColor: '#B45309' }}>
-                  <Txt f="heavy" size={12} color="#5C2406">Danh hiệu: {currentRank.name}</Txt>
+                  <Txt f="heavy" size={12} color="#6b4a07">Danh hiệu: {currentRank.name}</Txt>
                 </View>
                 {home.look?.title ? <TitleBadge title={home.look.title} /> : null}
               </View>
@@ -282,8 +282,8 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             </View>
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            <GameButton title="Hồ sơ của em" icon={User} tone="paper" onPress={() => nav.go('ho-so')} testID="dashboard-open-profile" />
-            <GameButton title="Khóa học của tôi" icon={BookOpen} tone="red" onPress={onOpenCourses} testID="dashboard-open-courses" />
+            <GameButton title="Hồ sơ" icon={User} tone="paper" onPress={() => nav.go('ho-so')} testID="dashboard-open-profile" />
+            <GameButton title="Khóa học" icon={BookOpen} tone="red" onPress={onOpenCourses} testID="dashboard-open-courses" />
           </View>
         </View>
       </BlockCard>
@@ -310,7 +310,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                   resizeMode="contain"
                 />
               </View>
-              <Txt f="bold" size={14} color="#4A3525" style={{ flex: 1 }}>{label}</Txt>
+              <Txt f="bold" size={14} color="#1f3328" style={{ flex: 1 }}>{label}</Txt>
             </View>
             <Txt f="heavy" size={22} color={S.ink}>{value}</Txt>
             <Txt size={12.5} color={S.muted} numberOfLines={1}>{sub}</Txt>

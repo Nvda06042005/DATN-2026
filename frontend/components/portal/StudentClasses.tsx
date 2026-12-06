@@ -6,7 +6,7 @@
  * - Tin nhắn: hộp thư đến (thầy cô, quản trị trường gửi); tin nhắn kèm mã lớp có nút mở trang đăng ký lớp với mã điền sẵn.
  */
 import React, { useMemo, useState } from 'react';
-import { Image, ImageBackground, Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { ArrowLeft, Check, ChevronDown, ChevronRight, Inbox, KeyRound, LogIn, Mail, Play, Search } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
 import * as learning from '@/api/learningApi';
@@ -14,7 +14,7 @@ import { errorMessage } from '@/api/client';
 import { ErrorNote, Page, useLoad } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
 import { HALL_ART } from '@/components/portal/HallMedia';
-import { WORKSPACE_BG } from '@/components/portal/StudentPackMedia';
+import { SKY_COURT as K } from '@/constants/theme';
 import { Avatar, Btn, Card, EmptyState, Field, InfoNote, Spinner, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import type { CatalogClass, InboxMessage } from '@/types/learning';
@@ -150,10 +150,11 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
   }
 
   return (
-    <ImageBackground source={WORKSPACE_BG.dongaWoodRich} resizeMode="repeat" style={{ flex: 1, backgroundColor: '#b38f68' }} imageStyle={{ width: '100%', height: '100%', resizeMode: 'repeat' }}>
+    <View testID="catalog-sky" style={{ flex: 1 }}>
+    {/* 06/12/2026: bỏ vách gỗ – nền trời của khung học sinh (StudentWorkspace) hiện qua, như cả trang học sinh theo gam cảnh Hoàng thành */}
     <ScrollView testID="student-lobby" style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ flexGrow: 1, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
       {/* Banner mở đầu lớp học thời Trần phủ mờ nhẹ + tiêu đề tiếng Việt căn giữa giống trang mẫu */}
-      <View testID="catalog-hero" style={{ width: '100%', aspectRatio: 2, backgroundColor: '#3a2210', position: 'relative', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+      <View testID="catalog-hero" style={{ width: '100%', aspectRatio: 2, backgroundColor: K.riverDeep, position: 'relative', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
         <Image
           source={HALL_ART.classroomBanner}
           style={[
@@ -166,12 +167,12 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(14, 10, 6, 0.34)' }} />
 
         <View pointerEvents="none" style={{ paddingHorizontal: 20, alignItems: 'center', gap: compact ? 8 : 12, maxWidth: 820 }}>
-          <View style={{ backgroundColor: '#1890ff', paddingHorizontal: compact ? 18 : 26, paddingVertical: compact ? 6 : 8, borderRadius: 4, boxShadow: '0 6px 18px rgba(0,0,0,0.32)' } as object}>
+          <View style={{ backgroundColor: K.red, borderWidth: 2, borderColor: K.gold, paddingHorizontal: compact ? 18 : 26, paddingVertical: compact ? 6 : 8, borderRadius: 6, boxShadow: '0 6px 18px rgba(0,0,0,0.32)' } as object}>
             <Txt f="heavy" size={compact ? 24 : 42} color="#ffffff" center accessibilityRole="header" style={{ letterSpacing: 2 }}>
               LỚP HỌC
             </Txt>
           </View>
-          <View style={{ backgroundColor: '#1890ff', paddingHorizontal: compact ? 12 : 18, paddingVertical: compact ? 5 : 6, borderRadius: 4, boxShadow: '0 4px 14px rgba(0,0,0,0.28)' } as object}>
+          <View style={{ backgroundColor: K.riverDeep, paddingHorizontal: compact ? 12 : 18, paddingVertical: compact ? 5 : 6, borderRadius: 6, boxShadow: '0 4px 14px rgba(0,0,0,0.28)' } as object}>
             <Txt f="semibold" size={compact ? 12 : 15} color="#ffffff" center style={{ lineHeight: compact ? 18 : 22 }}>
               Chào mừng em đến với lớp học, tại đây em có thể xem thông tin chi tiết và danh sách các lớp học
             </Txt>
@@ -179,8 +180,8 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
         </View>
       </View>
 
-      {/* Viền xà gỗ ngang ngăn cách banner lớp học và vách gỗ danh sách lớp */}
-      <View pointerEvents="none" style={{ height: 14, backgroundColor: '#5c381c', borderTopWidth: 2, borderTopColor: '#7c4d26', borderBottomWidth: 3, borderBottomColor: '#3b210d' }} />
+      {/* Dải thảm đỏ viền vàng ngăn banner lớp học với danh sách lớp (như dưới thanh đầu trang) */}
+      <View pointerEvents="none" style={{ height: 12, backgroundColor: K.red, borderTopWidth: 3, borderTopColor: K.gold, borderBottomWidth: 1.5, borderBottomColor: K.redDeep }} />
 
       <View style={{ maxWidth: 1120, width: '100%', alignSelf: 'center', paddingHorizontal: padX, paddingTop: compact ? 22 : 34, gap: 22 }}>
         {/* Thanh tìm kiếm trắng căn giữa giống trang mẫu + bộ lọc gọn ngay dưới */}
@@ -188,19 +189,19 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
           <View style={{
             width: '100%', maxWidth: 460, height: 46, backgroundColor: '#ffffff', borderRadius: 6,
             flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 12,
-            borderWidth: 1, borderColor: 'rgba(66,38,16,0.28)',
-            boxShadow: '0 4px 12px rgba(42,22,8,0.24)',
+            borderWidth: 1.5, borderColor: K.line2,
+            boxShadow: '0 4px 12px rgba(28,93,122,0.16)',
           } as object}>
             <TextInput
               testID="catalog-search"
               value={q}
               onChangeText={setQ}
               placeholder="Tìm tên lớp hoặc giáo viên..."
-              placeholderTextColor="#8c7a69"
+              placeholderTextColor={K.inkSoft}
               accessibilityLabel="Tìm lớp hoặc giáo viên"
-              style={{ flex: 1, fontSize: 15, color: '#2b1d16', paddingVertical: 8, outlineStyle: 'none' } as object}
+              style={{ flex: 1, fontSize: 15, color: K.ink, paddingVertical: 8, outlineStyle: 'none' } as object}
             />
-            <Search size={19} color="#7a6450" />
+            <Search size={19} color={K.inkSoft} />
           </View>
 
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10 }} accessibilityRole="tablist" accessibilityLabel="Lọc danh sách lớp">
@@ -210,10 +211,10 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
                 <Pressable key={filter.title} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setOnlyMine(filter.value)} testID={filter.value ? 'catalog-filter-mine' : 'catalog-filter-all'}
                   style={({ pressed }) => ({
                     minHeight: 38, borderRadius: 999, paddingHorizontal: 18, justifyContent: 'center',
-                    backgroundColor: on ? '#fff5dc' : pressed ? 'rgba(46,24,10,0.68)' : 'rgba(46,24,10,0.52)',
-                    borderWidth: 2, borderColor: on ? '#e3b244' : 'rgba(255,232,188,0.38)',
+                    backgroundColor: on ? K.forest : pressed ? K.skySoft : '#ffffff',
+                    borderWidth: 2, borderColor: on ? K.forestDeep : K.line2,
                   })}>
-                  <Txt f="heavy" size={13} color={on ? '#5a2210' : '#fff5dc'}>{filter.title}</Txt>
+                  <Txt f="heavy" size={13} color={on ? '#ffffff' : K.ink}>{filter.title}</Txt>
                 </Pressable>
               );
             })}
@@ -221,18 +222,18 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
               <Pressable accessibilityRole="button" accessibilityLabel="Mở hộp thư tin nhắn để lấy mã lớp" onPress={onInbox} testID="catalog-open-inbox"
                 style={({ pressed }) => ({
                   minHeight: 38, borderRadius: 999, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6,
-                  backgroundColor: pressed ? 'rgba(46,24,10,0.68)' : 'rgba(46,24,10,0.52)',
-                  borderWidth: 2, borderColor: unreadInbox ? '#ffc75f' : 'rgba(255,232,188,0.38)',
+                  backgroundColor: pressed ? K.skySoft : '#ffffff',
+                  borderWidth: 2, borderColor: unreadInbox ? K.gold : K.line2,
                 })}>
-                <Mail size={14} color="#ffc75f" />
-                <Txt f="heavy" size={13} color="#fff5dc">Tin nhắn{unreadInbox ? ` (${unreadInbox})` : ''}</Txt>
+                <Mail size={14} color={K.river} />
+                <Txt f="heavy" size={13} color={K.ink}>Tin nhắn{unreadInbox ? ` (${unreadInbox})` : ''}</Txt>
               </Pressable>
             ) : null}
           </View>
         </View>
 
         {list.error ? (
-          <View style={{ maxWidth: 540, width: '100%', alignSelf: 'center', backgroundColor: '#fffaf0', borderRadius: 16, padding: 16, gap: 10 }}>
+          <View style={{ maxWidth: 540, width: '100%', alignSelf: 'center', backgroundColor: '#ffffff', borderRadius: 16, padding: 16, gap: 10, borderWidth: 1, borderColor: K.line }}>
             <ErrorNote message={list.error} />
             <Btn title="Tải lại danh sách lớp" tone="giay" onPress={list.reload} />
           </View>
@@ -241,13 +242,13 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
         {list.loading && !list.data ? <Spinner /> : null}
 
         {list.data && !list.data.length ? (
-          <View style={{ maxWidth: 520, width: '100%', alignSelf: 'center', backgroundColor: 'rgba(255,250,240,0.95)', borderRadius: 20, padding: 16 }}>
+          <View style={{ maxWidth: 520, width: '100%', alignSelf: 'center', backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: 20, padding: 16 }}>
             <EmptyState mood="thinking" title="Lớp học đang chờ em" text="Khi nhà trường mở lớp, em sẽ thấy lớp của mình tại đây." />
           </View>
         ) : null}
 
         {Boolean(list.data?.length) && groups.length === 0 ? (
-          <View style={{ maxWidth: 520, width: '100%', alignSelf: 'center', backgroundColor: 'rgba(255,250,240,0.95)', borderRadius: 20, padding: 16 }}>
+          <View style={{ maxWidth: 520, width: '100%', alignSelf: 'center', backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: 20, padding: 16 }}>
             <EmptyState title={onlyMine && !term ? 'Em chưa tham gia lớp nào' : 'Chưa tìm thấy lớp phù hợp'} text={onlyMine && !term ? 'Chọn Tất cả lớp và nhập mã thầy cô gửi để tham gia.' : 'Thử tên lớp hoặc tên giáo viên khác nhé.'} action={<GameButton title="Xem tất cả lớp" onPress={() => { setQ(''); setOnlyMine(false); }} />} />
           </View>
         ) : null}
@@ -258,10 +259,10 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
             return (
               <View key={key} style={{ gap: 16 }}>
                 <Pressable onPress={() => setClosed((x) => (shut ? x.filter((y) => y !== key) : [...x, key]))} accessibilityRole="button" accessibilityState={{ expanded: !shut }}
-                  style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 16, borderRadius: 999, backgroundColor: 'rgba(46,24,10,0.58)', borderWidth: 1, borderColor: 'rgba(255,226,168,0.35)' }}>
-                  {shut ? <ChevronRight size={16} color="#ffc75f" strokeWidth={2.8} /> : <ChevronDown size={16} color="#ffc75f" strokeWidth={2.8} />}
-                  <Txt f="heavy" size={13.5} color="#fff5dc">{key}</Txt>
-                  <Txt size={12.5} color="#f2d6a2"> · {items.length} lớp</Txt>
+                  style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 16, borderRadius: 999, backgroundColor: K.riverDeep, borderWidth: 2, borderColor: K.gold }}>
+                  {shut ? <ChevronRight size={16} color={K.gold} strokeWidth={2.8} /> : <ChevronDown size={16} color={K.gold} strokeWidth={2.8} />}
+                  <Txt f="heavy" size={13.5} color="#ffffff">{key}</Txt>
+                  <Txt size={12.5} color={K.skySoft}> · {items.length} lớp</Txt>
                 </Pressable>
                 {shut ? null : (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap, justifyContent: items.length < cols ? 'center' : 'flex-start', alignItems: 'flex-start' }}>
@@ -274,7 +275,7 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
         </View>
       </View>
     </ScrollView>
-    </ImageBackground>
+    </View>
   );
 };
 
