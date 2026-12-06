@@ -155,7 +155,7 @@ enriched_events = [
         }
     },
 
-    # 5. Kháng chiến lần 2 (1285): Trần Bình Trọng tại bãi Tự Nhiên
+    # 5. Kháng chiến lần 2 (1285): Trần Bình Trọng tại bãi Đà Mạc
     {
         "id": "DS_EVT_1285_TRAN_BINH_TRONG",
         "ai_mode": "HISTORICAL_PERSONA",
@@ -166,7 +166,7 @@ enriched_events = [
             "doc_name": "Dai-viet-su-ki-toan-thu.pdf",
             "page_number": 571,
             "curriculum_match": "SGK Lịch sử 7 (KNTT) - Bài 13, Mục 2b, Tr. 70",
-            "fact_chunk": "Bảo Nghĩa vương Trần Bình Trọng chặn giặc ở bãi Tự Nhiên để hai vua và triều đình rút lui. Ông bị giặc bắt, giặc dụ dỗ phong làm vương đất Bắc. Bình Trọng thét lớn: 'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!' rồi hiên ngang chịu chết."
+            "fact_chunk": "Bảo Nghĩa vương Trần Bình Trọng chặn giặc ở bãi Đà Mạc để hai vua và triều đình rút lui. Ông bị giặc bắt, giặc dụ dỗ phong làm vương đất Bắc. Bình Trọng thét lớn: 'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!' rồi hiên ngang chịu chết."
         },
         "messages": [
           {
@@ -179,7 +179,7 @@ enriched_events = [
           },
           {
             "role": "assistant",
-            "content": "Danh lợi với kẻ phản bội chỉ là rác rưởi! Ta là tướng nhà Trần, mang dòng máu của đất Việt. Thân làm tướng giữ bến Tự Nhiên, nhiệm vụ của ta là cầm chân giặc để bảo vệ hai vua và đại quân rút lui. Giặc tưởng đem tước vương đất Bắc ra dụ dỗ là khuất phục được ta sao? Làm vương mà cúi đầu làm nô lệ cho ngoại bang thì sống có ích gì? Ta thà làm ma nước Nam, linh hồn vẫn được ngự trên sông núi quê hương, còn hơn làm vương đất Bắc để muôn đời con cháu phỉ nhổ!"
+            "content": "Danh lợi với kẻ phản bội chỉ là rác rưởi! Ta là tướng nhà Trần, mang dòng máu của đất Việt. Thân làm tướng giữ bãi Đà Mạc, nhiệm vụ của ta là cầm chân giặc để bảo vệ hai vua và đại quân rút lui. Giặc tưởng đem tước vương đất Bắc ra dụ dỗ là khuất phục được ta sao? Làm vương mà cúi đầu làm nô lệ cho ngoại bang thì sống có ích gì? Ta thà làm ma nước Nam, linh hồn vẫn được ngự trên sông núi quê hương, còn hơn làm vương đất Bắc để muôn đời con cháu phỉ nhổ!"
           }
         ],
         "game_metadata": {

@@ -520,8 +520,8 @@
       ]
     },
     "entity": "Trần Bình Trọng",
-    "event": "Trận bãi Tự Nhiên (Tháng 2/1285)",
-    "fact_chunk": "Tháng 2/1285, Trần Bình Trọng chặn giặc ở bãi Tự Nhiên bảo vệ hai vua Trần rút lui. Bị giặc bắt và dụ hàng phong vương, ông thét lớn: 'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!' rồi anh dũng hy sinh.",
+    "event": "Trận bãi Đà Mạc (Tháng 2/1285)",
+    "fact_chunk": "Tháng 2/1285, Trần Bình Trọng chặn giặc ở bãi Đà Mạc bảo vệ hai vua Trần rút lui. Bị giặc bắt và dụ hàng phong vương, ông thét lớn: 'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!' rồi anh dũng hy sinh.",
     "badge": "Khí phách Nước Nam",
     "base_queries": [
       "ai nói ta thà làm quỷ nước nam chứ không thèm làm vương đất bắc",
@@ -529,7 +529,7 @@
       "câu nói nổi tiếng của trần bình trọng trước mặt giặc",
       "kể về sự hy sinh oanh liệt của trần bình trọng"
     ],
-    "answer": "Câu nói bất hủ **'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!'** là của danh tướng **Bảo Nghĩa vương Trần Bình Trọng** (1259 – 1285).\n\nTháng 2/1285, ông chỉ huy đội quân cảm tử chặn đánh quân giặc tại **bãi Tự Nhiên** (sông Hồng) để bảo vệ hai vua Trần rút lui an toàn. Sa vào tay giặc, tướng Nguyên đem giàu sang và tước vương phương Bắc ra dụ dỗ. Ông hiên ngang nhịn ăn, quát thẳng vào mặt kẻ thù câu nói thiêng liêng ấy rồi ngẩng cao đầu đón nhận cái chết khi mới **26 tuổi**.",
+    "answer": "Câu nói bất hủ **'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!'** là của danh tướng **Bảo Nghĩa vương Trần Bình Trọng** (1259 – 1285).\n\nTháng 2/1285, ông chỉ huy đội quân cảm tử chặn đánh quân giặc tại **bãi Đà Mạc** (sông Hồng) để bảo vệ hai vua Trần rút lui an toàn. Sa vào tay giặc, tướng Nguyên đem giàu sang và tước vương phương Bắc ra dụ dỗ. Ông hiên ngang nhịn ăn, quát thẳng vào mặt kẻ thù câu nói thiêng liêng ấy rồi ngẩng cao đầu đón nhận cái chết khi mới **26 tuổi**.",
     "follow_up": "Khí phách của Trần Bình Trọng đã cổ vũ toàn quân ta mở cuộc tổng phản công lớn ở Hàm Tử, Chương Dương!",
     "dvsktt_reference": "Đại Việt Sử Ký Toàn Thư, Bản Kỷ Quyển V, tờ [47a], tr. 571",
     "page_number": 571,

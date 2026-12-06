@@ -1415,6 +1415,26 @@ class RegressionTestRunner:
             f"Top hit pages: {[h['pdf_page'] for h in hits]}"
         )
 
+        # Q.17 (06/12/2026, người dùng chốt): Toàn thư chép Trần Bình Trọng đánh giặc ở bãi Đà Mạc,
+        # Tiểu Tướng không còn ghi "bãi Tự Nhiên"; câu hỏi gõ tên cũ của học sinh vẫn hiểu.
+        q17_queries = [
+            "Trần Bình Trọng hy sinh ở bãi nào năm 1285?",
+            "Trận bãi Đà Mạc năm 1285 diễn ra thế nào?",
+            "tbt hy sinh ở bãi tự nhiên",
+        ]
+        q17_bad = []
+        for q in q17_queries:
+            res = self.model.generate_natural_response(q, session_id="cat_q17")
+            ans = res["answer"]
+            if res["unit_id"] != "KC2_TRAN_BINH_TRONG" or "Đà Mạc" not in ans or "Tự Nhiên" in ans:
+                q17_bad.append(f"{q} -> {res['unit_id']}")
+        self.record_result(
+            "Q.17",
+            "Trần Bình Trọng tại bãi Đà Mạc theo Toàn thư (không ghi 'bãi Tự Nhiên')",
+            not q17_bad,
+            "OK" if not q17_bad else "; ".join(q17_bad)
+        )
+
     # ==========================================================================
     # RUN ALL SUITES & REPORT SUMMARY
     # ==========================================================================

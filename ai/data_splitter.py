@@ -387,8 +387,8 @@ KNOWLEDGE_UNITS: List[Dict[str, Any]] = [
         "topic": "Bảo Nghĩa vương Trần Bình Trọng và câu nói bất tử (1285)",
         "q_matrix": {"cognitive_level": "THONG_HIEU", "difficulty": 0.4, "skills": ["SKILL_TRAN_BINH_TRONG"]},
         "entity": "Trần Bình Trọng",
-        "event": "Trận bãi Tự Nhiên (Tháng 2/1285)",
-        "fact_chunk": "Tháng 2/1285, Trần Bình Trọng chặn giặc ở bãi Tự Nhiên bảo vệ hai vua Trần rút lui. Bị giặc bắt và dụ hàng phong vương, ông thét lớn: 'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!' rồi anh dũng hy sinh.",
+        "event": "Trận bãi Đà Mạc (Tháng 2/1285)",
+        "fact_chunk": "Tháng 2/1285, Trần Bình Trọng chặn giặc ở bãi Đà Mạc bảo vệ hai vua Trần rút lui. Bị giặc bắt và dụ hàng phong vương, ông thét lớn: 'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!' rồi anh dũng hy sinh.",
         "badge": "Khí phách Nước Nam",
         "base_queries": [
             "ai nói ta thà làm quỷ nước nam chứ không thèm làm vương đất bắc",
@@ -399,7 +399,7 @@ KNOWLEDGE_UNITS: List[Dict[str, Any]] = [
         ],
         "answer": (
             "Câu nói bất hủ **'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!'** là của danh tướng **Bảo Nghĩa vương Trần Bình Trọng** (1259 – 1285).\n\n"
-            "Tháng 2/1285, ông chỉ huy đội quân cảm tử chặn đánh quân giặc tại **bãi Tự Nhiên** (sông Hồng) để bảo vệ hai vua Trần rút lui an toàn. Sa vào tay giặc, tướng Nguyên đem giàu sang và tước vương phương Bắc ra dụ dỗ. Ông hiên ngang nhịn ăn, quát thẳng vào mặt kẻ thù câu nói thiêng liêng ấy rồi ngẩng cao đầu đón nhận cái chết khi mới **26 tuổi**."
+            "Tháng 2/1285, ông chỉ huy đội quân cảm tử chặn đánh quân giặc tại **bãi Đà Mạc** (sông Hồng) để bảo vệ hai vua Trần rút lui an toàn. Sa vào tay giặc, tướng Nguyên đem giàu sang và tước vương phương Bắc ra dụ dỗ. Ông hiên ngang nhịn ăn, quát thẳng vào mặt kẻ thù câu nói thiêng liêng ấy rồi ngẩng cao đầu đón nhận cái chết khi mới **26 tuổi**."
         ),
         "follow_up": "Khí phách của Trần Bình Trọng đã cổ vũ toàn quân ta mở cuộc tổng phản công lớn ở Hàm Tử, Chương Dương!"
     },
@@ -1468,6 +1468,7 @@ REAL_STUDENT_TEST_SET: List[Dict[str, str]] = [
     {"query": "ta thà làm quỷ nước nam chứ ko thèm làm vương đất bắc", "expected": "KC2_TRAN_BINH_TRONG"},
     {"query": "ta thà làm ma nước nam chứ không thèm làm vương đất bắc", "expected": "KC2_TRAN_BINH_TRONG"},
     {"query": "tbt hy sinh ở bãi tự nhiên", "expected": "KC2_TRAN_BINH_TRONG"},
+    {"query": "trần bình trọng hy sinh ở bãi đà mạc", "expected": "KC2_TRAN_BINH_TRONG"},
     {"query": "ai chém đầu toa đô ở tây kết", "expected": "KC2_HAM_TU_CHUONG_DUONG"},
     {"query": "trần quang khải đánh trận chương dương", "expected": "KC2_HAM_TU_CHUONG_DUONG"},
     {"query": "tụng giá hoàn kinh sáng tác khi nào", "expected": "KC2_HAM_TU_CHUONG_DUONG"},
