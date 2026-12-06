@@ -569,6 +569,10 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026): Rồng Con em 
   for (const [name, src] of [['SagaOrder', order], ['SagaHome', home], ['SagaLearn', read('components', 'portal', 'SagaLearn.tsx')]]) assert.doesNotMatch(codeOnly(src), /Sửu Nhi|SUU_NHI|SuuNhi/, name);
   assert.match(home, /const WALKER_ART = AVATAR_ART\['rong-con-vui'\];/);
   assert.match(home, /<Image source=\{WALKER_ART\} style=\{\{ width: kidW, height: kidH \}\} resizeMode="contain" accessibilityLabel="Rồng Con" \/>/);
+  // 06/12/2026 (người dùng: "sửa luôn 2 chữ bóng chồng lên nhau"): Rồng Con đứng ở chặng học tiếp thì chỉ còn một bóng "HỌC TIẾP / BẮT ĐẦU" kèm dòng "Bấm ô chặng để vào".
+  assert.match(home, /\{atStage && !moving && atStage\.st\.id !== currentId \? \(/);
+  assert.match(home, /\{st\.id === atId && !moving \? <Txt f="bold" size=\{10\.5\} color=\{S\.muted\} numberOfLines=\{1\}>Bấm ô chặng để vào<\/Txt> : null\}/);
+  assert.match(home, /testID="path-current-tip" style=\{\{ position: 'absolute', bottom: nodeSize \+ 22,/);
   assert.doesNotMatch(home, /SUU_NHI_ART/);
   for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) assert.ok(home.includes(k), k);
   assert.match(home, /onPressIn=\{\(\) => startMove\(\[dir\[0\], dir\[1\]\]\)\} onPressOut=\{stopMove\}/);

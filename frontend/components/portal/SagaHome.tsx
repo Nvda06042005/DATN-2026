@@ -400,7 +400,8 @@ const PathPart: React.FC<{
       {route.pts.length ? (
         <Animated.View pointerEvents="none" testID="suu-nhi" accessibilityLabel={atStage ? `Rồng Con đang đứng ở chặng ${atStage.st.title}` : 'Rồng Con trên vạch đường'}
           style={{ position: 'absolute', left: 0, top: 0, zIndex: 6, width: kidW, height: kidH, alignItems: 'center', justifyContent: 'flex-end', transform: [{ translateX: kidXY.x }, { translateY: kidXY.y }] }}>
-          {atStage && !moving ? (
+          {/* đứng ở chặng học tiếp thì lời nhắc nằm chung bóng "HỌC TIẾP / BẮT ĐẦU" của ô chặng, không hiện hai bóng chồng nhau (06/12/2026) */}
+          {atStage && !moving && atStage.st.id !== currentId ? (
             <View style={{ position: 'absolute', top: -34, left: -60, right: -60, alignItems: 'center' }}>
               <View style={{ backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 2, borderColor: tone.main, paddingHorizontal: 9, paddingVertical: 3, ...(Platform.OS === 'web' ? { boxShadow: '0 4px 12px rgba(24,14,6,0.35)' } as object : {}) }}>
                 <Txt f="heavy" size={11.5} color={tone.text}>BẤM Ô CHẶNG ĐỂ VÀO</Txt>
@@ -425,11 +426,12 @@ const PathPart: React.FC<{
               <View pointerEvents="none" style={{ position: 'absolute', top: -8, left: -8, width: nodeSize + 16, height: nodeSize + 21, borderRadius: (nodeSize + 16) / 2, borderWidth: 4, borderColor: picked ? '#f6c445' : '#ffffff', backgroundColor: 'rgba(255,255,255,0.2)' }} />
             ) : null}
             {current ? (
-              <View pointerEvents="none" style={{ position: 'absolute', top: -52, left: -50, right: -50, alignItems: 'center' }}>
+              <View pointerEvents="none" testID="path-current-tip" style={{ position: 'absolute', bottom: nodeSize + 22, left: -50, right: -50, alignItems: 'center' }}>
                 <Bounce>
                   <View style={{ alignItems: 'center' }}>
-                    <View style={{ backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 2, borderColor: tone.main, paddingHorizontal: 11, paddingVertical: 3, ...(Platform.OS === 'web' ? { boxShadow: '0 4px 12px rgba(24,14,6,0.35)' } as object : {}) }}>
+                    <View style={{ backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 2, borderColor: tone.main, paddingHorizontal: 11, paddingVertical: 3, alignItems: 'center', ...(Platform.OS === 'web' ? { boxShadow: '0 4px 12px rgba(24,14,6,0.35)' } as object : {}) }}>
                       <Txt f="heavy" size={12} color={tone.text} style={{ letterSpacing: 0.9 }}>{st.state === 'learning' ? 'HỌC TIẾP' : 'BẮT ĐẦU'}</Txt>
+                      {st.id === atId && !moving ? <Txt f="bold" size={10.5} color={S.muted} numberOfLines={1}>Bấm ô chặng để vào</Txt> : null}
                     </View>
                     <View style={{ width: 10, height: 10, backgroundColor: '#ffffff', borderRightWidth: 2, borderBottomWidth: 2, borderColor: tone.main, transform: [{ rotate: '45deg' }], marginTop: -6 }} />
                   </View>
