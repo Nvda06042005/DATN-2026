@@ -159,7 +159,7 @@ export const PHASES: PhaseDef[] = [
 
 /**
  * Lịch sử thật đứng sau từng màn, viết lại theo Wikipedia tiếng Việt: "Chiến tranh Nguyên Mông – Đại Việt lần 1", "lần 2", "lần 3" (và bài tổng quan).
- * Dùng ở trang chủ; KHÔNG thay các trường `date`, `story`, `history` ở trên vì chúng gắn với câu hỏi và kho tri thức của Quân Sư AI.
+ * Dùng ở trang chủ; KHÔNG thay các trường `date`, `story`, `history` ở trên vì chúng gắn với câu hỏi và kho tri thức của Trợ lý học tập.
  * Quy ước: chỉ ghi ngày mà bài có ghi; nơi bài không nêu ngày chính xác thì ghi khoảng thời gian; chuyện còn tranh cãi ghi "tương truyền".
  */
 export const PHASE_REAL: Record<string, { title: string; date: string; text: string }> = {

@@ -46,7 +46,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
             a: [
               'Đông A có ba nhóm người dùng:',
               [
-                'Học sinh: chơi game, hỏi Quân Sư AI và ôn tập theo mức nắm vững của mình.',
+                'Học sinh: chơi game, hỏi Trợ lý học tập và ôn tập theo mức nắm vững của mình.',
                 'Giáo viên: lập lớp, theo dõi tiến độ cả lớp và mở phòng thi đấu bằng mã PIN.',
                 'Nhà trường: cấp tài khoản hàng loạt bằng file Excel mẫu và quản lý tài khoản của trường.',
               ],
@@ -138,7 +138,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
                 'Doanh Trại: 14 danh tướng theo năm hệ, tiến hóa theo từng giai đoạn cuộc đời.',
                 'Chiến Dịch: 3 màn, mỗi màn 3 pha, đánh theo lượt 3 đấu 3.',
                 'Quốc Tử Giám: thi đấu cả lớp, luyện nhanh, luyện theo chủ đề, Tháp Khảo Thí 10 tầng và ôn điểm yếu.',
-                'Sử Ký: dòng thời gian trên lược đồ, thẻ tri thức và trò chuyện với Quân Sư AI.',
+                'Sử Ký: dòng thời gian trên lược đồ, thẻ tri thức và trò chuyện với Trợ lý học tập.',
               ],
             ],
           },
@@ -164,18 +164,18 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         id: 'hs-ai',
-        label: 'Quân Sư AI và ôn tập',
+        label: 'Trợ lý học tập và ôn tập',
         items: [
           {
             id: 'quan-su-ai',
-            q: 'Quân Sư AI trả lời dựa trên gì?',
+            q: 'Trợ lý học tập trả lời dựa trên gì?',
             home: true,
-            a: ['Quân Sư AI trả lời dựa trên kho kiến thức sử liệu của đề tài (truy xuất kiến thức rồi mới sinh câu trả lời). Khi cần, học sinh nên đối chiếu thêm với sách giáo khoa.'],
+            a: ['Trợ lý học tập trả lời dựa trên kho kiến thức sử liệu của đề tài (truy xuất kiến thức rồi mới sinh câu trả lời). Khi cần, học sinh nên đối chiếu thêm với sách giáo khoa.'],
           },
           {
             id: 'hoi-ai-gi',
-            q: 'Em có thể hỏi Quân Sư AI những gì?',
-            a: ['Em hỏi về ba lần kháng chiến chống Nguyên – Mông, các danh tướng, trận đánh và sự kiện; câu trả lời có trích nguồn từ kho tri thức của đề tài. Quân Sư AI không thay thế sách giáo khoa và lời giảng của thầy cô.'],
+            q: 'Em có thể hỏi Trợ lý học tập những gì?',
+            a: ['Em hỏi về ba lần kháng chiến chống Nguyên – Mông, các danh tướng, trận đánh và sự kiện; câu trả lời có trích nguồn từ kho tri thức của đề tài. Trợ lý học tập không thay thế sách giáo khoa và lời giảng của thầy cô.'],
           },
           {
             id: 'on-diem-yeu',
@@ -229,7 +229,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
           {
             id: 'soan-de',
             q: 'Có thể nhờ AI soạn đề không?',
-            a: ['Có. Giáo viên có thể nhờ Quân Sư AI soạn nhanh câu hỏi ôn tập từ kho kiến thức của đề tài, và nên đọc lại trước khi dùng.'],
+            a: ['Có. Giáo viên có thể nhờ Trợ lý học tập soạn nhanh câu hỏi ôn tập từ kho kiến thức của đề tài, và nên đọc lại trước khi dùng.'],
           },
         ],
       },

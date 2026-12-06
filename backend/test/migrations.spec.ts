@@ -804,4 +804,25 @@ describe('file migration', () => {
     expect(await count("SELECT count(*) AS n FROM hk_card_moves WHERE name = 'Làm ma nước Nam' AND anecdote LIKE '%ma nước Nam%'")).toBe(1);
     expect(await count("SELECT count(*) AS n FROM hk_dialogs WHERE title = 'Thà làm ma nước Nam' AND lines::text LIKE '%ma nước Nam%' AND lines::text NOT LIKE '%quỷ%'")).toBe(1);
   });
+  test('103 mục Hướng dẫn của học sinh gọi đúng tên mục mới (Khóa học, Trợ lý học tập); câu quản trị đã tự sửa giữ nguyên', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('103_'))!;
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 103)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    // trước 103: hai câu mẫu còn "Khóa học của tôi", câu về trợ lý ở nhóm "Tiểu Tướng (AI)"; một câu quản trị tự soạn cũng có chữ cũ
+    expect(await count(`SELECT count(*) AS n FROM hk_faq WHERE audience = 'student' AND updated_by IS NULL AND answer LIKE '%Mở "Khóa học của tôi"%'`)).toBe(2);
+    expect(await count("SELECT count(*) AS n FROM hk_faq WHERE audience = 'student' AND category = 'Tiểu Tướng (AI)'")).toBe(1);
+    await sql(url, `INSERT INTO app_users(id,username,full_name,role,password_hash,is_active,created_at) VALUES(91030,'faq.editor','Người sửa hướng dẫn','student','fixture-hash',1,'2026-01-01');
+      INSERT INTO hk_faq(audience,category,question,answer,updated_by) VALUES('student','Lớp học','Câu trường tự soạn','Mở "Khóa học của tôi" rồi chọn lớp.',91030)`);
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    expect(await count(`SELECT count(*) AS n FROM hk_faq WHERE audience = 'student' AND updated_by IS NULL AND answer LIKE '%Khóa học của tôi%'`)).toBe(0);
+    expect(await count(`SELECT count(*) AS n FROM hk_faq WHERE audience = 'student' AND updated_by IS NULL AND answer LIKE 'Mở "Khóa học",%'`)).toBe(2);
+    expect(await sql(url, "SELECT category, question, answer FROM hk_faq WHERE audience = 'student' AND question LIKE 'Trợ lý học tập%'")).toEqual([{
+      category: 'Trợ lý học tập',
+      question: 'Trợ lý học tập có an toàn và chính xác không?',
+      answer: expect.stringMatching(/^Trợ lý học tập \(Tiểu Tướng\) chỉ trả lời .*Mỗi ngày em có số lượt hỏi nhất định\. Nếu thấy câu trả lời chưa đúng, em hãy bấm/),
+    }]);
+    expect(await count("SELECT count(*) AS n FROM hk_faq WHERE category = 'Tiểu Tướng (AI)' OR question LIKE '%Hỏi Tiểu Tướng%'")).toBe(0);
+    expect((await sql<{ answer: string }>(url, "SELECT answer FROM hk_faq WHERE question = 'Câu trường tự soạn'"))[0].answer).toBe('Mở "Khóa học của tôi" rồi chọn lớp.');
+  });
 });

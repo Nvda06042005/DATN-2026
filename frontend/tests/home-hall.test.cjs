@@ -71,6 +71,12 @@ test('trang chủ và trang công khai theo gam cảnh Hoàng thành (06/12/2026
   // trang chủ gọi trợ lý AI bằng tên mục của trang học sinh ("Trợ lý học tập")
   for (const f of ['home.tsx', 'home-hall.tsx']) assert.ok(!code(read('components', f)).includes('Tiểu Tướng'), `${f} dùng tên Trợ lý học tập`);
   assert.match(hall, /cùng Trợ lý học tập mọi lúc/);
+  // 07/12/2026 (người dùng: "Sửa"): trang Câu hỏi thường gặp và Điều khoản sử dụng gọi trợ lý là "Trợ lý học tập", không còn "Quân Sư AI"
+  for (const f of ['faq.ts', 'terms.ts']) {
+    const text = read('constants', f);
+    assert.ok(!text.includes('Quân Sư'), `${f} không còn tên Quân Sư AI`);
+    assert.match(text, /Trợ lý học tập/);
+  }
 });
 
 // 06/12/2026: "Ba lần kháng chiến" cập nhật theo trang học sinh – ba tranh bản đồ của lộ trình học sinh, ghim chặng ở cùng vị trí (STAGE_SPOT dùng chung)

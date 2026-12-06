@@ -88,7 +88,7 @@ export const TERMS_GROUPS: FaqGroup[] = [
       },
       {
         id: 'dk-noi-dung',
-        label: 'Nội dung và Quân Sư AI',
+        label: 'Nội dung và Trợ lý học tập',
         items: [
           {
             id: 'noi-dung-lich-su',
@@ -100,8 +100,8 @@ export const TERMS_GROUPS: FaqGroup[] = [
           },
           {
             id: 'tin-cay-ai',
-            q: 'Câu trả lời của Quân Sư AI có đáng tin không?',
-            a: ['Quân Sư AI trả lời dựa trên kho kiến thức của đề tài nhưng vẫn có thể thiếu hoặc sai. Câu trả lời chỉ để tham khảo, không thay thế sách giáo khoa và lời giảng của thầy cô; giáo viên nên đọc lại câu hỏi do AI soạn trước khi dùng trong lớp.'],
+            q: 'Câu trả lời của Trợ lý học tập có đáng tin không?',
+            a: ['Trợ lý học tập trả lời dựa trên kho kiến thức của đề tài nhưng vẫn có thể thiếu hoặc sai. Câu trả lời chỉ để tham khảo, không thay thế sách giáo khoa và lời giảng của thầy cô; giáo viên nên đọc lại câu hỏi do AI soạn trước khi dùng trong lớp.'],
           },
           {
             id: 'hinh-anh',
@@ -193,7 +193,7 @@ export const TERMS_GROUPS: FaqGroup[] = [
         items: [
           {
             id: 'ai-ben-ngoai',
-            q: 'Quân Sư AI có gửi dữ liệu ra ngoài không?',
+            q: 'Trợ lý học tập có gửi dữ liệu ra ngoài không?',
             a: [
               'Có. Nội dung em nhập vào ô hỏi, cùng kiến thức liên quan lấy từ kho tri thức của đề tài, được gửi tới dịch vụ mô hình ngôn ngữ bên ngoài (Google Gemini, hoặc Hugging Face khi dự phòng) để tạo câu trả lời.',
               'Vì vậy em không nên nhập họ tên, số điện thoại, địa chỉ hay thông tin cá nhân khác vào ô hỏi.',

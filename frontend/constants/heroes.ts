@@ -306,7 +306,7 @@ export const HERO_BY_ID: Record<string, HeroDef> = Object.fromEntries(HEROES.map
 
 /**
  * Sơ yếu lý lịch tóm tắt của từng danh tướng, viết theo Wikipedia tiếng Việt (bài riêng của từng người và ba bài "Chiến tranh Nguyên Mông – Đại Việt lần 1/2/3").
- * Dùng ở trang chủ; KHÔNG thay `story`/`stages` của HEROES vì chúng gắn với màn chơi và kho tri thức của Quân Sư AI.
+ * Dùng ở trang chủ; KHÔNG thay `story`/`stages` của HEROES vì chúng gắn với màn chơi và kho tri thức của Trợ lý học tập.
  * Quy ước: chỉ ghi ngày, năm mà bài có ghi; chuyện còn tranh cãi hoặc là giai thoại thì nói rõ; hai đơn vị quân (Thánh Dực, Sát Thát) viết theo các bài về cuộc chiến.
  * Giữ ngắn: tóm tắt không quá bốn dòng, mỗi công trạng không quá hai dòng để khung chi tiết vừa một màn hình.
  */
