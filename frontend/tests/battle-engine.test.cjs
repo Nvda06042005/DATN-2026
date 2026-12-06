@@ -182,45 +182,68 @@ test('quân địch kéo vào từ cổng (toán quân vẽ trong tranh, cửa t
   }
 });
 
-test('Bình Lệ Nguyên: người, voi, ngựa trong tranh diễn đúng lời thoại; bỏ qua lời thoại thì diễn bù theo thứ tự', () => {
+test('Bình Lệ Nguyên: người, voi, ngựa trong tranh diễn đúng lời thoại; lui quân nhanh, diễn xong mới sang câu sau; Lê Tần giơ ván che tên', () => {
   const ch = TOPDOWN_CHAPTERS.find((c) => c.id === 1);
   let won = false;
   const b = createBattle(ch, { buff: true, weapon: 'gay-tre', random: seeded(3), onFinish: (r) => { won = r.won; } });
   const s = b.state; const who = (id) => s.cast.find((a) => a.spec.id === id);
   const home = Object.fromEntries(s.cast.map((a) => [a.spec.id, [a.x, a.y]]));
+  // xem lần lượt từng câu như trên màn hình: câu nào có việc phải chờ thì đợi diễn xong mới sang câu sau
+  const say = (name, rest = 0.5) => { b.cue(name); let k = 0; do { b.animate(1 / 30); k += 1 / 30; } while ((b.busy() || k < rest) && k < 15); return k; };
+  say('intro-0', 2);
+  say('intro-1');
+  assert.ok(who('voi-a').x < 0 && who('voi-b').x < 0, 'voi chưa chạy khỏi tranh mà đã sang câu sau');
+  say('intro-2', 1);
+  // câu "lui quân xuống thuyền": đang lui thì câu thoại phải chờ; lui xong (chưa tới 8 giây) mới sang câu sau
+  b.cue('intro-3');
+  assert.deepEqual(s.cues, ['intro-0', 'intro-1', 'intro-2', 'intro-3']);
+  assert.equal(b.busy(), true, 'đang lui quân mà câu thoại không chờ');
+  let t = 0;
+  while (b.busy() && t < 15) { b.animate(1 / 30); t += 1 / 30; }
+  assert.ok(t < 8, `lui quân quá chậm: ${t.toFixed(1)} giây`);
+  for (const id of ['voi-c', 'linh-trai', 'linh-duoi-4', 'dan-ben-1', 'dan-ben-5', 'le-tan']) assert.equal(who(id).alpha, 0, `${id} chưa xuống thuyền`);
   b.cue('tactic');
-  assert.deepEqual(s.cues, ['intro-0', 'intro-1', 'intro-2', 'intro-3', 'tactic']);
-  for (let t = 0; t < 14; t += 1 / 30) b.animate(1 / 30);
-  // voi trúng tên quay đầu chạy khỏi tranh; người cày dắt trâu tránh đi; quân ta kéo về phía bến; kỵ binh giặc tiến lên
+  for (let k = 0; k < 6; k += 1 / 30) b.animate(1 / 30);
+  // voi trúng tên quay đầu chạy khỏi tranh; người cày dắt trâu tránh đi; kỵ binh giặc tiến lên
   assert.ok(who('voi-a').x < 0 && who('voi-b').x < 0, 'hai con voi chưa chạy khỏi tranh');
   assert.equal(who('voi-a').dir, -1);
   assert.equal(who('trau').alpha, 0);
-  assert.ok(who('linh-duoi-4').x > home['linh-duoi-4'][0] + 100, 'quân ta chưa lui về bến');
   assert.ok(who('ky-3').y > home['ky-3'][1], 'kỵ binh giặc chưa tiến');
-  assert.ok(who('voi-c').alpha > 0.9, 'voi vua phải còn trên đường ra bến');
   // vào trận: đợt 1 tách ra từ hai toán kỵ binh bên trái, hai toán đó tan dần
   b.cue('battle');
-  for (let t = 0; t < 4; t += 1 / 30) b.step(1 / 30, { x: 0, y: 0 });
+  for (let k = 0; k < 4; k += 1 / 30) b.step(1 / 30, { x: 0, y: 0 });
   assert.ok(s.cues.includes('wave-1'));
   assert.ok(who('ky-1').alpha < 0.05 && who('ky-2').alpha < 0.05, 'toán kỵ binh chưa tách hết thành từng tên');
   assert.ok(who('ky-3').alpha > 0.9 && who('ky-4').alpha > 0.9, 'toán sau chưa tới lượt mà đã tan');
-  // đánh cho xong (giặc đứng yên chịu đòn), thắng thì thuyền nhổ neo đi về phía hạ lưu
-  for (let t = 0; t < 120 && !s.result; t += 1 / 30) {
+  // đánh cho xong (giặc đứng yên chịu đòn)
+  for (let k = 0; k < 120 && !s.result; k += 1 / 30) {
     for (const e of s.foes) if (e.hp > 0 && !e.lane?.length) e.hp = 0, e.out = 0.1, s.defeated += 1, e.boss && (s.bossDown = true);
     b.step(1 / 30, { x: 0, y: 0 });
   }
   assert.ok(s.result?.won, 'chưa thắng');
   assert.ok(s.cues.includes('won'));
   // hết trận màn hình chuyển sang lời kết: trận dừng, nhân vật trong tranh vẫn diễn (animate)
-  const boat = who('thuyen-tren').x;
-  for (let t = 0; t < 6; t += 1 / 30) { if (s.done) b.animate(1 / 30); else b.step(1 / 30, { x: 0, y: 0 }); }
-  assert.ok(who('thuyen-tren').x > boat + 60 && who('thuyen-tren').dir === 1, 'thuyền chưa rời bến');
-  assert.equal(who('voi-c').alpha, 0, 'vua phải đã xuống thuyền');
+  for (let k = 0; k < 2; k += 1 / 30) { if (s.done) b.animate(1 / 30); else b.step(1 / 30, { x: 0, y: 0 }); }
   assert.ok(won, 'chưa báo thắng');
-  // lời kết: Lê Tần dựng ván che tên ngay trong lúc thuyền vẫn đang đi, kỵ binh tới muộn ở bờ sông bắn theo
-  b.cue('outro-0'); b.animate(0.1);
-  assert.ok(who('thuyen-tren').shield > 0 && who('thuyen-tren').queue.length > 0, 'ván che tên phải dựng trong lúc thuyền đang đi');
-  for (let t = 0; t < 8; t += 1 / 30) b.animate(1 / 30);
-  assert.ok(who('ky-muon').alpha > 0.9 && who('ky-muon').x < 1300, 'kỵ binh tới muộn chưa tới bờ sông');
+  const boat = who('thuyen-tren'); const le = who('le-tan');
+  assert.equal(le.ride?.id, 'thuyen-tren', 'Lê Tần phải đứng trên thuyền vua');
+  assert.equal(s.heroAway, true, 'nhân vật của em phải theo vua xuống thuyền, không còn đứng trên bờ');
+  assert.ok(le.alpha > 0.9 && Math.abs(le.y - (boat.y - 30)) < 1, 'Lê Tần chưa hiện trên thuyền vua');
+  // lời kết 1: kỵ binh trên bờ bắn theo, Lê Tần giơ ván, tên cắm vào ván; bắn xong mới sang câu sau
+  b.cue('outro-0'); b.animate(0.05);
+  assert.ok(le.shield > 0 && le.guard === 'ky-muon' && le.labelT > 0 && boat.labelT > 0, 'chưa giơ ván / chưa có nhãn tên');
+  assert.equal(b.busy(), true);
+  t = 0;
+  while (b.busy() && t < 15) { b.animate(1 / 30); t += 1 / 30; }
+  assert.ok(t < 10, 'bắn tên quá lâu');
+  for (let k = 0; k < 1; k += 1 / 30) b.animate(1 / 30);
+  assert.ok(le.arrows.length >= 6, `tên chưa cắm vào ván (${le.arrows.length})`);
+  assert.ok(who('ky-muon').x < 1300, 'kỵ binh tới muộn chưa tới bờ sông');
+  // lời kết 2: thuyền vua lui nhanh ra khỏi tranh, Lê Tần theo thuyền
+  b.cue('outro-1'); b.animate(0.05);
+  assert.equal(b.busy(), true);
+  t = 0;
+  while (b.busy() && t < 15) { b.animate(1 / 30); t += 1 / 30; }
+  assert.ok(t < 6 && boat.x > 1672 && le.x > 1650, 'thuyền vua chưa lui khỏi tranh');
 });
 

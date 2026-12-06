@@ -233,10 +233,20 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     g.drawImage(img, cx, cy, cw, ch, -w / 2, -h, w, h);
     g.restore();
     if (a.shield > 0) {
-      // ván thuyền dựng dọc mạn thuyền che tên
-      const up = Math.min(1, a.shield / 0.6);
-      for (const q of [-0.2, 0, 0.2]) plank(a.x + q * w, a.y - h * 0.42, k * 0.95, up, 0);
+      // ván thuyền giơ lên chắn về phía giặc bắn tới; tên bắn tới cắm vào ván
+      const sp = battle.shieldAt(a); const up = Math.min(1, a.shield / 0.5);
+      const px = -sp.uy; const py = sp.ux;
+      for (const q of [-1, 0, 1]) plank(sp.x + px * q * 17 * sp.k, sp.y + py * q * 5 * sp.k, sp.k * 1.55, a.alpha * up, a.hit);
+      for (const r of a.arrows) stuck(sp.x + r.dx, sp.y + r.dy, r.ang, sp.k);
     }
+  };
+  /** Mũi tên đã cắm vào ván: chỉ còn thân và lông đuôi chĩa ra */
+  const stuck = (x: number, y: number, ang: number, k: number) => {
+    g.save(); g.translate(x, y); g.rotate(ang);
+    g.beginPath(); g.moveTo(-19 * k, 0); g.lineTo(-2 * k, 0);
+    g.strokeStyle = INK; g.lineWidth = 3.6; g.stroke(); g.strokeStyle = '#c9b8a0'; g.lineWidth = 1.6; g.stroke();
+    path([-19 * k, 0, -24 * k, -4 * k, -21 * k, 0, -24 * k, 4 * k]); fillStroke('#efe6d4', 1);
+    g.restore();
   };
   /** Bóng mềm hình bầu dục: đậm ở giữa, tan dần ra mép */
   const softShadow = (x: number, y: number, rx: number, ry: number, rgb: string, a: number) => {
@@ -572,12 +582,13 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     if (s.goal && s.goal.foe === undefined) { const p = (t * 1.4) % 1; g.globalAlpha = 1 - p; oval(s.goal.x, s.goal.y, 12 + p * 18); g.stroke(); g.globalAlpha = 1; }
     for (const k of s.tasks) if (!k.done) taskMark(k.x, k.y);
 
-    const list: { y: number; go: () => void }[] = [{ y: s.hero.y, go: drawHero }];
-    for (const a of s.cast) if (a.alpha > 0.01) list.push({ y: a.y, go: () => drawActor(a) });
+    // thắng trận Bình Lệ Nguyên: nhân vật của em đã theo vua xuống thuyền nên không vẽ trên bờ nữa
+    const list: { y: number; go: () => void }[] = s.heroAway ? [] : [{ y: s.hero.y, go: drawHero }];
+    for (const a of s.cast) if (a.alpha > 0.01) list.push({ y: a.z, go: () => drawActor(a) });
     for (const e of s.foes) list.push({ y: e.y, go: () => drawFoe(e) });
     for (const k of s.tasks) if (k.done) list.push({ y: k.y, go: () => { sprite('flag', k.x, k.y, battle.sizeAt(k.y), 1); } });
     for (const k of scene.cover ?? []) list.push({ y: k.base, go: () => { g.save(); path(k.shape); g.clip(); g.drawImage(art.bg, 0, 0, BATTLE_W, BATTLE_H); g.restore(); } });
-    for (const a of s.allies) {
+    for (const a of s.heroAway ? [] : s.allies) {
       list.push({ y: a.y, go: () => {
         const k = battle.sizeAt(a.y); const gallop = Math.sin(a.walk * 12);
         if (battle.groundAt(a.x, a.y) === 2) { wake(a.x, a.y, 76 * k, true, a.dir); sprite('boat', a.x, a.y, k * 0.86, a.dir, { rot: Math.sin(t * 1.7 + a.x) * 0.022 }); return; }
@@ -605,6 +616,12 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     if (ambient) drawMotes(dt);
     vignette();
     if (!s.result) drawGuide();
+    // nhãn tên trên đầu nhân vật trong tranh (Lê Tần, Thuyền vua) để thấy rõ ai đang làm gì
+    for (const a of s.cast) {
+      if (a.labelT <= 0 || a.alpha < 0.3) continue;
+      const k = battle.sizeAt(a.y) / battle.sizeAt(a.spec.home[1] + a.spec.cell[3]);
+      pin(a.label, a.x, a.y - a.spec.cell[3] * k - 6, a.spec.gait !== 'thuyen');
+    }
     // chữ nổi (số máu, tên kỹ năng): bật to một chút lúc mới hiện
     if (reveal < 0.5) {
       for (const n of s.notes) {
@@ -632,12 +649,12 @@ const MEDAL_SHADOW = '0 0 0 3px rgba(43, 26, 12, 0.85), 0 6px 16px rgba(0, 0, 0,
 const MEDAL_GOLD = { backgroundImage: 'radial-gradient(circle at 35% 30%, #ffd27a 0%, #e48c18 48%, #9a4a08 100%)', boxShadow: `${MEDAL_SHADOW}, 0 0 22px rgba(255, 190, 70, 0.6)` };
 const MEDAL_RED = { backgroundImage: 'radial-gradient(circle at 35% 30%, #e8604f 0%, #a82018 55%, #6d0f0a 100%)', boxShadow: MEDAL_SHADOW };
 
-export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff, paused, weaponCode, cue, onFinish, onHudTick }) => {
+export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff, paused, weaponCode, cue, onCastBusy, onFinish, onHudTick }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const battleRef = useRef<Battle | null>(null);
-  const live = useRef({ paused, weaponCode, cue, onFinish, onHudTick });
-  live.current = { paused, weaponCode, cue, onFinish, onHudTick };
+  const live = useRef({ paused, weaponCode, cue, onCastBusy, onFinish, onHudTick });
+  live.current = { paused, weaponCode, cue, onCastBusy, onFinish, onHudTick };
   const [load, setLoad] = useState<'loading' | 'ready' | 'error'>('loading');
   const [tries, setTries] = useState(0);
   const [ui, setUi] = useState<ReturnType<Battle['hud']> | null>(null);
@@ -690,7 +707,7 @@ export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff
       for (const [name, fn] of events) window.addEventListener(name, fn as EventListener);
       stop = () => { ro?.disconnect(); canvas.removeEventListener('pointerdown', onDown); for (const [name, fn] of events) window.removeEventListener(name, fn as EventListener); };
 
-      let last = performance.now(); let tick = 0; let seen = '';
+      let last = performance.now(); let tick = 0; let seen = ''; let wasBusy = false;
       const loop = (now: number) => {
         if (off) return;
         frame = requestAnimationFrame(loop);
@@ -710,6 +727,9 @@ export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff
         tick -= dt;
         if (tick > 0) return;
         tick = 0.1;
+        // nhân vật trong tranh còn đang diễn việc mà câu thoại phải chờ (lui quân, voi bỏ chạy…): nút Tiếp đợi
+        const busy = battle.busy();
+        if (busy !== wasBusy) { wasBusy = busy; live.current.onCastBusy?.(busy); }
         // thời gian hồi chiêu cập nhật 4 lần mỗi giây để vòng quanh nút chạy đều
         const h = battle.hud(); const key = [h.hp, h.count, h.target, h.label, h.ready, Math.ceil(h.cooldown * 4), h.tip, h.canStrike].join('|');
         if (key !== seen) { seen = key; setUi(h); live.current.onHudTick?.({ hp: h.hp, maxHp: h.maxHp, count: h.count, target: h.target }); }

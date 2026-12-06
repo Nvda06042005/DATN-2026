@@ -4,7 +4,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
-import { BookOpen, Check, ChevronLeft, ChevronRight, Heart, Lock, Map as MapIcon, Maximize2, Minimize2, RotateCcw, Star, Store, Swords, X } from 'lucide-react-native';
+import { BookOpen, Check, ChevronLeft, ChevronRight, Heart, Hourglass, Lock, Map as MapIcon, Maximize2, Minimize2, RotateCcw, Star, Store, Swords, X } from 'lucide-react-native';
 import * as game from '@/api/gameApi';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
@@ -210,6 +210,9 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   const [calm, setCalm] = useState(false);
   const [banner, setBanner] = useState(false);
   const [shown, setShown] = useState(0);
+  // người, voi, thuyền trong tranh còn đang diễn câu thoại này: phải xong mới sang câu sau (bấm Tiếp lúc đó thì tự sang khi xong)
+  const [castBusy, setCastBusy] = useState(false);
+  const pendingNext = useRef(false);
   useEffect(() => { AccessibilityInfo.isReduceMotionEnabled().then(setCalm).catch(() => undefined); }, []);
   const hideBanner = useCallback(() => setBanner(false), []);
 
@@ -252,7 +255,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   const startChapter = useCallback((id: number) => {
     setChapterId(id); setPage(id); setRunKey((k) => k + 1);
     setPhase('intro'); setLine(0); setPicked(null); setPickedEnd(null); setTacticBuff(false);
-    setOutcome(null); setSaved(null); setOpen(null); setBanner(false);
+    setOutcome(null); setSaved(null); setOpen(null); setBanner(false); setCastBusy(false); pendingNext.current = false;
   }, []);
 
   const onFinish = useCallback((res: BattleOutcome) => {
@@ -286,10 +289,15 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   }, [say, calm]);
   const next = useCallback(() => {
     if (say && shown < say.text.length) { setShown(say.text.length); return; }
+    if (castBusy) { pendingNext.current = true; return; }
+    pendingNext.current = false;
     if (line + 1 < talk.length) setLine(line + 1); else setPhase(afterTalk);
-  }, [afterTalk, line, talk.length, say, shown]);
+  }, [afterTalk, castBusy, line, talk.length, say, shown]);
   const nextRef = useRef(next);
   nextRef.current = next;
+  // diễn xong rồi mà em đã bấm Tiếp: sang câu sau luôn
+  useEffect(() => { if (!castBusy && pendingNext.current) { pendingNext.current = false; nextRef.current(); } }, [castBusy]);
+  const waiting = Boolean(say && castBusy && shown >= say.text.length);
 
   // Space / Enter để xem câu tiếp theo
   useEffect(() => {
@@ -333,7 +341,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
     <View testID="topdown-game-screen"
       style={Platform.OS === 'web' ? ({ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 90, backgroundColor: '#1d2a1c' } as object) : { flex: 1, backgroundColor: '#1d2a1c' }}>
       <TopDownCanvas key={`${chapter.id}-${runKey}`} chapter={chapter} tacticBuff={tacticBuff} paused={phase !== 'battle' || open !== null} weaponCode={weaponCode}
-        cue={phase === 'intro' || phase === 'outro' ? `${phase}-${line}` : phase === 'tactic' || phase === 'battle' ? phase : null} onFinish={onFinish} onHudTick={setHud} />
+        cue={phase === 'intro' || phase === 'outro' ? `${phase}-${line}` : phase === 'tactic' || phase === 'battle' ? phase : null} onCastBusy={setCastBusy} onFinish={onFinish} onHudTick={setHud} />
 
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 10, right: 10, top: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <BarBtn icon={ChevronLeft} label="Về chặng" onPress={onExit} testID="topdown-exit" />
@@ -394,7 +402,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
               </View>
               <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10 }}>
                 <Btn title="Bỏ qua" tone="ghost" onPress={() => setPhase(afterTalk)} testID="vn-skip-btn" />
-                <Btn title="Tiếp" iconRight={ChevronRight} onPress={next} testID="vn-next-btn" />
+                <Btn title={waiting ? 'Đang diễn…' : 'Tiếp'} iconRight={waiting ? Hourglass : ChevronRight} onPress={next} tone={waiting ? 'giay' : 'son'} hint={waiting ? 'Chờ nhân vật diễn xong rồi sang câu sau' : undefined} testID="vn-next-btn" />
               </View>
             </View>
           </View>

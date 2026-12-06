@@ -1771,3 +1771,4 @@ Người dùng gửi ảnh trận Bình Lệ Nguyên: "hiện tại chỉ có m�
 
 - Đợt 1: trận Bình Lệ Nguyên có 20 nhân vật cử động (3 voi, 8 lính, 5 toán kỵ binh, người cày và trâu, 4 thuyền) theo từng câu thoại, từng đợt giặc và lời kết; cả 12 trận quân địch kéo vào từ cổng cố định (toán quân trong tranh, cửa thành, trại, mép tranh), không hiện ra ngẫu nhiên.
 - Đợt 2 (người dùng: "tiếp tục"): cả 11 bức tranh của 12 trận đã có nhân vật cử động theo lời thoại, theo đợt giặc và theo việc em làm xong trên tranh; kiểm thử bắt buộc trận nào cũng có lớp nhân vật. Mô tả từng trận: `docs/HANH_TRINH_DONG_A.md` mục 16.
+- Đợt 3: lui quân nhanh và câu thoại chờ nhân vật diễn xong ("Đang diễn…"), cảnh Lê Tần giơ ván che tên có nhãn tên và tên cắm vào ván, người ở bến Bình Lệ Nguyên xuống thuyền khi lui quân.

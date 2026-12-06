@@ -35,8 +35,12 @@ export type CastStep =
   | { do: 'show'; sec: number }
   /** Bắn tên về phía một nhân vật khác (chỉ để nhìn, không trừ máu) */
   | { do: 'shoot'; at: string; n: number; sec: number }
-  /** Giơ ván che tên (Lê Tần che cho vua trên thuyền) */
-  | { do: 'shield'; sec: number };
+  /** Giơ ván che tên về phía nhân vật `from` đang bắn tới (Lê Tần che cho vua trên thuyền); tên bắn tới cắm vào ván */
+  | { do: 'shield'; sec: number; from?: string }
+  /** Đứng trên một nhân vật khác (người đứng trên thuyền) và đi theo; `at` là chỗ đứng so với chân thuyền */
+  | { do: 'ride'; on: string; at: Spot }
+  /** Nhãn tên trên đầu (Lê Tần, Thuyền vua) cho rõ ai đang làm gì */
+  | { do: 'label'; text: string; sec: number };
 
 export interface CastCue {
   who: string | string[];
@@ -50,6 +54,8 @@ export interface CastCue {
   also?: boolean;
   /** Làm lại mấy lần (người khuân vác đi đi lại lại) */
   repeat?: number;
+  /** Câu thoại phải chờ việc này diễn xong mới sang câu sau (lui quân, voi bỏ chạy, thuyền rời bến…) */
+  wait?: boolean;
 }
 
 export interface BattleCast {
@@ -61,18 +67,21 @@ export interface BattleCast {
   acts: Record<string, CastCue[]>;
   /** Chỗ máy quay nhìn vào khi đang nói câu thoại đó */
   look?: Record<string, Spot>;
+  /** Thắng trận thì nhân vật của em và tướng đi cùng cũng xuống thuyền (lời kết không còn họ đứng trên bờ) */
+  heroBoards?: boolean;
   /** Hai trận dùng chung một tranh (Hàm Tử, Chương Dương): đoạn kịch bản, góc máy riêng của từng trận, ghép thêm vào phần chung */
   chapters?: Record<number, { acts?: Record<string, CastCue[]>; look?: Record<string, Spot> }>;
 }
 
 const SOLDIERS_DOWN = ['linh-duoi-1', 'linh-duoi-2', 'linh-duoi-3', 'linh-duoi-4'];
+const DOCK = ['dan-ben-1', 'dan-ben-2', 'dan-ben-3', 'dan-ben-4', 'dan-ben-5', 'dan-ben-6'];
 const CART = ['doan-1', 'doan-2', 'doan-3'];
 const CAMP = ['linh-hang', 'linh-giua', 'linh-giua-2', 'linh-trai-2', 'linh-le'];
 const WHARF = ['dan-ben-1', 'dan-ben-2', 'dan-ben-3', 'dan-ben-4', 'dan-ben-5', 'dan-ben-6'];
 /** Quân trong trại xuống thuyền ở bến (Hàm Tử, Chương Dương) */
 const BOARD: CastCue[] = [
-  { who: CAMP, stagger: 0.45, steps: [{ do: 'go', to: [[560, 742], [760, 752], [880, 758]], speed: 26 }, { do: 'fade', sec: 0.8 }] },
-  { who: ['linh-ben', 'nguoi-ben'], delay: 1.2, stagger: 0.5, steps: [{ do: 'go', to: [[930, 760]], speed: 22 }, { do: 'fade', sec: 0.8 }] },
+  { who: CAMP, wait: true, stagger: 0.25, steps: [{ do: 'go', to: [[560, 742], [760, 752], [880, 758]], speed: 75 }, { do: 'fade', sec: 0.5 }] },
+  { who: ['linh-ben', 'nguoi-ben'], wait: true, delay: 0.6, stagger: 0.3, steps: [{ do: 'go', to: [[930, 760]], speed: 60 }, { do: 'fade', sec: 0.5 }] },
 ];
 const CHEER: CastStep[] = [{ do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }];
 
@@ -91,16 +100,24 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
       { id: 'linh-duoi-2', cell: [1565, 0, 48, 92], home: [331, 661], face: 1, gait: 'nguoi' },
       { id: 'linh-duoi-3', cell: [1513, 0, 49, 93], home: [389, 669], face: 1, gait: 'nguoi' },
       { id: 'linh-duoi-4', cell: [1461, 0, 49, 94], home: [438, 686], face: 1, gait: 'nguoi' },
-      { id: 'ky-1', cell: [269, 262, 94, 68], home: [510, 99], face: -1, gait: 'ngua' },
+      { id: 'ky-1', cell: [387, 262, 94, 68], home: [510, 99], face: -1, gait: 'ngua' },
       { id: 'ky-2', cell: [0, 262, 123, 78], home: [752, 89], face: -1, gait: 'ngua' },
       { id: 'ky-3', cell: [737, 0, 220, 149], home: [1266, 123], face: -1, gait: 'ngua' },
       { id: 'ky-4', cell: [1022, 0, 151, 107], home: [1515, 165], face: -1, gait: 'ngua' },
       // toán kỵ binh tới muộn ở cuối trận (cùng hình toán cờ lớn), đứng ngoài mép phải tranh
       { id: 'ky-muon', cell: [737, 0, 220, 149], home: [1700, 190], face: -1, gait: 'ngua', hidden: true },
-      { id: 'trau', cell: [366, 262, 148, 67], home: [908, 396], face: -1, gait: 'trau' },
+      { id: 'trau', cell: [525, 262, 148, 67], home: [908, 396], face: -1, gait: 'trau' },
       { id: 'thuyen-tren', cell: [1616, 0, 216, 92], home: [1310, 647], face: -1, gait: 'thuyen' },
       { id: 'thuyen-duoi', cell: [1176, 0, 282, 102], home: [1157, 733], face: -1, gait: 'thuyen' },
-      { id: 'thuyen-nho', cell: [126, 262, 140, 71], home: [1324, 535], face: -1, gait: 'thuyen' },
+      { id: 'thuyen-nho', cell: [173, 262, 140, 71], home: [1324, 535], face: -1, gait: 'thuyen' },
+      // người ở bến quanh lều thóc; người lính cầm giáo trên cầu tàu là Lê Tần (cuối trận đứng trên thuyền vua giơ ván che tên)
+      { id: 'dan-ben-1', cell: [484, 262, 38, 68], home: [850, 726], face: 1, gait: 'nguoi' },
+      { id: 'dan-ben-2', cell: [676, 262, 31, 67], home: [926, 691], face: 1, gait: 'nguoi' },
+      { id: 'dan-ben-3', cell: [710, 262, 33, 61], home: [985, 710], face: 1, gait: 'nguoi' },
+      { id: 'dan-ben-4', cell: [746, 262, 27, 51], home: [1028, 699], face: 1, gait: 'nguoi' },
+      { id: 'dan-ben-5', cell: [316, 262, 68, 69], home: [1059, 697], face: 1, gait: 'nguoi' },
+      { id: 'dan-ben-6', cell: [776, 262, 31, 41], home: [1153, 677], face: 1, gait: 'nguoi' },
+      { id: 'le-tan', cell: [126, 262, 44, 78], home: [1249, 636], face: 1, gait: 'nguoi' },
       { id: 'thuyen-buom', cell: [587, 0, 147, 158], home: [1485, 360], face: 1, gait: 'thuyen' },
     ],
     acts: {
@@ -113,12 +130,12 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
         { who: 'trau', delay: 0.8, steps: [{ do: 'turn', face: 1 }, { do: 'go', to: [[1060, 482], [1150, 500]], speed: 30 }, { do: 'fade', sec: 1.2 }] },
         { who: 'voi-c', steps: [{ do: 'go', by: [18, 0], speed: 10 }] },
       ],
-      // A Truật cho kỵ binh bắn vào mắt voi; voi đau quay lại, giẫm vào hàng quân ta
+      // A Truật cho kỵ binh bắn vào mắt voi; voi đau quay lại, giẫm vào hàng quân ta (voi chạy hết khỏi tranh mới sang câu sau)
       'intro-1': [
         { who: 'ky-1', steps: [{ do: 'shoot', at: 'voi-a', n: 5, sec: 1.4 }] },
         { who: 'ky-2', steps: [{ do: 'shoot', at: 'voi-b', n: 5, sec: 1.4 }] },
-        { who: 'voi-a', steps: [{ do: 'wait', sec: 1 }, { do: 'rear', sec: 1.1 }, { do: 'turn', face: -1 }, { do: 'go', to: [[110, 548], [-150, 566]], speed: 120 }] },
-        { who: 'voi-b', steps: [{ do: 'wait', sec: 1.2 }, { do: 'rear', sec: 1.2 }, { do: 'turn', face: -1 }, { do: 'go', to: [[200, 684], [-150, 722]], speed: 115 }] },
+        { who: 'voi-a', wait: true, steps: [{ do: 'wait', sec: 1 }, { do: 'rear', sec: 1.1 }, { do: 'turn', face: -1 }, { do: 'go', to: [[110, 548], [-150, 566]], speed: 120 }] },
+        { who: 'voi-b', wait: true, steps: [{ do: 'wait', sec: 1.2 }, { do: 'rear', sec: 1.2 }, { do: 'turn', face: -1 }, { do: 'go', to: [[200, 684], [-150, 722]], speed: 115 }] },
         { who: 'linh-trai', steps: [{ do: 'wait', sec: 2.6 }, { do: 'hop', by: [-6, -44], sec: 0.45 }] },
         { who: 'linh-khien-2', steps: [{ do: 'wait', sec: 3 }, { do: 'hop', by: [12, -40], sec: 0.45 }] },
         { who: 'linh-khien-1', steps: [{ do: 'wait', sec: 3.4 }, { do: 'hop', by: [-4, -42], sec: 0.45 }] },
@@ -128,13 +145,15 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
         { who: 'ky-3', steps: [{ do: 'go', by: [-40, 25], speed: 20 }] },
         { who: 'ky-4', steps: [{ do: 'go', by: [-30, 20], speed: 20 }] },
       ],
-      // Vua: lui quân xuống thuyền. Voi vua và quân ta đi dần về bến (trong lúc em chặn kỵ binh), tới bến thì lên thuyền
+      // Vua: lui quân xuống thuyền. Voi vua, quân ta và người ở bến lui thật nhanh về bến, lên thuyền hết rồi mới sang việc khác
       'intro-3': [
-        { who: 'voi-c', steps: [{ do: 'go', to: [[640, 690], [800, 722], [872, 738]], speed: 11 }, { do: 'fade', sec: 1.6 }] },
-        { who: 'linh-trai', steps: [{ do: 'go', to: [[200, 602], [520, 676], [842, 708]], speed: 24 }, { do: 'fade', sec: 1 }] },
-        { who: 'linh-khien-1', delay: 0.6, steps: [{ do: 'go', to: [[250, 660], [540, 706], [850, 724]], speed: 23 }, { do: 'fade', sec: 1 }] },
-        { who: 'linh-khien-2', delay: 0.3, steps: [{ do: 'go', to: [[300, 646], [560, 690], [858, 716]], speed: 24 }, { do: 'fade', sec: 1 }] },
-        { who: SOLDIERS_DOWN, stagger: 0.35, steps: [{ do: 'go', by: [230, -36], speed: 22 }, { do: 'go', to: [[836, 730]], speed: 22 }, { do: 'fade', sec: 1 }] },
+        { who: 'voi-c', wait: true, steps: [{ do: 'go', to: [[640, 690], [800, 722], [872, 738]], speed: 70 }, { do: 'fade', sec: 0.6 }] },
+        { who: 'linh-trai', wait: true, steps: [{ do: 'go', to: [[200, 602], [520, 676], [842, 708]], speed: 130 }, { do: 'fade', sec: 0.5 }] },
+        { who: 'linh-khien-1', wait: true, delay: 0.2, steps: [{ do: 'go', to: [[250, 660], [540, 706], [850, 724]], speed: 130 }, { do: 'fade', sec: 0.5 }] },
+        { who: 'linh-khien-2', wait: true, steps: [{ do: 'go', to: [[300, 646], [560, 690], [858, 716]], speed: 130 }, { do: 'fade', sec: 0.5 }] },
+        { who: SOLDIERS_DOWN, wait: true, stagger: 0.15, steps: [{ do: 'go', by: [230, -36], speed: 120 }, { do: 'go', to: [[836, 730]], speed: 120 }, { do: 'fade', sec: 0.5 }] },
+        { who: DOCK, wait: true, stagger: 0.12, steps: [{ do: 'go', to: [[1150, 728], [1236, 716]], speed: 95 }, { do: 'fade', sec: 0.5 }] },
+        { who: 'le-tan', wait: true, delay: 1, steps: [{ do: 'go', to: [[1296, 706]], speed: 50 }, { do: 'fade', sec: 0.5 }] },
       ],
       // giặc xông lên từng đợt: mỗi toán kỵ binh phi tới rồi tách ra từng tên (xem gates trong battle-scenes.ts)
       'wave-1': [
@@ -143,26 +162,34 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
       ],
       'wave-2': [{ who: 'ky-4', steps: [{ do: 'go', by: [-110, 90], speed: 70 }] }],
       'wave-3': [{ who: 'ky-3', steps: [{ do: 'go', by: [-120, 90], speed: 70 }] }],
-      // thắng: quân ta đã lên thuyền hết, thuyền nhổ neo; một toán kỵ binh giặc phi tới bờ sông
+      // thắng: ai còn trên bờ cũng đã xuống thuyền; thuyền vua ra giữa dòng, Lê Tần đứng ở mũi thuyền; một toán kỵ binh giặc phi tới bờ sông
       won: [
-        { who: ['voi-c', 'linh-trai', 'linh-khien-1', 'linh-khien-2', ...SOLDIERS_DOWN], now: true, steps: [{ do: 'fade', sec: 0.8 }] },
-        { who: 'thuyen-tren', delay: 0.8, steps: [{ do: 'turn', face: 1 }, { do: 'go', to: [[1500, 762], [1620, 800], [1830, 872]], speed: 28 }] },
-        { who: 'thuyen-duoi', delay: 1.8, steps: [{ do: 'turn', face: 1 }, { do: 'go', to: [[1430, 876], [1600, 930], [1790, 990]], speed: 26 }] },
-        { who: 'thuyen-nho', delay: 0.5, steps: [{ do: 'turn', face: 1 }, { do: 'go', to: [[1560, 640], [1780, 700]], speed: 30 }] },
-        { who: 'ky-muon', delay: 1.2, steps: [{ do: 'show', sec: 0.4 }, { do: 'go', to: [[1560, 330], [1380, 400], [1236, 466]], speed: 115 }] },
+        { who: ['voi-c', 'linh-trai', 'linh-khien-1', 'linh-khien-2', ...SOLDIERS_DOWN, ...DOCK], now: true, steps: [{ do: 'fade', sec: 0.8 }] },
+        { who: 'le-tan', now: true, steps: [{ do: 'ride', on: 'thuyen-tren', at: [-63, -30] }, { do: 'show', sec: 0.6 }] },
+        { who: 'thuyen-tren', delay: 0.3, steps: [{ do: 'go', to: [[1400, 650]], speed: 40 }] },
+        { who: 'thuyen-duoi', delay: 0.8, steps: [{ do: 'go', by: [40, 12], speed: 20 }] },
+        { who: 'thuyen-nho', delay: 0.4, steps: [{ do: 'turn', face: 1 }, { do: 'go', to: [[1560, 640], [1780, 700]], speed: 60 }] },
+        { who: 'ky-muon', steps: [{ do: 'show', sec: 0.3 }, { do: 'go', to: [[1560, 330], [1380, 420], [1200, 500]], speed: 170 }] },
       ],
-      // giặc bắn loạn xạ, Lê Tần lấy ván thuyền che cho vua
+      // giặc bắn loạn xạ: kỵ binh trên bờ bắn theo thuyền vua; Lê Tần dựng ván thuyền che cho vua, tên cắm cả vào ván (bắn xong mới sang câu sau)
       'outro-0': [
-        { who: 'ky-muon', steps: [{ do: 'shoot', at: 'thuyen-tren', n: 9, sec: 3 }] },
-        { who: 'thuyen-tren', also: true, steps: [{ do: 'shield', sec: 9 }] },
+        { who: 'ky-muon', wait: true, steps: [{ do: 'shoot', at: 'le-tan', n: 12, sec: 3.2 }] },
+        { who: 'le-tan', also: true, steps: [{ do: 'shield', sec: 8, from: 'ky-muon' }, { do: 'label', text: 'Lê Tần', sec: 8 }] },
+        { who: 'thuyen-tren', also: true, steps: [{ do: 'label', text: 'Thuyền vua', sec: 8 }] },
       ],
-      // Triệt Triệt Đô tới chặn đường lui nhưng không kịp: kỵ binh ghìm ngựa ở bờ sông
-      'outro-1': [{ who: 'ky-muon', steps: [{ do: 'rear', sec: 1 }] }],
+      // Triệt Triệt Đô tới chặn đường lui nhưng không kịp: thuyền vua lui nhanh xuống hạ lưu (về giữ sông Lô), kỵ binh ghìm ngựa ở bờ
+      'outro-1': [
+        { who: 'thuyen-tren', wait: true, steps: [{ do: 'turn', face: 1 }, { do: 'go', to: [[1560, 720], [1850, 870]], speed: 120 }] },
+        { who: 'thuyen-duoi', wait: true, delay: 0.3, steps: [{ do: 'turn', face: 1 }, { do: 'go', to: [[1480, 890], [1810, 1000]], speed: 120 }] },
+        { who: 'ky-muon', also: true, steps: [{ do: 'rear', sec: 1 }] },
+      ],
     },
     look: {
-      'intro-0': [780, 330], 'intro-1': [300, 500], 'intro-2': [520, 540], 'intro-3': [600, 640],
-      'outro-0': [1420, 650], 'outro-1': [1320, 610],
+      'intro-0': [780, 330], 'intro-1': [300, 500], 'intro-2': [520, 540], 'intro-3': [700, 660],
+      'outro-0': [1300, 585], 'outro-1': [1420, 650],
     },
+    // Lê Tần (nhân vật của em) theo vua xuống thuyền: lời kết thấy ông đứng ở mũi thuyền vua giơ ván che tên
+    heroBoards: true,
   },
   // Phù Lỗ – Thăng Long 1258: cầu đã chặt, dân cất giấu lương thực rồi đi lánh, quân ta chở thóc xuống thuyền rời kinh thành ("vườn không nhà trống")
   'phu-lo': {
@@ -180,8 +207,8 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
     acts: {
       // dân cất giấu lương thực: người gánh thóc đi vào bụi tre, người phụ nữ vào nhà
       'intro-1': [
-        { who: 'dan-ganh', steps: [{ do: 'go', to: [[340, 272], [262, 286]], speed: 22 }, { do: 'fade', sec: 1 }] },
-        { who: 'dan-nu', delay: 0.6, steps: [{ do: 'go', to: [[300, 226]], speed: 16 }, { do: 'fade', sec: 0.8 }] },
+        { who: 'dan-ganh', wait: true, steps: [{ do: 'go', to: [[340, 272], [262, 286]], speed: 45 }, { do: 'fade', sec: 0.8 }] },
+        { who: 'dan-nu', wait: true, delay: 0.4, steps: [{ do: 'go', to: [[300, 226]], speed: 32 }, { do: 'fade', sec: 0.6 }] },
       ],
       // vào trận: đoàn lính đẩy xe thóc đi dần về bến
       battle: [
@@ -193,12 +220,17 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
       'task-kho-2': [{ who: 'dan-cua', steps: [{ do: 'go', to: [[330, 205], [250, 214]], speed: 20 }, { do: 'fade', sec: 1 }] }],
       // thóc và vũ khí đã lên thuyền: đoàn xe xuống bến
       'task-kho-3': [{ who: CART, now: true, stagger: 0.5, steps: [{ do: 'go', to: [[600, 790]], speed: 42 }, { do: 'fade', sec: 1 }] }],
-      // rời kinh thành: lính ở bến lên thuyền, hai thuyền xuôi dòng
+      // rời kinh thành: lính ở bến lên thuyền, hai thuyền rời bến
       won: [
         { who: [...CART, 'dan-cua'], now: true, steps: [{ do: 'fade', sec: 0.8 }] },
-        { who: 'linh-ben-1', steps: [{ do: 'go', to: [[740, 760]], speed: 30 }, { do: 'fade', sec: 0.8 }] },
-        { who: 'thuyen-mui', delay: 1.6, steps: [{ do: 'turn', face: 1 }, { do: 'go', to: [[1100, 752], [1300, 650], [1500, 548], [1780, 512]], speed: 32 }] },
-        { who: 'thuyen-nho', delay: 2.4, steps: [{ do: 'turn', face: 1 }, { do: 'go', to: [[1120, 800], [1320, 690], [1520, 580], [1790, 540]], speed: 30 }] },
+        { who: 'linh-ben-1', steps: [{ do: 'go', to: [[740, 760]], speed: 50 }, { do: 'fade', sec: 0.6 }] },
+        { who: 'thuyen-mui', delay: 1, steps: [{ do: 'turn', face: 1 }, { do: 'go', by: [70, -6], speed: 30 }] },
+        { who: 'thuyen-nho', delay: 1.4, steps: [{ do: 'turn', face: 1 }, { do: 'go', by: [60, 0], speed: 30 }] },
+      ],
+      // vua: lui về giữ sông Thiên Mạc – hai thuyền xuôi dòng thật nhanh, đi hết rồi mới sang câu sau
+      'outro-1': [
+        { who: 'thuyen-mui', wait: true, steps: [{ do: 'go', to: [[1300, 650], [1500, 548], [1790, 512]], speed: 110 }] },
+        { who: 'thuyen-nho', wait: true, delay: 0.3, steps: [{ do: 'go', to: [[1320, 690], [1520, 580], [1800, 540]], speed: 110 }] },
       ],
     },
     look: {
@@ -223,17 +255,17 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
     acts: {
       // vua: ngự lâu thuyền ngược sông đánh vào Đông Bộ Đầu – cả đoàn thuyền tiến vào bến
       'intro-1': [
-        { who: 'lau-thuyen', steps: [{ do: 'go', by: [-110, -30], speed: 14 }] },
-        { who: 'thuyen-1', steps: [{ do: 'go', by: [-90, 30], speed: 16 }] },
-        { who: 'thuyen-2', delay: 0.4, steps: [{ do: 'go', by: [-80, 22], speed: 16 }] },
-        { who: 'thuyen-3', delay: 0.2, steps: [{ do: 'go', by: [-120, -44], speed: 18 }] },
-        { who: 'thuyen-4', delay: 0.6, steps: [{ do: 'go', by: [-60, -40], speed: 14 }] },
+        { who: 'lau-thuyen', wait: true, steps: [{ do: 'go', by: [-110, -30], speed: 34 }] },
+        { who: 'thuyen-1', steps: [{ do: 'go', by: [-90, 30], speed: 36 }] },
+        { who: 'thuyen-2', delay: 0.3, steps: [{ do: 'go', by: [-80, 22], speed: 36 }] },
+        { who: 'thuyen-3', delay: 0.2, steps: [{ do: 'go', by: [-120, -44], speed: 40 }] },
+        { who: 'thuyen-4', delay: 0.4, steps: [{ do: 'go', by: [-60, -40], speed: 32 }] },
       ],
       // đánh lúc đêm tối: quân đã lên bờ tiến dần về phía thành
       'intro-2': [
-        { who: 'quan-ben-a', steps: [{ do: 'go', to: [[1030, 540], [930, 584], [860, 620]], speed: 13 }] },
-        { who: 'quan-ben-b', delay: 0.5, steps: [{ do: 'go', to: [[1120, 500], [1020, 548], [930, 600]], speed: 13 }] },
-        { who: ['quan-ben-d', 'quan-ben-e'], delay: 1, stagger: 0.6, steps: [{ do: 'go', by: [-180, 110], speed: 12 }] },
+        { who: 'quan-ben-a', wait: true, steps: [{ do: 'go', to: [[1030, 540], [930, 584], [860, 620]], speed: 38 }] },
+        { who: 'quan-ben-b', wait: true, delay: 0.3, steps: [{ do: 'go', to: [[1120, 500], [1020, 548], [930, 600]], speed: 38 }] },
+        { who: ['quan-ben-d', 'quan-ben-e'], wait: true, delay: 0.5, stagger: 0.4, steps: [{ do: 'go', by: [-180, 110], speed: 36 }] },
       ],
       // thắng: đoàn thuyền cập sát bến
       won: [
@@ -258,7 +290,7 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
     ],
     acts: {
       // Quốc Toản tức giận, bóp nát quả cam
-      'intro-1': [{ who: 'quoc-toan', delay: 0.6, steps: [{ do: 'rear', sec: 1.4 }] }],
+      'intro-1': [{ who: 'quoc-toan', wait: true, delay: 0.6, steps: [{ do: 'rear', sec: 1.4 }] }],
       battle: [{ who: 'thuyen-buom-2', steps: [{ do: 'go', by: [220, -14], speed: 5 }] }],
       // vua nhận ra Trần Khánh Dư trên thuyền: thuyền ghé vào bờ
       'task-bt-khanhdu': [{ who: 'thuyen-buom-1', steps: [{ do: 'go', by: [10, 22], speed: 8 }] }],
@@ -266,7 +298,7 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
       'task-bt-quoctoan': [{ who: 'quoc-toan', steps: [{ do: 'go', to: [[250, 700], [130, 782]], speed: 26 }, { do: 'fade', sec: 1 }] }],
       // các bô lão cùng hô "Đánh!"
       'task-dh-hall': [{ who: ['bo-lao-trai', 'bo-lao-phai'], stagger: 0.15, steps: [{ do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.2 }, { do: 'hop', by: [0, 0], sec: 0.4 }] }],
-      'outro-2': [{ who: ['bo-lao-trai', 'bo-lao-phai'], delay: 0.4, stagger: 0.15, steps: [{ do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }] }],
+      'outro-2': [{ who: ['bo-lao-trai', 'bo-lao-phai'], wait: true, delay: 0.4, stagger: 0.15, steps: [{ do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }] }],
     },
     look: {
       'intro-0': [320, 470], 'intro-1': [330, 590], 'intro-2': [240, 540],
@@ -295,8 +327,8 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
       ],
       // Trần Bình Trọng ra lệnh giữ bãi, quân Thánh Dực hưởng ứng
       'intro-1': [
-        { who: 'tbt', delay: 0.4, steps: [{ do: 'rear', sec: 1.1 }] },
-        { who: ['linh-tbt-1', 'linh-tbt-2'], delay: 1.2, stagger: 0.15, steps: [{ do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }] },
+        { who: 'tbt', wait: true, delay: 0.4, steps: [{ do: 'rear', sec: 1.1 }] },
+        { who: ['linh-tbt-1', 'linh-tbt-2'], wait: true, delay: 1.2, stagger: 0.15, steps: [{ do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }] },
       ],
       battle: [
         { who: 'thuyen-vua', steps: [{ do: 'go', by: [80, 20], speed: 5 }] },
@@ -304,13 +336,13 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
       ],
       // tiễn thuyền vua: thuyền hai vua và thuyền hộ tống đi xa
       'task-mt-evac1': [
-        { who: 'thuyen-vua', now: true, steps: [{ do: 'go', to: [[1800, 300]], speed: 45 }] },
-        { who: 'thuyen-ho-3', now: true, delay: 0.5, steps: [{ do: 'go', to: [[1800, 432]], speed: 45 }] },
-        { who: 'thuyen-ho-1', now: true, delay: 1, steps: [{ do: 'go', to: [[1250, 122], [1800, 222]], speed: 40 }] },
-        { who: 'thuyen-ho-2', now: true, delay: 1.2, steps: [{ do: 'go', to: [[1300, 192], [1800, 272]], speed: 40 }] },
+        { who: 'thuyen-vua', now: true, steps: [{ do: 'go', to: [[1800, 300]], speed: 95 }] },
+        { who: 'thuyen-ho-3', now: true, delay: 0.3, steps: [{ do: 'go', to: [[1800, 432]], speed: 95 }] },
+        { who: 'thuyen-ho-1', now: true, delay: 0.5, steps: [{ do: 'go', to: [[1250, 122], [1800, 222]], speed: 90 }] },
+        { who: 'thuyen-ho-2', now: true, delay: 0.6, steps: [{ do: 'go', to: [[1300, 192], [1800, 272]], speed: 90 }] },
       ],
       // "Ta thà làm ma nước Nam…"
-      'outro-2': [{ who: 'tbt', delay: 0.8, steps: [{ do: 'rear', sec: 1.2 }] }],
+      'outro-2': [{ who: 'tbt', wait: true, delay: 0.8, steps: [{ do: 'rear', sec: 1.2 }] }],
     },
     look: {
       'intro-0': [1250, 300], 'intro-1': [800, 400],
@@ -363,11 +395,11 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
       // Chương Dương: Trần Quang Khải ra lệnh đánh vào bến Chương Dương, Trần Quốc Toản dẫn dân binh theo
       7: {
         acts: {
-          'intro-0': [{ who: 'tuong', delay: 0.6, steps: [{ do: 'rear', sec: 1 }] }],
+          'intro-0': [{ who: 'tuong', wait: true, delay: 0.6, steps: [{ do: 'rear', sec: 1 }] }],
           'intro-2': [
             ...BOARD,
-            { who: 'nguoi-ganh', delay: 0.8, steps: [{ do: 'go', to: [[860, 760]], speed: 20 }, { do: 'fade', sec: 0.8 }] },
-            { who: ['ngua', 'linh-ngua'], delay: 1.6, steps: [{ do: 'go', by: [260, 10], speed: 18 }] },
+            { who: 'nguoi-ganh', wait: true, delay: 0.5, steps: [{ do: 'go', to: [[860, 760]], speed: 55 }, { do: 'fade', sec: 0.5 }] },
+            { who: ['ngua', 'linh-ngua'], delay: 1, steps: [{ do: 'go', by: [260, 10], speed: 45 }] },
           ],
         },
         look: { 'intro-0': [520, 730], 'intro-1': [960, 160], 'intro-2': [640, 730], 'outro-0': [1250, 230], 'outro-1': [520, 730] },
@@ -385,9 +417,9 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
     ],
     acts: {
       // Thoát Hoan bỏ Thăng Long chạy về phía bắc: đoàn quân giặc đi trên đường xa
-      'intro-0': [{ who: ['doan-1', 'doan-2', 'doan-3'], stagger: 0.3, steps: [{ do: 'go', by: [60, -16], speed: 8 }] }],
+      'intro-0': [{ who: ['doan-1', 'doan-2', 'doan-3'], stagger: 0.3, steps: [{ do: 'go', by: [60, -16], speed: 20 }] }],
       // Hưng Đạo Vương: đánh cho chúng không kịp trở tay
-      'intro-1': [{ who: 'hdv', delay: 0.5, steps: [{ do: 'rear', sec: 1.1 }] }],
+      'intro-1': [{ who: 'hdv', wait: true, delay: 0.5, steps: [{ do: 'rear', sec: 1.1 }] }],
       battle: [{ who: ['doan-1', 'doan-2', 'doan-3'], steps: [{ do: 'go', by: [50, -14], speed: 6 }] }],
       'wave-1': [{ who: 'doan-1', now: true, steps: [{ do: 'go', by: [50, 60], speed: 40 }] }],
       'wave-2': [{ who: 'doan-2', now: true, steps: [{ do: 'go', by: [40, 60], speed: 40 }] }],
@@ -412,7 +444,7 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
     ],
     acts: {
       // Khánh Dư: thu quân lại, chờ đánh thuyền lương – thuyền ở bến ra phục ngoài cửa biển
-      'intro-2': [{ who: 'thuyen-luong', delay: 0.6, steps: [{ do: 'go', by: [-190, 46], speed: 18 }] }],
+      'intro-2': [{ who: 'thuyen-luong', wait: true, delay: 0.4, steps: [{ do: 'go', by: [-190, 46], speed: 45 }] }],
       // người ở kho vẫn khuân vác
       battle: [
         { who: 'nguoi-ganh', repeat: 6, steps: [{ do: 'go', to: [[1180, 384]], speed: 16 }, { do: 'wait', sec: 0.8 }, { do: 'go', to: [[1300, 376]], speed: 16 }, { do: 'wait', sec: 0.8 }] },
@@ -460,9 +492,9 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
     ],
     acts: {
       // thủy quân giặc theo đường sông ra biển, quân bộ theo đường bộ
-      'intro-0': [{ who: 'thuyen-buom', steps: [{ do: 'go', by: [-60, 10], speed: 6 }] }],
+      'intro-0': [{ who: 'thuyen-buom', steps: [{ do: 'go', by: [-60, 10], speed: 20 }] }],
       // kỵ binh Trình Bằng Phi đi trên bờ hộ tống
-      'intro-1': [{ who: ['ky-nui-1', 'ky-nui-2'], stagger: 0.3, steps: [{ do: 'go', by: [-30, 18], speed: 10 }] }],
+      'intro-1': [{ who: ['ky-nui-1', 'ky-nui-2'], wait: true, stagger: 0.3, steps: [{ do: 'go', by: [-30, 18], speed: 25 }] }],
       battle: [{ who: 'thuyen-nho', steps: [{ do: 'go', by: [130, 20], speed: 6 }] }],
       // bẫy đã đặt: kỵ binh giặc phi xuống theo đường rút, sa vào bẫy ngựa đầu tiên
       won: [
@@ -484,7 +516,7 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
     ],
     acts: {
       // "Ta đã cho đóng cọc gỗ dưới lòng sông…"
-      'intro-1': [{ who: 'hdv', delay: 0.5, steps: [{ do: 'rear', sec: 1.1 }] }],
+      'intro-1': [{ who: 'hdv', wait: true, delay: 0.5, steps: [{ do: 'rear', sec: 1.1 }] }],
       // vào trận: hai lính ra bờ sông
       battle: [{ who: 'linh-phai', steps: [{ do: 'go', to: [[560, 762]], speed: 16 }] }],
       won: [

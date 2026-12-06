@@ -28,6 +28,8 @@ export interface BattleCanvasProps {
   weaponCode?: string | null;
   /** Câu thoại / bước đang hiện (intro-0…, tactic, battle, outro-0…): nhân vật vẽ trong tranh diễn theo */
   cue?: string | null;
+  /** Nhân vật đang diễn việc mà câu thoại phải chờ (nút Tiếp đợi) */
+  onCastBusy?: (busy: boolean) => void;
   onFinish: (result: BattleOutcome) => void;
   onHudTick?: (hud: { hp: number; maxHp: number; count: number; target: number }) => void;
 }
@@ -178,9 +180,15 @@ export interface CastState {
   side: CastStep[]; sideT: number;
   /** Toán quân là cổng của đợt giặc: số tên sẽ tách ra, số tên đã tách ra */
   split: number; spent: number;
+  /** Đứng trên thuyền nào (đi theo thuyền), thứ tự vẽ (người trên thuyền vẽ sau thuyền) */
+  ride: { id: string; dx: number; dy: number } | null; z: number;
+  /** Nhãn tên trên đầu và số giây còn hiện */
+  label: string; labelT: number;
+  /** Giơ ván về phía nhân vật nào đang bắn; tên đã cắm vào ván (so với giữa tấm ván); lóe sáng khi trúng */
+  guard: string | null; arrows: { dx: number; dy: number; ang: number }[]; hit: number;
 }
-/** Mũi tên chỉ để nhìn (giặc bắn vào voi, vào thuyền trong lúc kể chuyện) */
-export interface Dart { x: number; y: number; vx: number; vy: number; life: number }
+/** Mũi tên chỉ để nhìn (giặc bắn vào voi, vào thuyền trong lúc kể chuyện); `tid` là nhân vật bị bắn (có ván thì tên cắm vào ván) */
+export interface Dart { x: number; y: number; vx: number; vy: number; life: number; tid?: string }
 export type TidePhase = 'stake' | 'lure' | 'counter';
 
 const ALLY_LOOKS: Record<number, [string, string?]> = {
@@ -203,6 +211,8 @@ const FOE_HP = 1.7;
 const FOE_DAMAGE = 0.55;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+/** Việc của nhân vật trong tranh xong ngay, không tốn thời gian */
+const INSTANT = new Set<CastStep['do']>(['turn', 'shield', 'ride', 'label']);
 const gap = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
@@ -242,8 +252,13 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     cast: (cast?.actors ?? []).map((a): CastState => ({
       spec: a, x: a.home[0] + a.cell[2] / 2, y: a.home[1] + a.cell[3], dir: a.face, alpha: a.hidden ? 0 : 1, walk: 0, moving: false,
       rear: 0, shield: 0, queue: [], t: 0, path: null, hop: null, side: [], sideT: 0, split: 0, spent: 0,
+      ride: null, z: a.home[1] + a.cell[3], label: '', labelT: 0, guard: null, arrows: [], hit: 0,
     })),
     darts: [] as Dart[], look: null as Spot | null, cues: [] as string[],
+    /** Đồng hồ của nhân vật trong tranh; những nhân vật mà câu thoại đang chờ diễn xong (và chờ tối đa tới lúc nào) */
+    castClock: 0, hold: [] as string[], holdUntil: 0,
+    /** Nhân vật của em và tướng đi cùng đã xuống thuyền (không vẽ trên bờ nữa) */
+    heroAway: false,
   };
   if (mode === 'stealth-sabotage') s.target = QUAN_CANG_SHIPS.length;
 
@@ -347,13 +362,27 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
 
   // ---------------------------------------------------------------- nhân vật trong tranh diễn theo lời thoại
   const actor = (id: string) => s.cast.find((a) => a.spec.id === id);
-  /** Đỉnh đầu / giữa mình của nhân vật (để bắn tên tới) */
-  const castHigh = (a: CastState) => a.spec.cell[3] * (sizeAt(a.y) / sizeAt(a.spec.home[1] + a.spec.cell[3]));
+  /** Cỡ của nhân vật theo chiều sâu (so với chỗ đứng gốc), chiều cao đang vẽ */
+  const castScale = (a: CastState) => sizeAt(a.y) / sizeAt(a.spec.home[1] + a.spec.cell[3]);
+  const castHigh = (a: CastState) => a.spec.cell[3] * castScale(a);
+  /** Tấm ván che tên: giữa hàng ván (chân ván), hướng về phía giặc bắn tới (ux, uy), cỡ */
+  const shieldAt = (a: CastState) => {
+    const k = castScale(a); const w = a.spec.cell[2] * k; const h = a.spec.cell[3] * k;
+    const g = a.guard ? actor(a.guard) : undefined;
+    let ux = -0.9; let uy = -0.44;
+    if (g) { const dx = g.x - a.x; const dy = (g.y - castHigh(g) * 0.5) - (a.y - h * 0.6); const d = Math.hypot(dx, dy) || 1; ux = dx / d; uy = dy / d; }
+    return { x: a.x + ux * Math.max(w * 0.5, 16 * k), y: a.y - h * 0.3 + uy * h * 0.1, ux, uy, k };
+  };
   const dart = (from: CastState, to: CastState) => {
     const x = from.x + (rnd() - 0.5) * from.spec.cell[2] * 0.5; const y = from.y - castHigh(from) * 0.6;
-    const tx = to.x + (rnd() - 0.5) * to.spec.cell[2] * 0.4; const ty = to.y - castHigh(to) * (0.35 + rnd() * 0.3);
+    let tx = to.x + (rnd() - 0.5) * to.spec.cell[2] * 0.4; let ty = to.y - castHigh(to) * (0.35 + rnd() * 0.3);
+    if (to.shield > 0) {
+      // đang giơ ván: tên bay tới giữa hàng ván
+      const sp = shieldAt(to);
+      tx = sp.x - sp.uy * (rnd() - 0.5) * 40 * sp.k; ty = sp.y - (14 + rnd() * 44) * sp.k;
+    }
     const d = Math.hypot(tx - x, ty - y) || 1; const v = 560;
-    s.darts.push({ x, y, vx: ((tx - x) / d) * v, vy: ((ty - y) / d) * v, life: d / v });
+    s.darts.push({ x, y, vx: ((tx - x) / d) * v, vy: ((ty - y) / d) * v, life: d / v, tid: to.spec.id });
   };
   const intro = [...chapter.intro.map((_, i) => `intro-${i}`), 'tactic', 'battle'];
   const outro = ['won', ...chapter.outro.map((_, i) => `outro-${i}`)];
@@ -362,7 +391,13 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
   const looks: Record<string, Spot> = { ...(cast?.look ?? {}), ...(cast?.chapters?.[chapter.id]?.look ?? {}) };
   const runCue = (name: string) => {
     s.cues.push(name);
+    // câu thoại mới: chỉ chờ những việc của chính câu này
+    if (/^(intro|outro)-/.test(name)) s.hold = [];
     if (name === 'battle' || name === 'won') s.look = null;
+    if (name === 'won' && cast?.heroBoards) {
+      s.heroAway = true;
+      for (const u of [s.hero, ...s.allies]) puff(u.x, u.y - 20, '#d9b77a', 10, 110, 4);
+    }
     const look = looks[name];
     if (look) s.look = look;
     for (const c of acts[name] ?? []) {
@@ -370,6 +405,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
         const a = actor(id);
         if (!a) return;
         if (c.now) { a.queue = []; a.t = 0; a.path = null; a.hop = null; }
+        if (c.wait) { if (!s.hold.includes(id)) s.hold.push(id); s.holdUntil = s.castClock + 12; }
         const list = c.also ? a.side : a.queue;
         const wait = (c.delay ?? 0) + i * (c.stagger ?? 0);
         if (wait > 0) list.push({ do: 'wait', sec: wait });
@@ -394,7 +430,9 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     if (st.do === 'rear') { if (before === 0) a.rear = st.sec; return t >= st.sec; }
     if (st.do === 'fade') { a.alpha = Math.max(0, a.alpha - dt / Math.max(0.05, st.sec)); return a.alpha <= 0; }
     if (st.do === 'show') { a.alpha = Math.min(1, a.alpha + dt / Math.max(0.05, st.sec)); return a.alpha >= 1; }
-    if (st.do === 'shield') { a.shield = st.sec; return true; }
+    if (st.do === 'shield') { a.shield = st.sec; a.guard = st.from ?? null; return true; }
+    if (st.do === 'ride') { a.ride = actor(st.on) ? { id: st.on, dx: st.at[0], dy: st.at[1] } : null; return true; }
+    if (st.do === 'label') { a.label = st.text; a.labelT = st.sec; return true; }
     if (st.do === 'hop') {
       if (!a.hop) a.hop = { from: [a.x, a.y], to: [a.x + st.by[0], a.y + st.by[1]] };
       const p = Math.min(1, t / Math.max(0.05, st.sec));
@@ -422,14 +460,45 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     return true;
   };
   const animateCast = (dt: number) => {
+    s.castClock += dt;
     for (const a of s.cast) {
       a.rear = Math.max(0, a.rear - dt); a.shield = Math.max(0, a.shield - dt); a.moving = false;
-      const st = a.queue[0];
-      if (st) { const before = a.t; a.t += dt; if (castStep(a, st, before, dt)) { a.queue.shift(); a.t = 0; } }
-      const sd = a.side[0];
-      if (sd) { const before = a.sideT; a.sideT += dt; if (castStep(a, sd, before, dt)) { a.side.shift(); a.sideT = 0; } }
+      a.labelT = Math.max(0, a.labelT - dt); a.hit = Math.max(0, a.hit - dt);
+      if (a.shield <= 0 && a.arrows.length) a.arrows = [];
+      // việc tức thời (quay đầu, giơ ván, lên thuyền, hiện nhãn) xong thì làm luôn việc kế trong cùng khung hình
+      for (let n = 0; n < 6; n += 1) {
+        const st = a.queue[0];
+        if (!st) break;
+        const before = a.t; a.t += dt;
+        if (!castStep(a, st, before, dt)) break;
+        a.queue.shift(); a.t = 0;
+        if (!INSTANT.has(st.do)) break;
+      }
+      for (let n = 0; n < 6; n += 1) {
+        const sd = a.side[0];
+        if (!sd) break;
+        const before = a.sideT; a.sideT += dt;
+        if (!castStep(a, sd, before, dt)) break;
+        a.side.shift(); a.sideT = 0;
+        if (!INSTANT.has(sd.do)) break;
+      }
     }
-    for (const d of s.darts) { d.x += d.vx * dt; d.y += d.vy * dt; d.life -= dt; }
+    // người đứng trên thuyền đi theo thuyền (thuyền quay đầu thì chỗ đứng lật theo)
+    for (const a of s.cast) {
+      const b = a.ride ? actor(a.ride.id) : undefined;
+      if (a.ride && b) { const m = b.dir === b.spec.face ? 1 : -1; a.x = b.x + a.ride.dx * m; a.y = b.y + a.ride.dy; a.z = b.y + 0.5; } else a.z = a.y;
+    }
+    for (const d of s.darts) {
+      d.x += d.vx * dt; d.y += d.vy * dt; d.life -= dt;
+      const t = d.life <= 0 && d.tid ? actor(d.tid) : undefined;
+      if (t && t.shield > 0) {
+        // tên cắm vào ván, mảnh gỗ văng ra
+        const sp = shieldAt(t);
+        t.arrows.push({ dx: d.x - sp.x, dy: d.y - sp.y, ang: Math.atan2(d.vy, d.vx) });
+        if (t.arrows.length > 14) t.arrows.shift();
+        t.hit = 0.18; puff(d.x, d.y, '#e7c48a', 3, 60, 2);
+      }
+    }
     if (s.darts.length) s.darts = s.darts.filter((d) => d.life > 0);
   };
   /** Toán quân là cổng thứ `gi` của trận (nếu cổng đó là một nhân vật trong tranh) */
@@ -1053,7 +1122,9 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
   };
 
   return {
-    scene, state: s, step, hud, sizeAt, groundAt, cue,
+    scene, state: s, step, hud, sizeAt, groundAt, cue, shieldAt,
+    /** Câu thoại đang chờ nhân vật diễn xong (tối đa 12 giây) */
+    busy: () => s.hold.length > 0 && s.castClock < s.holdUntil && s.hold.some((id) => { const a = actor(id); return Boolean(a && (a.queue.length || a.side.length)); }),
     /** Cho nhân vật trong tranh cử động khi trận đang dừng để kể chuyện (lúc đánh thì step() đã làm) */
     animate: (dt: number) => { animateCast(dt); stepFx(dt); },
     tap: (x: number, y: number) => { s.quiet = 0; tap(x, y); },

@@ -96,7 +96,7 @@ const HAM_TU_RIVER: Shape = [
 export const BATTLE_SCENES: Record<number, BattleScene> = {
   1: {
     art: 'binh-le-nguyen',
-    goal: 'Chặn kỵ binh giặc để vua kịp xuống thuyền',
+    goal: 'Chặn kỵ binh giặc để thuyền vua kịp rời bến',
     depth: [170, 0.62, 740, 1],
     land: [[
       400, 300, 520, 240, 640, 190, 900, 150, 1230, 178, 1250, 292, 1560, 292, 1664, 266, 1664, 330, 1500, 372, 1400, 398, 1262, 430, 1190, 470, 1120, 515,
