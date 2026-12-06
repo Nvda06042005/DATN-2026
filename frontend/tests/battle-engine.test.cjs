@@ -19,9 +19,10 @@ function load(name) {
   new Function('module', 'exports', 'require', js)(mod, mod.exports, (m) => load(m.replace('@/lib/', '')));
   return (cache[name] = mod.exports);
 }
-const { createBattle } = load('battle-engine');
+const { createBattle, buildGround, CELL, GRID_W } = load('battle-engine');
 const { TOPDOWN_CHAPTERS } = load('topdown-chapters');
-const { BATTLE_SCENES } = load('battle-scenes');
+const { BATTLE_SCENES, BATTLE_W, BATTLE_H } = load('battle-scenes');
+const { BATTLE_CAST } = load('battle-cast');
 
 const seeded = (n) => () => { n = (n * 1664525 + 1013904223) % 4294967296; return n / 4294967296; };
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -103,3 +104,116 @@ test('đứng yên không bấm gì thì không thắng được trận nào (nh
     assert.ok(!out?.won, `Trận ${ch.id} (${ch.shortTitle}) đứng yên vẫn thắng`);
   }
 });
+
+// 06/12/2026 (người dùng: "còn lại tôi muốn di chuyển và hành động cho giống thoại … quân địch ngẫu nhiên xuất hiện thì không hay lắm")
+/** Kích thước tấm ảnh webp (VP8X / VP8L / VP8) */
+function webpSize(file) {
+  const b = fs.readFileSync(file);
+  const kind = b.toString('ascii', 12, 16);
+  if (kind === 'VP8X') return [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)];
+  if (kind === 'VP8L') { const v = b.readUInt32LE(21); return [1 + (v & 0x3fff), 1 + ((v >> 14) & 0x3fff)]; }
+  return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+}
+
+test('nhân vật vẽ trong tranh: có tấm ảnh, ô ảnh nằm trong tấm, kịch bản và cổng quân địch chỉ gọi nhân vật có thật', () => {
+  for (const [art, cast] of Object.entries(BATTLE_CAST)) {
+    const file = path.join(root, 'assets', 'battle', `${art}-vat.webp`);
+    assert.ok(fs.existsSync(file), `Thiếu tấm nhân vật ${art}-vat.webp`);
+    const [w, h] = webpSize(file);
+    const ids = new Set(cast.actors.map((a) => a.id));
+    assert.equal(ids.size, cast.actors.length, `${art}: trùng mã nhân vật`);
+    for (const a of cast.actors) {
+      const [x, y, cw, ch] = a.cell;
+      assert.ok(x >= 0 && y >= 0 && x + cw <= w && y + ch <= h, `${art}/${a.id}: ô ${a.cell} ra ngoài tấm ${w}×${h}`);
+    }
+    for (const [name, cues] of Object.entries(cast.acts)) {
+      assert.match(name, /^(intro-\d+|tactic|battle|wave-\d+|won|outro-\d+)$/, `${art}: đoạn kịch bản lạ ${name}`);
+      for (const c of cues) {
+        for (const id of [c.who].flat()) assert.ok(ids.has(id), `${art}/${name}: không có nhân vật ${id}`);
+        for (const st of c.steps) if (st.do === 'shoot') assert.ok(ids.has(st.at), `${art}/${name}: bắn vào nhân vật không có ${st.at}`);
+        // việc làm song song không được kéo nhân vật đi chỗ khác (đụng việc đang đi)
+        if (c.also) for (const st of c.steps) assert.ok(!['go', 'hop', 'turn'].includes(st.do), `${art}/${name}: việc song song ${st.do}`);
+      }
+    }
+  }
+  for (const [id, sc] of Object.entries(BATTLE_SCENES)) {
+    const ids = new Set((BATTLE_CAST[sc.art]?.actors ?? []).map((a) => a.id));
+    for (const g of sc.gates ?? []) if (typeof g.from === 'string') assert.ok(ids.has(g.from), `Trận ${id}: cổng ${g.from} không phải nhân vật trong tranh`);
+    for (const w of sc.waveGates ?? []) for (const i of w) assert.ok(sc.gates?.[i], `Trận ${id}: đợt giặc gọi cổng ${i} không có`);
+  }
+});
+
+test('quân địch kéo vào từ cổng (toán quân vẽ trong tranh, cửa thành, trại giặc hoặc ngoài mép tranh), đường vào kết thúc ở chỗ đi được, không hiện ra ngẫu nhiên giữa trận', () => {
+  for (const ch of TOPDOWN_CHAPTERS) {
+    const sc = BATTLE_SCENES[ch.id];
+    if (!['combat-push', 'thanh-da'].includes(ch.gameplayMode)) continue;
+    assert.ok(sc.gates?.length, `Trận ${ch.id} (${ch.shortTitle}) chưa có cổng quân địch`);
+    const g = buildGround(sc); const want = sc.foeMove === 'water' ? 2 : 1;
+    for (const gt of sc.gates) {
+      const [x, y] = gt.lane ? gt.lane[gt.lane.length - 1] : gt.from;
+      assert.equal(g[Math.floor(y / CELL) * GRID_W + Math.floor(x / CELL)], want, `Trận ${ch.id}: đường vào ${JSON.stringify(gt.lane)} dừng ở chỗ không đi được`);
+    }
+    // chơi thật và ghi chỗ mỗi tên giặc xuất hiện lần đầu
+    const b = createBattle(ch, { buff: true, weapon: 'gay-tre', random: seeded(ch.id), onFinish: () => undefined });
+    const seen = new Set();
+    for (let t = 0; t < 70; t += 1 / 30) {
+      for (const e of b.state.foes) {
+        if (seen.has(e.id)) continue;
+        seen.add(e.id);
+        const out = e.x < 0 || e.y < 0 || e.x > BATTLE_W || e.y > BATTLE_H;
+        const band = sc.gates.map((gt) => (typeof gt.from === 'string' ? b.state.cast.find((a) => a.spec.id === gt.from) : null)).filter(Boolean)
+          .some((a) => Math.hypot(a.x - e.x, a.y - e.y) < a.spec.cell[2] * 0.5 + 30);
+        const door = sc.gates.some((gt) => typeof gt.from !== 'string' && Math.hypot(gt.from[0] - e.x, gt.from[1] - e.y) < 40);
+        assert.ok(out || band || door, `Trận ${ch.id}: giặc hiện ra giữa tranh ở ${Math.round(e.x)}, ${Math.round(e.y)}`);
+      }
+      const h = b.state.hero; const near = b.state.foes.filter((e) => e.hp > 0).sort((p, q) => gap(p, h) - gap(q, h))[0];
+      if (near && !b.state.goal) b.tap(near.x, near.y);
+      if (ch.gameplayMode === 'thanh-da') b.act();
+      b.step(1 / 30, { x: 0, y: 0 });
+    }
+    assert.ok(seen.size >= 2, `Trận ${ch.id}: chưa thấy giặc`);
+  }
+});
+
+test('Bình Lệ Nguyên: người, voi, ngựa trong tranh diễn đúng lời thoại; bỏ qua lời thoại thì diễn bù theo thứ tự', () => {
+  const ch = TOPDOWN_CHAPTERS.find((c) => c.id === 1);
+  let won = false;
+  const b = createBattle(ch, { buff: true, weapon: 'gay-tre', random: seeded(3), onFinish: (r) => { won = r.won; } });
+  const s = b.state; const who = (id) => s.cast.find((a) => a.spec.id === id);
+  const home = Object.fromEntries(s.cast.map((a) => [a.spec.id, [a.x, a.y]]));
+  b.cue('tactic');
+  assert.deepEqual(s.cues, ['intro-0', 'intro-1', 'intro-2', 'intro-3', 'tactic']);
+  for (let t = 0; t < 14; t += 1 / 30) b.animate(1 / 30);
+  // voi trúng tên quay đầu chạy khỏi tranh; người cày dắt trâu tránh đi; quân ta kéo về phía bến; kỵ binh giặc tiến lên
+  assert.ok(who('voi-a').x < 0 && who('voi-b').x < 0, 'hai con voi chưa chạy khỏi tranh');
+  assert.equal(who('voi-a').dir, -1);
+  assert.equal(who('trau').alpha, 0);
+  assert.ok(who('linh-duoi-4').x > home['linh-duoi-4'][0] + 100, 'quân ta chưa lui về bến');
+  assert.ok(who('ky-3').y > home['ky-3'][1], 'kỵ binh giặc chưa tiến');
+  assert.ok(who('voi-c').alpha > 0.9, 'voi vua phải còn trên đường ra bến');
+  // vào trận: đợt 1 tách ra từ hai toán kỵ binh bên trái, hai toán đó tan dần
+  b.cue('battle');
+  for (let t = 0; t < 4; t += 1 / 30) b.step(1 / 30, { x: 0, y: 0 });
+  assert.ok(s.cues.includes('wave-1'));
+  assert.ok(who('ky-1').alpha < 0.05 && who('ky-2').alpha < 0.05, 'toán kỵ binh chưa tách hết thành từng tên');
+  assert.ok(who('ky-3').alpha > 0.9 && who('ky-4').alpha > 0.9, 'toán sau chưa tới lượt mà đã tan');
+  // đánh cho xong (giặc đứng yên chịu đòn), thắng thì thuyền nhổ neo đi về phía hạ lưu
+  for (let t = 0; t < 120 && !s.result; t += 1 / 30) {
+    for (const e of s.foes) if (e.hp > 0 && !e.lane?.length) e.hp = 0, e.out = 0.1, s.defeated += 1, e.boss && (s.bossDown = true);
+    b.step(1 / 30, { x: 0, y: 0 });
+  }
+  assert.ok(s.result?.won, 'chưa thắng');
+  assert.ok(s.cues.includes('won'));
+  // hết trận màn hình chuyển sang lời kết: trận dừng, nhân vật trong tranh vẫn diễn (animate)
+  const boat = who('thuyen-tren').x;
+  for (let t = 0; t < 6; t += 1 / 30) { if (s.done) b.animate(1 / 30); else b.step(1 / 30, { x: 0, y: 0 }); }
+  assert.ok(who('thuyen-tren').x > boat + 60 && who('thuyen-tren').dir === 1, 'thuyền chưa rời bến');
+  assert.equal(who('voi-c').alpha, 0, 'vua phải đã xuống thuyền');
+  assert.ok(won, 'chưa báo thắng');
+  // lời kết: Lê Tần dựng ván che tên ngay trong lúc thuyền vẫn đang đi, kỵ binh tới muộn ở bờ sông bắn theo
+  b.cue('outro-0'); b.animate(0.1);
+  assert.ok(who('thuyen-tren').shield > 0 && who('thuyen-tren').queue.length > 0, 'ván che tên phải dựng trong lúc thuyền đang đi');
+  for (let t = 0; t < 8; t += 1 / 30) b.animate(1 / 30);
+  assert.ok(who('ky-muon').alpha > 0.9 && who('ky-muon').x < 1300, 'kỵ binh tới muộn chưa tới bờ sông');
+});
+

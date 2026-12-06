@@ -16,6 +16,12 @@ export type Shape = number[];
 /** Một việc phải tới tận nơi để làm (mã trùng với tasks của trận ở topdown-chapters.ts) */
 export interface SceneSpot { at: Spot; verb: string }
 
+/**
+ * Nơi quân địch kéo ra: một toán quân vẽ sẵn trong tranh (mã nhân vật ở battle-cast.ts – toán đó phi lên rồi tách ra từng tên)
+ * hoặc một điểm ngoài mép tranh; `lane` là đường đi vào trận. Có cổng thì quân địch không hiện ra ngẫu nhiên giữa trận.
+ */
+export interface FoeGate { from: string | Spot; lane?: Spot[] }
+
 export interface BattleScene {
   art: BattleArt;
   /** Việc phải làm, một câu ngắn */
@@ -32,6 +38,9 @@ export interface BattleScene {
   boss?: Spot;
   /** Quân địch đi trên đất, trên nước hay cả hai */
   foeMove: 'land' | 'water' | 'any';
+  /** Cổng quân địch, và mỗi đợt giặc kéo ra từ những cổng nào (đợt thứ nhất là phần tử đầu) */
+  gates?: FoeGate[];
+  waveGates?: number[][];
   spots?: Record<string, SceneSpot>;
   /** Nhà cửa ở phía trước: nhân vật có y nhỏ hơn base thì bị che */
   cover?: { base: number; shape: Shape }[];
@@ -94,11 +103,14 @@ export const BATTLE_SCENES: Record<number, BattleScene> = {
       1070, 556, 960, 578, 900, 598, 880, 640, 872, 700, 868, 790, 830, 792, 826, 700, 740, 690, 650, 740, 560, 744, 520, 800, 250, 800, 60, 740, 20, 660, 120, 600, 300, 400,
     ]],
     water: [],
-    wall: [[95, 400, 270, 400, 270, 560, 95, 560], [240, 480, 385, 480, 385, 655, 240, 655], [385, 400, 625, 400, 625, 655, 385, 655], [262, 652, 500, 652, 500, 790, 262, 790], [20, 560, 200, 560, 200, 665, 20, 665], [905, 400, 1060, 400, 1060, 456, 905, 456]],
+    // voi, quân lính, người cày trong tranh đã thành nhân vật cử động được (battle-cast.ts) nên không còn tường chắn ở chỗ họ đứng
     start: [690, 620],
     foes: [[620, 210], [820, 190], [1000, 190], [1180, 230], [1330, 320], [1500, 330], [1640, 300]],
     boss: [1420, 340],
     foeMove: 'land',
+    // bốn toán kỵ binh cờ đen trong tranh: đợt 1 hai toán bên trái, đợt 2 toán bên phải, đợt cuối toán cờ lớn có tướng giặc
+    gates: [{ from: 'ky-1', lane: [[580, 300]] }, { from: 'ky-2', lane: [[740, 292]] }, { from: 'ky-4', lane: [[1375, 385]] }, { from: 'ky-3', lane: [[1150, 432]] }],
+    waveGates: [[0, 1], [2], [3]],
   },
   2: {
     art: 'phu-lo',
@@ -117,6 +129,8 @@ export const BATTLE_SCENES: Record<number, BattleScene> = {
     start: [520, 760],
     foes: [[1590, 172], [1500, 214], [1650, 110]],
     foeMove: 'land',
+    // giặc theo con đường bên kia sông kéo tới (từ mép phải tranh)
+    gates: [{ from: [1740, 96], lane: [[1640, 112], [1560, 182]] }],
     spots: {
       'kho-1': { at: [330, 262], verb: 'Chuyển thóc' },
       'kho-2': { at: [500, 244], verb: 'Đưa dân đi' },
@@ -143,6 +157,9 @@ export const BATTLE_SCENES: Record<number, BattleScene> = {
     foes: [[490, 520], [540, 530], [640, 690], [610, 900], [1360, 390]],
     boss: [520, 530],
     foeMove: 'land',
+    // giặc trong trại ở bến, giặc từ các cửa thành Thăng Long và từ đường phía nam đổ ra
+    gates: [{ from: [1386, 372], lane: [[1330, 420]] }, { from: [395, 492], lane: [[395, 524]] }, { from: [570, 492], lane: [[560, 528]] }, { from: [650, 990], lane: [[640, 880]] }],
+    waveGates: [[0], [1, 2], [3], [1, 2]],
   },
   4: {
     art: 'binh-than',
@@ -177,6 +194,8 @@ export const BATTLE_SCENES: Record<number, BattleScene> = {
     start: [560, 480],
     foes: [[1430, 800], [1380, 690], [1300, 640], [150, 330]],
     foeMove: 'land',
+    // giặc lội nước lên hai đầu bãi
+    gates: [{ from: [1586, 900], lane: [[1490, 832], [1430, 792]] }, { from: [24, 296], lane: [[112, 340], [200, 334]] }],
     spots: {
       'mt-evac1': { at: [1180, 420], verb: 'Tiễn thuyền vua' },
       'mt-granary': { at: [512, 400], verb: 'Giấu thóc' },
@@ -196,6 +215,9 @@ export const BATTLE_SCENES: Record<number, BattleScene> = {
     foes: [[760, 262], [700, 262], [1560, 620], [1480, 600], [1400, 362], [1540, 366]],
     boss: [620, 250],
     foeMove: 'water',
+    // thuyền giặc theo dòng sông vào trận: từ thượng nguồn (mép trên) và từ hai nhánh sông bên phải
+    gates: [{ from: [670, -70], lane: [[640, 30], [585, 75], [570, 150], [585, 205], [627, 215]] }, { from: [1750, 376], lane: [[1660, 372], [1551, 363]] }, { from: [1750, 640], lane: [[1600, 640]] }],
+    waveGates: [[0], [2], [1], [1, 0]],
   },
   7: {
     art: 'ham-tu',
@@ -208,6 +230,8 @@ export const BATTLE_SCENES: Record<number, BattleScene> = {
     foes: [[1010, 290], [1130, 330], [1270, 362], [1420, 372], [780, 260], [690, 250]],
     boss: [1060, 320],
     foeMove: 'water',
+    gates: [{ from: [1750, 376], lane: [[1430, 372]] }, { from: [670, -70], lane: [[640, 30], [585, 75], [570, 150], [600, 210], [693, 231]] }],
+    waveGates: [[0], [1], [0], [1, 0]],
   },
   8: {
     art: 'van-kiep',
@@ -221,6 +245,9 @@ export const BATTLE_SCENES: Record<number, BattleScene> = {
     foes: [[40, 430], [200, 400], [330, 360], [440, 312], [20, 540]],
     boss: [120, 420],
     foeMove: 'land',
+    // quân giặc rút chạy theo đường lớn từ phía tây (mép trái tranh) và từ khúc đường xa
+    gates: [{ from: [-70, 470], lane: [[30, 470], [140, 440]] }, { from: [-70, 560], lane: [[30, 560], [160, 520]] }, { from: [484, 294], lane: [[440, 314], [330, 362]] }],
+    waveGates: [[2], [0, 1], [2, 0], [1, 0, 2]],
   },
   9: {
     art: 'van-don',
@@ -233,6 +260,9 @@ export const BATTLE_SCENES: Record<number, BattleScene> = {
     foes: [[860, 130], [790, 90], [60, 700], [60, 440], [620, 900]],
     boss: [700, 190],
     foeMove: 'water',
+    // đoàn thuyền giặc từ ngoài biển vào (mép trái, mép dưới tranh)
+    gates: [{ from: [-100, 450], lane: [[70, 450]] }, { from: [-100, 690], lane: [[70, 690]] }, { from: [620, 1020], lane: [[620, 880]] }],
+    waveGates: [[0], [1, 2], [0, 1, 2]],
   },
   10: {
     art: 'quan-cang',

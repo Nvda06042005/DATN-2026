@@ -29,6 +29,11 @@ export const BATTLE_EXTRA: Partial<Record<BattleArt, ImageSourcePropType>> = {
   'quan-cang': require('@/assets/battle/thuyen-dem.webp') as ImageSourcePropType,
 };
 
+/** Người, voi, ngựa, thuyền vẽ sẵn trong tranh đã tách ra để cử động (vị trí và kịch bản ở lib/battle-cast.ts); tranh nền đã xóa họ đi */
+export const BATTLE_CAST_ART: Partial<Record<BattleArt, ImageSourcePropType>> = {
+  'binh-le-nguyen': require('@/assets/battle/binh-le-nguyen-vat.webp') as ImageSourcePropType,
+};
+
 export interface SpriteSpec {
   /** Ô trên tấm ghép: x, y, rộng, cao */
   at: [number, number, number, number];

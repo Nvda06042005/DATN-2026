@@ -332,7 +332,8 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   return (
     <View testID="topdown-game-screen"
       style={Platform.OS === 'web' ? ({ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 90, backgroundColor: '#1d2a1c' } as object) : { flex: 1, backgroundColor: '#1d2a1c' }}>
-      <TopDownCanvas key={`${chapter.id}-${runKey}`} chapter={chapter} tacticBuff={tacticBuff} paused={phase !== 'battle' || open !== null} weaponCode={weaponCode} onFinish={onFinish} onHudTick={setHud} />
+      <TopDownCanvas key={`${chapter.id}-${runKey}`} chapter={chapter} tacticBuff={tacticBuff} paused={phase !== 'battle' || open !== null} weaponCode={weaponCode}
+        cue={phase === 'intro' || phase === 'outro' ? `${phase}-${line}` : phase === 'tactic' || phase === 'battle' ? phase : null} onFinish={onFinish} onHudTick={setHud} />
 
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 10, right: 10, top: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <BarBtn icon={ChevronLeft} label="Về chặng" onPress={onExit} testID="topdown-exit" />

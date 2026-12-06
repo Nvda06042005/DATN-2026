@@ -2,6 +2,7 @@
  * Luật chơi của bước "Vào trận đánh": chỉ tính toán, không vẽ, nên kiểm thử chơi thử được cả 12 trận.
  * Năm kiểu trận: đánh giặc, dọn kho – phá cầu, đi bàn kế, lặn đục thuyền và trận Bạch Đằng ba bước.
  */
+import { BATTLE_CAST, type CastActor, type CastStep } from '@/lib/battle-cast';
 import {
   BACH_DANG_CREEKS, BACH_DANG_SHOAL, BACH_DANG_STAKES, BATTLE_H, BATTLE_SCENES, BATTLE_W, NOI_BANG_ROAD, PHU_LO_SPANS, QUAN_CANG_PATROLS, QUAN_CANG_SHIPS,
   type BattleScene, type Shape, type Spot,
@@ -25,6 +26,8 @@ export interface BattleCanvasProps {
   tacticBuff: boolean;
   paused: boolean;
   weaponCode?: string | null;
+  /** Câu thoại / bước đang hiện (intro-0…, tactic, battle, outro-0…): nhân vật vẽ trong tranh diễn theo */
+  cue?: string | null;
   onFinish: (result: BattleOutcome) => void;
   onHudTick?: (hud: { hp: number; maxHp: number; count: number; target: number }) => void;
 }
@@ -156,6 +159,8 @@ export interface Foe {
   lamp: number; leg: number; lured: boolean;
   /** Đi theo tuyến có sẵn: thuyền tuần, đoàn kỵ binh rút chạy */
   route?: Spot[];
+  /** Đường từ chỗ kéo ra (toán quân trong tranh, mép tranh) vào trận, đi hết mới đánh */
+  lane?: Spot[];
 }
 export interface Ally { x: number; y: number; dir: 1 | -1; walk: number; atk: number; look: string }
 export interface Shot { x: number; y: number; vx: number; vy: number; mine: boolean; damage: number; color: string; r: number; life: number; fire?: boolean; raft?: boolean }
@@ -163,6 +168,19 @@ export interface Puff { x: number; y: number; vx: number; vy: number; life: numb
 export interface Note { x: number; y: number; text: string; color: string; life: number; max: number; big?: boolean }
 export interface Arc { x: number; y: number; angle: number; r: number; color: string; life: number; max: number; wide?: boolean }
 export interface Task { id: string; x: number; y: number; verb: string; doneText: string; done: boolean }
+/** Một nhân vật vẽ sẵn trong tranh đang cử động (x, y là chỗ đặt chân) */
+export interface CastState {
+  spec: CastActor; x: number; y: number; dir: 1 | -1; alpha: number; walk: number; moving: boolean;
+  /** Đang chồm lên (giây còn lại), đang giơ ván che tên */
+  rear: number; shield: number;
+  queue: CastStep[]; t: number; path: Spot[] | null; hop: { from: Spot; to: Spot } | null;
+  /** Việc làm cùng lúc với việc đang làm (giơ ván che tên trong lúc thuyền đang đi, bắn tên trong lúc phi ngựa) */
+  side: CastStep[]; sideT: number;
+  /** Toán quân là cổng của đợt giặc: số tên sẽ tách ra, số tên đã tách ra */
+  split: number; spent: number;
+}
+/** Mũi tên chỉ để nhìn (giặc bắn vào voi, vào thuyền trong lúc kể chuyện) */
+export interface Dart { x: number; y: number; vx: number; vy: number; life: number }
 export type TidePhase = 'stake' | 'lure' | 'counter';
 
 const ALLY_LOOKS: Record<number, [string, string?]> = {
@@ -196,6 +214,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
   const skillMax = Math.max(4, chapter.skill.cooldown - (opt.buff ? 1 : 0));
   const fights = mode === 'combat-push' || mode === 'thanh-da';
   let weapon = weaponOf(opt.weapon);
+  const cast = BATTLE_CAST[scene.art];
 
   const s = {
     time: 0, shake: 0, done: false,
@@ -215,10 +234,16 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     tide: 0.1, tidePhase: 'stake' as TidePhase, lureTime: 0, escaped: 0, blocked: [] as string[],
     defeated: 0, target: chapter.objectiveTarget, bossDown: false, nextId: 1,
     /** Giặc tới theo từng đợt; tướng giặc đi cùng đợt cuối */
-    wave: 0, waves: [] as number[], coming: 0, spawn: 0.4,
+    wave: 0, waves: [] as number[], coming: 0, spawn: 0.4, nextGate: -1,
     score: opt.buff ? 250 : 0, mistakes: [] as string[],
     tip: '', tipTime: 0, warn: '', warnTime: 0,
     ending: 0, result: null as BattleOutcome | null,
+    /** Nhân vật vẽ trong tranh, mũi tên của họ, chỗ máy quay nhìn khi đang kể chuyện, các đoạn kịch bản đã diễn */
+    cast: (cast?.actors ?? []).map((a): CastState => ({
+      spec: a, x: a.home[0] + a.cell[2] / 2, y: a.home[1] + a.cell[3], dir: a.face, alpha: a.hidden ? 0 : 1, walk: 0, moving: false,
+      rear: 0, shield: 0, queue: [], t: 0, path: null, hop: null, side: [], sideT: 0, split: 0, spent: 0,
+    })),
+    darts: [] as Dart[], look: null as Spot | null, cues: [] as string[],
   };
   if (mode === 'stealth-sabotage') s.target = QUAN_CANG_SHIPS.length;
 
@@ -316,8 +341,99 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
       elapsedSec: Math.round(s.time), ...(s.mistakes.length ? { mistakes: [...s.mistakes] } : {}), ...patch,
     };
     s.ending = wait; s.goal = null; s.work = null;
+    if (won) cue('won');
   };
   const starsByHp = () => { const hp = (s.hero.hp / maxHp) * 100; return hp >= 65 && opt.buff ? 3 : hp >= 40 ? 2 : 1; };
+
+  // ---------------------------------------------------------------- nhân vật trong tranh diễn theo lời thoại
+  const actor = (id: string) => s.cast.find((a) => a.spec.id === id);
+  /** Đỉnh đầu / giữa mình của nhân vật (để bắn tên tới) */
+  const castHigh = (a: CastState) => a.spec.cell[3] * (sizeAt(a.y) / sizeAt(a.spec.home[1] + a.spec.cell[3]));
+  const dart = (from: CastState, to: CastState) => {
+    const x = from.x + (rnd() - 0.5) * from.spec.cell[2] * 0.5; const y = from.y - castHigh(from) * 0.6;
+    const tx = to.x + (rnd() - 0.5) * to.spec.cell[2] * 0.4; const ty = to.y - castHigh(to) * (0.35 + rnd() * 0.3);
+    const d = Math.hypot(tx - x, ty - y) || 1; const v = 560;
+    s.darts.push({ x, y, vx: ((tx - x) / d) * v, vy: ((ty - y) / d) * v, life: d / v });
+  };
+  const intro = [...chapter.intro.map((_, i) => `intro-${i}`), 'tactic', 'battle'];
+  const outro = ['won', ...chapter.outro.map((_, i) => `outro-${i}`)];
+  const runCue = (name: string) => {
+    s.cues.push(name);
+    if (name === 'battle' || name === 'won') s.look = null;
+    const look = cast?.look?.[name];
+    if (look) s.look = look;
+    for (const c of cast?.acts[name] ?? []) {
+      (Array.isArray(c.who) ? c.who : [c.who]).forEach((id, i) => {
+        const a = actor(id);
+        if (!a) return;
+        if (c.now) { a.queue = []; a.t = 0; a.path = null; a.hop = null; }
+        const list = c.also ? a.side : a.queue;
+        const wait = (c.delay ?? 0) + i * (c.stagger ?? 0);
+        if (wait > 0) list.push({ do: 'wait', sec: wait });
+        list.push(...c.steps);
+      });
+    }
+  };
+  /** Diễn một đoạn kịch bản; đoạn trước chưa diễn (em bấm Bỏ qua lời thoại) thì diễn bù trước, theo thứ tự */
+  const cue = (name: string) => {
+    if (s.cues.includes(name)) return;
+    for (const list of [intro, outro]) {
+      const i = list.indexOf(name);
+      if (i > 0) for (const prev of list.slice(0, i)) if (!s.cues.includes(prev)) runCue(prev);
+    }
+    runCue(name);
+  };
+  /** Làm một việc của nhân vật thêm dt giây (đã làm được `before` giây); xong thì trả về true */
+  const castStep = (a: CastState, st: CastStep, before: number, dt: number): boolean => {
+    const t = before + dt;
+    if (st.do === 'wait') return t >= st.sec;
+    if (st.do === 'turn') { a.dir = st.face; return true; }
+    if (st.do === 'rear') { if (before === 0) a.rear = st.sec; return t >= st.sec; }
+    if (st.do === 'fade') { a.alpha = Math.max(0, a.alpha - dt / Math.max(0.05, st.sec)); return a.alpha <= 0; }
+    if (st.do === 'show') { a.alpha = Math.min(1, a.alpha + dt / Math.max(0.05, st.sec)); return a.alpha >= 1; }
+    if (st.do === 'shield') { a.shield = st.sec; return true; }
+    if (st.do === 'hop') {
+      if (!a.hop) a.hop = { from: [a.x, a.y], to: [a.x + st.by[0], a.y + st.by[1]] };
+      const p = Math.min(1, t / Math.max(0.05, st.sec));
+      a.x = a.hop.from[0] + (a.hop.to[0] - a.hop.from[0]) * p; a.y = a.hop.from[1] + (a.hop.to[1] - a.hop.from[1]) * p;
+      if (p >= 1) a.hop = null;
+      return p >= 1;
+    }
+    if (st.do === 'shoot') {
+      const to = actor(st.at);
+      const from = Math.floor((before / st.sec) * st.n); const upto = Math.min(st.n, Math.floor((t / st.sec) * st.n));
+      if (to) for (let k = from; k < upto; k += 1) dart(a, to);
+      return t >= st.sec;
+    }
+    if (!a.path) a.path = st.to ? st.to.map((p): Spot => [p[0], p[1]]) : [[a.x + (st.by?.[0] ?? 0), a.y + (st.by?.[1] ?? 0)] as Spot];
+    const p = a.path[0];
+    if (p) {
+      const dx = p[0] - a.x; const dy = p[1] - a.y; const d = Math.hypot(dx, dy); const v = st.speed * dt;
+      // quay đầu khi đi ngang là chính; toán kỵ binh xông xuống dốc thì giữ hướng cũ
+      if (Math.abs(dx) > Math.abs(dy) * 0.5 && Math.abs(dx) > 2) a.dir = dx > 0 ? 1 : -1;
+      if (d <= v) { a.x = p[0]; a.y = p[1]; a.path.shift(); } else { a.x += (dx / d) * v; a.y += (dy / d) * v; }
+      a.moving = true; a.walk += dt;
+    }
+    if (a.path.length) return false;
+    a.path = null;
+    return true;
+  };
+  const animateCast = (dt: number) => {
+    for (const a of s.cast) {
+      a.rear = Math.max(0, a.rear - dt); a.shield = Math.max(0, a.shield - dt); a.moving = false;
+      const st = a.queue[0];
+      if (st) { const before = a.t; a.t += dt; if (castStep(a, st, before, dt)) { a.queue.shift(); a.t = 0; } }
+      const sd = a.side[0];
+      if (sd) { const before = a.sideT; a.sideT += dt; if (castStep(a, sd, before, dt)) { a.side.shift(); a.sideT = 0; } }
+    }
+    for (const d of s.darts) { d.x += d.vx * dt; d.y += d.vy * dt; d.life -= dt; }
+    if (s.darts.length) s.darts = s.darts.filter((d) => d.life > 0);
+  };
+  /** Toán quân là cổng thứ `gi` của trận (nếu cổng đó là một nhân vật trong tranh) */
+  const gateActor = (gi: number) => {
+    const from = scene.gates?.[gi]?.from;
+    return typeof from === 'string' ? actor(from) : undefined;
+  };
 
   // ---------------------------------------------------------------- quân địch
   const lookOf = (kind: EnemyArchetype['kind'], boss: boolean): FoeLook => {
@@ -328,12 +444,23 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
   };
   const RADIUS: Record<FoeLook, number> = { rider: 24, lancer: 24, rider2: 24, boss: 30, foe: 20, foeboat: 46, junk: 56, grain: 58, moored: 64 };
 
-  const addFoe = (o: { boss?: boolean; at?: Spot; kind?: EnemyArchetype['kind']; name?: string; hp?: number; speed?: number; look?: FoeLook } = {}) => {
+  const addFoe = (o: { boss?: boolean; at?: Spot; gate?: number; kind?: EnemyArchetype['kind']; name?: string; hp?: number; speed?: number; look?: FoeLook } = {}) => {
     const arch = chapter.enemyTypes[Math.floor(rnd() * chapter.enemyTypes.length)];
     const boss = Boolean(o.boss);
     const kind = o.kind ?? (boss ? 'boss' : arch.kind);
     const look = o.look ?? lookOf(kind, boss);
-    let at = o.at ?? (boss ? scene.boss : undefined);
+    let at = o.at ?? (boss && o.gate === undefined ? scene.boss : undefined);
+    // kéo ra từ một cổng: từ chính toán quân vẽ trong tranh (toán đó mờ dần khi từng tên tách ra) hoặc từ mép tranh
+    const gate = o.gate === undefined ? undefined : scene.gates?.[o.gate];
+    if (gate && !at) {
+      const band = gateActor(o.gate as number);
+      if (band && band.alpha > 0.02) {
+        at = [band.x + (rnd() - 0.5) * band.spec.cell[2] * 0.5, band.y - 4];
+        band.spent += 1; band.alpha = Math.max(0, 1 - band.spent / Math.max(1, band.split));
+      } else if (typeof gate.from !== 'string') at = gate.from;
+      else at = gate.lane?.[0];
+      if (at) puff(at[0], at[1] - 8, '#d9b77a', 10, 120, 4);
+    }
     if (!at) {
       const far = scene.foes.filter(([x, y]) => Math.hypot(x - s.hero.x, y - s.hero.y) > 300);
       const list = far.length ? far : scene.foes;
@@ -346,6 +473,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
       speed: o.speed ?? (boss ? 96 : arch.speed), damage: Math.round(FOE_DAMAGE * (boss ? 16 : arch.damage)), ranged: boss || Boolean(arch.ranged), r: RADIUS[look] * (boss ? 1.15 : 1),
       dir: at[0] > s.hero.x ? -1 : 1, walk: rnd() * 6, atk: 1.2, flash: 0, stun: 0, burn: 0, stuck: 0, out: 0, lamp: rnd() * 6.28, leg: 0, lured: false,
     };
+    if (gate?.lane) foe.lane = gate.lane.map((p): Spot => [p[0], p[1]]);
     if (kind === 'supply-ship') {
       let bd = Infinity;
       GRAIN_ROUTE.forEach((p, i) => { const d = Math.hypot(p[0] - foe.x, p[1] - foe.y); if (d < bd) { bd = d; foe.leg = i; } });
@@ -394,7 +522,9 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     const n = s.target >= 12 ? 4 : 3;
     s.waves = Array.from({ length: n }, (_, i) => Math.floor((s.target + i) / n));
   }
-  else if (mode === 'thanh-da') for (let i = 0; i < Math.min(2, scene.foes.length); i += 1) addFoe({ at: scene.foes[i] });
+  else if (mode === 'thanh-da') {
+    for (let i = 0; i < Math.min(2, scene.foes.length); i += 1) addFoe(scene.gates?.length ? { gate: (s.nextGate += 1) % scene.gates.length } : { at: scene.foes[i] });
+  }
   else if (mode === 'stealth-sabotage') {
     QUAN_CANG_SHIPS.forEach((p, i) => addFoe({ at: p.at, kind: 'ship', look: 'moored', hp: 90, speed: 0, name: `Chiến thuyền ${i + 1}` }));
     s.foes.forEach((f, i) => { f.x = QUAN_CANG_SHIPS[i].at[0]; f.y = QUAN_CANG_SHIPS[i].at[1]; f.lamp = i * 1.7; });
@@ -451,7 +581,11 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     if (mode !== 'bach-dang-master' || s.tidePhase !== 'stake') return;
     s.tidePhase = 'lure'; s.lureTime = 0;
     tip('Nước lên che kín cọc. Chèo lại gần thuyền giặc để nhử chúng vào bãi cọc', 6);
-    scene.foes.forEach((p, i) => addFoe({ at: p, boss: i === 0, kind: i === 0 ? 'boss' : 'ship', hp: i === 0 ? 360 : 190, speed: 78, look: 'junk', name: i === 0 ? chapter.bossName : undefined }));
+    // thuyền giặc từ thượng nguồn (mép trên tranh) xuôi xuống, không hiện ra giữa sông
+    scene.foes.forEach((p, i) => {
+      const e = addFoe({ at: [p[0], -90 - i * 60], boss: i === 0, kind: i === 0 ? 'boss' : 'ship', hp: i === 0 ? 360 : 190, speed: 78, look: 'junk', name: i === 0 ? chapter.bossName : undefined });
+      e.x = p[0]; e.y = -90 - i * 60; e.lane = [[p[0], p[1]]];
+    });
   };
 
   const skill = () => {
@@ -581,9 +715,11 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
         finish(true, { stars: starsByHp(), score: s.score + 350, defeated: s.tasks.length }, chapter.id === 11 ? 9 : 1.6);
         if (chapter.id === 11) {
           tip('Kỵ binh giặc rút qua đây và rơi vào bẫy!', 9);
-          for (let i = 0; i < 6; i += 1) Object.assign(addFoe({ at: NOI_BANG_ROAD[0], kind: 'cavalry', speed: 250 }), { route: NOI_BANG_ROAD, leg: 0, atk: i * 0.45, x: NOI_BANG_ROAD[0][0], y: NOI_BANG_ROAD[0][1] });
+          // kỵ binh giặc phi vào từ mép trên tranh theo đường rút, lần lượt từng tên
+          const road: Spot[] = [[NOI_BANG_ROAD[0][0], -60], ...NOI_BANG_ROAD];
+          for (let i = 0; i < 6; i += 1) Object.assign(addFoe({ at: road[0], kind: 'cavalry', speed: 250 }), { route: road, leg: 0, atk: i * 0.45, x: road[0][0], y: road[0][1] });
         }
-      } else if (mode === 'thanh-da' && alive().length < 3) addFoe();
+      } else if (mode === 'thanh-da' && alive().length < 3) addFoe(scene.gates?.length ? { gate: (s.nextGate += 1) % scene.gates.length } : {});
       return;
     }
     if (w.kind === 'bore') {
@@ -678,6 +814,18 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
         if (e.hp <= 0) continue;
       }
       const k = sizeAt(e.y); const d = gap(e, h);
+      // đang trên đường vào trận (từ toán quân trong tranh, từ mép tranh)
+      if (e.lane?.length) {
+        const p = e.lane[0]; const q = Math.hypot(p[0] - e.x, p[1] - e.y);
+        if (q < 16) e.lane.shift();
+        else {
+          const v = e.speed * (0.45 + 0.55 * k) * 1.1;
+          e.x += ((p[0] - e.x) / q) * v * dt; e.y += ((p[1] - e.y) / q) * v * dt; e.walk += dt;
+          if (Math.abs(p[0] - e.x) > 6) e.dir = p[0] > e.x ? 1 : -1;
+          if (!opt.calm && rnd() < dt * 4) puff(e.x - e.dir * 20, e.y - 2, e.move === 'water' || groundAt(e.x, e.y) === 2 ? '#e0f2fe' : '#d9b77a', 1, 22, 4);
+        }
+        continue;
+      }
 
       if (mode === 'stealth-sabotage') {
         if (e.route) {
@@ -817,7 +965,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     const h = s.hero;
     s.tipTime = Math.max(0, s.tipTime - dt); s.warnTime = Math.max(0, s.warnTime - dt);
     if (s.result) {
-      stepFx(dt); stepMarch(dt); for (const e of s.foes) if (e.hp <= 0) e.out -= dt;
+      stepFx(dt); stepMarch(dt); animateCast(dt); for (const e of s.foes) if (e.hp <= 0) e.out -= dt;
       s.foes = s.foes.filter((e) => e.hp > 0 || e.out > 0);
       s.ending -= dt;
       if (s.ending <= 0) { s.done = true; opt.onFinish(s.result); }
@@ -852,14 +1000,23 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     stepAllies(dt);
     if (mode === 'combat-push') {
       s.spawn -= dt;
+      const ways = scene.waveGates?.length ? scene.waveGates[Math.min(s.wave, scene.waveGates.length) - 1] : undefined;
       if (s.coming > 0) {
-        if (s.spawn <= 0) { s.coming -= 1; s.spawn = 0.9; addFoe({ boss: s.coming === 0 && s.wave === s.waves.length }); }
+        if (s.spawn <= 0) {
+          const k = s.waves[s.wave - 1] - s.coming;
+          s.coming -= 1; s.spawn = 0.9;
+          addFoe({ boss: s.coming === 0 && s.wave === s.waves.length, gate: ways ? ways[k % ways.length] : undefined });
+        }
       } else if (s.wave < s.waves.length && !alive().length) {
         s.coming = s.waves[s.wave]; s.wave += 1; s.spawn = s.wave === 1 ? 0.2 : 1.4;
+        // toán quân nào trong tranh sẽ tách ra bao nhiêu tên ở đợt này; rồi cả toán phi lên
+        const now = scene.waveGates?.length ? scene.waveGates[Math.min(s.wave, scene.waveGates.length) - 1] : [];
+        now.forEach((gi, j) => { const a = gateActor(gi); if (a) { a.split = Math.floor(s.coming / now.length) + (j < s.coming % now.length ? 1 : 0); a.spent = 0; } });
+        cue(`wave-${s.wave}`);
         if (s.wave > 1) { h.hp = Math.min(maxHp, h.hp + 18); tip(s.wave === s.waves.length ? 'Đợt cuối, có tướng giặc!' : `Đợt ${s.wave} đang tới`, 2.6); }
       }
     }
-    stepFoes(dt); stepShots(dt); stepFx(dt);
+    stepFoes(dt); stepShots(dt); stepFx(dt); animateCast(dt);
 
     if (h.hp <= 0) finish(false, { failReason: 'Em đã hết máu. Hãy né tên và dùng kỹ năng khi bị vây nhé!' }, 0.8);
     else if (mode === 'bach-dang-master' && s.escaped >= 2) finish(false, { failReason: 'Hai thuyền giặc đã chạy thoát. Lần sau hãy nhử chúng vào giữa bãi cọc nhé!' }, 0.8);
@@ -892,7 +1049,9 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
   };
 
   return {
-    scene, state: s, step, hud, sizeAt, groundAt,
+    scene, state: s, step, hud, sizeAt, groundAt, cue,
+    /** Cho nhân vật trong tranh cử động khi trận đang dừng để kể chuyện (lúc đánh thì step() đã làm) */
+    animate: (dt: number) => { animateCast(dt); stepFx(dt); },
     tap: (x: number, y: number) => { s.quiet = 0; tap(x, y); },
     act: () => { s.quiet = 0; act(); },
     strike: () => { s.quiet = 0; strike(); },

@@ -1764,3 +1764,10 @@ Người dùng: "tiếp tục", sau khi được đề xuất làm phiếu tươ
 - Migration 100: sửa chữ 40 câu trước khi giáo viên xem. Trước đó đáp án đúng dài nhất ở 21/33 câu trắc nghiệm và 12/14 câu kế sách; nay là 6/33 và 2/14.
 - Câu thứ sáu của hầu hết các lượt không còn là "Dữ kiện … nằm trong thẻ Binh thư nào?" mà là câu điền chỗ trống của thẻ, đã có trong phiếu bước 2.
 - Chưa làm, cần người dùng quyết: đồng hồ 10 giây chạy ngay khi câu hiện ra, trong khi câu kế sách dài trung bình 62 chữ, học sinh khó đọc kịp.
+
+## Nhân vật trong tranh trận đánh cử động theo lời thoại (06/12/2026)
+
+Người dùng gửi ảnh trận Bình Lệ Nguyên: "hiện tại chỉ có mới 2 nhân vật đi được à còn lại tôi muốn di chuyển và hành động cho giống thoại … tự nhiên có quân địch ngẫu nhiên xuất hiện thì không hay lắm".
+
+- Đợt 1: trận Bình Lệ Nguyên có 20 nhân vật cử động (3 voi, 8 lính, 5 toán kỵ binh, người cày và trâu, 4 thuyền) theo từng câu thoại, từng đợt giặc và lời kết; cả 12 trận quân địch kéo vào từ cổng cố định (toán quân trong tranh, cửa thành, trại, mép tranh), không hiện ra ngẫu nhiên.
+- Còn lại: tách nhân vật và viết kịch bản cho 10 bức tranh của các trận khác theo cùng cách (`lib/battle-cast.ts`). Mô tả: `docs/HANH_TRINH_DONG_A.md` mục 16.

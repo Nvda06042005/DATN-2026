@@ -5,9 +5,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, type ImageSourcePropType, Pressable, View, useWindowDimensions } from 'react-native';
 import { Anchor, Flame, Footprints, Hammer, Lightbulb, Sparkles, Swords, TriangleAlert, Waves } from 'lucide-react-native';
-import { BATTLE_ART, BATTLE_EXTRA, BATTLE_SPRITES, BATTLE_STAKES, SPRITES } from '@/components/portal/BattleMedia';
+import { BATTLE_ART, BATTLE_CAST_ART, BATTLE_EXTRA, BATTLE_SPRITES, BATTLE_STAKES, SPRITES } from '@/components/portal/BattleMedia';
 import { Btn, Txt } from '@/components/ui';
-import { type Battle, type BattleCanvasProps, createBattle, type Foe } from '@/lib/battle-engine';
+import { type Battle, type BattleCanvasProps, type CastState, createBattle, type Foe } from '@/lib/battle-engine';
 import {
   BACH_DANG_CREEKS, BACH_DANG_PATCH, BACH_DANG_STAKES, BATTLE_H, BATTLE_SCENES, BATTLE_W, PHU_LO_SPANS, QUAN_CANG_PATCH, QUAN_CANG_SHIPS, type Shape,
 } from '@/lib/battle-scenes';
@@ -48,7 +48,7 @@ const loadImage = (src: ImageSourcePropType) => new Promise<HTMLImageElement>((o
 });
 
 type Sheet = HTMLCanvasElement | HTMLImageElement;
-interface Art { bg: HTMLImageElement; sprites: Sheet; extra: HTMLImageElement | null; stakes: HTMLImageElement | null }
+interface Art { bg: HTMLImageElement; sprites: Sheet; extra: HTMLImageElement | null; stakes: HTMLImageElement | null; cast: HTMLImageElement | null }
 
 /** Nhân vật trong cảnh đêm, cảnh chiều ngả theo màu trời của tranh */
 function tint(img: HTMLImageElement, tone?: 'dem' | 'chieu'): Sheet {
@@ -199,6 +199,61 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
         fill.addColorStop(0, e.boss ? '#ff6b57' : '#f6a35c'); fill.addColorStop(1, e.boss ? '#b3121b' : '#c2410c');
         g.fillStyle = fill; g.fill();
       }
+    }
+  };
+
+  /** Người, voi, ngựa, thuyền vẽ sẵn trong tranh (đã tách lớp riêng): đi thì nhún bước, thuyền dập dềnh, voi trúng tên thì chồm lên */
+  const drawActor = (a: CastState) => {
+    const img = art.cast;
+    if (!img) return;
+    const sp = a.spec; const [cx, cy, cw, ch] = sp.cell;
+    // đi lại gần thì to ra, đi ra xa thì nhỏ lại, theo chiều sâu của tranh
+    const k = battle.sizeAt(a.y) / battle.sizeAt(sp.home[1] + ch);
+    const w = cw * k; const h = ch * k; const boat = sp.gait === 'thuyen';
+    const pace = sp.gait === 'ngua' ? 11 : sp.gait === 'nguoi' ? 9 : sp.gait === 'voi' ? 4.2 : 3.4;
+    const bob = a.moving && !calm ? Math.sin(a.walk * pace) : 0;
+    let rot = 0; let lift = 0; let jx = 0;
+    if (boat) { if (!calm) { rot = Math.sin(t * 1.3 + cx * 0.013) * 0.016; lift = Math.sin(t * 1.1 + cy * 0.02) * 1.2; } }
+    else { rot = bob * (sp.gait === 'voi' ? 0.016 : 0.03); lift = Math.abs(bob) * (sp.gait === 'ngua' ? 4 : sp.gait === 'nguoi' ? 2.6 : 2) * k; }
+    if (a.hop) lift += Math.sin(Math.min(1, a.t / 0.45) * Math.PI) * 16 * k;
+    let lean = 0;
+    if (a.rear > 0 && !calm) { lean = 0.1 + 0.05 * Math.sin(a.rear * 10); jx = Math.sin(t * 38) * 1.6; }
+    g.save(); g.globalAlpha = a.alpha;
+    // tranh nền đã xóa bóng vẽ sẵn, nên vẽ lại bóng mờ: dưới chân người / thú, bóng nước dưới thuyền
+    if (boat) softShadow(a.x, a.y - 4 * k, w * 0.48, h * 0.13, '16, 48, 52', 0.26);
+    else softShadow(a.x, a.y - 2, w * (sp.gait === 'nguoi' ? 0.4 : 0.44), Math.max(4, w * (sp.gait === 'nguoi' ? 0.11 : 0.08)), '40, 26, 10', 0.34);
+    g.translate(a.x + jx, a.y - lift);
+    if (a.dir !== sp.face) g.scale(-1, 1);
+    if (rot) g.rotate(rot);
+    if (lean) {
+      // chồm lên: nhấc phía trước, xoay quanh chân sau
+      const back = -sp.face * w * 0.28;
+      g.translate(back, 0); g.rotate(-lean * sp.face); g.translate(-back, 0);
+    }
+    g.drawImage(img, cx, cy, cw, ch, -w / 2, -h, w, h);
+    g.restore();
+    if (a.shield > 0) {
+      // ván thuyền dựng dọc mạn thuyền che tên
+      const up = Math.min(1, a.shield / 0.6);
+      for (const q of [-0.2, 0, 0.2]) plank(a.x + q * w, a.y - h * 0.42, k * 0.95, up, 0);
+    }
+  };
+  /** Bóng mềm hình bầu dục: đậm ở giữa, tan dần ra mép */
+  const softShadow = (x: number, y: number, rx: number, ry: number, rgb: string, a: number) => {
+    g.save(); g.translate(x, y); g.scale(1, ry / Math.max(1, rx));
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+    gr.addColorStop(0, `rgba(${rgb}, ${a})`); gr.addColorStop(0.55, `rgba(${rgb}, ${a * 0.7})`); gr.addColorStop(1, `rgba(${rgb}, 0)`);
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill();
+    g.restore();
+  };
+  /** Mũi tên chỉ để nhìn của các nhân vật trong tranh */
+  const drawDarts = () => {
+    for (const d of s.darts) {
+      g.save(); g.translate(d.x, d.y); g.rotate(Math.atan2(d.vy, d.vx));
+      g.beginPath(); g.moveTo(-18, 0); g.lineTo(8, 0);
+      g.strokeStyle = INK; g.lineWidth = 4.4; g.stroke(); g.strokeStyle = '#c9b8a0'; g.lineWidth = 2; g.stroke();
+      path([6, -4.5, 15, 0, 6, 4.5]); fillStroke('#d8dde2', 1.4);
+      g.restore();
     }
   };
 
@@ -485,10 +540,12 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     const want = wide ? cover : Math.max(cover * 1.06, Math.min(1.35, view.h / 620, view.w / 540));
     const snap = view.z === 0;
     view.z = snap ? want : view.z + (want - view.z) * Math.min(1, dt * 2.2);
-    const f = (s.result ? s.foes.find((e) => e.route && e.hp > 0 && e.leg > 0) : undefined) ?? s.hero;
-    const vw = view.w / view.z; const vh = view.h / view.z; const soft = snap ? 1 : Math.min(1, dt * 4.5);
+    // đang kể chuyện: máy quay nhìn vào chỗ câu thoại nói tới, đặt cao hơn giữa màn hình vì khung lời thoại che phía dưới
+    const look = s.look ? { x: s.look[0], y: s.look[1] } : null;
+    const f = look ?? (s.result ? s.foes.find((e) => e.route && e.hp > 0 && e.leg > 0) : undefined) ?? s.hero;
+    const vw = view.w / view.z; const vh = view.h / view.z; const soft = snap ? 1 : Math.min(1, dt * (look ? 1.8 : 4.5));
     view.x = Math.max(0, Math.min(BATTLE_W - vw, view.x + (f.x - vw / 2 - view.x) * soft));
-    view.y = Math.max(0, Math.min(BATTLE_H - vh, view.y + (f.y - 40 - vh / 2 - view.y) * soft));
+    view.y = Math.max(0, Math.min(BATTLE_H - vh, view.y + ((look ? f.y - vh * 0.4 : f.y - 40 - vh / 2) - view.y) * soft));
   };
 
   const draw = (dt: number) => {
@@ -516,6 +573,7 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     for (const k of s.tasks) if (!k.done) taskMark(k.x, k.y);
 
     const list: { y: number; go: () => void }[] = [{ y: s.hero.y, go: drawHero }];
+    for (const a of s.cast) if (a.alpha > 0.01) list.push({ y: a.y, go: () => drawActor(a) });
     for (const e of s.foes) list.push({ y: e.y, go: () => drawFoe(e) });
     for (const k of s.tasks) if (k.done) list.push({ y: k.y, go: () => { sprite('flag', k.x, k.y, battle.sizeAt(k.y), 1); } });
     for (const k of scene.cover ?? []) list.push({ y: k.base, go: () => { g.save(); path(k.shape); g.clip(); g.drawImage(art.bg, 0, 0, BATTLE_W, BATTLE_H); g.restore(); } });
@@ -529,7 +587,7 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     list.sort((a, b) => a.y - b.y);
     for (const i of list) i.go();
 
-    drawArcs(); drawShots();
+    drawArcs(); drawShots(); drawDarts();
     // khói bụi, bọt nước là đốm mềm; tia lửa, ánh vàng cộng sáng
     for (const p of s.puffs) {
       const a = Math.max(0, p.life / p.max); const warm = WARM.has(p.color); const soft = blob(p.color);
@@ -574,17 +632,21 @@ const MEDAL_SHADOW = '0 0 0 3px rgba(43, 26, 12, 0.85), 0 6px 16px rgba(0, 0, 0,
 const MEDAL_GOLD = { backgroundImage: 'radial-gradient(circle at 35% 30%, #ffd27a 0%, #e48c18 48%, #9a4a08 100%)', boxShadow: `${MEDAL_SHADOW}, 0 0 22px rgba(255, 190, 70, 0.6)` };
 const MEDAL_RED = { backgroundImage: 'radial-gradient(circle at 35% 30%, #e8604f 0%, #a82018 55%, #6d0f0a 100%)', boxShadow: MEDAL_SHADOW };
 
-export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff, paused, weaponCode, onFinish, onHudTick }) => {
+export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff, paused, weaponCode, cue, onFinish, onHudTick }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const battleRef = useRef<Battle | null>(null);
-  const live = useRef({ paused, weaponCode, onFinish, onHudTick });
-  live.current = { paused, weaponCode, onFinish, onHudTick };
+  const live = useRef({ paused, weaponCode, cue, onFinish, onHudTick });
+  live.current = { paused, weaponCode, cue, onFinish, onHudTick };
   const [load, setLoad] = useState<'loading' | 'ready' | 'error'>('loading');
   const [tries, setTries] = useState(0);
   const [ui, setUi] = useState<ReturnType<Battle['hud']> | null>(null);
+  // chọn kế xong trận được tạo lại (máu, sức đánh theo kế): người, voi, ngựa trong tranh giữ nguyên chỗ và việc đang làm
+  const carry = useRef<Pick<Battle['state'], 'cast' | 'cues' | 'look' | 'darts'> | null>(null);
 
   useEffect(() => { battleRef.current?.setWeapon(weaponCode); }, [weaponCode]);
+  // câu thoại / bước đang hiện: nhân vật trong tranh diễn đúng đoạn đó
+  useEffect(() => { if (cue) battleRef.current?.cue(cue); }, [cue]);
 
   useEffect(() => {
     const host = hostRef.current; const canvas = canvasRef.current; const g = canvas?.getContext('2d');
@@ -594,8 +656,10 @@ export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff
 
     const start = (art: Art, calm: boolean) => {
       const battle = createBattle(chapter, { buff: tacticBuff, weapon: live.current.weaponCode, calm, onFinish: (r) => live.current.onFinish(r) });
+      if (carry.current) Object.assign(battle.state, carry.current);
       const painter = createPainter(g, art, battle, chapter.id, calm);
       battleRef.current = battle;
+      if (live.current.cue) battle.cue(live.current.cue);
       const resize = () => {
         const w = Math.max(1, host.clientWidth); const h = Math.max(1, host.clientHeight);
         // giữ khoảng 2,6 triệu điểm ảnh để máy yếu vẫn mượt
@@ -631,7 +695,11 @@ export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff
         if (off) return;
         frame = requestAnimationFrame(loop);
         const dt = Math.min(0.034, Math.max(0.001, (now - last) / 1000)); last = now;
-        if (live.current.paused) { keys.clear(); held = null; } else {
+        if (live.current.paused) {
+          keys.clear(); held = null;
+          // đang nghe kể chuyện hoặc chọn kế: trận dừng nhưng người, voi, ngựa trong tranh vẫn diễn theo lời thoại
+          if (/^(intro|tactic|outro)/.test(live.current.cue ?? '')) battle.animate(dt);
+        } else {
           const stick = { x: 0, y: 0 };
           for (const k of keys) { stick.x += KEYS[k][0]; stick.y += KEYS[k][1]; }
           // giữ ngón tay hoặc chuột: đi theo chỗ đang chỉ
@@ -652,12 +720,18 @@ export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff
 
     const scene = BATTLE_SCENES[chapter.id] ?? BATTLE_SCENES[1];
     const extra = BATTLE_EXTRA[scene.art];
+    const people = BATTLE_CAST_ART[scene.art];
     Promise.all([
       loadImage(BATTLE_ART[scene.art]), loadImage(BATTLE_SPRITES), extra ? loadImage(extra) : null, chapter.id === 12 ? loadImage(BATTLE_STAKES) : null,
-      AccessibilityInfo.isReduceMotionEnabled().catch(() => false),
-    ]).then(([bg, sprites, more, stakes, calm]) => { if (!off) start({ bg, sprites: tint(sprites, scene.tone), extra: more, stakes }, Boolean(calm)); })
+      people ? loadImage(people) : null, AccessibilityInfo.isReduceMotionEnabled().catch(() => false),
+    ]).then(([bg, sprites, more, stakes, cast, calm]) => { if (!off) start({ bg, sprites: tint(sprites, scene.tone), extra: more, stakes, cast }, Boolean(calm)); })
       .catch(() => { if (!off) setLoad('error'); });
-    return () => { off = true; cancelAnimationFrame(frame); stop(); battleRef.current = null; };
+    return () => {
+      off = true; cancelAnimationFrame(frame); stop();
+      const st = battleRef.current?.state;
+      if (st) carry.current = { cast: st.cast, cues: st.cues, look: st.look, darts: st.darts };
+      battleRef.current = null;
+    };
   }, [chapter, tacticBuff, tries]);
 
   const { width } = useWindowDimensions();
