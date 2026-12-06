@@ -68,7 +68,7 @@ export const PHASES: PhaseDef[] = [
     strat: { name: 'Chặn giặc giữ đường rút', desc: 'Một cánh quân ở lại chặn giặc để triều đình rút lui an toàn.', unit: 'KC2_TRAN_BINH_TRONG', hero: 'tran_binh_trong', effect: 'rear_guard', starHint: 'Rút lui an toàn khi chưa tướng nào phải lui về hậu tuyến' },
     bg: 'plain',
     reward: { luong: 200, quan: 8 },
-    history: 'Trần Bình Trọng chặn đánh quân Nguyên để hai vua rút lui. Bị bắt và dụ hàng, ông khẳng khái: “Ta thà làm quỷ nước Nam, chứ không thèm làm vương đất Bắc!”.',
+    history: 'Trần Bình Trọng chặn đánh quân Nguyên để hai vua rút lui. Bị bắt và dụ hàng, ông khẳng khái: “Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!”.',
   },
   {
     id: 'm2p2',

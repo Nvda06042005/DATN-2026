@@ -386,6 +386,11 @@ test('Bước 4 Vào trận đánh (05/12/2026): 12 trận đánh ngay trên tra
   assert.doesNotMatch(chapters, /giặc Bụt|Hơn 400|đổ cả thóc xuống biển|còn hơn làm vương|nấp sẵn trong lau sậy/);
   for (const t of ['bắt được quân lương, khí giới', '400 chiếc thuyền', 'Tương truyền Yết Kiêu', 'một đồ đồng', 'giặc Phật', 'Trình Bằng Phi', 'chứ không thèm làm vương đất Bắc']) assert.ok(chapters.includes(t), t);
   assert.match(screen, /const narrator = say\?\.who === 'rong-con';/);
+  // 06/12/2026 (người dùng: "đổi lại thành ma nha theo đúng sách Toàn thư chép"): lời Trần Bình Trọng dùng chữ "ma" ở mọi nơi
+  for (const f of [['lib', 'topdown-chapters.ts'], ['components', 'home.tsx'], ['constants', 'heroes.ts'], ['constants', 'campaigns.ts'], ['components', 'portal', 'TieuTuong.tsx'], ['components', 'ai', 'AiHubDashboard.tsx']]) {
+    assert.doesNotMatch(read(...f), /quỷ nước Nam/i, f.join('/'));
+  }
+  assert.match(chapters, /Ta thà làm ma nước Nam chứ không thèm làm vương đất Bắc/);
   for (const field of ['Bình Lệ Nguyên', 'Phù Lỗ', 'Đông Bộ Đầu', 'Đà Mạc', 'Hàm Tử', 'Chương Dương', 'Vân Đồn', 'Bạch Đằng']) {
     assert.ok(chapters.includes(field), field);
   }

@@ -753,7 +753,7 @@ export class AiTutorService implements OnModuleDestroy {
         { id: 1, name: 'Trần Hưng Đạo', honorific: 'Quốc Công Tiết Chế', role_text: 'Thống lĩnh quân đội Đại Việt trong hai lần kháng chiến 1285 và 1288' },
         { id: 2, name: 'Trần Quốc Toản', honorific: 'Hoài Văn Hầu', role_text: 'Thiếu niên anh hùng chiêu mộ hơn 1000 quân, giương cờ Phá cường địch báo hoàng ân' },
         { id: 3, name: 'Trần Thủ Độ', honorific: 'Thái Sư', role_text: 'Trụ cột triều Trần đầu thời kỳ kháng chiến chống Mông Cổ 1258' },
-        { id: 4, name: 'Trần Bình Trọng', honorific: 'Bảo Nghĩa Vương', role_text: 'Tiết tháo anh hùng thà làm quỷ nước Nam chứ không thèm làm vương đất Bắc' },
+        { id: 4, name: 'Trần Bình Trọng', honorific: 'Bảo Nghĩa Vương', role_text: 'Tiết tháo anh hùng thà làm ma nước Nam chứ không thèm làm vương đất Bắc' },
         { id: 5, name: 'Trần Nhân Tông', honorific: 'Phật Hoàng Trúc Lâm', role_text: 'Vị vua anh minh lãnh đạo quân dân đánh tan hai cuộc xâm lược 1285 và 1288' },
         { id: 6, name: 'Trần Khánh Dư', honorific: 'Nhân Huệ Vương', role_text: 'Danh tướng thủy quân chỉ huy chiến thắng Vân Đồn tiêu diệt đoàn thuyền lương' },
         { id: 7, name: 'Phạm Ngũ Lão', honorific: 'Điện Súy', role_text: 'Danh tướng xuất thân bình dân, tác giả bài thơ Thuật hoài (Tỏ lòng)' },

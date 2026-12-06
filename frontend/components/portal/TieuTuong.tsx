@@ -437,7 +437,7 @@ const FIGURE_INFO: Record<string, { role: string; quote: string }> = {
   'Trần Hưng Đạo': { role: 'Quốc Công Tiết Chế', quote: 'Nếu bệ hạ muốn hàng, xin hãy chém đầu thần trước đã!' },
   'Trần Quốc Toản': { role: 'Hoài Văn Hầu', quote: 'Phá cường địch, báo hoàng ân!' },
   'Trần Thủ Độ': { role: 'Thái Sư', quote: 'Đầu thần chưa rơi xuống đất, xin bệ hạ đừng lo!' },
-  'Trần Bình Trọng': { role: 'Bảo Nghĩa Vương', quote: 'Ta thà làm quỷ nước Nam, chứ không thèm làm vương đất Bắc!' },
+  'Trần Bình Trọng': { role: 'Bảo Nghĩa Vương', quote: 'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!' },
   'Trần Nhân Tông': { role: 'Phật Hoàng Trúc Lâm', quote: 'Xã tắc hai phen chồn ngựa đá / Non sông nghìn thuở vững âu vàng.' },
   'Trần Khánh Dư': { role: 'Nhân Huệ Vương', quote: 'Đánh đắm đoàn thuyền lương Vân Đồn, bẻ gãy dạ dày giặc Nguyên!' },
   'Phạm Ngũ Lão': { role: 'Điện Súy', quote: 'Múa giáo non sông trải mấy thu / Ba quân khí mạnh nuốt trôi trâu.' },

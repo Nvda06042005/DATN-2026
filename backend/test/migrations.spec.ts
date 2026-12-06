@@ -784,4 +784,24 @@ describe('file migration', () => {
       await db.onModuleDestroy();
     }
   });
+
+  test('102 đổi "quỷ nước Nam" thành "ma nước Nam" theo Toàn thư ở nội dung mẫu của hệ thống; bản riêng của trường giữ nguyên', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('102_'))!;
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 102)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    // trước 102: mẫu hệ thống còn chữ "quỷ"; một trường tự soạn bản riêng cũng dùng chữ đó
+    expect((await sql<{ q: string }>(url, "SELECT famous_quote AS q FROM hist_figures WHERE slug = 'tran-binh-trong' AND school_id IS NULL"))[0].q).toContain('quỷ nước Nam');
+    await sql(url, `INSERT INTO app_schools(id,school_code,name) VALUES(9102,'9102','Trường thử 102');
+      INSERT INTO hist_figures(slug,name,famous_quote,school_id) VALUES('tran-binh-trong','Trần Bình Trọng','Ta thà làm quỷ nước Nam, chứ không thèm làm vương đất Bắc!',9102)`);
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    expect(await sql(url, "SELECT school_id, famous_quote AS q FROM hist_figures WHERE slug = 'tran-binh-trong' ORDER BY school_id NULLS FIRST")).toEqual([
+      { school_id: null, q: 'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!' },
+      { school_id: 9102, q: 'Ta thà làm quỷ nước Nam, chứ không thèm làm vương đất Bắc!' },
+    ]);
+    expect(await count("SELECT count(*) AS n FROM hk_questions WHERE scope = 'system' AND prompt LIKE '%quỷ nước Nam%'")).toBe(0);
+    expect(await count("SELECT count(*) AS n FROM hk_questions WHERE scope = 'system' AND prompt LIKE '%ma nước Nam%' AND search_text LIKE '%ma nuoc nam%'")).toBe(1);
+    expect(await count("SELECT count(*) AS n FROM hk_card_moves WHERE name = 'Làm ma nước Nam' AND anecdote LIKE '%ma nước Nam%'")).toBe(1);
+    expect(await count("SELECT count(*) AS n FROM hk_dialogs WHERE title = 'Thà làm ma nước Nam' AND lines::text LIKE '%ma nước Nam%' AND lines::text NOT LIKE '%quỷ%'")).toBe(1);
+  });
 });

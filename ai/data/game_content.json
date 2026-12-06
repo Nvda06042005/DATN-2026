@@ -593,7 +593,7 @@
       "options": [
         "Phá cường địch, báo hoàng ân",
         "Sát Thát, giữ non sông",
-        "Thà làm quỷ nước Nam",
+        "Thà làm ma nước Nam",
         "Đánh cho để dài tóc"
       ],
       "answer": 0,
@@ -964,7 +964,7 @@
       "left": [
         "“Đầu thần chưa rơi xuống đất, xin bệ hạ đừng lo”",
         "“Nếu bệ hạ muốn hàng, xin hãy chém đầu thần trước đã”",
-        "“Ta thà làm quỷ nước Nam, chứ không thèm làm vương đất Bắc”"
+        "“Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc”"
       ],
       "right": [
         "Trần Thủ Độ",
@@ -1116,7 +1116,7 @@
       "unit_id": "KC2_TRAN_BINH_TRONG",
       "type": "mcq",
       "level": "NHAN_BIET",
-      "prompt": "Hoàn thành câu nói của Trần Bình Trọng: “Ta thà làm quỷ nước Nam, …”",
+      "prompt": "Hoàn thành câu nói của Trần Bình Trọng: “Ta thà làm ma nước Nam, …”",
       "options": [
         "chứ không thèm làm vương đất Bắc",
         "còn hơn sống mà chịu nhục",
@@ -1124,7 +1124,7 @@
         "xin đừng hại dân ta"
       ],
       "answer": 0,
-      "explanation": "Câu nói bất tử: “Ta thà làm quỷ nước Nam, chứ không thèm làm vương đất Bắc!”",
+      "explanation": "Câu nói bất tử: “Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!”",
       "source": "SGK Lịch sử và Địa lí 7 – Ba lần kháng chiến chống quân xâm lược Mông – Nguyên"
     },
     {
@@ -1678,7 +1678,7 @@
         "“Vua tôi đồng lòng, anh em hòa mục, cả nước góp sức”",
         "“Đánh cho để dài tóc, đánh cho để đen răng”",
         "“Sông núi nước Nam vua Nam ở”",
-        "“Ta thà làm quỷ nước Nam”"
+        "“Ta thà làm ma nước Nam”"
       ],
       "answer": 0,
       "explanation": "“Vua tôi đồng lòng, anh em hòa mục, cả nước góp sức” nói về khối đoàn kết làm nên chiến thắng.",
@@ -2250,7 +2250,7 @@
       "unit_id": "GAME_TRUNG_THAN_VS_PHAN_BOI",
       "type": "mcq",
       "level": "VAN_DUNG",
-      "prompt": "Sự đối lập giữa câu nói “Ta thà làm quỷ nước Nam, chứ không thèm làm vương đất Bắc” của Trần Bình Trọng với hành động đầu hàng giặc của Trần Ích Tắc, Trần Kiện thể hiện điều gì?",
+      "prompt": "Sự đối lập giữa câu nói “Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc” của Trần Bình Trọng với hành động đầu hàng giặc của Trần Ích Tắc, Trần Kiện thể hiện điều gì?",
       "options": [
         "Khí tiết trung quân ái quốc bất khuất của các bậc trung thần đối lập với sự hèn nhát cầu vinh của kẻ phản bội",
         "Nhà Trần hoàn toàn không có ai dám đánh giặc",

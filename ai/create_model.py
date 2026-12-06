@@ -123,8 +123,8 @@ INDIRECT_CONCEPT_MAPPINGS: List[Tuple[List[str], str, str]] = [
         "TQT_WHY_ORANGE"
     ),
     (
-        ["tha lam ma nuoc nam", "khong them lam vuong dat bac"],
-        "trần bình trọng thà làm quỷ nước nam",
+        ["tha lam ma nuoc nam", "tha lam quy nuoc nam", "khong them lam vuong dat bac"],
+        "trần bình trọng thà làm ma nước nam",
         "KC2_TRAN_BINH_TRONG"
     ),
     (

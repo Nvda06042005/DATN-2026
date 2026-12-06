@@ -1744,7 +1744,7 @@ Người dùng: "đăng nhập lại lâu lắm", sau đó "tiếp tục". Đo t
 Người dùng: "tiếp tục", sau khi được đề xuất đưa 53 câu điền của bước 2 cho giáo viên Lịch sử rà lại.
 
 - Phiếu Word `Phiếu rà soát câu hỏi lịch sử - Khắc ấn Binh thư.docx` nằm ở thư mục làm việc của người dùng, không đưa vào Git. 53 câu, ô Đúng / Cần sửa, cột ghi chú, nguồn của từng chặng. Trang đầu có bảy chỗ tài liệu ghi khác nhau để giáo viên quyết: câu 10, 23, 28, 35, 36, 38, 43.
-- Khi giáo viên trả phiếu: sửa thẻ và câu điền bằng một migration mới; đổi "ma nước Nam" / "quỷ nước Nam" thì đổi ở cả trang chủ, trận đánh và Tiểu Tướng.
+- Khi giáo viên trả phiếu: sửa thẻ và câu điền bằng một migration mới; câu 23 ("ma" hay "quỷ" nước Nam) đã chốt ngày 06/12/2026 theo yêu cầu người dùng: dùng "ma nước Nam" như Toàn thư – đã đổi ở trang chủ, danh tướng, trận đánh, Tiểu Tướng, Trung tâm AI, dữ liệu và mô hình AI, nội dung mẫu trong cơ sở dữ liệu (migration 102).
 - Lỗi phát hiện khi soạn phiếu, đã sửa: tên bãi "Mạn Trò" thành **Đà Mạc** (Toàn thư chú là Mạn Trù; migration 098, `topdown-chapters.ts`) và "ghìm chân giặc 7 ngày đêm" thành "6 đợt tấn công" (không có nguồn nào ghi 7 ngày đêm). Cũng theo Toàn thư: thuyền ngự nghi binh ra Ngọc Sơn (trước ghi Trà Cổ); bỏ câu Yết Kiêu, Dã Tượng được chép vào Trung hưng thực lục vì không có nguồn.
 
 ## Trò "Bắt lỗi Rồng Con" ở bước 2 (04/12/2026)

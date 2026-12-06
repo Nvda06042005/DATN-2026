@@ -272,7 +272,7 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
     outro: [
       { who: 'rong-con', text: 'Khoảng 600 quân Thánh Dực cầm chân mấy nghìn quân giặc qua 6 đợt tấn công. Cuối cùng Trần Bình Trọng bị bắt.' },
       { who: 'rong-con', text: 'Giặc dọn cơm, ông không ăn; hỏi việc nước, ông không trả lời. Giặc hỏi: “Có muốn làm vương đất Bắc không?”' },
-      { who: 'tran-binh-trong', text: '“Ta thà làm quỷ nước Nam chứ không thèm làm vương đất Bắc!”' },
+      { who: 'tran-binh-trong', text: '“Ta thà làm ma nước Nam chứ không thèm làm vương đất Bắc!”' },
     ],
     handbook: {
       title: 'Trần Bình Trọng giữ Đà Mạc',
@@ -280,7 +280,7 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       place: 'Bãi Đà Mạc',
       summary: 'Trần Bình Trọng cùng khoảng 600 quân chặn mấy nghìn giặc qua 6 đợt tấn công, để hai vua rút về Thiên Trường. Ông bị bắt, không chịu hàng và đã hy sinh.',
       keyFacts: ['Đà Mạc là một bãi trên sông Hồng.', 'Giặc vào Thăng Long lại chỉ thấy thành trống.'],
-      quote: 'Ta thà làm quỷ nước Nam chứ không thèm làm vương đất Bắc.',
+      quote: 'Ta thà làm ma nước Nam chứ không thèm làm vương đất Bắc.',
       quoteBy: 'Trần Bình Trọng',
     },
   },

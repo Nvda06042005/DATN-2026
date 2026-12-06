@@ -388,16 +388,17 @@ KNOWLEDGE_UNITS: List[Dict[str, Any]] = [
         "q_matrix": {"cognitive_level": "THONG_HIEU", "difficulty": 0.4, "skills": ["SKILL_TRAN_BINH_TRONG"]},
         "entity": "Trần Bình Trọng",
         "event": "Trận bãi Tự Nhiên (Tháng 2/1285)",
-        "fact_chunk": "Tháng 2/1285, Trần Bình Trọng chặn giặc ở bãi Tự Nhiên bảo vệ hai vua Trần rút lui. Bị giặc bắt và dụ hàng phong vương, ông thét lớn: 'Ta thà làm quỷ nước Nam, chứ không thèm làm vương đất Bắc!' rồi anh dũng hy sinh.",
+        "fact_chunk": "Tháng 2/1285, Trần Bình Trọng chặn giặc ở bãi Tự Nhiên bảo vệ hai vua Trần rút lui. Bị giặc bắt và dụ hàng phong vương, ông thét lớn: 'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!' rồi anh dũng hy sinh.",
         "badge": "Khí phách Nước Nam",
         "base_queries": [
             "ai nói ta thà làm quỷ nước nam chứ không thèm làm vương đất bắc",
+            "ai nói ta thà làm ma nước nam chứ không thèm làm vương đất bắc",
             "trần bình trọng hy sinh trong trận nào",
             "câu nói nổi tiếng của trần bình trọng trước mặt giặc",
             "kể về sự hy sinh oanh liệt của trần bình trọng"
         ],
         "answer": (
-            "Câu nói bất hủ **'Ta thà làm quỷ nước Nam, chứ không thèm làm vương đất Bắc!'** là của danh tướng **Bảo Nghĩa vương Trần Bình Trọng** (1259 – 1285).\n\n"
+            "Câu nói bất hủ **'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!'** là của danh tướng **Bảo Nghĩa vương Trần Bình Trọng** (1259 – 1285).\n\n"
             "Tháng 2/1285, ông chỉ huy đội quân cảm tử chặn đánh quân giặc tại **bãi Tự Nhiên** (sông Hồng) để bảo vệ hai vua Trần rút lui an toàn. Sa vào tay giặc, tướng Nguyên đem giàu sang và tước vương phương Bắc ra dụ dỗ. Ông hiên ngang nhịn ăn, quát thẳng vào mặt kẻ thù câu nói thiêng liêng ấy rồi ngẩng cao đầu đón nhận cái chết khi mới **26 tuổi**."
         ),
         "follow_up": "Khí phách của Trần Bình Trọng đã cổ vũ toàn quân ta mở cuộc tổng phản công lớn ở Hàm Tử, Chương Dương!"
@@ -880,7 +881,7 @@ KNOWLEDGE_UNITS: List[Dict[str, Any]] = [
         "answer": (
             "Cuộc kháng chiến năm 1285 là phép thử khắc nghiệt làm sáng tỏ **ranh giới giữa lòng trung quân ái quốc và sự phản bội hèn nhát**:\n\n"
             "• **Kẻ phản bội cầu vinh (Trần Ích Tắc, Trần Kiện)**: Khiếp nhược trước 50 vạn quân Nguyên, Chiêu Quốc vương **Trần Ích Tắc** và **Trần Kiện** đã phản bội non sông, đem gia quyến đầu hàng Thoát Hoan với mộng được phong vương. Kết cục, Trần Kiện bị gia nô của Trần Hưng Đạo là **Nguyễn Địa Lô** bắn chết tại trại Ma Lục (Lạng Sơn), còn Trần Ích Tắc phải sống lưu vong nhục nhã nơi đất giặc, bị sử sách lên án.\n"
-            "• **Khí tiết sáng ngời của các bậc đại trung thần**: Đối lập hoàn toàn với bọn phản bội là tinh thần bất khuất của **Trần Bình Trọng** (*'Ta thà làm quỷ nước Nam, chứ không thèm làm vương đất Bắc!'*), **Trần Hưng Đạo** (*'Nếu bệ hạ muốn hàng, xin hãy chém đầu thần trước đã!'*) và tuổi trẻ **Trần Quốc Toản**.\n\n"
+            "• **Khí tiết sáng ngời của các bậc đại trung thần**: Đối lập hoàn toàn với bọn phản bội là tinh thần bất khuất của **Trần Bình Trọng** (*'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!'*), **Trần Hưng Đạo** (*'Nếu bệ hạ muốn hàng, xin hãy chém đầu thần trước đã!'*) và tuổi trẻ **Trần Quốc Toản**.\n\n"
             "Bài học lịch sử khẳng định: chính nghĩa và lòng trung hiếu với Tổ quốc luôn chiến thắng và lưu danh muôn thuở."
         ),
         "follow_up": "Câu nói của Trần Bình Trọng trước mặt giặc chính là lời đanh thép nhất bác bỏ giấc mộng 'làm vương đất Bắc' của kẻ phản bội đấy em!"
@@ -1465,6 +1466,7 @@ REAL_STUDENT_TEST_SET: List[Dict[str, str]] = [
     {"query": "vi sao thoat hoan phai chui vao ong dong", "expected": "KC2_THOAT_HOAN_COPPER_PIPE"},
     {"query": "tên tướng nào trốn trong ống đồng xe đẩy", "expected": "KC2_THOAT_HOAN_COPPER_PIPE"},
     {"query": "ta thà làm quỷ nước nam chứ ko thèm làm vương đất bắc", "expected": "KC2_TRAN_BINH_TRONG"},
+    {"query": "ta thà làm ma nước nam chứ không thèm làm vương đất bắc", "expected": "KC2_TRAN_BINH_TRONG"},
     {"query": "tbt hy sinh ở bãi tự nhiên", "expected": "KC2_TRAN_BINH_TRONG"},
     {"query": "ai chém đầu toa đô ở tây kết", "expected": "KC2_HAM_TU_CHUONG_DUONG"},
     {"query": "trần quang khải đánh trận chương dương", "expected": "KC2_HAM_TU_CHUONG_DUONG"},

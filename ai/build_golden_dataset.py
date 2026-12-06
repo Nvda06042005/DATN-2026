@@ -166,7 +166,7 @@ enriched_events = [
             "doc_name": "Dai-viet-su-ki-toan-thu.pdf",
             "page_number": 571,
             "curriculum_match": "SGK Lịch sử 7 (KNTT) - Bài 13, Mục 2b, Tr. 70",
-            "fact_chunk": "Bảo Nghĩa vương Trần Bình Trọng chặn giặc ở bãi Tự Nhiên để hai vua và triều đình rút lui. Ông bị giặc bắt, giặc dụ dỗ phong làm vương đất Bắc. Bình Trọng thét lớn: 'Ta thà làm quỷ nước Nam, chứ không thèm làm vương đất Bắc!' rồi hiên ngang chịu chết."
+            "fact_chunk": "Bảo Nghĩa vương Trần Bình Trọng chặn giặc ở bãi Tự Nhiên để hai vua và triều đình rút lui. Ông bị giặc bắt, giặc dụ dỗ phong làm vương đất Bắc. Bình Trọng thét lớn: 'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!' rồi hiên ngang chịu chết."
         },
         "messages": [
           {
