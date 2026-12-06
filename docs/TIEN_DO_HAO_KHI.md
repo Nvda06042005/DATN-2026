@@ -1770,4 +1770,4 @@ Người dùng: "tiếp tục", sau khi được đề xuất làm phiếu tươ
 Người dùng gửi ảnh trận Bình Lệ Nguyên: "hiện tại chỉ có mới 2 nhân vật đi được à còn lại tôi muốn di chuyển và hành động cho giống thoại … tự nhiên có quân địch ngẫu nhiên xuất hiện thì không hay lắm".
 
 - Đợt 1: trận Bình Lệ Nguyên có 20 nhân vật cử động (3 voi, 8 lính, 5 toán kỵ binh, người cày và trâu, 4 thuyền) theo từng câu thoại, từng đợt giặc và lời kết; cả 12 trận quân địch kéo vào từ cổng cố định (toán quân trong tranh, cửa thành, trại, mép tranh), không hiện ra ngẫu nhiên.
-- Còn lại: tách nhân vật và viết kịch bản cho 10 bức tranh của các trận khác theo cùng cách (`lib/battle-cast.ts`). Mô tả: `docs/HANH_TRINH_DONG_A.md` mục 16.
+- Đợt 2 (người dùng: "tiếp tục"): cả 11 bức tranh của 12 trận đã có nhân vật cử động theo lời thoại, theo đợt giặc và theo việc em làm xong trên tranh; kiểm thử bắt buộc trận nào cũng có lớp nhân vật. Mô tả từng trận: `docs/HANH_TRINH_DONG_A.md` mục 16.

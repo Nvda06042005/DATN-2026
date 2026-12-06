@@ -2,7 +2,7 @@
  * Luật chơi của bước "Vào trận đánh": chỉ tính toán, không vẽ, nên kiểm thử chơi thử được cả 12 trận.
  * Năm kiểu trận: đánh giặc, dọn kho – phá cầu, đi bàn kế, lặn đục thuyền và trận Bạch Đằng ba bước.
  */
-import { BATTLE_CAST, type CastActor, type CastStep } from '@/lib/battle-cast';
+import { BATTLE_CAST, type CastActor, type CastCue, type CastStep } from '@/lib/battle-cast';
 import {
   BACH_DANG_CREEKS, BACH_DANG_SHOAL, BACH_DANG_STAKES, BATTLE_H, BATTLE_SCENES, BATTLE_W, NOI_BANG_ROAD, PHU_LO_SPANS, QUAN_CANG_PATROLS, QUAN_CANG_SHIPS,
   type BattleScene, type Shape, type Spot,
@@ -357,12 +357,15 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
   };
   const intro = [...chapter.intro.map((_, i) => `intro-${i}`), 'tactic', 'battle'];
   const outro = ['won', ...chapter.outro.map((_, i) => `outro-${i}`)];
+  // hai trận dùng chung tranh: ghép đoạn kịch bản, góc máy riêng của trận vào phần chung
+  const acts: Record<string, CastCue[]> = { ...(cast?.acts ?? {}), ...(cast?.chapters?.[chapter.id]?.acts ?? {}) };
+  const looks: Record<string, Spot> = { ...(cast?.look ?? {}), ...(cast?.chapters?.[chapter.id]?.look ?? {}) };
   const runCue = (name: string) => {
     s.cues.push(name);
     if (name === 'battle' || name === 'won') s.look = null;
-    const look = cast?.look?.[name];
+    const look = looks[name];
     if (look) s.look = look;
-    for (const c of cast?.acts[name] ?? []) {
+    for (const c of acts[name] ?? []) {
       (Array.isArray(c.who) ? c.who : [c.who]).forEach((id, i) => {
         const a = actor(id);
         if (!a) return;
@@ -370,7 +373,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
         const list = c.also ? a.side : a.queue;
         const wait = (c.delay ?? 0) + i * (c.stagger ?? 0);
         if (wait > 0) list.push({ do: 'wait', sec: wait });
-        list.push(...c.steps);
+        for (let n = 0; n < Math.max(1, c.repeat ?? 1); n += 1) list.push(...c.steps);
       });
     }
   };
@@ -701,6 +704,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
       if (!t || t.done) return;
       t.done = true; s.score += 180;
       puff(t.x, t.y - 30, '#facc15', 20, 150, 4); tip(t.doneText, 4.2);
+      cue(`task-${t.id}`);
       const span = s.spans.find((b) => b.id === t.id);
       if (span) {
         span.broken = true; jolt(7);

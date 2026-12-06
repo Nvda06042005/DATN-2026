@@ -126,8 +126,13 @@ test('nhân vật vẽ trong tranh: có tấm ảnh, ô ảnh nằm trong tấm,
       const [x, y, cw, ch] = a.cell;
       assert.ok(x >= 0 && y >= 0 && x + cw <= w && y + ch <= h, `${art}/${a.id}: ô ${a.cell} ra ngoài tấm ${w}×${h}`);
     }
-    for (const [name, cues] of Object.entries(cast.acts)) {
-      assert.match(name, /^(intro-\d+|tactic|battle|wave-\d+|won|outro-\d+)$/, `${art}: đoạn kịch bản lạ ${name}`);
+    // việc trên tranh mà kịch bản chờ (task-<mã>) phải có ở một trận dùng tranh này
+    const spots = new Set(Object.values(BATTLE_SCENES).filter((sc) => sc.art === art).flatMap((sc) => Object.keys(sc.spots ?? {})));
+    const allActs = [cast.acts, ...Object.values(cast.chapters ?? {}).map((c) => c.acts ?? {})];
+    for (const [no, c] of Object.entries(cast.chapters ?? {})) assert.equal(BATTLE_SCENES[no]?.art, art, `${art}: kịch bản riêng cho trận ${no} không dùng tranh này`);
+    for (const a of allActs) for (const name of Object.keys(a)) if (name.startsWith('task-')) assert.ok(spots.has(name.slice(5)), `${art}: kịch bản chờ việc ${name.slice(5)} không có trên tranh`);
+    for (const [name, cues] of allActs.flatMap((a) => Object.entries(a))) {
+      assert.match(name, /^(intro-\d+|tactic|battle|wave-\d+|task-[a-z0-9-]+|won|outro-\d+)$/, `${art}: đoạn kịch bản lạ ${name}`);
       for (const c of cues) {
         for (const id of [c.who].flat()) assert.ok(ids.has(id), `${art}/${name}: không có nhân vật ${id}`);
         for (const st of c.steps) if (st.do === 'shoot') assert.ok(ids.has(st.at), `${art}/${name}: bắn vào nhân vật không có ${st.at}`);
@@ -137,6 +142,8 @@ test('nhân vật vẽ trong tranh: có tấm ảnh, ô ảnh nằm trong tấm,
     }
   }
   for (const [id, sc] of Object.entries(BATTLE_SCENES)) {
+    // trận nào cũng có người, ngựa, thuyền vẽ trong tranh cử động được
+    assert.ok(BATTLE_CAST[sc.art]?.actors.length, `Trận ${id}: tranh ${sc.art} chưa có nhân vật cử động`);
     const ids = new Set((BATTLE_CAST[sc.art]?.actors ?? []).map((a) => a.id));
     for (const g of sc.gates ?? []) if (typeof g.from === 'string') assert.ok(ids.has(g.from), `Trận ${id}: cổng ${g.from} không phải nhân vật trong tranh`);
     for (const w of sc.waveGates ?? []) for (const i of w) assert.ok(sc.gates?.[i], `Trận ${id}: đợt giặc gọi cổng ${i} không có`);

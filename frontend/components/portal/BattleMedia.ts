@@ -32,6 +32,16 @@ export const BATTLE_EXTRA: Partial<Record<BattleArt, ImageSourcePropType>> = {
 /** Người, voi, ngựa, thuyền vẽ sẵn trong tranh đã tách ra để cử động (vị trí và kịch bản ở lib/battle-cast.ts); tranh nền đã xóa họ đi */
 export const BATTLE_CAST_ART: Partial<Record<BattleArt, ImageSourcePropType>> = {
   'binh-le-nguyen': require('@/assets/battle/binh-le-nguyen-vat.webp') as ImageSourcePropType,
+  'phu-lo': require('@/assets/battle/phu-lo-vat.webp') as ImageSourcePropType,
+  'dong-bo-dau': require('@/assets/battle/dong-bo-dau-vat.webp') as ImageSourcePropType,
+  'binh-than': require('@/assets/battle/binh-than-vat.webp') as ImageSourcePropType,
+  'da-mac': require('@/assets/battle/da-mac-vat.webp') as ImageSourcePropType,
+  'ham-tu': require('@/assets/battle/ham-tu-vat.webp') as ImageSourcePropType,
+  'van-kiep': require('@/assets/battle/van-kiep-vat.webp') as ImageSourcePropType,
+  'van-don': require('@/assets/battle/van-don-vat.webp') as ImageSourcePropType,
+  'quan-cang': require('@/assets/battle/quan-cang-vat.webp') as ImageSourcePropType,
+  'noi-bang': require('@/assets/battle/noi-bang-vat.webp') as ImageSourcePropType,
+  'bach-dang': require('@/assets/battle/bach-dang-vat.webp') as ImageSourcePropType,
 };
 
 export interface SpriteSpec {
