@@ -886,7 +886,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
       count: plan ? s.tasks.filter((k) => k.done).length : tide === 'stake' ? planted : Math.min(s.defeated, tide ? scene.foes.length : s.target),
       target: plan ? s.tasks.length : tide === 'stake' ? s.stakes.length : tide ? scene.foes.length : s.target,
       score: Math.round(s.score), boss: s.foes.find((e) => e.boss && e.hp > 0) ?? null,
-      label, ready: free || s.hero.skill <= 0.01, cooldown: free ? 0 : s.hero.skill, canStrike: fighting(), tide,
+      label, ready: free || s.hero.skill <= 0.01, cooldown: free ? 0 : s.hero.skill, cooldownMax: skillMax, canStrike: fighting(), tide,
       tip: s.warnTime > 0 ? s.warn : s.tipTime > 0 ? s.tip : '', bad: s.warnTime > 0,
     };
   };

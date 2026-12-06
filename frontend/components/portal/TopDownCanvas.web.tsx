@@ -4,7 +4,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, type ImageSourcePropType, Pressable, View, useWindowDimensions } from 'react-native';
-import { Anchor, Flame, Footprints, Hammer, Sparkles, Swords, Waves } from 'lucide-react-native';
+import { Anchor, Flame, Footprints, Hammer, Lightbulb, Sparkles, Swords, TriangleAlert, Waves } from 'lucide-react-native';
 import { BATTLE_ART, BATTLE_EXTRA, BATTLE_SPRITES, BATTLE_STAKES, SPRITES } from '@/components/portal/BattleMedia';
 import { Btn, Txt } from '@/components/ui';
 import { type Battle, type BattleCanvasProps, createBattle, type Foe } from '@/lib/battle-engine';
@@ -16,6 +16,29 @@ import { clipUri } from '@/lib/story-voice';
 const FONT = 'Manrope_700Bold, Manrope, system-ui, sans-serif';
 const INK = '#2b1a0c';
 const GOLD = '#ffd54a';
+
+/** '#rrggbb' → rgba(); màu không đúng dạng thì giữ nguyên */
+const rgba = (hex: string, a: number): string => {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return hex;
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+};
+/** Đốm mềm (tâm đậm, mép tan) vẽ sẵn theo màu: khói bụi, tia lửa không phải tạo dải màu mỗi khung hình */
+const BLOBS = new Map<string, HTMLCanvasElement>();
+const blob = (color: string): HTMLCanvasElement | null => {
+  const old = BLOBS.get(color);
+  if (old) return old;
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+  const b = c.getContext('2d');
+  if (!b) return null;
+  const gr = b.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, rgba(color, 1)); gr.addColorStop(0.42, rgba(color, 0.55)); gr.addColorStop(1, rgba(color, 0));
+  b.fillStyle = gr; b.fillRect(0, 0, 64, 64);
+  BLOBS.set(color, c);
+  return c;
+};
+/** Tia lửa, ánh vàng thì cộng sáng; bụi đất, bọt nước thì vẽ thường */
+const WARM = new Set(['#fbbf24', '#facc15', '#ef4444', '#fb923c', '#fde047']);
 
 const loadImage = (src: ImageSourcePropType) => new Promise<HTMLImageElement>((ok, fail) => {
   const img = new Image();
@@ -60,6 +83,52 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
   };
   const oval = (x: number, y: number, rx: number, ry = rx * 0.4) => { g.beginPath(); g.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, Math.PI * 2); };
   const fillStroke = (fill: string, width = 2.4) => { g.fillStyle = fill; g.fill(); g.lineWidth = width; g.strokeStyle = INK; g.stroke(); };
+  /** Hình chữ nhật bo góc (tự vẽ vì roundRect chưa có trên trình duyệt cũ) */
+  const rrect = (x: number, y: number, w: number, h: number, r: number) => {
+    const q = Math.max(0, Math.min(r, w / 2, h / 2));
+    g.beginPath(); g.moveTo(x + q, y);
+    g.arcTo(x + w, y, x + w, y + h, q); g.arcTo(x + w, y + h, x, y + h, q); g.arcTo(x, y + h, x, y, q); g.arcTo(x, y, x + w, y, q);
+    g.closePath();
+  };
+
+  // không khí của tranh: cánh hoa bay trên cảnh ban ngày ở đất liền, đom đóm trên cảnh đêm; tắt khi máy bật giảm chuyển động
+  const ambient: 'petal' | 'firefly' | null = calm ? null : night ? 'firefly' : scene.foeMove === 'water' ? null : 'petal';
+  const motes = Array.from({ length: ambient === 'firefly' ? 18 : ambient ? 14 : 0 }, () => ({ x: Math.random(), y: Math.random(), p: Math.random() * 6.28, v: 0.6 + Math.random() * 0.8, s: 0.7 + Math.random() * 0.6 }));
+  const drawMotes = (dt: number) => {
+    for (const m of motes) {
+      if (ambient === 'petal') { m.x -= (0.018 + 0.012 * m.v) * dt; m.y += (0.03 + 0.02 * m.v) * dt; m.p += dt * 2.2 * m.v; }
+      else { m.x += Math.sin(m.p) * 0.006 * dt; m.y -= 0.012 * m.v * dt; m.p += dt * 1.3 * m.v; }
+      if (m.x < -0.05) m.x += 1.1;
+      if (m.y > 1.05) m.y -= 1.1; else if (m.y < -0.05) m.y += 1.1;
+      const x = m.x * view.w + (ambient === 'petal' ? Math.sin(m.p) * 14 : 0); const y = m.y * view.h;
+      if (ambient === 'petal') {
+        // cánh hoa đào: hồng nhạt, viền hồng đậm để nổi trên nền tranh sáng
+        g.save(); g.translate(x, y); g.rotate(m.p); g.scale(1, 0.55 + Math.sin(m.p * 1.7) * 0.35);
+        g.globalAlpha = 0.9; g.fillStyle = m.v > 1 ? '#f9b8cb' : '#fcd5e0';
+        g.beginPath(); g.ellipse(0, 0, 7 * m.s, 4.2 * m.s, 0, 0, Math.PI * 2); g.fill();
+        g.lineWidth = 1; g.strokeStyle = 'rgba(170, 62, 98, 0.6)'; g.stroke();
+        g.restore();
+      } else {
+        const glow = blob('#ffe58a'); const r = (7 + Math.sin(m.p * 2) * 2) * m.s;
+        g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.45 + Math.sin(m.p * 2) * 0.35;
+        if (glow) g.drawImage(glow, x - r, y - r, r * 2, r * 2);
+        g.globalCompositeOperation = 'source-over';
+      }
+    }
+    g.globalAlpha = 1;
+  };
+  // bốn góc màn hình tối nhẹ để mắt nhìn vào giữa trận
+  let vig: CanvasGradient | null = null; let vigKey = '';
+  const vignette = () => {
+    const key = `${view.w}x${view.h}`;
+    if (!vig || key !== vigKey) {
+      vigKey = key;
+      const r = Math.hypot(view.w, view.h) / 2;
+      vig = g.createRadialGradient(view.w / 2, view.h / 2, r * 0.5, view.w / 2, view.h / 2, r);
+      vig.addColorStop(0, 'rgba(24, 12, 4, 0)'); vig.addColorStop(1, night ? 'rgba(6, 8, 24, 0.5)' : 'rgba(34, 18, 6, 0.34)');
+    }
+    g.fillStyle = vig; g.fillRect(0, 0, view.w, view.h);
+  };
 
   /** Vẽ một nhân vật, chân đặt tại (x, y); trả về chiều cao để đặt thanh máu phía trên */
   const sprite = (key: string, x: number, y: number, scale: number, dir: 1 | -1, o: { rot?: number; lift?: number; alpha?: number; flash?: number } = {}) => {
@@ -118,20 +187,78 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     if (dead) return;
     if (e.burn > 0) { flame(e.x - 18 * k, e.y - high * 0.26, 34 * k); flame(e.x + 16 * k, e.y - high * 0.3, 44 * k); }
     if (e.hp < e.maxHp || e.boss) {
-      const w = e.boss ? 78 : 44; const y = e.y - high - 12;
-      g.fillStyle = INK; g.fillRect(e.x - w / 2 - 1.5, y - 1.5, w + 3, 8);
-      g.fillStyle = '#f4e6c8'; g.fillRect(e.x - w / 2, y, w, 5);
-      g.fillStyle = e.boss ? '#d11f1f' : '#e0622a'; g.fillRect(e.x - w / 2, y, w * Math.max(0, e.hp / e.maxHp), 5);
+      // thanh máu bo tròn, viền mực; tướng giặc có viền vàng
+      const w = e.boss ? 84 : 46; const bh = e.boss ? 8 : 6; const y = e.y - high - 14;
+      rrect(e.x - w / 2 - 2, y - 2, w + 4, bh + 4, (bh + 4) / 2); g.fillStyle = 'rgba(30, 16, 6, 0.88)'; g.fill();
+      if (e.boss) { g.lineWidth = 1.6; g.strokeStyle = '#e0b860'; g.stroke(); }
+      rrect(e.x - w / 2, y, w, bh, bh / 2); g.fillStyle = '#efe0c0'; g.fill();
+      const f = Math.max(0, e.hp / e.maxHp);
+      if (f > 0) {
+        rrect(e.x - w / 2, y, Math.max(bh, w * f), bh, bh / 2);
+        const fill = g.createLinearGradient(0, y, 0, y + bh);
+        fill.addColorStop(0, e.boss ? '#ff6b57' : '#f6a35c'); fill.addColorStop(1, e.boss ? '#b3121b' : '#c2410c');
+        g.fillStyle = fill; g.fill();
+      }
     }
+  };
+
+  // ván gỗ che tên (kỹ năng Ván che tên, Giơ khiên)
+  let shieldFrom = -9; let lastShield = 0;
+  /** Một tấm khiên ván (ba nẹp gỗ ghép, hai đai buộc), chân đặt tại (x, y); lóe sáng khi đỡ đòn */
+  const plank = (x: number, y: number, k: number, alpha: number, hit: number) => {
+    const w = 21 * k; const h = 44 * k; const l = x - w / 2; const u = y - h;
+    g.save(); g.globalAlpha = alpha;
+    rrect(l, u, w, h, 5 * k);
+    const wood = g.createLinearGradient(l, 0, l + w, 0);
+    wood.addColorStop(0, '#e0aa66'); wood.addColorStop(0.5, '#ad6d33'); wood.addColorStop(1, '#7a491b');
+    g.fillStyle = wood; g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
+    // khe ghép giữa các nẹp
+    g.lineWidth = 1.2; g.strokeStyle = 'rgba(58, 30, 8, 0.6)';
+    for (const q of [1 / 3, 2 / 3]) { g.beginPath(); g.moveTo(l + w * q, u + 3 * k); g.lineTo(l + w * q, y - 3 * k); g.stroke(); }
+    // hai đai buộc ngang
+    g.fillStyle = '#4a2c12';
+    for (const q of [0.24, 0.7]) g.fillRect(l + 1, u + h * q, w - 2, 3.2 * k);
+    // mép sáng bên trái
+    g.lineWidth = 1.4; g.strokeStyle = 'rgba(255, 228, 170, 0.55)';
+    g.beginPath(); g.moveTo(l + 2.5 * k, u + 6 * k); g.lineTo(l + 2.5 * k, y - 6 * k); g.stroke();
+    if (hit > 0) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = alpha * Math.min(0.75, hit * 4); rrect(l, u, w, h, 5 * k); g.fillStyle = '#fff3cf'; g.fill(); }
+    g.restore();
+  };
+  /** Sáu tấm ván quay chậm quanh nhân vật: tấm phía sau vẽ trước nhân vật, tấm phía trước vẽ sau */
+  const planks = (front: boolean, k: number, water: boolean) => {
+    const h = s.hero; const pop = calm ? 1 : Math.min(1, (t - shieldFrom) / 0.25);
+    const R = (water ? 96 : 60) * k * (0.55 + 0.45 * pop); const spin = calm ? 0.4 : t * 0.9;
+    const list = Array.from({ length: 6 }, (_, i) => spin + (i * Math.PI) / 3)
+      .map((a) => ({ x: h.x + Math.cos(a) * R, y: h.y + Math.sin(a) * R * 0.36, back: Math.sin(a) < 0 }))
+      .filter((p) => p.back !== front).sort((a, b) => a.y - b.y);
+    for (const p of list) plank(p.x, p.y, k * (0.75 + 0.25 * pop), Math.min(1, h.shield / 0.6), h.flash);
   };
 
   const drawHero = () => {
     const h = s.hero; const k = battle.sizeAt(h.y);
     const water = battle.groundAt(h.x, h.y) === 2; const swim = scene.art === 'quan-cang';
     const ring = (swim ? 46 : water ? 88 : 40) * k;
+    if (h.shield > lastShield + 0.5) shieldFrom = t;
+    lastShield = h.shield;
     if (!water) shadow(h.x, h.y, 36 * k);
-    g.lineWidth = 3.4; g.strokeStyle = h.shield > 0 ? '#8ecbff' : GOLD;
-    oval(h.x, h.y + (water ? 4 : 0), ring, ring * (water ? 0.24 : 0.33)); g.stroke();
+    // vòng dưới chân: một lớp sáng mờ rộng và một nét mảnh rõ (xanh khi có ván che, đỏ cam khi đang hăng)
+    const tone = h.shield > 0 ? '142, 203, 255' : h.buff > 0 ? '255, 160, 110' : '255, 213, 74';
+    const ry = ring * (water ? 0.24 : 0.33); const cy = h.y + (water ? 4 : 0);
+    oval(h.x, cy, ring, ry); g.lineWidth = 9; g.strokeStyle = `rgba(${tone}, 0.24)`; g.stroke();
+    g.lineWidth = 3; g.strokeStyle = `rgba(${tone}, 0.95)`; g.stroke();
+    if (h.buff > 0) {
+      const p = calm ? 0.5 : (Math.sin(t * 6) + 1) / 2;
+      oval(h.x, cy, ring * 1.2, ry * 1.2); g.lineWidth = 5; g.strokeStyle = `rgba(248, 113, 113, ${0.2 + p * 0.3})`; g.stroke();
+    }
+    if (h.shield > 0) {
+      const R = (water ? 96 : 60) * k;
+      g.save(); g.translate(h.x, h.y); g.scale(1, 0.36);
+      const glow = g.createRadialGradient(0, 0, 0, 0, 0, R * 1.2);
+      glow.addColorStop(0, 'rgba(147, 197, 253, 0.34)'); glow.addColorStop(1, 'rgba(147, 197, 253, 0)');
+      g.fillStyle = glow; g.beginPath(); g.arc(0, 0, R * 1.2, 0, Math.PI * 2); g.fill();
+      g.restore();
+      planks(false, k, water);
+    }
     let high: number;
     if (swim) high = sprite('swim', h.x, h.y, 1.1, h.dir, { alpha: h.dive > 0 ? 0.34 : 1, rot: Math.sin(t * 2.6) * 0.03 });
     else if (water) { wake(h.x, h.y, 88 * k, h.moving, h.dir); high = sprite('boat', h.x, h.y, k, h.dir, { rot: Math.sin(t * 1.8) * 0.022, flash: h.flash }); }
@@ -139,10 +266,7 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
       const gallop = h.moving ? Math.sin(h.walk * 12) : 0; const lunge = h.atk > 0.18 ? 8 : 0;
       high = sprite('hero', h.x + h.dir * lunge, h.y, k, h.dir, { rot: gallop * 0.035, lift: Math.abs(gallop) * 6 * k, flash: h.flash });
     }
-    if (h.shield > 0) {
-      oval(h.x, h.y - high * 0.45, (water ? 96 : 60) * k, high * 0.62);
-      g.fillStyle = 'rgba(155, 208, 255, 0.24)'; g.fill(); g.strokeStyle = '#e3f2ff'; g.lineWidth = 2; g.stroke();
-    }
+    if (h.shield > 0) planks(true, k, water);
     // dấu tam giác vàng để em luôn thấy mình ở đâu
     const y = h.y - high - 16 + Math.sin(t * 4) * 3;
     path([h.x - 10, y - 9, h.x + 10, y - 9, h.x, y + 5]); fillStroke(GOLD);
@@ -217,6 +341,10 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
         continue;
       }
       g.rotate(Math.atan2(p.vy, p.vx));
+      // vệt bay mờ sau mũi tên
+      const trail = g.createLinearGradient(-46, 0, -16, 0);
+      trail.addColorStop(0, 'rgba(255, 250, 230, 0)'); trail.addColorStop(1, p.mine ? 'rgba(255, 236, 170, 0.6)' : 'rgba(255, 255, 255, 0.42)');
+      g.beginPath(); g.moveTo(-46, 0); g.lineTo(-16, 0); g.strokeStyle = trail; g.lineWidth = 3; g.stroke();
       g.beginPath(); g.moveTo(-18, 0); g.lineTo(8, 0);
       g.strokeStyle = INK; g.lineWidth = 5; g.stroke(); g.strokeStyle = p.mine ? '#f3d08a' : '#c9b8a0'; g.lineWidth = 2.2; g.stroke();
       path([6, -5, 16, 0, 6, 5]); fillStroke(p.mine ? p.color : '#d8dde2', 1.6);
@@ -228,17 +356,60 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
   const drawArcs = () => {
     for (const a of s.arcs) {
       const p = 1 - a.life / a.max;
-      g.save(); g.translate(a.x, a.y); g.globalAlpha = (1 - p) * 0.9;
+      g.save(); g.translate(a.x, a.y);
       if (a.wide && a.max > 0.3) {
-        g.strokeStyle = a.color; g.lineWidth = 10 * (1 - p) + 2; oval(0, 0, a.r * (0.3 + p * 0.7), a.r * (0.15 + p * 0.35)); g.stroke();
+        // sóng kỹ năng: quầng sáng loang trên mặt đất, viền màu kỹ năng có lõi trắng
+        const rx = a.r * (0.3 + p * 0.7);
+        g.save(); g.scale(1, 0.5);
+        const wave = g.createRadialGradient(0, 0, rx * 0.55, 0, 0, rx * 1.08);
+        wave.addColorStop(0, rgba(a.color, 0)); wave.addColorStop(0.82, rgba(a.color, 0.42 * (1 - p))); wave.addColorStop(1, rgba(a.color, 0));
+        g.globalCompositeOperation = 'lighter'; g.fillStyle = wave; g.beginPath(); g.arc(0, 0, rx * 1.08, 0, Math.PI * 2); g.fill();
+        g.restore();
+        g.globalAlpha = (1 - p) * 0.95; g.lineWidth = 9 * (1 - p) + 2; g.strokeStyle = a.color; oval(0, 0, rx, rx * 0.5); g.stroke();
+        g.globalCompositeOperation = 'lighter'; g.lineWidth = 2.4; g.strokeStyle = 'rgba(255, 252, 235, 0.9)'; g.stroke();
       } else {
+        // nhát chém: vầng trăng khuyết sáng dần về phía mũi, quầng mờ, viền trắng và vài tia lửa ở mũi
         const half = a.wide ? 1.25 : 0.9; const from = -half + p * 0.5;
         g.rotate(a.angle);
-        g.beginPath(); g.arc(0, 0, a.r, from, half); g.arc(-a.r * 0.26, 0, a.r * 0.94, half * 0.9, from * 0.9, true); g.closePath();
-        g.fillStyle = a.color; g.fill(); g.lineWidth = 1.5; g.strokeStyle = 'rgba(255, 255, 255, 0.9)'; g.stroke();
+        const crescent = (r: number) => { g.beginPath(); g.arc(0, 0, r, from, half); g.arc(-r * 0.26, 0, r * 0.94, half * 0.9, from * 0.9, true); g.closePath(); };
+        const fade = 1 - p;
+        g.globalCompositeOperation = 'lighter'; g.globalAlpha = fade * 0.3;
+        crescent(a.r * 1.08); g.fillStyle = rgba(a.color, 0.6); g.fill();
+        // viền mực mờ như nét tranh để nhát chém nổi trên nền sáng, rồi thân nhát chém đậm dần về phía mũi
+        g.globalCompositeOperation = 'source-over'; g.globalAlpha = Math.min(1, fade * 1.25);
+        crescent(a.r);
+        g.lineWidth = 4; g.strokeStyle = 'rgba(43, 26, 12, 0.5)'; g.stroke();
+        const sweep = g.createLinearGradient(Math.cos(from) * a.r, Math.sin(from) * a.r, Math.cos(half) * a.r, Math.sin(half) * a.r);
+        sweep.addColorStop(0, rgba(a.color, 0.15)); sweep.addColorStop(0.45, a.color); sweep.addColorStop(1, '#fffbea');
+        g.fillStyle = sweep; g.fill();
+        g.lineWidth = 2.6; g.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+        g.beginPath(); g.arc(0, 0, a.r, Math.max(from, half - 0.7), half); g.stroke();
+        if (p < 0.6) {
+          const tx = Math.cos(half) * a.r; const ty = Math.sin(half) * a.r;
+          for (let i = 0; i < 3; i += 1) {
+            const d = half + 0.5 + i * 0.55; const l = (10 + i * 4) * fade;
+            g.beginPath(); g.moveTo(tx, ty); g.lineTo(tx + Math.cos(d) * l, ty + Math.sin(d) * l);
+            g.lineWidth = 3.6; g.strokeStyle = 'rgba(43, 26, 12, 0.35)'; g.stroke();
+            g.lineWidth = 2; g.strokeStyle = 'rgba(255, 240, 180, 0.98)'; g.stroke();
+          }
+        }
       }
       g.restore();
     }
+  };
+
+  /** Chỗ cần tới: quầng vàng trên mặt đất, vòng ngoài thở nhẹ, vòng nét đứt quay chậm */
+  const taskMark = (x: number, y: number) => {
+    const r = 34 + (calm ? 0 : Math.sin(t * 3) * 3);
+    g.save(); g.translate(x, y); g.scale(1, 0.4);
+    const halo = g.createRadialGradient(0, 0, r * 0.15, 0, 0, r * 1.3);
+    halo.addColorStop(0, 'rgba(255, 222, 120, 0.42)'); halo.addColorStop(1, 'rgba(255, 222, 120, 0)');
+    g.fillStyle = halo; g.beginPath(); g.arc(0, 0, r * 1.3, 0, Math.PI * 2); g.fill();
+    g.restore();
+    oval(x, y, r); g.lineWidth = 3; g.strokeStyle = GOLD; g.stroke();
+    g.setLineDash([6, 8]); g.lineDashOffset = calm ? 0 : -t * 14;
+    oval(x, y, r * 0.7); g.lineWidth = 2; g.strokeStyle = 'rgba(255, 248, 220, 0.9)'; g.stroke();
+    g.setLineDash([]);
   };
 
   // ---------------------------------------------------------------- vẽ theo màn hình: chữ luôn rõ, không phóng theo tranh
@@ -253,7 +424,7 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
   const pin = (text: string, wx: number, wy: number, hot: boolean) => {
     const size = view.w < 640 ? 12.5 : 14;
     g.font = `700 ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const w = g.measureText(text).width + 22; const h = size + 14; const px = sx(wx);
+    const w = g.measureText(text).width + (hot ? 34 : 22); const h = size + 14; const px = sx(wx);
     const y = sy(wy) - 24 + (hot && !calm ? Math.sin(t * 4) * 4 : 0);
     if (px < -w / 2 || px > view.w + w / 2 || y < 0 || y > view.h + 40) return;
     const x = Math.max(w / 2 + 6, Math.min(view.w - w / 2 - 6, px));
@@ -262,8 +433,16 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     g.moveTo(l + r, u); g.arcTo(l + w, u, l + w, u + h, r); g.arcTo(l + w, u + h, l, u + h, r);
     g.lineTo(x + 7, u + h); g.lineTo(x, u + h + 10); g.lineTo(x - 7, u + h);
     g.arcTo(l, u + h, l, u, r); g.arcTo(l, u, l + w, u, r); g.closePath();
-    fillStroke(hot ? '#fff3d1' : '#f2e7cf', 2);
-    g.fillStyle = hot ? '#9b1c13' : '#4b3621'; g.fillText(text, x, y - h / 2 + 0.5);
+    // nhãn giấy có bóng đổ; chỗ gần nhất có viền vàng và chấm son
+    g.save(); g.shadowColor = 'rgba(20, 10, 4, 0.42)'; g.shadowBlur = 8; g.shadowOffsetY = 2; g.fillStyle = hot ? '#fff6dc' : '#f2e7cf'; g.fill(); g.restore();
+    g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
+    if (hot) {
+      g.beginPath(); g.moveTo(l + r + 2, u + 3); g.arcTo(l + w - 3, u + 3, l + w - 3, u + h - 3, r - 3); g.arcTo(l + w - 3, u + h - 3, l + 3, u + h - 3, r - 3);
+      g.arcTo(l + 3, u + h - 3, l + 3, u + 3, r - 3); g.arcTo(l + 3, u + 3, l + w - 3, u + 3, r - 3); g.closePath();
+      g.lineWidth = 1.6; g.strokeStyle = '#d4a23a'; g.stroke();
+      g.fillStyle = '#c0261b'; g.beginPath(); g.arc(l + 13, u + h / 2, 3.4, 0, Math.PI * 2); g.fill();
+    }
+    g.fillStyle = hot ? '#9b1c13' : '#4b3621'; g.fillText(text, x + (hot ? 6 : 0), y - h / 2 + 0.5);
   };
   /** Mũi tên ở mép màn hình chỉ về chỗ cần tới hoặc quân địch ở ngoài tầm nhìn */
   const pointer = (wx: number, wy: number, color: string) => {
@@ -334,7 +513,7 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
 
     g.lineWidth = 3; g.strokeStyle = GOLD;
     if (s.goal && s.goal.foe === undefined) { const p = (t * 1.4) % 1; g.globalAlpha = 1 - p; oval(s.goal.x, s.goal.y, 12 + p * 18); g.stroke(); g.globalAlpha = 1; }
-    for (const k of s.tasks) if (!k.done) { oval(k.x, k.y, 34 + Math.sin(t * 3) * 3); g.stroke(); }
+    for (const k of s.tasks) if (!k.done) taskMark(k.x, k.y);
 
     const list: { y: number; go: () => void }[] = [{ y: s.hero.y, go: drawHero }];
     for (const e of s.foes) list.push({ y: e.y, go: () => drawFoe(e) });
@@ -351,15 +530,30 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     for (const i of list) i.go();
 
     drawArcs(); drawShots();
-    for (const p of s.puffs) { g.globalAlpha = Math.max(0, p.life / p.max) * 0.85; g.fillStyle = p.color; g.beginPath(); g.arc(p.x, p.y, p.size * (1.5 - (p.life / p.max) * 0.5), 0, Math.PI * 2); g.fill(); }
-    g.globalAlpha = 1;
+    // khói bụi, bọt nước là đốm mềm; tia lửa, ánh vàng cộng sáng
+    for (const p of s.puffs) {
+      const a = Math.max(0, p.life / p.max); const warm = WARM.has(p.color); const soft = blob(p.color);
+      const r = p.size * (1.5 - a * 0.5) * (warm ? 2.4 : 3.1);
+      g.globalCompositeOperation = warm ? 'lighter' : 'source-over'; g.globalAlpha = a * (warm ? 0.95 : 0.8);
+      if (soft) g.drawImage(soft, p.x - r, p.y - r, r * 2, r * 2);
+      else { g.fillStyle = p.color; g.beginPath(); g.arc(p.x, p.y, r / 2.5, 0, Math.PI * 2); g.fill(); }
+    }
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
 
     // thắng trận Bạch Đằng: hiện cả bức tranh chiến thắng
     if (chapterId === 12 && s.result?.won && art.extra) { reveal = Math.min(1, reveal + dt * 0.8); g.globalAlpha = reveal; g.drawImage(art.extra, 0, 0, BATTLE_W, BATTLE_H); g.globalAlpha = 1; }
 
     g.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    if (ambient) drawMotes(dt);
+    vignette();
     if (!s.result) drawGuide();
-    if (reveal < 0.5) for (const n of s.notes) { g.globalAlpha = Math.min(1, (n.life / n.max) * 2); words(n.text, sx(n.x), sy(n.y), n.big ? 19 : 15, n.color); }
+    // chữ nổi (số máu, tên kỹ năng): bật to một chút lúc mới hiện
+    if (reveal < 0.5) {
+      for (const n of s.notes) {
+        const pop = calm ? 1 : 1 + Math.max(0, 0.16 - (n.max - n.life)) * 2.4;
+        g.globalAlpha = Math.min(1, (n.life / n.max) * 2); words(n.text, sx(n.x), sy(n.y), (n.big ? 19 : 15) * pop, n.color);
+      }
+    }
     g.globalAlpha = 1;
     if (s.hero.flash > 0) {
       const r = Math.max(view.w, view.h) * 0.72; const v = g.createRadialGradient(view.w / 2, view.h / 2, r * 0.55, view.w / 2, view.h / 2, r);
@@ -374,6 +568,11 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
 const KEYS: Record<string, [number, number]> = { arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0], arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1] };
 
 const iconOf = (label: string) => (/^Tới/.test(label) ? Footprints : /cọc/.test(label) ? Anchor : /lửa/.test(label) ? Flame : /^(Lặn|Đục|Nhử)/.test(label) ? Waves : Hammer);
+
+// nút tròn kiểu huy hiệu đồng: viền mực, bóng đổ; nút sẵn sàng có quầng vàng
+const MEDAL_SHADOW = '0 0 0 3px rgba(43, 26, 12, 0.85), 0 6px 16px rgba(0, 0, 0, 0.45)';
+const MEDAL_GOLD = { backgroundImage: 'radial-gradient(circle at 35% 30%, #ffd27a 0%, #e48c18 48%, #9a4a08 100%)', boxShadow: `${MEDAL_SHADOW}, 0 0 22px rgba(255, 190, 70, 0.6)` };
+const MEDAL_RED = { backgroundImage: 'radial-gradient(circle at 35% 30%, #e8604f 0%, #a82018 55%, #6d0f0a 100%)', boxShadow: MEDAL_SHADOW };
 
 export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff, paused, weaponCode, onFinish, onHudTick }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -443,7 +642,8 @@ export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff
         tick -= dt;
         if (tick > 0) return;
         tick = 0.1;
-        const h = battle.hud(); const key = [h.hp, h.count, h.target, h.label, h.ready, Math.ceil(h.cooldown), h.tip, h.canStrike].join('|');
+        // thời gian hồi chiêu cập nhật 4 lần mỗi giây để vòng quanh nút chạy đều
+        const h = battle.hud(); const key = [h.hp, h.count, h.target, h.label, h.ready, Math.ceil(h.cooldown * 4), h.tip, h.canStrike].join('|');
         if (key !== seen) { seen = key; setUi(h); live.current.onHudTick?.({ hp: h.hp, maxHp: h.maxHp, count: h.count, target: h.target }); }
       };
       setLoad('ready');
@@ -485,8 +685,13 @@ export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff
 
       {on && ui && tip ? (
         <View pointerEvents="none" style={{ position: 'absolute', top: 68, left: 12, right: 12, alignItems: 'center' }}>
-          <View style={{ backgroundColor: ui.bad ? 'rgba(146, 22, 16, 0.94)' : 'rgba(36, 22, 10, 0.86)', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 8, maxWidth: 560 }}>
-            <Txt f="bold" size={14} color="#fff6df" center>{tip}</Txt>
+          <View style={{
+            flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 560, borderRadius: 16, borderWidth: 2, paddingHorizontal: 14, paddingVertical: 8,
+            backgroundColor: ui.bad ? 'rgba(146, 22, 16, 0.95)' : 'rgba(36, 22, 10, 0.9)', borderColor: ui.bad ? '#ffb4a8' : '#e0b860',
+            ...({ boxShadow: '0 6px 18px rgba(0, 0, 0, 0.35)' } as object),
+          }}>
+            {ui.bad ? <TriangleAlert size={17} color="#ffd9d2" /> : <Lightbulb size={17} color="#ffe08a" />}
+            <Txt f="bold" size={14} color="#fff6df" style={{ flexShrink: 1 }}>{tip}</Txt>
           </View>
         </View>
       ) : null}
@@ -495,20 +700,32 @@ export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff
         <View pointerEvents="box-none" style={{ position: 'absolute', right: 14, bottom: 14, flexDirection: 'row', alignItems: 'flex-end', gap: 12 }}>
           {ui.canStrike ? (
             <Pressable onPress={() => battleRef.current?.strike()} accessibilityRole="button" accessibilityLabel="Đánh (phím J)" testID="topdown-attack-btn"
-              style={({ pressed }) => ({ width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? '#7c150e' : '#a82018', borderWidth: 3, borderColor: '#ffe9b0' })}>
-              <Swords size={26} color="#ffffff" />
+              style={({ pressed }) => ({
+                width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: '#ffe9b0',
+                transform: [{ scale: pressed ? 0.93 : 1 }], ...(MEDAL_RED as object),
+              })}>
+              <Swords size={27} color="#ffffff" />
             </Pressable>
           ) : null}
-          <View pointerEvents="box-none" style={{ alignItems: 'center', gap: 5 }}>
-            <View pointerEvents="none" style={{ backgroundColor: 'rgba(36, 22, 10, 0.86)', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 4 }}>
-              <Txt f="bold" size={12.5} color="#ffe9b0" numberOfLines={1}>{ui.label}</Txt>
+          <View pointerEvents="box-none" style={{ alignItems: 'center', gap: 6 }}>
+            <View pointerEvents="none" style={{ backgroundColor: '#fbf3df', borderRadius: 9, borderWidth: 2, borderColor: '#b48a3e', paddingHorizontal: 11, paddingVertical: 3 }}>
+              <Txt f="heavy" size={12.5} color="#3b2410" numberOfLines={1}>{ui.label}</Txt>
             </View>
             <Pressable onPress={() => battleRef.current?.act()} disabled={!ui.ready} accessibilityRole="button" accessibilityLabel={`${ui.label} (phím Space)`} testID="topdown-skill-btn"
-              style={({ pressed }) => ({
-                width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', borderWidth: 4,
-                backgroundColor: ui.ready ? (pressed ? '#a8560b' : '#d9820f') : 'rgba(64, 52, 40, 0.86)', borderColor: ui.ready ? '#ffe9b0' : '#a3927a',
-              })}>
-              {ui.ready ? <Icon size={34} color="#ffffff" /> : <Txt f="heavy" size={24} color="#ffffff">{Math.ceil(ui.cooldown)}</Txt>}
+              style={({ pressed }) => {
+                // đang hồi chiêu: vòng vàng chạy quanh nút cho tới khi dùng lại được
+                const sweep = Math.round((1 - Math.min(1, ui.cooldown / Math.max(0.1, ui.cooldownMax))) * 360);
+                return {
+                  width: 86, height: 86, borderRadius: 43, alignItems: 'center', justifyContent: 'center', borderWidth: 4,
+                  borderColor: ui.ready ? '#ffe9b0' : '#a3927a', transform: [{ scale: pressed ? 0.94 : 1 }],
+                  ...((ui.ready ? MEDAL_GOLD : { backgroundImage: `conic-gradient(rgba(255, 206, 84, 0.95) 0deg ${sweep}deg, rgba(48, 36, 24, 0.94) ${sweep}deg 360deg)`, boxShadow: MEDAL_SHADOW }) as object),
+                };
+              }}>
+              {ui.ready ? <Icon size={36} color="#ffffff" /> : (
+                <View style={{ width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(40, 28, 18, 0.96)' }}>
+                  <Txt f="heavy" size={24} color="#ffe9b0">{Math.ceil(ui.cooldown)}</Txt>
+                </View>
+              )}
             </Pressable>
           </View>
         </View>

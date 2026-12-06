@@ -407,6 +407,11 @@ test('Bước 4 Vào trận đánh (05/12/2026): 12 trận đánh ngay trên tra
   assert.match(canvasWeb, /topdown-skill-btn/);
   assert.match(canvasWeb, /topdown-attack-btn/);
   assert.match(canvasWeb, /Bè lửa của ta/);
+  // 06/12/2026 (người dùng: "làm tiếp trận đánh cho đẹp hơn"): chỉ đổi phần vẽ, luật chơi giữ nguyên
+  for (const t of ['const plank = ', 'const drawMotes = ', 'vignette();', 'const taskMark = ', 'conic-gradient(', 'MEDAL_GOLD', 'TriangleAlert', 'roundRect chưa có']) assert.ok(canvasWeb.includes(t), t);
+  assert.doesNotMatch(canvasWeb, /\.roundRect\(|createConicGradient|\.filter = /);
+  assert.match(engine, /cooldownMax: skillMax/);
+  for (const t of ['testID="topdown-battle-banner"', 'testID="tactic-banner"', '<PopStars n={outcome.stars}', '<CountUp to={outcome.score}', 'say.text.slice(0, shown)', 'isReduceMotionEnabled', 'ribbon>']) assert.ok(screen.includes(t), t);
   // Lời thoại, chọn kế, câu hỏi sau trận, bảng chọn 12 trận, sổ tay và đồng bộ máy chủ
   for (const id of ['topdown-game-screen', 'topdown-tactic-modal', 'topdown-epilogue-modal', 'topdown-campaign-map', 'topdown-handbook-modal', 'topdown-rank-pill']) {
     assert.ok(screen.includes(id), id);

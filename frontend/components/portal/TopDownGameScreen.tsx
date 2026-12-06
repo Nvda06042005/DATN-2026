@@ -2,9 +2,9 @@
  * Bước 4 · Vào trận đánh (toàn màn hình): nghe tướng sĩ nói → chọn kế → đánh trận trên tranh → xem điểm.
  * Có thêm: chọn vũ khí, chọn trận khác trong 12 trận, sổ tay lịch sử. Điểm, sao, phần thưởng do máy chủ lưu.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
-import { BookOpen, Check, ChevronLeft, ChevronRight, Heart, Lock, Map as MapIcon, Maximize2, Minimize2, RotateCcw, Store, Swords, X } from 'lucide-react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { BookOpen, Check, ChevronLeft, ChevronRight, Heart, Lock, Map as MapIcon, Maximize2, Minimize2, RotateCcw, Star, Store, Swords, X } from 'lucide-react-native';
 import * as game from '@/api/gameApi';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
@@ -49,20 +49,32 @@ export interface TopDownGameScreenProps {
 
 const EMPTY_PROGRESS: TopDownProgress = { cleared: [], stars: {}, scores: {}, handbook: [], rank: { level: 0, name: '', next_name: null, cleared: 0, total: 12 } };
 
-/** Hộp giữa màn hình; có onClose thì có nút đóng */
-const Panel: React.FC<{ id: string; title: string; max?: number; onClose?: () => void; children: React.ReactNode }> = ({ id, title, max = 640, onClose, children }) => (
+const WEB = Platform.OS === 'web';
+/** Bóng đổ của các bảng trên tranh (chỉ bản web có boxShadow) */
+const LIFT = WEB ? ({ boxShadow: '0 0 0 3px rgba(43, 26, 12, 0.55), 0 16px 40px rgba(0, 0, 0, 0.45)' } as object) : {};
+
+/** Hộp giữa màn hình; có onClose thì có nút đóng; ribbon: tiêu đề là băng son vắt qua mép trên */
+const Panel: React.FC<{ id: string; title: string; max?: number; onClose?: () => void; ribbon?: boolean; children: React.ReactNode }> = ({ id, title, max = 640, onClose, ribbon, children }) => (
   <View testID={id} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(20, 12, 6, 0.55)', zIndex: 20 }}>
-    <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 14 }}>
-      <View style={{ width: '100%', maxWidth: max, backgroundColor: PAPER, borderRadius: 20, borderWidth: 3, borderColor: LINE, padding: 18, gap: 14 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Txt f="heavy" size={21} color={RED} style={{ flex: 1 }}>{title}</Txt>
-          {onClose ? (
-            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Đóng" testID={`${id}-close`}
-              style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#efe2c6' }}>
-              <X size={20} color={INK} />
-            </Pressable>
-          ) : null}
-        </View>
+    <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 14, paddingTop: ribbon ? 40 : 14 }}>
+      <View style={{ width: '100%', maxWidth: max, backgroundColor: PAPER, borderRadius: 20, borderWidth: 3, borderColor: LINE, padding: 18, gap: 14, ...LIFT }}>
+        {ribbon ? (
+          <View style={{ alignItems: 'center', marginTop: -42 }}>
+            <View style={{ backgroundColor: RED, borderRadius: 12, borderWidth: 3, borderColor: '#e0b860', paddingHorizontal: 22, paddingVertical: 7, ...LIFT }}>
+              <Txt f="heavy" size={19} color="#fff6df" center>{title}</Txt>
+            </View>
+          </View>
+        ) : (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Txt f="heavy" size={21} color={RED} style={{ flex: 1 }}>{title}</Txt>
+            {onClose ? (
+              <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Đóng" testID={`${id}-close`}
+                style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#efe2c6' }}>
+                <X size={20} color={INK} />
+              </Pressable>
+            ) : null}
+          </View>
+        )}
         {children}
       </View>
     </ScrollView>
@@ -87,8 +99,9 @@ const Choices: React.FC<{ options: readonly TacticalOption[]; picked: TacticalOp
             flexDirection: 'row', alignItems: 'center', gap: 11, padding: 12, minHeight: 52, borderRadius: 14,
             borderWidth: 2, borderColor: on ? tone : '#d8c5a0', backgroundColor: pressed ? '#f5ebd6' : on ? (o.best ? '#e6f6ec' : '#fdecec') : '#fffdf8',
           })}>
-          <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? tone : '#e6d8bd' }}>
-            {on ? (o.best ? <Check size={16} color="#ffffff" strokeWidth={3} /> : <X size={16} color="#ffffff" strokeWidth={3} />) : <Txt f="heavy" size={13} color="#5c462b">{o.id.toUpperCase()}</Txt>}
+          {/* chữ A / B / C trên ô vuông màu đồng như con dấu */}
+          <View style={{ width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? tone : LINE, borderWidth: 1.5, borderColor: on ? tone : '#8a6a2e' }}>
+            {on ? (o.best ? <Check size={16} color="#ffffff" strokeWidth={3} /> : <X size={16} color="#ffffff" strokeWidth={3} />) : <Txt f="heavy" size={14} color="#fffaf0">{o.id.toUpperCase()}</Txt>}
           </View>
           <Txt f="semibold" size={15} color={INK} style={{ flex: 1, lineHeight: 22 }}>{o.text}</Txt>
         </Pressable>
@@ -110,6 +123,66 @@ const Thumb: React.FC<{ id: number; w: number }> = ({ id, w }) => {
       <Image source={BATTLE_THUMBS} resizeMode="stretch" style={{ position: 'absolute', width: w * 4, height: h * 3, left: -(i % 4) * w, top: -Math.floor(i / 4) * h }} />
     </View>
   );
+};
+
+/** Băng son mở màn: tên trận và ngày, hiện khoảng 2 giây rồi tan; không chặn bấm nên trận vẫn chơi được */
+const BattleBanner: React.FC<{ title: string; sub: string; calm: boolean; compact: boolean; onDone: () => void }> = ({ title, sub, calm, compact, onDone }) => {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const anim = Animated.sequence([
+      Animated.timing(v, { toValue: 1, duration: calm ? 1 : 340, easing: Easing.out(Easing.back(1.5)), useNativeDriver: false }),
+      Animated.delay(1700),
+      Animated.timing(v, { toValue: 2, duration: calm ? 1 : 420, easing: Easing.in(Easing.quad), useNativeDriver: false }),
+    ]);
+    anim.start(({ finished }) => { if (finished) onDone(); });
+    return () => anim.stop();
+  }, [v, calm, onDone]);
+  const opacity = v.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 1, 0] });
+  const scale = v.interpolate({ inputRange: [0, 1, 2], outputRange: calm ? [1, 1, 1] : [0.86, 1, 1.04] });
+  return (
+    <View pointerEvents="none" testID="topdown-battle-banner" style={{ position: 'absolute', left: 12, right: 12, top: compact ? '26%' : '20%', alignItems: 'center', zIndex: 12 }}>
+      <Animated.View style={{ opacity, transform: [{ scale }] }}>
+        <View style={{ backgroundColor: RED, borderRadius: 18, borderWidth: 3, borderColor: '#e0b860', paddingHorizontal: compact ? 22 : 36, paddingVertical: compact ? 10 : 14, alignItems: 'center', gap: 2, ...LIFT }}>
+          <Txt f="heavy" size={12} color="#ffe9b0" style={{ letterSpacing: 3 }}>VÀO TRẬN</Txt>
+          <Txt f="serifBold" size={compact ? 28 : 36} color="#fff8ea" center>{title}</Txt>
+          <Txt f="semibold" size={compact ? 13 : 14.5} color="#ffe9b0" center>{sub}</Txt>
+        </View>
+      </Animated.View>
+    </View>
+  );
+};
+
+/** Sao thắng trận bật lên lần lượt (sao giữa to hơn); máy bật giảm chuyển động thì hiện ngay */
+const PopStars: React.FC<{ n: number; size: number; calm: boolean }> = ({ n, size, calm }) => {
+  const vals = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
+  useEffect(() => {
+    if (calm) { vals.forEach((v) => v.setValue(1)); return undefined; }
+    const anim = Animated.stagger(180, vals.map((v) => Animated.spring(v, { toValue: 1, friction: 5, tension: 140, useNativeDriver: false })));
+    anim.start();
+    return () => anim.stop();
+  }, [vals, calm]);
+  return (
+    <View accessible accessibilityLabel={`${n} trên 3 sao`} style={{ flexDirection: 'row', gap: 6, alignItems: 'flex-end' }}>
+      {vals.map((v, i) => (
+        <Animated.View key={i} style={{ opacity: v.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' }), transform: [{ translateY: i === 1 ? -8 : 0 }, { scale: v }] }}>
+          <Star size={i === 1 ? Math.round(size * 1.22) : size} color={i < n ? '#9a6a00' : '#bfae8e'} fill={i < n ? '#ffcc33' : '#efe3c8'} strokeWidth={1.6} />
+        </Animated.View>
+      ))}
+    </View>
+  );
+};
+
+/** Điểm đếm lên trong chưa tới 1 giây */
+const CountUp: React.FC<{ to: number; calm: boolean }> = ({ to, calm }) => {
+  const [v, setV] = useState(calm ? to : 0);
+  useEffect(() => {
+    if (calm) { setV(to); return undefined; }
+    let raf = 0; const t0 = Date.now();
+    const tick = () => { const p = Math.min(1, (Date.now() - t0) / 900); setV(Math.round(to * (1 - Math.pow(1 - p, 3)))); if (p < 1) raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [to, calm]);
+  return <Txt f="heavy" size={26} color={INK}>{v.toLocaleString('vi-VN')} điểm</Txt>;
 };
 
 export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, nav, stageId, initialChapterId, stageCode, onExit, onStageSummary }) => {
@@ -134,6 +207,11 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   const [weapons, setWeapons] = useState<ShopItem[]>([]);
   const [weaponCode, setWeaponCode] = useState<string>(nav.home?.equipment?.weapon?.code ?? 'gay-tre');
   const [hud, setHud] = useState({ hp: 120, maxHp: 120, count: 0, target: 1 });
+  const [calm, setCalm] = useState(false);
+  const [banner, setBanner] = useState(false);
+  const [shown, setShown] = useState(0);
+  useEffect(() => { AccessibilityInfo.isReduceMotionEnabled().then(setCalm).catch(() => undefined); }, []);
+  const hideBanner = useCallback(() => setBanner(false), []);
 
   const chapter: TopDownChapter = useMemo(() => chapterById(chapterId), [chapterId]);
   const scene = BATTLE_SCENES[chapter.id];
@@ -174,7 +252,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   const startChapter = useCallback((id: number) => {
     setChapterId(id); setPage(id); setRunKey((k) => k + 1);
     setPhase('intro'); setLine(0); setPicked(null); setPickedEnd(null); setTacticBuff(false);
-    setOutcome(null); setSaved(null); setOpen(null);
+    setOutcome(null); setSaved(null); setOpen(null); setBanner(false);
   }, []);
 
   const onFinish = useCallback((res: BattleOutcome) => {
@@ -196,15 +274,29 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   const talk = phase === 'intro' ? chapter.intro : phase === 'outro' ? chapter.outro : [];
   const say = talk[line] ?? null;
   const afterTalk: Phase = phase === 'intro' ? 'tactic' : chapter.epilogue ? 'epilogue' : 'victory';
-  const next = useCallback(() => { if (line + 1 < talk.length) setLine(line + 1); else setPhase(afterTalk); }, [afterTalk, line, talk.length]);
+  // lời thoại hiện dần từng chữ; bấm Tiếp khi chưa hiện hết thì hiện hết ngay
+  useEffect(() => {
+    if (!say) return undefined;
+    const len = say.text.length;
+    if (calm) { setShown(len); return undefined; }
+    let n = 0; setShown(0);
+    const id = setInterval(() => { n = Math.min(len, n + 2); setShown(n); if (n >= len) clearInterval(id); }, 30);
+    return () => clearInterval(id);
+  }, [say, calm]);
+  const next = useCallback(() => {
+    if (say && shown < say.text.length) { setShown(say.text.length); return; }
+    if (line + 1 < talk.length) setLine(line + 1); else setPhase(afterTalk);
+  }, [afterTalk, line, talk.length, say, shown]);
+  const nextRef = useRef(next);
+  nextRef.current = next;
 
   // Space / Enter để xem câu tiếp theo
   useEffect(() => {
     if (Platform.OS !== 'web' || !say || open) return undefined;
-    const onKey = (ev: KeyboardEvent) => { if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); next(); } };
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); nextRef.current(); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [next, open, say]);
+  }, [open, say]);
 
   const weaponList = (list: ShopItem[], id: string) => (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -230,6 +322,11 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   const note = chapterById(page).handbook;
   const xp = (saved?.chapter_xp ?? 0) + (saved?.battle_xp ?? 0);
   const cardW = compact ? Math.floor((Math.min(width, 900) - 100) / 2) : 163;
+  // dải tranh ở đầu bảng chọn kế: rộng bằng lòng bảng (bảng tối đa 640, lề 14, đệm 18, viền 3 + 2)
+  const thumbW = Math.max(200, Math.min(width - 28, 640) - 46);
+  const headH = compact ? 96 : 128;
+  // ngày trận, thêm địa danh khi khác tên trận (tránh "Bình Lệ Nguyên · … · Bình Lệ Nguyên")
+  const when = chapter.handbook.place && chapter.handbook.place !== chapter.shortTitle ? `${chapter.handbook.dateLabel} · ${chapter.handbook.place}` : chapter.handbook.dateLabel;
 
   return (
     <View testID="topdown-game-screen"
@@ -238,14 +335,22 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
 
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 10, right: 10, top: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <BarBtn icon={ChevronLeft} label="Về chặng" onPress={onExit} testID="topdown-exit" />
-        <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', gap: 9, height: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: 'rgba(36, 22, 10, 0.86)', borderWidth: 2, borderColor: '#e0b860', flexShrink: 1 }}>
+        <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', gap: 9, height: 44, paddingLeft: phase === 'battle' ? 8 : 14, paddingRight: 14, borderRadius: 22, backgroundColor: 'rgba(36, 22, 10, 0.88)', borderWidth: 2, borderColor: '#e0b860', flexShrink: 1, ...(WEB ? { boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)' } as object : {}) }}>
           {phase === 'battle' ? (
             <>
-              <Heart size={16} color="#ff6b5e" fill="#ff6b5e" />
-              <View accessibilityLabel={`Máu ${hud.hp} trên ${hud.maxHp}`} style={{ width: compact ? 56 : 100, height: 9, borderRadius: 5, backgroundColor: '#5b3a2c', overflow: 'hidden' }}>
-                <View style={{ width: `${Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100))}%`, height: '100%', backgroundColor: hud.hp / Math.max(1, hud.maxHp) > 0.35 ? '#4fc16b' : '#ff6b5e' }} />
+              <View style={{ width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: '#b3261e', borderWidth: 1.5, borderColor: '#ffd3c9' }}>
+                <Heart size={13} color="#ffffff" fill="#ffffff" />
               </View>
-              <Txt f="heavy" size={15} color="#ffe9b0">{hud.count}/{hud.target}</Txt>
+              <View accessibilityLabel={`Máu ${hud.hp} trên ${hud.maxHp}`} style={{ width: compact ? 60 : 108, height: 12, borderRadius: 6, backgroundColor: '#3a2418', borderWidth: 1, borderColor: 'rgba(255, 233, 176, 0.35)', overflow: 'hidden' }}>
+                <View style={{
+                  width: `${Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100))}%`, height: '100%', borderRadius: 6,
+                  backgroundColor: hud.hp / Math.max(1, hud.maxHp) > 0.35 ? '#4fc16b' : '#ff6b5e',
+                  ...(WEB ? { backgroundImage: hud.hp / Math.max(1, hud.maxHp) > 0.35 ? 'linear-gradient(180deg, #9ae8a4 0%, #3fae5a 55%, #23803c 100%)' : 'linear-gradient(180deg, #ffa293 0%, #e2483a 60%, #b3261e 100%)' } as object : {}),
+                }} />
+              </View>
+              <View style={{ backgroundColor: '#ffe9b0', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 1 }}>
+                <Txt f="heavy" size={14} color="#3b2410">{hud.count}/{hud.target}</Txt>
+              </View>
               {!compact ? <Txt f="semibold" size={14} color="#fff6df" numberOfLines={1} style={{ flexShrink: 1 }}>{scene.goal}</Txt> : null}
             </>
           ) : <Txt f="bold" size={14.5} color="#fff6df" numberOfLines={1}>{chapter.shortTitle}</Txt>}
@@ -257,19 +362,35 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
         {!compact && Platform.OS === 'web' ? <BarBtn icon={full ? Minimize2 : Maximize2} label={full ? 'Thu nhỏ' : 'Toàn màn hình'} onPress={toggleFull} testID="topdown-fullscreen-btn" /> : null}
       </View>
 
+      {phase === 'battle' && banner ? (
+        <BattleBanner key={runKey} title={chapter.shortTitle} sub={when} calm={calm} compact={compact} onDone={hideBanner} />
+      ) : null}
+
       {say ? (
         <View testID={`vn-${phase}`} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: compact ? 10 : 22, zIndex: 10 }}>
-          <View style={{ width: '100%', maxWidth: 820, alignSelf: 'center', backgroundColor: PAPER, borderRadius: 20, borderWidth: 3, borderColor: LINE, padding: compact ? 14 : 18, gap: 10 }}>
-            <View style={{ flexDirection: say.who === 'minh-vu' ? 'row-reverse' : 'row', alignItems: 'center', gap: 14 }}>
-              <Portrait code={say.who} size={compact ? 66 : 92} />
-              <View style={{ flex: 1, gap: 4 }}>
-                <Txt f="heavy" size={17} color={RED}>{SPEAKERS[say.who]}</Txt>
-                <Txt size={compact ? 15 : 16} color={INK} style={{ lineHeight: compact ? 23 : 25 }}>{say.text}</Txt>
+          {/* giấy viền đôi: viền vàng đậm ngoài, chỉ mảnh trong; chân dung trong khung tròn, tên người nói trên nhãn son */}
+          <View style={{ width: '100%', maxWidth: 820, alignSelf: 'center', backgroundColor: PAPER, borderRadius: 20, borderWidth: 3, borderColor: LINE, padding: 4, ...LIFT }}>
+            <View style={{ borderRadius: 15, borderWidth: 1, borderColor: '#dcc48f', padding: compact ? 11 : 15, gap: 10 }}>
+              <View style={{ flexDirection: say.who === 'minh-vu' ? 'row-reverse' : 'row', alignItems: 'center', gap: 14 }}>
+                <View style={{ borderRadius: 999, borderWidth: 3, borderColor: LINE, padding: 2, backgroundColor: '#f3e6c8' }}>
+                  <View style={{ width: compact ? 60 : 84, height: compact ? 60 : 84, borderRadius: 999, overflow: 'hidden' }}>
+                    <Portrait code={say.who} size={compact ? 60 : 84} round />
+                  </View>
+                </View>
+                <View style={{ flex: 1, gap: 6 }}>
+                  <View style={{ alignSelf: 'flex-start', backgroundColor: RED, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 3 }}>
+                    <Txt f="heavy" size={14.5} color="#fff6df">{SPEAKERS[say.who]}</Txt>
+                  </View>
+                  <Txt size={compact ? 15 : 16} color={INK} style={{ lineHeight: compact ? 23 : 25 }}>
+                    {say.text.slice(0, shown)}
+                    <Txt size={compact ? 15 : 16} color="transparent">{say.text.slice(shown)}</Txt>
+                  </Txt>
+                </View>
               </View>
-            </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10 }}>
-              <Btn title="Bỏ qua" tone="ghost" onPress={() => setPhase(afterTalk)} testID="vn-skip-btn" />
-              <Btn title="Tiếp" iconRight={ChevronRight} onPress={next} testID="vn-next-btn" />
+              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10 }}>
+                <Btn title="Bỏ qua" tone="ghost" onPress={() => setPhase(afterTalk)} testID="vn-skip-btn" />
+                <Btn title="Tiếp" iconRight={ChevronRight} onPress={next} testID="vn-next-btn" />
+              </View>
             </View>
           </View>
         </View>
@@ -277,6 +398,14 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
 
       {phase === 'tactic' ? (
         <Panel id="topdown-tactic-modal" title="Em chọn kế nào?">
+          {/* dải tranh của trận ở đầu bảng, tên trận và ngày trên nền tối dần */}
+          <View testID="tactic-banner" style={{ height: headH, borderRadius: 14, overflow: 'hidden', borderWidth: 2, borderColor: LINE, backgroundColor: '#2a1c10' }}>
+            <View style={{ position: 'absolute', left: 0, top: -Math.max(0, Math.round((thumbW * 9) / 16 - headH) / 2) }}><Thumb id={chapter.id} w={thumbW} /></View>
+            <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 12, paddingTop: 18, paddingBottom: 8, ...(WEB ? { backgroundImage: 'linear-gradient(180deg, rgba(20, 10, 4, 0) 0%, rgba(20, 10, 4, 0.82) 100%)' } as object : { backgroundColor: 'rgba(20, 10, 4, 0.6)' }) }}>
+              <Txt f="serifBold" size={compact ? 20 : 23} color="#fff8ea">{chapter.shortTitle}</Txt>
+              <Txt f="semibold" size={12.5} color="#ffe9b0">{when}</Txt>
+            </View>
+          </View>
           <Txt size={15.5} color={INK} style={{ lineHeight: 23 }}>{chapter.tactic.situation}</Txt>
           <Choices options={chapter.tactic.options} picked={picked} testID="tactic-opt" onPick={(o) => { setPicked(o); if (o.best) setTacticBuff(true); }} />
           {owned.length > 1 ? (
@@ -285,7 +414,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
               {weaponList(owned, 'battle-weapon')}
             </View>
           ) : null}
-          <Btn title="Vào trận" icon={Swords} full disabled={!picked} onPress={() => setPhase('battle')} testID="tactic-launch-battle" />
+          <Btn title="Vào trận" icon={Swords} full disabled={!picked} onPress={() => { setPhase('battle'); setBanner(true); }} testID="tactic-launch-battle" />
         </Panel>
       ) : null}
 
@@ -299,10 +428,19 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
       ) : null}
 
       {phase === 'victory' && outcome ? (
-        <Panel id="topdown-victory-modal" title={`Thắng trận ${chapter.shortTitle}!`} max={480}>
+        <Panel id="topdown-victory-modal" title={`Thắng trận ${chapter.shortTitle}!`} max={480} ribbon>
           <View style={{ alignItems: 'center', gap: 8 }}>
-            <StarRow n={outcome.stars} size={40} />
-            <Txt f="heavy" size={26} color={INK}>{outcome.score.toLocaleString('vi-VN')} điểm</Txt>
+            {/* tia sáng vàng sau ba ngôi sao (bản web) */}
+            <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 8 }}>
+              {WEB ? (
+                <View pointerEvents="none" style={{
+                  position: 'absolute', width: 230, height: 230, borderRadius: 115,
+                  ...({ backgroundImage: 'repeating-conic-gradient(rgba(224, 176, 80, 0.34) 0deg 9deg, rgba(224, 176, 80, 0) 9deg 22deg)', WebkitMaskImage: 'radial-gradient(circle, #000 28%, transparent 68%)', maskImage: 'radial-gradient(circle, #000 28%, transparent 68%)' } as object),
+                }} />
+              ) : null}
+              <PopStars n={outcome.stars} size={42} calm={calm} />
+            </View>
+            <CountUp to={outcome.score} calm={calm} />
             {xp > 0 ? <Txt f="bold" size={16} color={GREEN}>+{xp} kinh nghiệm</Txt> : null}
           </View>
           {saving || saved?.stage_synced ? (
