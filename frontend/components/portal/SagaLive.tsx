@@ -147,9 +147,9 @@ export const LiveJoin: React.FC<{ session: Session; pin?: string | null; onPinUs
         <View style={{ gap: 4 }} testID="live-past">
           <Txt f="heavy" size={15}>Trận đã thi</Txt>
           {past.data.slice(0, 3).map((m, i) => (
-            <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderTopWidth: i ? 1 : 0, borderTopColor: S.line }}>
+            <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingVertical: 6, borderTopWidth: i ? 1 : 0, borderTopColor: S.line }}>
               <View style={{ flex: 1 }}>
-                <Txt f="bold" size={14.5} numberOfLines={1}>{m.title}</Txt>
+                <Txt f="bold" size={14.5}>{m.title}</Txt>
                 <Txt size={13.5} color={S.muted}>Hạng {m.rank}/{m.players} · {num(m.score)} điểm</Txt>
               </View>
               <Btn title="Xem lại" tone="giay" size="sm" onPress={() => onReview(m.id)} testID={`live-review-${m.id}`} />

@@ -806,6 +806,13 @@ test('Bộ thẻ: cả 14 thẻ có hình riêng, kể cả Ngô Quyền; chặn
   const looks = ['le-phu-tran', 'tran-thu-do', 'tran-thai-tong', 'tran-quoc-toan', 'tran-thanh-tong', 'tran-binh-trong', 'tran-nhat-duat', 'tran-quang-khai', 'tran-nhan-tong', 'pham-ngu-lao',
     'tran-khanh-du', 'nguyen-khoai', 'tran-hung-dao', 'ngo-quyen'].map((code) => { const m = faces.match(new RegExp(`'${code}': (\{.*\}),`)); assert.ok(m, code); return m[1]; });
   assert.equal(new Set(looks).size, 14);
+  // tên chặng / danh hiệu trên thẻ hiện đủ chữ, không cắt bằng dấu ba chấm
+  assert.match(read('components', 'portal', 'SagaExtras.tsx'), /<Txt size=\{13\} color=\{c\.muc3\} center style=\{\[\{ minHeight: 38 \}, WRAP_BALANCE\]\}>\{card\.owned \? card\.title : card\.stage_title/);
+  assert.ok(read('components', 'portal', 'SagaExtras.tsx').includes("`${keepTogether('Mở ở chặng')} ${keepTogether(card.stage_title)}`"));
+  assert.ok(read('components', 'portal', 'StudentDashboard.tsx').includes('<Txt f="heavy" size={15} color={S.ink}>{camp.title}</Txt>'));
+  assert.ok(read('components', 'portal', 'SagaLive.tsx').includes('<Txt f="bold" size={14.5}>{m.title}</Txt>'));
+  assert.ok(read('components', 'portal', 'StudentProfile.tsx').includes('<Txt f="bold" size={12} center color={b.earned ? S.ink : S.muted}>{b.name}</Txt>'));
+  assert.ok(read('components', 'ai', 'AiHubDashboard.tsx').includes('<Txt size={12} color={c.muc3} style={{ flex: 1 }}>{keepPages(sgkRef)}</Txt>'));
   assert.match(read('components', 'portal', 'SagaHome.tsx'), /\[d\.rewards\.card, d\.rewards\.bonus_card\]\.map\(/);
   assert.match(read('components', 'portal', 'SagaLearn.tsx'), /\[r\.card, r\.bonus_card\]\.map\(/);
   const shop = read('components', 'portal', 'StudentQuestsShop.tsx');

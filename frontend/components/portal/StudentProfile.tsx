@@ -151,7 +151,7 @@ export const StudentProfileScreen: React.FC<{ session: Session; nav: SagaNav; sc
                   <Pressable key={b.id} testID={`badge-tile-${b.code}`} onPress={() => setBadge(b)} accessibilityRole="button" accessibilityLabel={`Huy hiệu ${b.name}, ${b.earned ? 'đã đạt' : 'chưa đạt'}`}
                     style={({ pressed }) => ({ width: '25%', paddingHorizontal: 3, alignItems: 'center', gap: 4, opacity: pressed ? 0.7 : 1 })}>
                     <BadgeEmblem badge={b} size={54} />
-                    <Txt f="bold" size={12} center numberOfLines={2} color={b.earned ? S.ink : S.muted}>{b.name}</Txt>
+                    <Txt f="bold" size={12} center color={b.earned ? S.ink : S.muted}>{b.name}</Txt>
                   </Pressable>
                 ))}
               </View>

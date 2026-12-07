@@ -135,6 +135,9 @@ const HubFrame: React.FC<{
   );
 };
 
+/** “Trang 71–72” luôn đi liền một dòng, không ngắt giữa hai số trang */
+const keepPages = (ref: string): string => ref.replace(/Trang (\d+)–(\d+)/g, 'Trang\u00a0$1\u2060–\u2060$2');
+
 export const AiHubDashboard: React.FC<AiHubDashboardProps> = ({ session, onOpenSource, onStartPractice, onGoLearn, onClose, embedded = false }) => {
   const { c } = useTheme();
 
@@ -420,6 +423,9 @@ export const AiHubDashboard: React.FC<AiHubDashboardProps> = ({ session, onOpenS
                   || rec.action_kind === 'practice_wrong'
                 );
                 const canJumpLearn = Boolean(onGoLearn) && rec.action_kind === 'journey_node';
+                // Lời nhắc của mô hình lặp lại tên sách đã có ở dòng dưới: chỉ hiện một lần, đủ cả số trang
+                const sgkRef = rec.sgk_reference || 'SGK Lịch sử 7 - Bài 15';
+                const reason = String(rec.reason || rec.recommendation_reason || '').replace(` (Cần đọc: ${sgkRef})`, '');
 
                 return (
                   <View
@@ -427,7 +433,7 @@ export const AiHubDashboard: React.FC<AiHubDashboardProps> = ({ session, onOpenS
                     style={{
                       width: '48%',
                       flexGrow: 1,
-                      minWidth: 280,
+                      minWidth: 250,
                       padding: 12,
                       borderRadius: 12,
                       borderWidth: 1,
@@ -438,7 +444,7 @@ export const AiHubDashboard: React.FC<AiHubDashboardProps> = ({ session, onOpenS
                     }}
                   >
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                      <Txt f="bold" size={14} color={c.muc} style={{ flex: 1 }} numberOfLines={2}>
+                      <Txt f="bold" size={14} color={c.muc} style={{ flex: 1 }}>
                         {rec.topic}
                       </Txt>
                       <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}>
@@ -462,19 +468,13 @@ export const AiHubDashboard: React.FC<AiHubDashboardProps> = ({ session, onOpenS
                       />
                     </View>
 
-                    {rec.reason || rec.recommendation_reason ? (
-                      <Txt size={11.5} color={c.muc2} numberOfLines={2}>
-                        {rec.reason || rec.recommendation_reason}
-                      </Txt>
-                    ) : null}
+                    {reason ? <Txt size={12.5} color={c.muc2}>{reason}</Txt> : null}
 
                     {/* Dòng dưới gọn gàng: SGK tham chiếu + nút hành động */}
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1, minWidth: 120 }}>
                         <BookOpen size={12} color={c.muc3} />
-                        <Txt size={11} color={c.muc3} numberOfLines={1} style={{ flex: 1 }}>
-                          {rec.sgk_reference || 'SGK Lịch sử 7 - Bài 15'}
-                        </Txt>
+                        <Txt size={12} color={c.muc3} style={{ flex: 1 }}>{keepPages(sgkRef)}</Txt>
                       </View>
                       <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
                         {canPractice ? (

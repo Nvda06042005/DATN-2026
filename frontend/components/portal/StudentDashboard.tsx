@@ -347,10 +347,11 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 const tone = TONE[camp.campaign_no] ?? TONE[1];
                 return (
                   <View key={camp.campaign_no} style={{ padding: 14, borderRadius: 16, backgroundColor: S.canvas, borderWidth: 1.5, borderColor: S.line, gap: 8 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                      <View style={{ flex: 1, gap: 2 }}>
+                    {/* điện thoại: số chặng xuống dòng riêng để tên cuộc kháng chiến hiện đủ */}
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, rowGap: 4 }}>
+                      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 230, gap: 2 }}>
                         <Txt f="heavy" size={11.5} color={tone.text} style={{ letterSpacing: 0.8 }}>PHẦN {camp.campaign_no} · {tone.years}</Txt>
-                        <Txt f="heavy" size={15} color={S.ink} numberOfLines={1}>{camp.title}</Txt>
+                        <Txt f="heavy" size={15} color={S.ink}>{camp.title}</Txt>
                       </View>
                       <Txt f="heavy" size={13} color={tone.text}>{camp.done}/{camp.stages} chặng · {camp.stars}/{camp.max_stars} ★</Txt>
                     </View>

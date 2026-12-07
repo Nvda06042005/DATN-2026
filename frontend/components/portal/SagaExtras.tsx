@@ -10,6 +10,7 @@ import { Image, Pressable, View } from 'react-native';
 import { Coins, Lock, Map as MapIcon, Play, Sparkles, Swords } from 'lucide-react-native';
 import * as game from '@/api/gameApi';
 import * as saga from '@/lib/saga-api';
+import { WRAP_BALANCE } from '@/components/admin/kit';
 import { StudentExams } from '@/components/admin/LibraryExams';
 import type { Session } from '@/components/auth';
 import { BlockTitle, Board, LoadState, Medal, PLATE, Portrait, RARITY, SagaHeader, SagaPage, SourceLine, StarRow, num, useLoad, type SagaNav } from '@/components/portal/SagaKit';
@@ -159,6 +160,8 @@ export const DuelScreen: React.FC<{ session: Session; nav: SagaNav; pin?: string
 };
 
 // ---------------------------------------------------------------------- "Bộ thẻ": thẻ nhân vật, huy chương
+/** Cụm từ ngắn đi liền một dòng (“Mở ở chặng / Hội nghị Bình Than”), tên chặng dài thì xuống dòng bình thường */
+const keepTogether = (name: string): string => (name.length <= 20 ? name.replace(/ /g, '\u00a0') : name);
 const HeroCard: React.FC<{ card: SagaCard; onPress: () => void; latest?: boolean; testID?: string }> = ({ card, onPress, latest, testID }) => {
   const { c } = useTheme();
   const r = RARITY[card.rarity] ?? RARITY.common;
@@ -168,7 +171,8 @@ const HeroCard: React.FC<{ card: SagaCard; onPress: () => void; latest?: boolean
       style={({ pressed }) => ({ flexGrow: 1, flexBasis: 150, maxWidth: 220, minWidth: 140, borderRadius: 12, borderWidth: latest ? 2 : 1, borderColor: latest ? c.son : c.adminLine, backgroundColor: pressed ? c.adminCanvas : c.the, padding: 10, gap: 6, alignItems: 'center' })}>
       <Portrait code={card.portrait} size={104} locked={!card.owned} />
       <Txt f="bold" size={14} center numberOfLines={2}>{card.name}</Txt>
-      <Txt size={12} color={c.muc3} center numberOfLines={1}>{card.owned ? card.title : card.stage_title ? `Mở ở chặng ${card.stage_title}` : 'Chưa mở'}</Txt>
+      {/* không cắt chữ; luôn chừa chỗ hai dòng để nhãn bên dưới thẳng hàng */}
+      <Txt size={13} color={c.muc3} center style={[{ minHeight: 38 }, WRAP_BALANCE]}>{card.owned ? card.title : card.stage_title ? `${keepTogether('Mở ở chặng')} ${keepTogether(card.stage_title)}` : 'Chưa mở'}</Txt>
       {card.owned ? <Chip text={r.label} bg={r.soft} fg={r.main} style={{ alignSelf: 'center' }} /> : <Chip text="Chưa mở" icon={Lock} bg={c.dichNhat} fg={c.dich} style={{ alignSelf: 'center' }} />}
       {latest ? <Txt f="bold" size={11} color={c.son} upper>Thẻ mới nhất</Txt> : null}
     </Pressable>

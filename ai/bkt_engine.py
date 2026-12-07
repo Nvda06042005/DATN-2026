@@ -628,7 +628,7 @@ class BKTEngine:
                     "due_urgent": is_urgent,
                     "priority_score": priority_score,
                     "reason": (
-                        f"Mức độ nắm vững hiện tại đạt {int(p_l * 100)}% (Cần đọc: {material['sgk_reference']})"
+                        f"Mức độ nắm vững hiện tại đạt {int(p_l * 100 + 0.5)}% (Cần đọc: {material['sgk_reference']})"
                     ),
                     "sgk_reference": material["sgk_reference"],
                     "study_method": material["study_method"],
