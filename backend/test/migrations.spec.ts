@@ -861,4 +861,23 @@ describe('file migration', () => {
     await expect(sql(url, "INSERT INTO hk_streak_repairs(user_id, week_start, filled_day) VALUES (91041, '2026-11-30', '2026-12-04')")).rejects.toThrow(/unique/);
     expect((await sql<{ rls: boolean }>(url, "SELECT relrowsecurity AS rls FROM pg_class WHERE oid = 'public.hk_streak_repairs'::regclass"))[0].rls).toBe(true);
   });
+
+  test('105 thẻ Ngô Quyền mở ở chặng Bạch Đằng: em đã xong chặng nhận thẻ ngay, em có thẻ từ trước giữ ngày nhận, em khác chưa có', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('105_'))!;
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 105)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    await sql(url, `INSERT INTO app_users(id,username,full_name,role,password_hash,is_active,created_at) VALUES
+        (91050,'card.done','Đã xong Bạch Đằng','student','fixture-hash',1,'2026-01-01'), (91051,'card.kept','Có thẻ từ trước','student','fixture-hash',1,'2026-01-01'),
+        (91052,'card.learning','Đang học Bạch Đằng','student','fixture-hash',1,'2026-01-01'), (91053,'card.other','Xong chặng khác','student','fixture-hash',1,'2026-01-01');
+      INSERT INTO hk_saga_progress(user_id, stage_id, completed_at) SELECT v.u, s.id, v.done::timestamptz FROM hk_saga_stages s JOIN (VALUES
+        (91050, 'bach-dang', '2026-12-01T03:00:00Z'), (91051, 'bach-dang', '2026-12-02T03:00:00Z'), (91052, 'bach-dang', NULL), (91053, 'binh-le-nguyen', '2026-12-03T03:00:00Z')) AS v(u, code, done) ON v.code = s.code;
+      INSERT INTO hk_saga_user_cards(user_id, card_code, stage_id, unlocked_at) SELECT 91051, 'ngo-quyen', id, '2026-11-27T03:00:00Z' FROM hk_saga_stages WHERE code = 'bach-dang-938'`);
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    expect(await sql(url, `SELECT uc.user_id, uc.card_code, s.code AS stage, to_char(uc.unlocked_at AT TIME ZONE 'UTC', 'DD/MM') AS day FROM hk_saga_user_cards uc JOIN hk_saga_stages s ON s.id = uc.stage_id WHERE uc.user_id BETWEEN 91050 AND 91053 ORDER BY uc.user_id`)).toEqual([
+      { user_id: 91050, card_code: 'ngo-quyen', stage: 'bach-dang', day: '01/12' },
+      { user_id: 91051, card_code: 'ngo-quyen', stage: 'bach-dang-938', day: '27/11' },
+    ]);
+    expect(await sql(url, "SELECT code, bonus_stage FROM hk_saga_cards ORDER BY sort_order DESC LIMIT 2")).toEqual([{ code: 'ngo-quyen', bonus_stage: 'bach-dang' }, { code: 'tran-hung-dao', bonus_stage: null }]);
+  });
 });

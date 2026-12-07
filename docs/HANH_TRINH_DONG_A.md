@@ -130,6 +130,7 @@ Thua khi thuyền chỉ huy địch hoặc hai đoàn thuyền thoát ra biển,
 ## 9. Tiến độ và phần thưởng
 
 - Điểm kinh nghiệm: học xong thẻ 10, đạt luyện tập lần đầu 30, xong nhập vai lần đầu 20, thắng trận lần đầu 50, hoàn thành chặng theo cấu hình chặng (100–200) kèm vàng, thẻ nhân vật, huy hiệu (5 chặng) và tư liệu mở thêm; ôn tập đúng 5 điểm mỗi câu, một lần mỗi ngày.
+- Bộ thẻ có 14 thẻ: mỗi chặng một thẻ chính (`hk_saga_stages.card_code`); thẻ Ngô Quyền là thẻ tặng thêm của chặng Bạch Đằng (`hk_saga_cards.bonus_stage`, migration 105), mở cùng lúc với thẻ Trần Hưng Đạo.
 - Cấp độ, chuỗi ngày, nhiệm vụ hằng ngày, huy hiệu và bảng xếp hạng dùng lại hệ trò chơi hóa sẵn có (`/api/game`).
 - Trạng thái chặng (luôn hiện bằng màu, biểu tượng và chữ): Chưa mở, Sẵn sàng, Đang học, Đã xong, Cần ôn.
 

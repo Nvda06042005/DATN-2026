@@ -258,7 +258,6 @@ interface StudyBoosterDef {
   badge: string;
   description: string;
   where: string;
-  inspired_by: string;
   price: number;
   max_qty: number;
   color: string;
@@ -271,7 +270,6 @@ export const STUDY_BOOSTERS: readonly StudyBoosterDef[] = [
     badge: 'Chọn lại khi nhầm',
     description: 'Đỡ 1 lần chọn nhầm ở câu Trắc nghiệm, Chiến thuật hoặc Bản đồ: gạch bỏ phương án sai vừa chọn để em suy nghĩ chọn lại thêm 1 lần.',
     where: 'Trả lời câu hỏi',
-    inspired_by: 'Immunity · Quizizz',
     price: 40,
     max_qty: 5,
     color: '#b91c1c',
@@ -282,7 +280,6 @@ export const STUDY_BOOSTERS: readonly StudyBoosterDef[] = [
     badge: '+10 giây suy nghĩ',
     description: 'Cộng thêm 10 giây cho câu đang làm.',
     where: 'Trả lời câu hỏi',
-    inspired_by: 'Time Freeze · Quizizz & Classcraft',
     price: 35,
     max_qty: 5,
     color: '#0284c7',
@@ -292,8 +289,7 @@ export const STUDY_BOOSTERS: readonly StudyBoosterDef[] = [
     name: 'Cổ Vũ Hào Khí (x2 KN)',
     badge: 'x2 KN · 15 phút',
     description: 'Nhân đôi điểm kinh nghiệm (x2 KN) trong 15 phút học tập trung khi trả lời câu hỏi và đánh trận.',
-    where: 'Kích hoạt ở Cửa hàng / Kho đồ / khi học',
-    inspired_by: 'XP Boost · Duolingo & 2X · Quizizz',
+    where: 'Cửa hàng, Kho đồ, Trả lời câu hỏi',
     price: 60,
     max_qty: 3,
     color: '#d97706',
@@ -305,7 +301,6 @@ export const STUDY_BOOSTERS: readonly StudyBoosterDef[] = [
     badge: 'Gợi ý sử liệu',
     description: 'Mở mục tiêu bài học, nguồn sử liệu và đoạn bối cảnh từ thẻ kiến thức liên quan (không lộ đáp án) để em tự suy luận.',
     where: 'Trả lời câu hỏi',
-    inspired_by: 'Study Cue · Classcraft',
     price: 30,
     max_qty: 8,
     color: '#15803d',
@@ -966,18 +961,23 @@ export class SagaService {
     const [stage, all, progress, lore, fish, items, cards] = await Promise.all([
       this.stage(q, stageId), this.stages(q), this.progressMap(q, user.id), this.loreMap(q, user.id), this.fishMap(q, user.id),
       q<{ kind: ItemKind; n: number }>("SELECT kind, count(*)::int AS n FROM hk_saga_items WHERE stage_id = $1 AND is_active AND usage IN ('practice', 'both') GROUP BY kind ORDER BY kind", [stageId]),
-      q<Record<string, any>>('SELECT code, name, title, rarity, portrait FROM hk_saga_cards WHERE code = (SELECT card_code FROM hk_saga_stages WHERE id = $1)', [stageId]),
+      q<Record<string, any>>(
+        `SELECT c.code, c.name, c.title, c.rarity, c.portrait, (uc.user_id IS NOT NULL) AS owned FROM hk_saga_stages s JOIN hk_saga_cards c ON c.code = s.card_code OR c.bonus_stage = s.code
+         LEFT JOIN hk_saga_user_cards uc ON uc.card_code = c.code AND uc.user_id = $2 WHERE s.id = $1 ORDER BY c.sort_order`, [stageId, user.id]),
     ]);
     const brief = this.brief(stage, all, progress, lore, fish);
     const run = fish.get(stage.id);
     const p = progress.get(stage.id);
-    const card = cards[0] ?? null;
+    const cardView = (x: Record<string, any> | undefined) => (x ? { code: x.code, name: x.name, title: x.title, rarity: x.rarity, portrait: x.portrait, hidden: !x.owned && !p?.completed_at } : null);
     const next = all.find((s) => s.unlock_after === stage.code) ?? null;
     return {
       ...brief, objectives: stage.content.objectives, cards_count: stage.content.cards.length, pass_percent: stage.pass_percent,
       practice: { items: items.reduce((n, i) => n + i.n, 0), kinds: items.map((i) => ({ kind: i.kind, label: KIND_LABEL[i.kind], count: i.n })), best: p?.practice_best ?? 0, tries: p?.practice_tries ?? 0, passed: Boolean(p?.practice_passed_at) },
       battle: stage.content.battle ? { title: stage.content.battle.title, mode: stage.content.battle.mode, best: p?.battle_best ?? 0, stars: p?.battle_stars ?? 0, tries: p?.battle_tries ?? 0, won: Boolean(p?.battle_won_at) } : null,
-      rewards: { xp: stage.reward_xp, gold: stage.reward_gold, card: card ? { ...card, hidden: !p?.completed_at } : null, has_badge: Boolean(stage.badge_code) },
+      rewards: {
+        xp: stage.reward_xp, gold: stage.reward_gold, card: cardView(cards.find((x) => x.code === stage.card_code)), bonus_card: cardView(cards.find((x) => x.code !== stage.card_code)),
+        has_badge: Boolean(stage.badge_code),
+      },
       completed_at: p?.completed_at ?? null, unlocks_next: next ? { id: next.id, title: next.title } : null,
       // bước 1: câu chuyện nguồn gốc + lượt câu cá; bước 3: đúng đủ 6 câu, mỗi câu 10 giây
       quan_lenh: { story: storyView(stage.content, stage), casts: (run?.casts ?? []).map(fishInfo), total: FISH_CASTS, done: brief.steps.order === 'done' && (run?.casts.length ?? 0) >= FISH_CASTS, bag: run?.bag ?? {} },
@@ -1450,14 +1450,16 @@ export class SagaService {
     const stars = councilStars(p.practice_best);
     const first = !p.completed_at;
     await q('UPDATE hk_saga_progress SET completed_at = COALESCE(completed_at, now()), stars = GREATEST(stars, $3), updated_at = now() WHERE user_id = $1 AND stage_id = $2', [user.id, stage.id, stars]);
-    const rewards: Record<string, any> = { xp: 0, gold: 0, card: null, badge: null };
+    const rewards: Record<string, any> = { xp: 0, gold: 0, card: null, bonus_card: null, badge: null };
     if (first) {
       if (await this.game.awardXp(q, user, stage.reward_xp, 'node', `hq:stage:${stage.id}`)) rewards.xp = stage.reward_xp;
       if (await this.game.addGold(q, user, stage.reward_gold, 'node', `hq:stage:${stage.id}`)) rewards.gold = stage.reward_gold;
-      if (stage.card_code) {
-        const got = await q('INSERT INTO hk_saga_user_cards (user_id, card_code, stage_id) SELECT $1, c.code, $3 FROM hk_saga_cards c WHERE c.code = $2 ON CONFLICT DO NOTHING RETURNING card_code', [user.id, stage.card_code, stage.id]);
-        if (got.length) rewards.card = (await q('SELECT code, name, title, rarity, portrait, role_text FROM hk_saga_cards WHERE code = $1', [stage.card_code]))[0] ?? null;
-      }
+      // thẻ chính của chặng và thẻ tặng thêm (Ngô Quyền ở chặng Bạch Đằng, migration 105)
+      const got = await q<Record<string, any>>(
+        `WITH got AS (INSERT INTO hk_saga_user_cards (user_id, card_code, stage_id) SELECT $1, c.code, $2 FROM hk_saga_cards c WHERE c.code = $3 OR c.bonus_stage = $4 ON CONFLICT DO NOTHING RETURNING card_code)
+         SELECT c.code, c.name, c.title, c.rarity, c.portrait, c.role_text FROM hk_saga_cards c JOIN got ON got.card_code = c.code`, [user.id, stage.id, stage.card_code, stage.code]);
+      rewards.card = got.find((c) => c.code === stage.card_code) ?? null;
+      rewards.bonus_card = got.find((c) => c.code !== stage.card_code) ?? null;
       if (stage.badge_code) {
         const badge = (await q<{ id: number; name: string; icon: string; color: string }>("SELECT id, name, icon, color FROM hk_badges WHERE code = $1 AND is_active AND scope = 'system'", [stage.badge_code]))[0];
         if (badge && (await this.game.awardBadge(q, user, badge, null))) rewards.badge = { code: stage.badge_code, name: badge.name, icon: badge.icon, color: badge.color };
@@ -1680,14 +1682,14 @@ export class SagaService {
   }
 
   // ------------------------------------------------------------------ bộ sưu tập
-  /** Thẻ của các chặng đang công bố; thẻ của chặng đã gỡ (Ngô Quyền – Bạch Đằng 938) chỉ còn thấy ở học sinh đã nhận trước đó */
+  /** 14 thẻ: mỗi chặng một thẻ, riêng chặng Bạch Đằng mở thêm thẻ Ngô Quyền (`bonus_stage`, migration 105) */
   async cards(user: UserRow) {
     const rows = await this.db.query<Record<string, any>>(
       `SELECT c.code, c.name, c.title, c.rarity, c.years, c.intro, c.role_text, c.quote, c.quote_source, c.source, c.source_url, c.portrait, uc.unlocked_at, (uc.user_id IS NOT NULL) AS owned,
               s.id AS stage_id, s.title AS stage_title, s.campaign_no
        FROM hk_saga_cards c LEFT JOIN hk_saga_user_cards uc ON uc.card_code = c.code AND uc.user_id = $1
-       LEFT JOIN hk_saga_stages s ON s.card_code = c.code AND s.status = 'published'
-       WHERE s.id IS NOT NULL OR uc.user_id IS NOT NULL ORDER BY c.sort_order, c.code`, [user.id]);
+       LEFT JOIN hk_saga_stages s ON s.status = 'published' AND CASE WHEN c.bonus_stage IS NULL THEN s.card_code = c.code ELSE s.code = c.bonus_stage END
+       ORDER BY c.sort_order, c.code`, [user.id]);
     // thẻ chưa mở chỉ lộ tên, danh hiệu và điều kiện mở; phần giới thiệu mở cùng thẻ
     const cards = rows.map((r) => (r.owned ? r : { code: r.code, name: r.name, title: r.title, rarity: r.rarity, portrait: r.portrait, owned: false, stage_id: r.stage_id, stage_title: r.stage_title, campaign_no: r.campaign_no }));
     const latest = rows.filter((r) => r.owned).sort((a, b) => new Date(b.unlocked_at).getTime() - new Date(a.unlocked_at).getTime())[0] ?? null;

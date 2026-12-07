@@ -625,14 +625,10 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect(home.next).toMatchObject({ stage_id: stageId['vuon-khong-nha-trong'] });
     expect(home.hud.xp).toBeGreaterThanOrEqual(210);
     const cards = (await api('GET', '/api/saga/cards', undefined, login.body.token)).body;
-    // thẻ Ngô Quyền (083 của main) thuộc chặng đã về bản nháp ở 090: không mở được nữa nên không hiện, ai đã nhận trước đó thì vẫn còn
-    expect([cards.total, cards.owned, cards.latest_code]).toEqual([13, 1, 'le-phu-tran']);
-    expect(cards.cards.every((c: any) => c.stage_id)).toBe(true);
-    await sql(s.url, "INSERT INTO hk_saga_user_cards (user_id, card_code, unlocked_at) VALUES ($1, 'ngo-quyen', '2026-11-01')", [f.S1.id]);
-    const kept = (await api('GET', '/api/saga/cards', undefined, login.body.token)).body;
-    expect([kept.total, kept.owned]).toEqual([14, 2]);
-    expect(kept.cards.find((c: any) => c.code === 'ngo-quyen')).toMatchObject({ owned: true, stage_id: null });
-    await sql(s.url, "DELETE FROM hk_saga_user_cards WHERE user_id = $1 AND card_code = 'ngo-quyen'", [f.S1.id]);
+    expect([cards.total, cards.owned, cards.latest_code]).toEqual([14, 1, 'le-phu-tran']);
+    expect(cards.cards.every((c: any) => c.stage_id)).toBe(true); // thẻ nào cũng có chặng để mở
+    // thẻ Ngô Quyền (105) đứng cuối bộ thẻ, mở cùng thẻ Trần Hưng Đạo ở chặng Bạch Đằng
+    expect(cards.cards.slice(-2).map((c: any) => [c.code, c.owned, c.stage_title])).toEqual([['tran-hung-dao', false, 'Bạch Đằng'], ['ngo-quyen', false, 'Bạch Đằng']]);
     expect(cards.cards.find((c: any) => c.code === 'le-phu-tran')).toMatchObject({ owned: true });
     expect(cards.cards.find((c: any) => c.code === 'le-phu-tran').intro.length).toBeGreaterThan(20);
     const hidden = cards.cards.find((c: any) => c.code === 'tran-hung-dao');
@@ -645,7 +641,7 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     await learn(code, f.S1.token);
     const pr = await practice(code, f.S1.token);
     expect(pr.completion).toMatchObject({ first: true, battle: null });
-    expect(pr.completion.rewards.card).toMatchObject({ code: 'tran-thu-do' });
+    expect(pr.completion.rewards).toMatchObject({ card: { code: 'tran-thu-do' }, bonus_card: null });
     expect((await api('POST', `/api/saga/stages/${stageId[code]}/battle`, {})).body.detail).toMatch(/không có trận đánh/);
     expect((await api('GET', `/api/saga/stages/${stageId[code]}/summary`)).body.result).toMatchObject({ battle: null, knowledge_percent: 100 });
   });
@@ -708,6 +704,7 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     // mở sẵn chặng cuối cho học sinh 2 (như một migration nội dung đổi điều kiện mở khóa; không còn trang quản trị để chỉnh)
     await sql(s.url, 'UPDATE hk_saga_stages SET unlock_after = NULL WHERE id = $1', [id]);
     expect((await api('GET', '/api/saga/campaigns/3', undefined, f.S2.token)).body.stages.map((x: any) => x.state)).toEqual(['ready', 'locked', 'locked', 'ready']);
+    expect((await api('GET', `/api/saga/stages/${id}`, undefined, f.S2.token)).body.rewards).toMatchObject({ card: { code: 'tran-hung-dao', hidden: true }, bonus_card: { code: 'ngo-quyen', hidden: true } });
     await learn('bach-dang', f.S2.token);
     const p = await practice('bach-dang', f.S2.token);
     expect(p.finished).toMatchObject({ percent: 100, passed: true, answered: 6 }); // 7 câu trong kho trừ câu ghép cặp
@@ -731,6 +728,11 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect(won.completion).toMatchObject({ first: true, stars: 3, campaign_done: false, next: null });
     expect(won.completion.rewards).toMatchObject({ xp: 200, gold: 80 });
     expect(won.completion.rewards.card).toMatchObject({ code: 'tran-hung-dao', rarity: 'legendary' });
+    expect(won.completion.rewards.bonus_card).toMatchObject({ code: 'ngo-quyen', name: 'Ngô Quyền', rarity: 'epic' });
+    expect((await api('GET', `/api/saga/stages/${id}`, undefined, f.S2.token)).body.rewards).toMatchObject({ card: { hidden: false }, bonus_card: { hidden: false } });
+    const album = (await api('GET', '/api/saga/cards', undefined, f.S2.token)).body;
+    expect([album.total, album.owned, album.latest_code]).toEqual([14, 2, 'tran-hung-dao']);
+    expect(album.cards.find((c: any) => c.code === 'ngo-quyen')).toMatchObject({ owned: true, title: 'Tiền Ngô Vương', stage_title: 'Bạch Đằng' });
     expect(won.completion.rewards.badge).toMatchObject({ name: 'Bạch Đằng' });
     expect((await api('GET', '/api/game/badges', undefined, f.S2.token)).body.find((b: any) => b.code === 'saga-bach-dang')).toMatchObject({ earned: true });
     // bảng xếp hạng tuần của lớp tính cả điểm của hành trình
@@ -819,6 +821,7 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect(b0.items.map((x: any) => x.code)).toEqual([
       'luot-thu-lai', 'dong-bang-gio', 'nhan-doi-kn', 'cuon-su-goi-mo',
     ]);
+    expect(JSON.stringify(b0)).not.toMatch(/quizizz|duolingo|classcraft|gimkit|kahoot/i); // 07/12/2026: không hiện tên ứng dụng khác cho học sinh
     await sql(s.url, 'UPDATE hk_players SET gold = gold + 300 WHERE user_id = $1', [f.S1.id]);
 
     const buyShield = await api('POST', '/api/saga/boosters/buy', { code: 'luot-thu-lai' });

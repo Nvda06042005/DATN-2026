@@ -66,7 +66,6 @@ export interface StudyBoosterItem {
   badge: string;
   description: string;
   where: string;
-  inspired_by: string;
   price: number;
   max_qty: number;
   color: string;
@@ -95,7 +94,8 @@ export interface StageDetail extends StageBrief {
   objectives: Array<{ id: string; text: string }>; cards_count: number; pass_percent: number;
   practice: { items: number; kinds: Array<{ kind: ItemKind; label: string; count: number }>; best: number; tries: number; passed: boolean };
   battle: { title: string; mode: 'tactics' | 'bachdang'; best: number; stars: number; tries: number; won: boolean } | null;
-  rewards: { xp: number; gold: number; card: CardBrief | null; has_badge: boolean };
+  /** `bonus_card`: thẻ tặng thêm ngoài thẻ chính (Ngô Quyền ở chặng Bạch Đằng) */
+  rewards: { xp: number; gold: number; card: CardBrief | null; bonus_card?: CardBrief | null; has_badge: boolean };
   completed_at: string | null; unlocks_next: { id: number; title: string } | null;
   /** Bước 1 · Nghe kể chuyện: câu chuyện Rồng Con kể và 3 lượt câu cá lấy gợi ý */
   quan_lenh?: { story: StageStory; casts: FishItem[]; total: number; done: boolean; bag: Partial<Record<FishCode, number>> };
@@ -203,7 +203,7 @@ export type BattleSession = SessionHead & { kind: 'battle'; knowledge: number; e
 
 export interface Completion {
   first: boolean; stars: number; knowledge_percent: number; battle: { stars: number; score: number } | null;
-  rewards: { xp: number; gold: number; card: (CardBrief & { role_text?: string }) | null; badge: { code?: string; name: string; icon: string; color: string } | null };
+  rewards: { xp: number; gold: number; card: (CardBrief & { role_text?: string }) | null; bonus_card?: CardBrief | null; badge: { code?: string; name: string; icon: string; color: string } | null };
   next: { id: number; title: string; campaign_no: number } | null; campaign_done: boolean;
 }
 export interface ActResult<V, O, F> { seq: number; outcome: O; finished: F | null; completion: Completion | null; view: V; replayed: boolean }

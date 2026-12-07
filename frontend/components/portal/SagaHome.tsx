@@ -772,15 +772,15 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
               </View>
               {d.rewards.has_badge ? <Chip text="Huy hiệu" icon={Award} bg={c.sonNhat} fg={c.sonChu} /> : null}
             </View>
-            {d.rewards.card ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <Portrait code={d.rewards.card.portrait} size={48} locked={Boolean(d.rewards.card.hidden)} />
+            {[d.rewards.card, d.rewards.bonus_card].map((card) => (card ? (
+              <View key={card.code} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <Portrait code={card.portrait} size={48} locked={Boolean(card.hidden)} />
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Txt f="bold" size={14} color={c.logoInk}>Thẻ nhân vật: {d.rewards.card.name}</Txt>
-                  <Txt size={12.5} color={c.muc2}>{RARITY[d.rewards.card.rarity]?.label ?? ''} · {d.rewards.card.hidden ? 'xong chặng để mở' : d.rewards.card.title}</Txt>
+                  <Txt f="bold" size={14} color={c.logoInk}>Thẻ nhân vật: {card.name}</Txt>
+                  <Txt size={12.5} color={c.muc2}>{RARITY[card.rarity]?.label ?? ''} · {card.hidden ? 'xong chặng để mở' : card.title}</Txt>
                 </View>
               </View>
-            ) : null}
+            ) : null))}
             {d.unlocks_next ? <Txt size={13} color={c.muc2}>Xong chặng mở: {d.unlocks_next.title}</Txt> : null}
           </View>
 

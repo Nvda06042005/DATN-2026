@@ -731,7 +731,7 @@ const ShopCore: React.FC<{ session: Session; nav: SagaNav; inventory?: boolean }
             </View>
           </View>
           <Txt size={13} color={S.muted} style={{ lineHeight: 18 }}>{b.description}</Txt>
-          <Txt size={11.5} color={S.muted}>Dùng tại: {b.where} · {b.inspired_by}</Txt>
+          <Txt size={11.5} color={S.muted}>Dùng tại: {b.where}</Txt>
         </View>
 
         <View style={{ minHeight: 43, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8, paddingTop: 4 }}>

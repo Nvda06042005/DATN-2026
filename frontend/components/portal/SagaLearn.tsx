@@ -773,17 +773,17 @@ const RewardSheet: React.FC<{ completion: Completion; title: string; onClose: ()
           {r.xp ? <Chip text={`+${num(r.xp)} điểm kinh nghiệm`} icon={Sparkles} bg={c.thongNhat} fg={c.thongChu} /> : null}
           {r.gold ? <Chip text={`+${num(r.gold)} vàng`} icon={Coins} bg={c.vangNhat} fg={c.vangChu} /> : null}
         </View>
-        {r.card ? (
-          <Inset style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-            <Portrait code={r.card.portrait} size={96} />
+        {[r.card, r.bonus_card].map((card) => (card ? (
+          <Inset key={card.code} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            <Portrait code={card.portrait} size={96} />
             <View style={{ flex: 1, gap: 4 }}>
               <Txt f="bold" size={12} color={c.muc3} upper>Thẻ nhân vật mới</Txt>
-              <Txt f="displayHeavy" size={20} color={c.logoInk}>{r.card.name}</Txt>
-              <Txt size={13} color={c.muc2}>{r.card.title}</Txt>
-              <Chip text={RARITY[r.card.rarity]?.label ?? ''} bg={RARITY[r.card.rarity]?.soft ?? c.adminCanvas} fg={RARITY[r.card.rarity]?.main ?? c.muc} />
+              <Txt f="displayHeavy" size={20} color={c.logoInk}>{card.name}</Txt>
+              <Txt size={13} color={c.muc2}>{card.title}</Txt>
+              <Chip text={RARITY[card.rarity]?.label ?? ''} bg={RARITY[card.rarity]?.soft ?? c.adminCanvas} fg={RARITY[card.rarity]?.main ?? c.muc} />
             </View>
           </Inset>
-        ) : null}
+        ) : null))}
         {r.badge ? (
           <Inset style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Medal code={r.badge.code ?? ''} size={52} />

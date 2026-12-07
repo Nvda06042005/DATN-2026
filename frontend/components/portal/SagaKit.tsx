@@ -251,6 +251,7 @@ const FACES: Record<string, Face> = {
   'tran-khanh-du': { hat: 'scarf', hatColor: '#2f5fa8', robe: '#2f5fa8', trim: '#dfe8f7', bg: '#cfeaff', beard: 'short' },
   'nguyen-khoai': { hat: 'helmet', hatColor: '#c9a227', robe: '#3f6b3a', trim: '#f6c445', bg: '#dff5d2', stern: true },
   'tran-hung-dao': { hat: 'helmet', hatColor: '#f6c445', robe: '#b3261e', trim: '#f6c445', bg: '#ffe08a', beard: 'long', stern: true },
+  'ngo-quyen': { hat: 'crown', hatColor: '#f6c445', robe: '#1f6f78', trim: '#f6c445', bg: '#cdeeea', beard: 'long', stern: true },
   'minh-vu': { hat: 'band', hatColor: '#b3261e', robe: '#9b1c1c', trim: '#f6c445', bg: '#fde8d8', young: true },
   'yet-kieu': { hat: 'scarf', hatColor: '#0e7490', robe: '#0f766e', trim: '#99f6e4', bg: '#cffafe', stern: true },
   'ngot-luong-hop-thai': { hat: 'helmet', hatColor: '#475569', robe: '#5c3d2e', trim: '#d97706', bg: '#e2e8f0', beard: 'long', stern: true },

@@ -800,6 +800,19 @@ test('07/12/2026: thông báo ngắn của học sinh lưu vào chuông; mọi t
   assert.ok(app.includes('testID="saga-help"'));
 });
 
+test('Bộ thẻ: cả 14 thẻ có hình riêng, kể cả Ngô Quyền; chặng tặng hai thẻ thì hiện đủ hai; mục Hỗ trợ không hiện tên ứng dụng khác', () => {
+  const kit = read('components', 'portal', 'SagaKit.tsx');
+  const faces = kit.slice(kit.indexOf('const FACES'), kit.indexOf('export const Portrait'));
+  const looks = ['le-phu-tran', 'tran-thu-do', 'tran-thai-tong', 'tran-quoc-toan', 'tran-thanh-tong', 'tran-binh-trong', 'tran-nhat-duat', 'tran-quang-khai', 'tran-nhan-tong', 'pham-ngu-lao',
+    'tran-khanh-du', 'nguyen-khoai', 'tran-hung-dao', 'ngo-quyen'].map((code) => { const m = faces.match(new RegExp(`'${code}': (\{.*\}),`)); assert.ok(m, code); return m[1]; });
+  assert.equal(new Set(looks).size, 14);
+  assert.match(read('components', 'portal', 'SagaHome.tsx'), /\[d\.rewards\.card, d\.rewards\.bonus_card\]\.map\(/);
+  assert.match(read('components', 'portal', 'SagaLearn.tsx'), /\[r\.card, r\.bonus_card\]\.map\(/);
+  const shop = read('components', 'portal', 'StudentQuestsShop.tsx');
+  assert.ok(shop.includes('Dùng tại: {b.where}</Txt>'));
+  assert.doesNotMatch(shop, /inspired_by|Quizizz|Duolingo|Classcraft/i);
+});
+
 test('Tranh sân đình làm nền cả trang học sinh; chữ nằm ngoài thẻ trắng luôn có tấm nền trắng phía sau', () => {
   const kit = read('components', 'portal', 'SagaKit.tsx');
   const ws = read('components', 'portal', 'StudentWorkspace.tsx');

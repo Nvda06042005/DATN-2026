@@ -90,7 +90,8 @@ Người dùng gửi 34 ảnh kèm 12 yêu cầu cho trang học sinh.
 
 - **Phục hồi chuỗi** (`GameService.repairInfo` / `repairStreak`): máy chủ nhớ chuỗi đăng nhập vừa đứt. Quên 1 ngày mua 1 lần, quên 2 ngày mua 2 lần; chuỗi cũ nối với chuỗi đang có. Nghỉ quá 2 ngày hoặc tuần này không đủ lượt thì không cho mua, nên không mất vàng vô ích. Tuần tính từ thứ Hai. Món này không áp dụng cho chuỗi ngày học.
 - **Ngày học** là ngày em làm đúng một thẻ kiến thức, trả lời câu hỏi, đánh trận, làm bài hoặc thi cùng lớp. Đăng nhập, mở hòm báu, nhận quà không tính.
-- **Bộ thẻ** chỉ hiện thẻ của chặng đang mở và thẻ em đã có. Thẻ Ngô Quyền thuộc chặng Bạch Đằng 938 đã gỡ ngày 29/11 nên không còn hiện với em chưa có (trước đó là thẻ thứ 14 không thể mở); dữ liệu giữ nguyên.
+- **Bộ thẻ** có 14 thẻ, em nào cũng thấy đủ. Mỗi chặng mở một thẻ; riêng chặng Bạch Đằng mở hai thẻ: Trần Hưng Đạo và Ngô Quyền (người dùng: "vẫn giống như bộ thẻ bình thường là có Ngô Quyền", migration 105). Chặng riêng của thẻ Ngô Quyền đã gỡ ngày 29/11, còn câu chuyện của chặng Bạch Đằng mở đầu bằng trận năm 938 nên thẻ chuyển sang đó.
+- **Mục Hỗ trợ trong Cửa hàng** chỉ ghi "Dùng tại: …", không còn tên ứng dụng khác (Quizizz, Duolingo, Classcraft).
 - Website lên bản mới trước máy chủ vài phút: `withNew` trong `StudentApp.tsx` điền giá trị trống cho tim và chuỗi ngày học để trang vẫn mở được.
 
 Kiểm tra: `tests/student-nav.test.cjs`, `tests/student-notes.test.cjs`, `tests/battle-engine.test.cjs`; máy chủ `game.spec.ts`, `saga.spec.ts`, `migrations.spec.ts`; chụp bản web xuất ở 1280, 1366, 1440, 1920 và 390 px.
