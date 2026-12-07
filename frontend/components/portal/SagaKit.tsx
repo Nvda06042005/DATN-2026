@@ -18,7 +18,7 @@ import type { Session } from '@/components/auth';
 import { cloudEdgeHeight, useSkyPage } from '@/components/portal/CloudSky';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { BADGE_ART } from '@/components/portal/StudentPackMedia';
-import { Btn, Spinner, Txt } from '@/components/ui';
+import { BusyContext, Btn, Spinner, Txt } from '@/components/ui';
 import { PALETTES, SKY_COURT as K } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { IconType } from '@/types/game';
@@ -139,6 +139,14 @@ export const PageFooterContext = createContext<((onTop: () => void) => React.Rea
 /** Cột mục học tập của lớp (StudentWorkspace cấp, chỉ trên web): nằm trong phần cuộn, cạnh nội dung, để chân trang tràn hết bề ngang bên dưới cả cột (người dùng yêu cầu 07/12/2026) */
 export const PageSideContext = createContext<React.ReactNode>(null);
 
+/** Trong trang còn chỗ đang tải thì phần nội dung cao bằng màn hình (`hold`): chân trang nằm yên bên dưới, không hiện lên rồi bị đẩy xuống khi có dữ liệu. `wait` cấp cho `BusyContext` */
+export function useHoldFooter(): { wait: (more: 1 | -1) => void; hold: ViewStyle | null } {
+  const { height } = useWindowDimensions();
+  const [busy, setBusy] = useState(0);
+  const wait = useCallback((more: 1 | -1) => setBusy((n) => n + more), []);
+  return { wait, hold: busy ? { minHeight: height } : null };
+}
+
 /**
  * Một trang trong khung học sinh: cuộn dọc, lề và độ rộng như `Page` của trang quản trị; màn chơi dùng `max` rộng hơn; cuối trang là chân trang.
  * Hàng [cột mục | nội dung] luôn có mặt, kể cả khi không có cột: đổi cỡ màn hình không dựng lại nội dung, em không mất câu đang làm.
@@ -150,10 +158,12 @@ export const SagaPage: React.FC<{ children: React.ReactNode; testID: string; max
   const footer = useContext(PageFooterContext);
   const side = useContext(PageSideContext);
   const sky = useSkyPage(max);
+  const { wait, hold } = useHoldFooter();
   return (
+  <BusyContext.Provider value={wait}>
   <View style={{ flex: 1 }} testID={testID}>
     <ScrollView ref={scroll} {...sky} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
-      <View style={{ flexGrow: 1, flexDirection: 'row' }}>
+      <View style={[{ flexGrow: 1, flexDirection: 'row' }, hold]}>
         {side}
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexGrow: 1, padding: width >= 1080 ? 26 : 16, paddingBottom: 48 + (footer ? cloudEdgeHeight(width) : 0), gap: 22, maxWidth: max, width: '100%', alignSelf: 'center' }}>{children}</View>
@@ -162,6 +172,7 @@ export const SagaPage: React.FC<{ children: React.ReactNode; testID: string; max
       {footer?.(() => scroll.current?.scrollTo({ y: 0, animated: true }))}
     </ScrollView>
   </View>
+  </BusyContext.Provider>
   );
 };
 

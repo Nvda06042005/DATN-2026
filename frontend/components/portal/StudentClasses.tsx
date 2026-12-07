@@ -16,12 +16,12 @@ import type { Session } from '@/components/auth';
 import { cloudEdgeHeight, useSkyPage } from '@/components/portal/CloudSky';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { SKY_COURT as K } from '@/constants/theme';
-import { Avatar, Btn, Card, EmptyState, Field, InfoNote, Spinner, Txt } from '@/components/ui';
+import { BusyContext, Avatar, Btn, Card, EmptyState, Field, InfoNote, Spinner, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import type { CatalogClass, InboxMessage } from '@/types/learning';
 import type { SagaHome } from '@/types/saga';
 import { BlockCard, GameButton, IconBadge, STUDENT as S } from '@/components/portal/StudentDesign';
-import { PLATE, PageFooterContext, SagaHeader, SagaPage } from '@/components/portal/SagaKit';
+import { PLATE, PageFooterContext, SagaHeader, SagaPage, useHoldFooter } from '@/components/portal/SagaKit';
 
 const when = (iso: string) => new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const searchable = (value: string) => value.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
@@ -128,6 +128,7 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
   const scroll = useRef<ScrollViewInstance | null>(null);
   const footer = useContext(PageFooterContext);
   const sky = useSkyPage(1120);
+  const { wait, hold } = useHoldFooter();
   const [q, setQ] = useState('');
   const [onlyMine, setOnlyMine] = useState(false);
   const [openId, setOpenId] = useState<number | null>(null);
@@ -153,6 +154,7 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
   }
 
   return (
+    <BusyContext.Provider value={wait}>
     <View testID="catalog-sky" style={{ flex: 1 }}>
     {/* 06/12/2026: bỏ vách gỗ – nền mây của khung học sinh (StudentWorkspace) hiện qua */}
     <ScrollView ref={scroll} {...sky} testID="student-lobby" style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
@@ -173,7 +175,7 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
       {/* Dải thảm đỏ viền vàng ngăn banner lớp học với danh sách lớp (như dưới thanh đầu trang) */}
       <View pointerEvents="none" style={{ height: 12, backgroundColor: K.red, borderTopWidth: 3, borderTopColor: K.gold, borderBottomWidth: 1.5, borderBottomColor: K.redDeep }} />
 
-      <View style={{ maxWidth: 1120, width: '100%', alignSelf: 'center', paddingHorizontal: padX, paddingTop: compact ? 20 : 28, paddingBottom: 48 + cloudEdgeHeight(width), gap: 22, flexGrow: 1 }}>
+      <View style={[{ maxWidth: 1120, width: '100%', alignSelf: 'center', paddingHorizontal: padX, paddingTop: compact ? 20 : 28, paddingBottom: 48 + cloudEdgeHeight(width), gap: 22, flexGrow: 1 }, hold]}>
         <Txt f="semibold" size={compact ? 15 : 17} color={K.ink} center style={[PLATE, { lineHeight: compact ? 22 : 26, alignSelf: 'center' }]}>
           Chào mừng em đến với lớp học! Em xem thông tin và chọn lớp của mình ở dưới nhé.
         </Txt>
@@ -270,6 +272,7 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
       {footer?.(() => scroll.current?.scrollTo({ y: 0, animated: true }))}
     </ScrollView>
     </View>
+    </BusyContext.Provider>
   );
 };
 

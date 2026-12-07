@@ -1,5 +1,5 @@
 /**
- * Hiệu ứng chuyển động của trang chủ.
+ * Hiệu ứng chuyển động của trang chủ, và `Loop` cho hình trang trí lặp mãi ở trang học sinh.
  * - Theo cuộn chuột (chỉ web): `FxProvider` đo vị trí các khối mỗi khung hình khi cuộn; `Reveal` hiện dần khi lướt tới (trồi lên, phóng nhẹ) và mờ dần khi lướt qua,
  *   `useScrollY` cho các hiệu ứng lệch tầng (parallax) ở hero, `CountUp` đếm số khi hiện ra.
  * - Chạy nền: `useLoop` (nhấp nhô qua lại), `useDrift` (trôi liên tục) – chỉ chạy khi cảnh đang nằm trong màn hình (`useOnScreen`) để không tốn máy.
@@ -7,7 +7,7 @@
  * Tắt hết khi người dùng bật "Giảm chuyển động"; trên điện thoại (không có chuột) khối hiện sẵn, không mờ.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, View, type StyleProp, type ViewInstance, type ViewStyle } from 'react-native';
+import { Animated, Easing, Platform, Pressable, View, type StyleProp, type ViewInstance, type ViewProps, type ViewStyle } from 'react-native';
 import { useReduceMotion } from '@/hooks/use-motion';
 
 const WEB = Platform.OS === 'web' && typeof window !== 'undefined';
@@ -200,6 +200,27 @@ export function useDrift(live: boolean, period: number, delay = 0): Animated.Val
   }, [live, reduce, period, delay, v]);
   return v;
 }
+
+/**
+ * Hình trang trí lặp mãi (chỉ đổi `transform`, `opacity`) do trình duyệt tự chạy, mỗi `tick` ms đổi hình một lần và chỉ khi khung chứa nó đang nằm trong màn hình.
+ * Dùng thay `Animated.loop`: trên web, `Animated` dựng lại thành phần React ở mỗi khung hình; Cửa hàng từng có khoảng 50 hình như vậy, máy yếu cuộn trang bị giật.
+ * Bật giảm chuyển động hoặc trên ứng dụng cài trên máy thì đứng yên đúng như `style`, nên mốc đầu của `frames` phải giống `style`.
+ */
+export const Loop: React.FC<ViewProps & { frames: Keyframe[]; ms: number; tick?: number }> = ({ frames, ms, tick = 50, ...rest }) => {
+  const ref = useRef<ViewInstance | null>(null), reduce = useReduceMotion(), key = JSON.stringify(frames);
+  useEffect(() => {
+    const el = ref.current as unknown as HTMLElement | null, box = el?.parentElement;
+    if (!WEB || reduce || !box || !el.animate || typeof IntersectionObserver === 'undefined') return undefined;
+    let run: Animation | null = null;
+    const eye = new IntersectionObserver((seen) => {
+      run?.cancel();
+      run = seen[seen.length - 1].isIntersecting ? el.animate(JSON.parse(key) as Keyframe[], { duration: ms, iterations: Infinity, easing: `steps(${Math.round(ms / tick)}, end)` }) : null;
+    });
+    eye.observe(box); // khung chứa đứng yên; bản thân hình có lúc chạy ra ngoài khung
+    return () => { eye.disconnect(); run?.cancel(); };
+  }, [key, ms, tick, reduce]);
+  return <View ref={ref} {...rest} />;
+};
 
 /** Rê chuột vào thì thẻ nhấc lên, phóng nhẹ và dựng thẳng (`tilt` là góc nghiêng lúc nghỉ, độ). Trên điện thoại không có chuột nên đứng yên ở góc `tilt`. */
 export const Lift: React.FC<{ children: React.ReactNode; style?: StyleProp<ViewStyle>; tilt?: number; fill?: boolean }> = ({ children, style, tilt = 0, fill = false }) => {

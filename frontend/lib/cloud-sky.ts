@@ -1,8 +1,9 @@
 /**
  * Nền "tầng mây" của trang học sinh (07/12/2026, người dùng: "học gamification các tầng mây, vô đó toàn mây").
  *  - Năm tầng mây xếp lớp ứng với năm bậc danh hiệu (`RANKS`): em lên bậc nào thì thuyền rồng lên tầng mây ấy và bầu trời đổi màu.
- *  - Mây vẽ bằng mã (chuỗi SVG sinh tại chỗ, không tải thêm ảnh): các vòm tròn chồng nhau, vân xoắn ốc tách ra từ viền rồi cuộn vào trong, cùng kiểu mây của
+ *  - Mây vẽ bằng mã, không tải thêm ảnh: các vòm tròn chồng nhau, vân xoắn ốc tách ra từ viền rồi cuộn vào trong, cùng kiểu mây của
  *    trang chủ. Không dùng mây hình đao vì kiểu đó phổ biến ở đình làng thế kỷ 16–17, muộn hơn thời Trần.
+ *  - Vẽ một lần lên canvas (`paintTiers`, `paintStrip`, `paintIsland`) rồi dùng lại; trước đây là ảnh nền SVG, máy không có card đồ họa vẽ lại mỗi lần chuyển mục mất khoảng 0,4 giây.
  *  - Tệp này chỉ có hàm thuần và bảng màu; phần hiển thị, chuyển động ở components/portal/CloudSky.tsx.
  */
 export interface SkyTone {
@@ -34,6 +35,8 @@ export const TIERS: ReadonlyArray<TierShape> = [
 export const TIER_TOP = [0.145, 0.3, 0.48, 0.67, 0.865] as const;
 export const TIER_SPEED = [3, 5, 8, 12, 17] as const;
 export const TIER_LIFT = [8, 22, 46, 76, 110] as const;
+/** Mép trên của ô mây cao hơn đường gốc (`TIER_TOP`) của tầng `i` chừng này px */
+export const tierRise = (i: number, k: number): number => TIERS[i].base * 0.72 * k;
 /** Quãng nâng của một tầng sau khi cuộn `y` px: nhanh lúc đầu rồi chậm dần, không bao giờ vượt TIER_LIFT */
 export const liftAt = (tier: number, y: number): number => TIER_LIFT[tier] * (1 - Math.exp(-Math.max(0, y) / 900));
 
@@ -63,10 +66,9 @@ function curl(c: Dome, from: Point, dir: 1 | -1, turns: number): string {
   }
   return d;
 }
-const gradient = (a: string, b: string): string => `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset=".2" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>`;
 
-/** Một tầng mây, nối liền khi lặp ngang theo W; `turn` xoay tầng mây dựng đứng (vòm quay sang phải) cho cổng mây */
-export function tierSvg({ W, H, base, radii, lineW, edgeW }: TierShape, ink: CloudInk, turn = false): string {
+/** Nét của một tầng mây, nối liền khi lặp ngang theo W: thân mây, viền trên, vân xoắn, đuôi mây */
+function tierPaths({ W, H, base, radii }: TierShape): { body: string; ridge: string; curls: string; tails: string } {
   const n = radii.length, k = W / radii.reduce((s, r, i) => s + r + radii[(i + 1) % n], 0), domes: Dome[] = [];
   let x = 0;
   radii.forEach((r, i) => { domes.push({ x, y: base - r * 0.42, r }); x += (r + radii[(i + 1) % n]) * k; });
@@ -79,28 +81,73 @@ export function tierSvg({ W, H, base, radii, lineW, edgeW }: TierShape, ink: Clo
     if (c.r > mid) curls += curl(c, dir > 0 ? meet(at(i - 1), c) : meet(c, at(i + 1)), dir, c.r > mid * 1.7 ? 1.72 : 1.45);
     if (c.i % 3 === 0) { const w = c.r * 2.6; tails += `M${n1(c.x - w * 0.3)} ${n1(c.y + c.r * 1.16 + (c.i % 2) * 16)}q${n1(w * 0.25)} ${n1(-w * 0.06)} ${n1(w * 0.5)} 0t${n1(w * 0.5)} ${n1(w * 0.015)}`; }
   }
-  const body = `${ridge}V${H}H-600Z`, shadow = ink.shade ? `<path d="${body}" fill="${ink.shade}" transform="translate(0 -10)" opacity=".16"/><path d="${body}" fill="${ink.shade}" transform="translate(0 -5)" opacity=".22"/>` : '';
-  const art = `${shadow}<path d="${body}" fill="${ink.fill}"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${curls}" stroke="${ink.line}" stroke-width="${lineW}"/>`
-    + `<path d="${tails}" stroke="${ink.line}" stroke-width="${n1(lineW * 0.8)}" opacity=".7"/><path d="${ridge}" stroke="${ink.edge}" stroke-width="${edgeW}"/></g>`;
-  const [w, h] = turn ? [H, W] : [W, H];
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${turn ? `<g transform="translate(${H} 0) rotate(90)">${art}</g>` : art}</svg>`;
+  return { body: `${ridge}V${H}H-600Z`, ridge, curls, tails };
 }
+/** Bóng đổ trên lưng tầng mây phía sau: [dịch lên px, độ đậm] */
+const SHADE = [[10, 0.16], [5, 0.22]] as const;
 
 /** Đám mây rời (đỡ Hoàng thành, đỡ thuyền rồng, trôi trên trời): vòm phía trên, đáy cong nhẹ, hai đuôi mây kéo dài */
-export function islandSvg(radii: readonly number[], ink: CloudInk, lineW: number, edgeW: number): { W: number; H: number; svg: string } {
+export function islandPaths(radii: readonly number[], edgeW: number): { W: number; H: number; body: string; curls: string } {
   const big = Math.max(...radii), base = big * 1.5 + edgeW + 2, pad = big * 1.15, D: Dome[] = [];
   let x = pad + radii[0];
   radii.forEach((r, i) => { D.push({ x, y: base - r * 0.5, r }); x += (r + (radii[i + 1] ?? 0)) * 0.74; });
   const last = D[D.length - 1], W = Math.ceil(last.x + last.r + pad), H = Math.ceil(base + big * 0.62);
   const L = { x: D[0].x - D[0].r * 0.94, y: D[0].y + D[0].r * 0.34 }, R = { x: last.x + last.r * 0.94, y: last.y + last.r * 0.34 };
   const right = (i: number): Point => (D[i + 1] ? meet(D[i], D[i + 1]) : R), left = (i: number): Point => (i ? meet(D[i - 1], D[i]) : L);
-  const d = `M${n1(L.x)} ${n1(L.y)}${D.map((c, i) => arc(c, right(i))).join('')}Q${n1(R.x + pad * 0.5)} ${n1(base + 2)} ${W - 4} ${n1(base + big * 0.2)}Q${n1(R.x)} ${n1(base + big * 0.36)} ${n1(W / 2)} ${n1(base + big * 0.5)}`
+  const body = `M${n1(L.x)} ${n1(L.y)}${D.map((c, i) => arc(c, right(i))).join('')}Q${n1(R.x + pad * 0.5)} ${n1(base + 2)} ${W - 4} ${n1(base + big * 0.2)}Q${n1(R.x)} ${n1(base + big * 0.36)} ${n1(W / 2)} ${n1(base + big * 0.5)}`
     + `Q${n1(L.x)} ${n1(base + big * 0.4)} 4 ${n1(base + big * 0.16)}Q${n1(L.x - pad * 0.4)} ${n1(base)} ${n1(L.x)} ${n1(L.y)}Z`;
-  const curls = D.map((c, i) => (c.r < big * 0.62 ? '' : curl(c, i % 2 ? right(i) : left(i), i % 2 ? -1 : 1, 1.5))).join('');
-  return { W, H, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${gradient(ink.fill, ink.low ?? ink.fill)}<path d="${d}" fill="url(#g)"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${curls}" stroke="${ink.line}" stroke-width="${lineW}"/><path d="${d}" stroke="${ink.edge}" stroke-width="${edgeW}"/></g></svg>` };
+  return { W, H, body, curls: D.map((c, i) => (c.r < big * 0.62 ? '' : curl(c, i % 2 ? right(i) : left(i), i % 2 ? -1 : 1, 1.5))).join('') };
 }
-/** Chuỗi SVG thành ảnh nền CSS */
-export const cssUrl = (svg: string): string => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+
+// ---------------------------------------------------------------------- nét canvas (chỉ chạy trên trình duyệt)
+export type Pen = CanvasRenderingContext2D;
+const fill = (c: Pen, d: Path2D, color: string | CanvasGradient): void => { c.fillStyle = color; c.fill(d); };
+const stroke = (c: Pen, d: Path2D, color: string, width: number): void => { c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = color; c.lineWidth = width; c.stroke(d); };
+/**
+ * Tầng mây phóng `k` lần, lặp ngang từ `x0` tới `to` (px).
+ * Mỗi ô chỉ vẽ trong khuôn của nó; ranh giữa hai ô khớp điểm ảnh (`s` điểm mỗi px) nên không hở vệt.
+ */
+export function paintStrip(c: Pen, shape: TierShape, ink: CloudInk, k: number, s: number, x0: number, y: number, to: number): void {
+  const p = tierPaths(shape), [body, ridge, curls, tails] = [p.body, p.ridge, p.curls, p.tails].map((d) => new Path2D(d)), w = shape.W * k;
+  const snap = (v: number): number => Math.round(v * s) / s;
+  for (let x = x0; x < to; x += w) {
+    if (x + w <= 0) continue;
+    c.save();
+    c.beginPath();
+    c.rect(snap(x), y, snap(x + w) - snap(x), shape.H * k);
+    c.clip();
+    c.translate(x, y);
+    c.scale(k, k);
+    if (ink.shade) for (const [up, o] of SHADE) { c.globalAlpha = o; c.translate(0, -up); fill(c, body, ink.shade); c.translate(0, up); }
+    c.globalAlpha = 1;
+    fill(c, body, ink.fill);
+    stroke(c, curls, ink.line, shape.lineW);
+    c.globalAlpha = 0.7;
+    stroke(c, tails, ink.line, shape.lineW * 0.8);
+    c.globalAlpha = 1;
+    stroke(c, ridge, ink.edge, shape.edgeW);
+    c.restore();
+  }
+}
+/** Chỗ bắt đầu của ô mây đầu tiên, mỗi tầng lệch một đoạn để vòm mây không thẳng hàng */
+export const tierStart = (i: number, k: number): number => -(i * 190 + 60) * k;
+/** Năm tầng mây trên khung w × h, phía trên tầng xa nhất để trong suốt */
+export function paintTiers(c: Pen, tone: SkyTone, w: number, h: number, k: number, s: number): void {
+  TIERS.forEach((t, i) => {
+    const y = TIER_TOP[i] * h - tierRise(i, k);
+    paintStrip(c, t, inkOf(tone, i), k, s, tierStart(i, k), y, w);
+    c.fillStyle = tone.tiers[i];
+    c.fillRect(0, y + t.H * k - 1, w, h);
+  });
+}
+export function paintIsland(c: Pen, { H, body, curls }: { H: number; body: string; curls: string }, ink: CloudInk, lineW: number, edgeW: number): void {
+  const g = c.createLinearGradient(0, 0, 0, H), shape = new Path2D(body);
+  g.addColorStop(0.2, ink.fill);
+  g.addColorStop(1, ink.low ?? ink.fill);
+  fill(c, shape, g);
+  stroke(c, new Path2D(curls), ink.line, lineW);
+  stroke(c, shape, ink.edge, edgeW);
+}
 
 // ---------------------------------------------------------------------- nhớ trên máy này (trình duyệt chặn lưu trữ thì coi như chưa có gì)
 const KEY = 'donga.student.sky.';
@@ -109,6 +156,24 @@ const remember = (k: string, v: string): void => { try { globalThis.localStorage
 /** Bậc của em lần trước: mở trang là đúng bầu trời ngay, và biết khi nào em vừa lên bậc; null khi máy này chưa từng nhớ */
 export const savedSky = (user: number): number | null => { const v = recall(String(user)), n = Number(v); return v && Number.isInteger(n) && n >= 0 && n < SKIES.length ? n : null; };
 export const saveSky = (user: number, level: number): void => remember(String(user), String(level));
-/** Máy có card đồ họa không, dò ở lần mở trang trước; null khi chưa dò bao giờ */
+/** Máy tính này có card đồ họa đủ khỏe để cả năm tầng mây cùng trôi không, dò ở lần mở trang trước; null khi chưa dò bao giờ */
 export const savedGpu = (): boolean | null => { const v = recall('gpu'); return v ? v === '1' : null; };
 export const saveGpu = (ok: boolean): void => remember('gpu', ok ? '1' : '0');
+
+// ---------------------------------------------------------------------- mức chuyển động theo sức máy
+/** 0: đứng yên. 1: năm tầng mây là một ảnh đứng yên, vài đám mây nhỏ trôi. 2: cả năm tầng mây trôi */
+export type Gear = 0 | 1 | 2;
+/**
+ * Tên card đồ họa (WebGL) của máy tính thuộc loại không nên chạy mức 2: vẽ bằng CPU; card chỉ có Direct3D 9 / 10; Intel HD đời 2000 – 4000 và loại không ghi số;
+ * Intel HD / UHD 400 – 605 của máy Celeron, Pentium, Atom.
+ */
+export const weakGpu = (name: string): boolean => /swiftshader|llvmpipe|software|basic render|warp|direct3d ?9|[vp]s_[34]_|express chipset|hd graphics (?:direct3d|family|[234][05]00|[456]0[05]\b)|hd graphics[),]|[^u]hd graphics \(0x/i.test(name);
+/** Trang có chậm không, xét khoảng cách (ms) giữa các khung hình: dưới khoảng 38 khung mỗi giây, hoặc hơn một phần tư số khung bị khựng trên 45 ms. Quá ít khung thì chưa kết luận */
+export function isSlow(gaps: readonly number[]): boolean {
+  const g = gaps.filter((x) => x < 400).sort((a, b) => a - b); // trên 400 ms là lúc em chuyển sang tab khác
+  return g.length >= 12 && (g[g.length >> 1] > 26 || g.filter((x) => x > 45).length > g.length / 4);
+}
+const today = (): string => new Date().toISOString().slice(0, 10);
+/** Mức cao nhất cho máy này hôm nay (đo thấy chậm thì hạ); sang ngày khác thử lại từ đầu */
+export const savedCap = (): Gear => { const [v, day] = (recall('cap') ?? '').split('@'); return day === today() && (v === '0' || v === '1') ? (Number(v) as Gear) : 2; };
+export const saveCap = (cap: Gear): void => remember('cap', `${cap}@${today()}`);

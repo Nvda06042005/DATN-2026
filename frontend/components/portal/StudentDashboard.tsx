@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import { BookOpen, User } from 'lucide-react-native';
 import type { Session } from '@/components/auth';
+import { Loop } from '@/components/motion';
 import { ChestOpening } from '@/components/portal/SagaChest';
 import { LoadState, Meter, SagaPage, TONE, num, type SagaNav } from '@/components/portal/SagaKit';
 import { EquippedGearRow, FramedAvatar, TitleBadge } from '@/components/portal/SagaLook';
@@ -26,6 +27,10 @@ export interface StudentDashboardProps {
   onOpenCourses: () => void;
 }
 
+/** Rồng Con nhún nhẹ; luồng sáng lướt qua thanh năng lượng */
+const BOB: Keyframe[] = [1.5, -2.5, 1.5].map((y) => ({ transform: `translateY(${y}px)`, easing: 'ease-in-out' }));
+const FLOW: Keyframe[] = [0, 420].map((x) => ({ transform: `translateX(${x}px) skewX(-22deg)` }));
+
 /** Thẻ Chuỗi đăng nhập có Rồng Sử Nhi chạy thanh năng lượng 0/7 → 7/7 ngày và tự động mở rương báu khi đủ 7 ngày; chuỗi vừa đứt mà còn nối được thì có lối Phục hồi */
 const DragonStreakCard: React.FC<{
   current: number;
@@ -39,8 +44,6 @@ const DragonStreakCard: React.FC<{
   const toast = useToast();
   const [motion, setMotion] = useState(true);
   const charge = useRef(new Animated.Value(0)).current;
-  const shimmer = useRef(new Animated.Value(0)).current;
-  const bob = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then((r) => setMotion(!r)).catch(() => undefined);
@@ -64,23 +67,6 @@ const DragonStreakCard: React.FC<{
     anim.start();
     return () => anim.stop();
   }, [charge, motion, targetPct]);
-
-  // Luồng sáng năng lượng lướt nhẹ + Rồng Sử Nhi nhún nhịp sống động
-  useEffect(() => {
-    if (!motion) return undefined;
-    const flow = Animated.loop(
-      Animated.timing(shimmer, { toValue: 1, duration: 2200, easing: Easing.linear, useNativeDriver: false }),
-    );
-    const float = Animated.loop(
-      Animated.sequence([
-        Animated.timing(bob, { toValue: 1, duration: 1300, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
-        Animated.timing(bob, { toValue: 0, duration: 1300, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
-      ]),
-    );
-    flow.start();
-    float.start();
-    return () => { flow.stop(); float.stop(); };
-  }, [bob, motion, shimmer]);
 
   const chestState: 'locked' | 'ready' | 'opened' = chest.ready ? 'ready' : chest.opened ? 'opened' : 'locked';
   const dragonArt = chest.ready || chest.opened ? AVATAR_ART['rong-con-vua'] : AVATAR_ART['rong-con-vui'];
@@ -106,19 +92,21 @@ const DragonStreakCard: React.FC<{
       color={chest.ready ? '#e6a825' : '#cfe5ef'}
       style={{ flexGrow: 1.25, flexShrink: 1, flexBasis: oneRow ? 275 : '100%', gap: 9, justifyContent: 'space-between' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Animated.View
+        <Loop
+          frames={BOB}
+          ms={2600}
           style={{
             width: 50, height: 50, borderRadius: 25,
             backgroundColor: chest.ready ? '#fef08a' : '#ffedd5',
             borderWidth: 2, borderColor: chest.ready ? '#d97706' : '#fb923c',
             alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-            transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [1.5, -2.5] }) }],
+            transform: [{ translateY: 1.5 }],
             ...(Platform.OS === 'web'
               ? ({ boxShadow: chest.ready ? '0 0 14px rgba(245, 158, 11, 0.55)' : '0 2px 8px rgba(234, 88, 12, 0.22)' } as object)
               : {}),
           }}>
           <Image source={dragonArt} style={{ width: 42, height: 42 }} resizeMode="contain" />
-        </Animated.View>
+        </Loop>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
             <Txt f="bold" size={13.5} color="#1f3328" numberOfLines={1}>Chuỗi đăng nhập</Txt>
@@ -161,15 +149,7 @@ const DragonStreakCard: React.FC<{
                   : { backgroundColor: chest.opened ? '#16a34a' : '#f59e0b' }),
               }}>
               {chest.days > 0 && motion ? (
-                <Animated.View
-                  pointerEvents="none"
-                  style={{
-                    position: 'absolute', top: 0, bottom: 0, width: 32,
-                    backgroundColor: 'rgba(255,255,255,0.48)',
-                    transform: [{ skewX: '-22deg' }],
-                    left: shimmer.interpolate({ inputRange: [0, 1], outputRange: ['-35%', '125%'] }),
-                  }}
-                />
+                <Loop frames={FLOW} ms={2200} pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: -44, width: 32, backgroundColor: 'rgba(255,255,255,0.48)', transform: [{ skewX: '-22deg' }] }} />
               ) : null}
             </Animated.View>
             {/* 6 vạch chia đều 7 ngày nạp năng lượng */}

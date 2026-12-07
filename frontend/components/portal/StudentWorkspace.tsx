@@ -9,7 +9,7 @@
  *  - 07/12/2026 (người dùng yêu cầu "toàn bộ trang học sinh phải có footer", rồi "footer cho nó tràn luôn" và "các tầng mây"): chân trang `StudentFooter`
  *    nằm cuối mọi trang cuộn, tràn hết bề ngang kể cả dưới cột mục học tập, trên có viền mây; nền của mọi mục là các tầng mây (CloudSky.tsx).
  */
-import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import { ArrowUp, BookOpen, KeyRound, LayoutDashboard, LifeBuoy, LogOut, Sparkles, Store, Swords, User } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
@@ -94,6 +94,11 @@ export function StudentFooter({ onPrimary, onInfo, onTop }: { onPrimary: (id: Pr
 /** Khoảng trống nhỏ nhất giữa hai mục (và ở hai đầu) khi dàn đều */
 const NAV_GAP = 10;
 
+/** Số đo thanh đầu ở màn trước. Mỗi lần chuyển mục là một màn mới: có sẵn số đo thì không xếp tạm hai hàng rồi mới về một hàng (máy yếu thấy cả trang giật lên xuống) */
+let lastFit = { row: 0, logo: 0, right: 0, need: 0 };
+/** Chỗ của từng mục trên dải đầu trang (điện thoại vuốt ngang): màn mới cuộn sẵn tới mục đang mở, dải không nhảy về đầu */
+const tabX: Partial<Record<string, number>> = {};
+
 export function StudentWorkspace<T extends string>({
   session, nav, active, onSelect, onPrimary, primaryActive, primaryCounts = {}, showSubNav = true, extra, schoolName, children, home, avatar, roleLine, profileAvatar, profileExtra,
 }: {
@@ -121,25 +126,25 @@ export function StudentWorkspace<T extends string>({
   }, [active]);
   // điện thoại (hoặc máy tính bảng hẹp): thanh mục dài hơn màn hình nên cuộn tới mục đang mở
   const bar = useRef<ScrollViewInstance | null>(null);
-  const tabs = useRef<Partial<Record<string, number>>>({});
   const reveal = useCallback((x: number | undefined): void => { if (x !== undefined) bar.current?.scrollTo({ x: Math.max(0, x - 72), animated: false }); }, []);
-  useEffect(() => { reveal(tabs.current[primaryActive]); }, [primaryActive, reveal]);
+  useLayoutEffect(() => { reveal(tabX[primaryActive]); }, [primaryActive, reveal]);
   // đo bề ngang thật: hàng đầu, logo, cụm tài khoản và từng mục (mục không co lại nên bề ngang không phụ thuộc chỗ đặt)
-  const [box, setBox] = useState({ row: 0, logo: 0, right: 0 });
+  const [fit, setFit] = useState(lastFit);
+  useEffect(() => { lastFit = fit; }, [fit]);
+  const put = (key: keyof typeof lastFit, w: number): void => setFit((f) => (f[key] === w ? f : { ...f, [key]: w }));
   const sizes = useRef<Partial<Record<string, number>>>({});
-  const [need, setNeed] = useState(0);
   const measure = (id: string, w: number): void => {
     sizes.current[id] = w;
     const all = PRIMARY.map((p) => sizes.current[p.id]);
-    if (all.every((x) => x !== undefined)) setNeed(all.reduce<number>((a, b) => a + (b ?? 0), 0) + NAV_GAP * (PRIMARY.length + 1));
+    if (all.every((x) => x !== undefined)) put('need', all.reduce<number>((a, b) => a + (b ?? 0), 0) + NAV_GAP * (PRIMARY.length + 1));
   };
   const padH = wide ? 18 : 10;
   /** mục gọn hơn một chút để vẫn đủ một hàng với logo: máy hẹp hơn 1440 px, và 1500–1599 px (laptop 1536) vì từ 1500 px có thêm tên với danh hiệu */
   const tight = !phone && (width < 1440 || (width >= 1500 && width < 1600));
   const rowGap = wide ? 12 : 6;
-  const room = box.row - padH * 2 - box.logo - box.right - rowGap * 2;
-  /** các mục nằm cùng hàng với logo khi đủ chỗ (chưa đo xong thì đoán theo bề ngang màn hình) */
-  const inline = !phone && (need > 0 && box.row > 0 ? need <= room : width >= 1500);
+  const room = fit.row - padH * 2 - fit.logo - fit.right - rowGap * 2;
+  /** các mục nằm cùng hàng với logo khi đủ chỗ (lần đầu chưa đo xong thì đoán theo bề ngang màn hình) */
+  const inline = !phone && (fit.need > 0 && fit.row > 0 ? fit.need <= room : width >= 1340);
   const badge = (count: number | undefined, color: string, float = phone): ReactNode => (count !== undefined && count > 0 ? (
     <View style={{ position: float ? 'absolute' : 'relative', top: float ? -4 : undefined, right: float ? -10 : undefined, borderRadius: 12, minWidth: 24, minHeight: 24, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: color, borderWidth: 2, borderColor: S.white }}>
       <Txt f="heavy" size={11.5} color="#ffffff">{count > 99 ? '99+' : count}</Txt>
@@ -164,7 +169,7 @@ export function StudentWorkspace<T extends string>({
         const count = primaryCounts[id];
         return (
           <Pressable key={id} testID={`student-primary-${id}`} accessibilityRole="tab" accessibilityLabel={count ? `${label}, ${count} lời mời mới` : label} accessibilityState={{ selected }}
-            onPress={() => onPrimary(id)} onLayout={(e) => { const { x, width: w } = e.nativeEvent.layout; tabs.current[id] = x; measure(id, w); if (selected) reveal(x); }}
+            onPress={() => onPrimary(id)} onLayout={(e) => { const { x, width: w } = e.nativeEvent.layout; tabX[id] = x; measure(id, w); if (selected) reveal(x); }}
             style={({ pressed }) => ({
               flexShrink: 0, minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: phone || tight ? 5 : 7,
               paddingLeft: phone ? 5 : tight ? 6 : 7, paddingRight: phone || tight ? 9 : 13, borderRadius: 16,
@@ -263,14 +268,14 @@ export function StudentWorkspace<T extends string>({
   return (
     <View testID="student-workspace" style={{ flex: 1, backgroundColor: S.canvas }}>
       <View testID="student-topbar" accessibilityLabel={schoolName ?? 'Không gian học sinh Đông A'} style={{ backgroundColor: S.white }}>
-        <View onLayout={(e) => { const w = e.nativeEvent.layout.width; setBox((b) => (b.row === w ? b : { ...b, row: w })); }}
+        <View onLayout={(e) => put('row', e.nativeEvent.layout.width)}
           style={{ minHeight: phone ? 62 : 68, paddingVertical: 6, paddingHorizontal: padH, flexDirection: 'row', alignItems: 'center', gap: rowGap }}>
           <Pressable accessibilityRole="link" accessibilityLabel="Về trang chủ Đông A" onPress={() => onPrimary('trang-chu')} testID="student-go-home" style={{ flexShrink: 0 }}
-            onLayout={(e) => { const w = e.nativeEvent.layout.width; setBox((b) => (b.logo === w ? b : { ...b, logo: w })); }}>
+            onLayout={(e) => put('logo', e.nativeEvent.layout.width)}>
             <BrandLogo compact={width < 1240} brand={brand} />
           </Pressable>
           {inline ? primaryNav : <View style={{ flex: 1 }} />}
-          <View testID="student-account-cluster" onLayout={(e) => { const w = e.nativeEvent.layout.width; setBox((b) => (b.right === w ? b : { ...b, right: w })); }}
+          <View testID="student-account-cluster" onLayout={(e) => put('right', e.nativeEvent.layout.width)}
             style={{ flexShrink: 0, alignItems: 'flex-end', gap: 2 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>{extra}</View>

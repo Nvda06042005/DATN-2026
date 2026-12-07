@@ -6,12 +6,13 @@
  *   3. Bảng thông tin chặng: mục tiêu học, năm bước, lý do còn khóa, kết quả cũ và nút vào bước tiếp theo.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, ScrollView, View, useWindowDimensions, type ImageSourcePropType, type ScrollViewInstance } from 'react-native';
+import { Animated, Easing, Image, Platform, Pressable, ScrollView, View, useWindowDimensions, type ImageSourcePropType, type ScrollViewInstance } from 'react-native';
 import Svg, { Path as SvgPath } from 'react-native-svg';
 import { Award, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleQuestionMark, GalleryHorizontalEnd, Lock, Play, Swords, Target, Trophy } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import * as authApi from '@/api/authApi';
 import type { Session } from '@/components/auth';
+import { Loop } from '@/components/motion';
 import {
   BlockTitle, KIND_TEXT, LoadState, Portrait, RARITY, STATE, SagaHeader, SagaPage, StarRow, TONE, stageIcon, useLoad, type SagaNav, type SagaStep,
 } from '@/components/portal/SagaKit';
@@ -556,22 +557,9 @@ export const HomeScreen: React.FC<{ session: Session; nav: SagaNav; loading: boo
 };
 
 // ---------------------------------------------------------------------- 2. màn lộ trình chiến dịch (cuộn tới phần đang chọn)
-/** Nảy nhẹ lên xuống (hòm báu đang chờ mở); đứng yên khi bật giảm chuyển động */
-const Bounce: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const v = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    let live = true;
-    let a: Animated.CompositeAnimation | null = null;
-    AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
-      if (!live || reduce) return;
-      a = Animated.loop(Animated.sequence([Animated.timing(v, { toValue: 1, duration: 420, easing: Easing.out(Easing.quad), useNativeDriver: false }),
-        Animated.timing(v, { toValue: 0, duration: 420, easing: Easing.in(Easing.quad), useNativeDriver: false }), Animated.delay(900)]));
-      a.start();
-    }).catch(() => undefined);
-    return () => { live = false; a?.stop(); };
-  }, [v]);
-  return <Animated.View style={{ transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, -7] }) }, { scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) }] }}>{children}</Animated.View>;
-};
+/** Nảy nhẹ lên xuống rồi nghỉ (hòm báu đang chờ mở); đứng yên khi bật giảm chuyển động */
+const HOP: Keyframe[] = [{ transform: 'translateY(0px) scale(1)', easing: 'ease-out' }, { transform: 'translateY(-7px) scale(1.08)', offset: 0.24, easing: 'ease-in' }, { transform: 'translateY(0px) scale(1)', offset: 0.48 }, { transform: 'translateY(0px) scale(1)' }];
+const Bounce: React.FC<{ children: React.ReactNode }> = ({ children }) => <Loop frames={HOP} ms={1740} tick={30}>{children}</Loop>;
 
 /**
  * Trang Lộ trình Hành trình: hiển thị 3 phần kháng chiến (1258, 1285, 1287–1288) và tự cuộn tới phần đang chọn.

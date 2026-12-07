@@ -88,7 +88,7 @@ export const StudentProfileScreen: React.FC<{ session: Session; nav: SagaNav; sc
               {face(84)}
               <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
                 <Txt f="heavy" size={22} color="#ffffff" numberOfLines={2}>{name}</Txt>
-                <Txt f="semibold" size={14} color="#fff4d3" numberOfLines={2}>{[className ?? home.learner.class_name, schoolName].filter(Boolean).join(' · ')}</Txt>
+                <Txt f="semibold" size={14} color="#fff4d3" numberOfLines={2}>{[className ?? home.learner.class_name, schoolName].filter(Boolean).join(' · ') || ' '}</Txt>
                 {home.look?.title ? <TitleBadge title={home.look.title} testID="profile-title" /> : null}
               </View>
             </View>

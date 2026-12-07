@@ -105,7 +105,28 @@ Người dùng gửi ảnh chụp trang lớp: "footer cho nó tràn luôn chứ
 - **Nền** (`components/portal/CloudSky.tsx`, hình sinh từ mã ở `lib/cloud-sky.ts`): năm tầng mây, thuyền rồng bên trái, Hoàng thành Thăng Long trên mây bên phải. Thay tranh sân đình `san-dinh-dong-a.jpg` (còn trong lịch sử Git).
 - **Mỗi bậc danh hiệu một bầu trời**: Học trò – trời trong, Học trò chăm chỉ – nắng sớm, Học trò giỏi – ráng hồng, Học trò xuất sắc – ráng vàng, Trạng nguyên – trời sao. Lên một bậc thì thuyền rồng lên một tầng mây. Hồ sơ → bấm vào từng bậc để xem thử, 6 giây sau trở về bầu trời của em.
 - **Cổng mây** (`CloudGate`): vào trang thì mây che kín rồi mở sang hai bên; vừa lên bậc thì mây khép lại, mở ra bầu trời mới và chuông có thông báo. Chuyển mục không mở lại, không chặn bấm.
-- **Chuyển động** chỉ có trên màn rộng từ 760 px, máy có card đồ họa và không bật "Giảm chuyển động". Các máy khác thấy nền mây đứng yên. Lý do: trên máy phải vẽ bằng CPU, mây trôi liên tục làm trang còn 22–26 khung hình mỗi giây (bình thường 144). Không thêm hoạt ảnh chạy liên tục cả màn hình mà không qua `useAlive`.
+- **Chuyển động** có trên mọi máy từ 08/12/2026 (người dùng: "suy nghĩ cách nào dùng cho máy yếu nếu không có card đồ họa và dành cho điện thoại luôn để tránh bị giật lag"). Trang tự chọn một trong ba mức (`Gear`):
+
+  | Máy | Nền mây |
+  |---|---|
+  | Máy tính có card đồ họa đủ khỏe | Cả năm tầng mây trôi, 20 nhịp mỗi giây; cuộn trang thì các tầng nâng lên khác nhau |
+  | Điện thoại, máy tính bảng | Cả năm tầng mây trôi, 10 nhịp mỗi giây; hình mây bớt nét để nhẹ máy |
+  | Máy tính không có card, hoặc card quá yếu (`weakGpu`) | Năm tầng mây là một ảnh đứng yên; năm đám mây nhỏ trôi bên trên (cửa sổ hẹp: ba đám), thuyền nhấp nhô |
+  | Em bật "Giảm chuyển động" | Đứng yên, không có cổng mây |
+
+  Trang tự đo số khung hình lúc yên và lúc cuộn. Chậm hai lần liền thì hạ một mức và nhớ tới hết ngày; hôm sau thử lại từ đầu.
+- **Hình mây vẽ một lần** thành canvas rồi dùng lại (`Picture`). Trước đó là ảnh nền SVG, máy không có card phải vẽ lại ở mỗi lần chuyển mục.
+- **Hình trang trí lặp mãi** (khung ảnh và danh hiệu phát sáng, hòm báu nảy, vệt sáng) dùng `Loop` trong `components/motion.tsx`: trình duyệt tự chạy, chỉ chạy khi hình đang nằm trong màn hình. Không dùng `Animated.loop` cho việc này, vì trên web nó dựng lại thành phần React ở mỗi khung hình. Đây mới là chỗ làm máy yếu giật nhất: Cửa hàng có khoảng 50 hình như vậy.
+- **Chuyển mục không giật** (08/12/2026): mỗi lần chuyển mục là một màn mới, nên thanh đầu (`lastFit`, `tabX`), số trên chuông (`lastUnread`) và cảnh nền (`lastTall`) dùng lại số đo của màn trước. Trước đó máy yếu thấy thanh đầu thành hai hàng rồi về một hàng, điện thoại thấy dải mục nhảy về đầu. Trong trang còn `Spinner` thì phần nội dung cao bằng màn hình (`useHoldFooter`), để chân trang không hiện lên rồi bị đẩy xuống khi có dữ liệu.
+- **Số đo** trên máy giả lập không có card đồ họa, 2 nhân chậm, màn 1366 × 768:
+
+  | | Trước | Sau |
+  |---|---|---|
+  | Vẽ lại khi chuyển mục | 398 ms | 77 ms |
+  | Cuộn trang Cửa hàng | 29–41 khung hình mỗi giây | 53–58 |
+  | Cuộn trang Trợ giúp, mây đang trôi | nền đứng yên | 60 khung hình mỗi giây |
+
+  Đo trên máy giả lập, chưa đo trên điện thoại thật.
 - **Kiểu mây**: vòm tròn và vân xoắn cùng nét với trang chủ. Đây là hình vẽ trang trí, không phải hoa văn chép từ hiện vật thời Trần; không dùng mây hình đao vì kiểu đó phổ biến muộn hơn (thế kỷ 16–17).
 - **Danh hiệu dài** ("Đại tướng Hào Khí Đông A") hiện đủ chữ ở thanh đầu và thẻ tên, không còn nằm dưới nút bên cạnh.
 

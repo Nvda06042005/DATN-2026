@@ -2,7 +2,7 @@
  * Bộ thành phần dùng chung: chữ, nút khối 3D ("jelly"), thẻ, chip, thanh tiến độ, công tắc, ô nhập, bảng trượt, thông báo nhanh.
  * Mọi nút có vùng chạm tối thiểu 44pt, nhãn cho trình đọc màn hình và phản hồi khi bấm không làm xô lệch bố cục.
  */
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo, ActivityIndicator, Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   useWindowDimensions, type StyleProp, type TextInputInstance, type TextInputProps, type TextStyle, type ViewStyle,
@@ -313,8 +313,12 @@ export function Segmented<T extends string | number>({ options, value, onChange,
   );
 }
 
+/** Trang đếm số chỗ đang tải bên trong nó (trang học sinh: `useHoldFooter`); trang không cần thì bỏ trống */
+export const BusyContext = createContext<((more: 1 | -1) => void) | null>(null);
 export const Spinner: React.FC<{ label?: string; color?: string }> = ({ label = 'Đang tải…', color }) => {
   const { c } = useTheme();
+  const busy = useContext(BusyContext);
+  useLayoutEffect(() => { busy?.(1); return () => busy?.(-1); }, [busy]);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' }} accessibilityRole="progressbar" accessibilityLabel={label}>
       <ActivityIndicator color={color ?? c.ngoc} />

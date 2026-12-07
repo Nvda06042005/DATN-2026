@@ -114,7 +114,7 @@ export const DuelScreen: React.FC<{ session: Session; nav: SagaNav; pin?: string
     <SagaPage testID="saga-duels">
       {exam ? null : (
         <>
-          <SagaHeader title="Thách đấu" subtitle={d ? `Trả lời ${d.size} câu, ai nhiều điểm hơn thì thắng.` : undefined}
+          <SagaHeader title="Thách đấu" subtitle={`Trả lời ${d?.size ?? 5} câu, ai nhiều điểm hơn thì thắng.`}
             actions={d?.learned ? <Chip text={d.rewards_left ? `Hôm nay còn ${d.rewards_left} ván có thưởng` : 'Hôm nay em nhận đủ thưởng rồi'} icon={Sparkles} bg="#fff4d3" fg="#6b4a07" /> : undefined} />
           <LiveJoin session={session} pin={pin} onPinUsed={onPinUsed} onEnter={(id) => setLive({ room: id })} onReview={(id) => setLive({ review: id })} />
           {!d ? <LoadState loading={data.loading} error={data.error} onRetry={data.reload} /> : !d.learned ? (

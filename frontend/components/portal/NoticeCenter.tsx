@@ -21,10 +21,12 @@ const asNotice = (n: StudentNote): NoticeItem => ({ id: -n.id, kind: 'note', cat
 const useNotes = (user: number | undefined): StudentNote[] => useSyncExternalStore(subscribeNotes, () => readNotes(user), () => readNotes(user));
 
 // ---------------------------------------------------------------------- chuông thông báo
+/** Số chưa đọc máy chủ báo lần trước: trang học sinh dựng lại chuông ở mỗi lần chuyển mục, có sẵn số thì chuông không nháy */
+let lastUnread = { token: '', n: 0 };
 /** `notesOf` (trang học sinh): mã người dùng có thông báo ngắn lưu trên máy, xếp chung với thông báo của máy chủ */
 export const NoticeBell: React.FC<{ session: Session; refreshKey?: number; onGo?: (n: NoticeItem) => void; notesOf?: number }> = ({ session, refreshKey = 0, onGo, notesOf }) => {
   const { c } = useTheme();
-  const [fromServer, setFromServer] = useState(0);
+  const [fromServer, setFromServer] = useState(lastUnread.token === session.token ? lastUnread.n : 0);
   const [open, setOpen] = useState(false);
   const notes = useNotes(notesOf);
   const unread = fromServer + notes.filter((n) => !n.read).length;
@@ -35,7 +37,8 @@ export const NoticeBell: React.FC<{ session: Session; refreshKey?: number; onGo?
     api.notices(session.token, { unread: true }).then((d) => {
       const seen = notesOf === undefined ? [] : settleNotes(notesOf, d.items);
       if (seen.length) api.readNotices(session.token, seen).catch(() => undefined);
-      setFromServer(d.unread - seen.length);
+      lastUnread = { token: session.token, n: d.unread - seen.length };
+      setFromServer(lastUnread.n);
     }).catch(() => undefined);
   }, [session.token, notesOf]);
   useEffect(() => {

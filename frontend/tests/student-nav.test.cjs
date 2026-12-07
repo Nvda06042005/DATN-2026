@@ -196,7 +196,7 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   // 17/11/2026: khung ảnh đại diện (vòng màu xoay, quầng sáng, tia lấp lánh) và danh hiệu (viền nhấp nháy) nhận từ hòm báu, kiểu quà sự kiện của game
   const look = read('components', 'portal', 'SagaLook.tsx');
   for (const name of ['FramedAvatar', 'TitleBadge', 'WardrobeSheet']) assert.match(look, new RegExp(`export const ${name}: React\.FC`), name);
-  assert.match(look, /AccessibilityInfo\.isReduceMotionEnabled\(\)/);
+  assert.match(look, /import \{ Loop \} from '@\/components\/motion';/); // Loop đứng yên khi máy bật "Giảm chuyển động"
   assert.match(look, /saga\.equipLook\(session\.token, body\)/);
   for (const code of ['dong-bo-dau', 'chuong-duong', 'bach-dang']) assert.ok(look.includes(`'${code}'`), code);
   assert.match(read('components', 'portal', 'StudentApp.tsx'), /const topAvatar = home\.data\?\.look\?\.frame \|\| home\.data\?\.look\?\.avatar \? <FramedAvatar /);
@@ -219,7 +219,7 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   assert.match(home, /testID=\{`path-part-\$\{no\}`\}/);
   assert.match(home, /testID=\{`path-unit-\$\{no\}`\}/);
   assert.match(home, /const p1 = useLoad<CampaignView>\(session, \(t\) => saga\.campaign\(t, 1\), \[\]\);/);
-  assert.match(home, /AccessibilityInfo\.isReduceMotionEnabled\(\)/);
+  assert.match(home, /const still = useReduceMotion\(\);/);
   assert.doesNotMatch(home, /Xem bản đồ|path-go-|campaign-view-|Bản đồ gốc/);
   assert.match(home, /\{st\.order\}\. \{st\.title\}/);
   assert.match(read('components', 'portal', 'StudentApp.tsx'), /<CampaignScreen key="campaign" /);
@@ -543,7 +543,7 @@ test('Bộ 171 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   // 07/12/2026: laptop 1366 và 1536 px dùng mục gọn hơn để thanh đầu vẫn một hàng (từ 1500 px có thêm tên với danh hiệu); hẹp nữa thì hàng mục riêng, chia đều
   assert.match(ws, /const tight = !phone && \(width < 1440 \|\| \(width >= 1500 && width < 1600\)\);/);
   assert.match(ws, /gap: phone \|\| tight \? 5 : 7,/);
-  assert.match(ws, /const inline = !phone && \(need > 0 && box\.row > 0 \? need <= room : width >= 1500\);/);
+  assert.match(ws, /const inline = !phone && \(fit\.need > 0 && fit\.row > 0 \? fit\.need <= room : width >= 1340\);/);
   assert.match(ws, /justifyContent: phone \? 'flex-start' : 'space-evenly'/);
   // chip vàng / cấp / đóng băng của Cửa hàng xuống dòng trong bề ngang màn hình (không bị cắt trên điện thoại)
   assert.match(shop, /flexWrap: 'wrap', flexShrink: 1, maxWidth: '100%' \}\} testID="shop-header-stats"/);
@@ -829,38 +829,59 @@ const loadLib = (file, scope = {}) => {
   return loaded.exports;
 };
 
-test('Nền tầng mây: mỗi bậc danh hiệu một bầu trời, năm tầng mây lặp ngang liền mạch, tầng gần trôi nhanh và nâng nhiều hơn tầng xa', () => {
+test('Nền tầng mây: mỗi bậc danh hiệu một bầu trời, năm tầng mây lặp ngang liền mạch, tầng gần trôi nhanh và nâng nhiều hơn tầng xa', (t) => {
   const sky = loadLib('cloud-sky.ts');
   const { RANKS } = loadLib('scholar-rank.ts');
   assert.equal(sky.SKIES.length, RANKS.length);
   assert.equal(sky.TIERS.length, RANKS.length);
-  for (const t of sky.SKIES) {
-    assert.deepEqual([t.sky.length, t.tiers.length, t.line.length, t.edge.length], [3, 5, 5, 5]);
-    for (const v of [...t.sky, ...t.tiers, ...t.line, ...t.edge, t.shade, t.sun]) assert.match(v, /^#[0-9a-f]{6}$/);
+  for (const tone of sky.SKIES) {
+    assert.deepEqual([tone.sky.length, tone.tiers.length, tone.line.length, tone.edge.length], [3, 5, 5, 5]);
+    for (const v of [...tone.sky, ...tone.tiers, ...tone.line, ...tone.edge, tone.shade, tone.sun]) assert.match(v, /^#[0-9a-f]{6}$/);
   }
-  assert.equal(new Set(sky.SKIES.map((t) => t.sky.join())).size, 5);
-  assert.deepEqual(sky.SKIES.map((t) => Boolean(t.stars)), [false, false, false, false, true]); // trời sao dành cho Trạng nguyên
+  assert.equal(new Set(sky.SKIES.map((tone) => tone.sky.join())).size, 5);
+  assert.deepEqual(sky.SKIES.map((tone) => Boolean(tone.stars)), [false, false, false, false, true]); // trời sao dành cho Trạng nguyên
   for (const list of [sky.TIER_TOP, sky.TIER_SPEED, sky.TIER_LIFT]) { assert.equal(list.length, 5); list.slice(1).forEach((v, i) => assert.ok(v > list[i])); }
   for (let i = 0; i < 5; i += 1) {
     assert.equal(sky.liftAt(i, 0), 0);
     assert.equal(sky.liftAt(i, -80), 0); // kéo quá đầu trang trên máy Mac
     assert.ok(sky.liftAt(i, 300) < sky.liftAt(i, 900) && sky.liftAt(i, 1e6) <= sky.TIER_LIFT[i]);
   }
+  // vẽ bằng bút giả để xem nét và khuôn của từng ô mây
+  const log = [];
+  const note = (name) => (...v) => log.push([name, ...v]);
+  const pen = { createLinearGradient: () => ({ addColorStop: note('stop') }) };
+  for (const name of ['save', 'restore', 'beginPath', 'clip', 'rect', 'translate', 'scale', 'fill', 'stroke', 'fillRect']) pen[name] = note(name);
+  const did = (name) => log.filter((l) => l[0] === name).map((l) => l.slice(1));
+  globalThis.Path2D = class { constructor(d) { this.d = d; } };
+  t.after(() => { delete globalThis.Path2D; });
   sky.TIERS.forEach((shape, i) => {
-    const svg = sky.tierSvg(shape, sky.inkOf(sky.SKIES[0], i));
-    assert.doesNotMatch(svg, /NaN|Infinity|undefined/);
-    assert.ok(svg.startsWith(`<svg xmlns="http://www.w3.org/2000/svg" width="${shape.W}" height="${shape.H}"`));
+    for (const [k, s, to] of [[0.5, 1.5, 390], [0.66, 2, 820], [0.8, 1.25, 1366], [1.2, 1, 2560]]) {
+      log.length = 0;
+      sky.paintStrip(pen, shape, sky.inkOf(sky.SKIES[0], i), k, s, sky.tierStart(i, k), 0, to);
+      const tiles = did('rect');
+      assert.ok(tiles[0][0] <= 0 && tiles[tiles.length - 1][0] + tiles[tiles.length - 1][2] >= to, `tầng ${i} phủ hết bề ngang ${to}`);
+      // hai ô cạnh nhau dùng chung một ranh, đúng vạch điểm ảnh: không hở, không chồng
+      tiles.forEach(([x, , w], j) => { assert.ok(Math.abs(x * s - Math.round(x * s)) < 1e-6, `tầng ${i}`); if (j) assert.ok(Math.abs(tiles[j - 1][0] + tiles[j - 1][2] - x) < 1e-6 && w > 0, `tầng ${i}`); });
+    }
+    const paths = [...did('fill'), ...did('stroke')].map(([d]) => d.d);
+    for (const d of paths) assert.doesNotMatch(d, /NaN|Infinity|undefined/);
     // viền mây lệch đúng một ô thì trùng khít: mép phải của ô này nối liền mép trái của ô sau
-    const ridge = svg.match(/<path d="(M[^"]+)" stroke="[^"]+" stroke-width="[\d.]+"\/><\/g>/)[1];
+    const ridge = did('stroke')[2][0].d;
     const joints = [...ridge.matchAll(/(?:^M|0 0 1 )(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
     const n = shape.radii.length;
-    assert.ok(joints[0][0] <= 0 && joints[joints.length - 1][0] >= shape.W, `tầng ${i} phủ hết bề ngang`);
+    assert.ok(joints.length > n && joints[0][0] <= 0 && joints[joints.length - 1][0] >= shape.W, `tầng ${i} phủ hết ô`);
     for (let j = 0; j + n < joints.length; j += 1) { assert.ok(Math.abs(joints[j + n][0] - joints[j][0] - shape.W) < 0.15, `tầng ${i}`); assert.ok(Math.abs(joints[j + n][1] - joints[j][1]) < 0.15, `tầng ${i}`); }
-    assert.ok(sky.tierSvg(shape, sky.inkOf(sky.SKIES[0], i), true).startsWith(`<svg xmlns="http://www.w3.org/2000/svg" width="${shape.H}" height="${shape.W}"`));
   });
-  const island = sky.islandSvg([20, 32, 46, 34, 22], sky.inkOf(sky.SKIES[4], 2), 3, 3);
-  assert.ok(island.W > 0 && island.H > 0);
-  assert.doesNotMatch(island.svg, /NaN|Infinity|undefined/);
+  // cả năm tầng trên một hình: thân mây của từng tầng kéo xuống tới đáy, không lộ khoảng trống
+  log.length = 0;
+  sky.paintTiers(pen, sky.SKIES[4], 1408, 700, 0.8, 1);
+  assert.deepEqual(did('fillRect').map(([x, y, w, h]) => [x, w, y < 700 + 300 && y + h >= 700]), Array.from({ length: 5 }, () => [0, 1408, true]));
+  const island = sky.islandPaths([20, 32, 46, 34, 22], 3);
+  assert.ok(island.W > 0 && island.H > 0 && island.curls);
+  assert.doesNotMatch(island.body + island.curls, /NaN|Infinity|undefined/);
+  log.length = 0;
+  sky.paintIsland(pen, island, sky.inkOf(sky.SKIES[4], 2), 3, 3);
+  assert.deepEqual([did('fill').length, did('stroke').length], [1, 2]);
 });
 
 test('Nền tầng mây: máy nhớ bầu trời của từng học sinh; không có hoặc bị chặn lưu trữ thì coi như chưa nhớ gì', () => {
@@ -877,9 +898,41 @@ test('Nền tầng mây: máy nhớ bầu trời của từng học sinh; không
   assert.equal(a.savedGpu(), false);
   a.saveGpu(true);
   assert.equal(a.savedGpu(), true);
+  // mức chuyển động bị hạ chỉ nhớ trong ngày: hôm sau máy được thử lại từ mức cao nhất
+  assert.equal(a.savedCap(), 2);
+  for (const cap of [1, 0]) { a.saveCap(cap); assert.equal(a.savedCap(), cap); }
+  const day = box.get('donga.student.sky.cap').split('@')[1];
+  for (const old of ['0@2020-01-01', `7@${day}`, '1', 'x']) { box.set('donga.student.sky.cap', old); assert.equal(a.savedCap(), 2, old); }
   const blocked = loadLib('cloud-sky.ts', { get localStorage() { throw new Error('SecurityError'); } });
   blocked.saveSky(7, 2);
-  assert.deepEqual([blocked.savedSky(7), blocked.savedGpu(), loadLib('cloud-sky.ts').savedSky(7)], [null, null, null]);
+  blocked.saveCap(0);
+  assert.deepEqual([blocked.savedSky(7), blocked.savedGpu(), blocked.savedCap(), loadLib('cloud-sky.ts').savedSky(7)], [null, null, 2, null]);
+});
+
+test('08/12/2026 "dùng cho máy yếu không có card đồ họa và điện thoại luôn, tránh giật lag": chọn mức theo tên card và số khung hình đo được', () => {
+  const { weakGpu, isSlow } = loadLib('cloud-sky.ts');
+  const intel = (name, d3d = 'Direct3D11 vs_5_0 ps_5_0, D3D11') => `ANGLE (Intel, Intel(R) ${name} ${d3d})`;
+  for (const name of ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', 'ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'llvmpipe (LLVM 15.0.7, 256 bits)',
+    intel('HD Graphics'), intel('HD Graphics 4000 (0x00000166)'), intel('HD Graphics 3000', 'Direct3D9Ex vs_3_0 ps_3_0, D3D9Ex'), intel('HD Graphics 500 (0x00005A85)'), intel('UHD Graphics 600 (0x00003185)'), 'ANGLE (NVIDIA, NVIDIA GeForce 9500 GT Direct3D9Ex vs_3_0 ps_3_0, D3D9Ex)']) assert.equal(weakGpu(name), true, name);
+  for (const name of ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4050 Laptop GPU (0x000028A1) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Apple GPU', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)',
+    intel('HD Graphics 520 (0x00001916)'), intel('HD Graphics 4600 (0x00000416)'), intel('UHD Graphics 620 (0x00005917)'), intel('UHD Graphics (0x00009A60)'), intel('Iris(R) Xe Graphics (0x00009A49)')]) assert.equal(weakGpu(name), false, name);
+  const run = (n, ms) => Array.from({ length: n }, () => ms);
+  assert.deepEqual([run(60, 16.7), run(150, 6.9), [...run(60, 16.7), 90, 5000], run(8, 120), []].map(isSlow), [false, false, false, false, false]); // vài lần khựng lẻ, hoặc em vừa chuyển tab, thì chưa phải máy chậm
+  assert.deepEqual([run(45, 33.3), [...run(30, 16.7), ...run(14, 60)]].map(isSlow), [true, true]);
+});
+
+test('08/12/2026: nền mây vẽ một lần rồi dùng lại; hình trang trí lặp mãi do trình duyệt chạy, không dựng lại trang ở mỗi khung hình', () => {
+  const sky = read('components', 'portal', 'CloudSky.tsx');
+  // máy không có card đồ họa vẽ lại ảnh nền SVG ở mỗi lần chuyển mục mất khoảng 0,4 giây
+  assert.doesNotMatch(sky, /data:image|url\(|\bxml\b/);
+  assert.match(sky, /const el = kept\.get\(key\) \?\? bake\(w, h, s, paint\);/);
+  for (const src of [sky, read('components', 'portal', 'SagaLook.tsx'), read('components', 'portal', 'StudentDashboard.tsx')]) assert.doesNotMatch(src, /Animated\.loop/);
+  assert.match(read('components', 'portal', 'SagaHome.tsx'), /const Bounce: React\.FC<\{ children: React\.ReactNode \}> = \(\{ children \}\) => <Loop /);
+  // Loop: đứng yên khi em bật "Giảm chuyển động", chỉ chạy lúc hình đang nằm trong màn hình
+  const motion = read('components', 'motion.tsx');
+  const loop = motion.slice(motion.indexOf('export const Loop'), motion.indexOf('export const Lift'));
+  assert.match(loop, /if \(!WEB \|\| reduce \|\| !box \|\| !el\.animate \|\| typeof IntersectionObserver === 'undefined'\) return undefined;/);
+  assert.match(loop, /isIntersecting \? el\.animate\(/);
 });
 
 test('07/12/2026 "footer tràn luôn, nền các tầng mây": cột mục của lớp nằm trong phần cuộn nên chân trang tràn hết bề ngang; nền mây không chặn bấm, nhẹ với máy yếu', () => {
@@ -899,11 +952,10 @@ test('07/12/2026 "footer tràn luôn, nền các tầng mây": cột mục của
   // trang trí: không nhận bấm, trình đọc màn hình bỏ qua; trong trận đánh thì không dựng
   for (const id of ['student-page-bg', 'student-footer-clouds', 'cloud-gate']) assert.match(sky, new RegExp(`pointerEvents="none"(?: \\{\\.\\.\\.HIDDEN\\})? testID="${id}"`), id);
   assert.match(app, /<SkyContext\.Provider value=\{inBattle \? null : sky\}>/);
-  // chuyển động chỉ khi màn đủ rộng, có card đồ họa và em không bật Giảm chuyển động; nhịp 20 lần mỗi giây
-  assert.match(sky, /const want = !useReduceMotion\(\) && width >= 760;/);
-  assert.match(sky, /swiftshader\|llvmpipe\|software\|basic render\|warp/);
-  assert.match(sky, /const TICK = 50;/);
-  assert.match(sky, /if \(!WEB \|\| calm \|\| gpu === false \|\| step === 'gone'\) return null;/);
+  // bật Giảm chuyển động thì đứng yên, không có cổng mây; điện thoại và máy có card khỏe: cả năm tầng mây trôi; máy còn lại: vài đám mây nhỏ trôi
+  assert.match(sky, /return calm \? 0 : \(Math\.min\(top, TOUCH \|\| \(strong && width >= 760\) \? 2 : 1\) as Gear\);/);
+  assert.match(sky, /const TICK = TOUCH \? 100 : 50;/); // 10 hoặc 20 nhịp mỗi giây, không vẽ lại ở mọi khung hình
+  assert.match(sky, /if \(!WEB \|\| !gear \|\| step === 'gone'\) return null;/);
   // lên bậc thì có thông báo; Hồ sơ bấm từng bậc để xem thử bầu trời
   assert.ok(app.includes('toast(`Em lên ${RANKS[rank].name}! Bầu trời của em đổi màu rồi.`)'));
   const profile = read('components', 'portal', 'StudentProfile.tsx');
@@ -913,6 +965,17 @@ test('07/12/2026 "footer tràn luôn, nền các tầng mây": cột mục của
   for (const f of ['TeacherApp.tsx']) assert.doesNotMatch(read('components', 'portal', f), /CloudSky|cloud-sky/, f);
   // danh hiệu dài xuống dòng, không bị cắt hay nằm dưới nút bên cạnh
   assert.ok(read('components', 'portal', 'SagaLook.tsx').includes('<Txt f="heavy" size={small ? 11.5 : 13.5} color={r.text} center style={{ letterSpacing: 0.35, flexShrink: 1 }}>{title.name}</Txt>'));
+});
+
+test('08/12/2026: chuyển mục không giật – thanh đầu, chuông, cảnh nền có sẵn số đo của màn trước; chân trang không hiện lên lúc đang tải', () => {
+  const ws = read('components', 'portal', 'StudentWorkspace.tsx');
+  assert.match(ws, /const \[fit, setFit\] = useState\(lastFit\);\s*useEffect\(\(\) => \{ lastFit = fit; \}, \[fit\]\);/);
+  assert.match(read('components', 'portal', 'NoticeCenter.tsx'), /useState\(lastUnread\.token === session\.token \? lastUnread\.n : 0\)/);
+  assert.match(read('components', 'portal', 'CloudSky.tsx'), /const \[h, setH\] = useState\(lastTall\);/);
+  // còn Spinner trong trang thì phần nội dung cao bằng màn hình, chân trang nằm bên dưới
+  assert.match(read('components', 'ui.tsx'), /useLayoutEffect\(\(\) => \{ busy\?\.\(1\); return \(\) => busy\?\.\(-1\); \}, \[busy\]\);/);
+  assert.match(read('components', 'portal', 'SagaKit.tsx'), /<View style=\{\[\{ flexGrow: 1, flexDirection: 'row' \}, hold\]\}>/);
+  for (const f of ['SagaKit.tsx', 'StudentClasses.tsx']) assert.match(read('components', 'portal', f), /<BusyContext\.Provider value=\{wait\}>/, f);
 });
 
 test('Chữ nằm ngoài thẻ trắng luôn có tấm nền trắng phía sau, nên bầu trời nào cũng dễ đọc', () => {

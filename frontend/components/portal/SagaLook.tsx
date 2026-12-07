@@ -3,8 +3,8 @@
  * phát sáng nhịp nhàng (khung huyền thoại có thêm tia lấp lánh); danh hiệu là nhãn có viền sáng nhấp nháy. Danh mục, việc mở khóa và trang bị do máy chủ
  * quyết định (/api/saga/cosmetics); ở đây chỉ vẽ. Học sinh còn chọn được ảnh đại diện có sẵn theo nhân vật của dự án (Rồng Con, danh tướng) ở Hồ sơ cá nhân và Kho trang phục. Máy bật "giảm chuyển động" thì đứng yên. Không dùng hình ảnh của các trò chơi kể trên.
  */
-import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
+import React, { useState } from 'react';
+import { Image, Platform, Pressable, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
 import { Check, Fence, Flag, Lock, Sparkles, Stamp, Swords } from 'lucide-react-native';
 import * as game from '@/api/gameApi';
 import * as saga from '@/lib/saga-api';
@@ -12,6 +12,7 @@ import { initialsOf } from '@/lib/format';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
 import { Mascot, type MascotAccessory, type MascotMood } from '@/components/art';
+import { Loop } from '@/components/motion';
 import { Portrait, useLoad } from '@/components/portal/SagaKit';
 import { AVATAR_ART, AVATAR_FULL_ART, FLAG_ART, FRAME_ART, INITIALS_VD_ART, SHOP_ITEM_ART, TITLE_ART } from '@/components/portal/StudentPackMedia';
 import { Avatar, Chip, Sheet, Spinner, Txt, useToast } from '@/components/ui';
@@ -94,23 +95,11 @@ export const FlagMark: React.FC<{ flag: LookItem; size?: number }> = ({ flag, si
   );
 };
 
-/** Vòng lặp hoạt ảnh 0 → 1; đứng yên ở `still` khi máy bật giảm chuyển động */
-function useLoop(duration: number, on: boolean, still = 0.5): Animated.Value {
-  const v = useRef(new Animated.Value(still)).current;
-  useEffect(() => {
-    if (!on) return undefined;
-    let live = true;
-    let anim: Animated.CompositeAnimation | null = null;
-    AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
-      if (!live || reduce) return;
-      v.setValue(0);
-      anim = Animated.loop(Animated.timing(v, { toValue: 1, duration, easing: Easing.linear, useNativeDriver: false }));
-      anim.start();
-    }).catch(() => undefined);
-    return () => { live = false; anim?.stop(); };
-  }, [duration, on, v]);
-  return v;
-}
+/** Hoạt ảnh của khung và danh hiệu: quầng sáng nhịp thở, vòng màu xoay, tia lấp lánh, vệt sáng lướt qua */
+const GLOW: Keyframe[] = [{ opacity: 0.95 }, { opacity: 0.33 }, { opacity: 0.95 }];
+const SPIN: Keyframe[] = [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }];
+const TWINKLE: Keyframe[] = [{ opacity: 1, transform: 'scale(1.2)' }, { opacity: 0, transform: 'scale(0.6)' }, { opacity: 1, transform: 'scale(1.2)' }];
+const SHINE: Keyframe[] = [0, 280].map((x) => ({ transform: `translateX(${x}px) skewX(-20deg)` }));
 
 /** Ảnh đại diện có sẵn theo nhân vật của dự án: Rồng Con (vẻ mặt, mũ) và chân dung danh tướng (hình vẽ cách điệu, không phải chân dung thật) */
 const AVATAR_PRESETS: Record<string, { name: string; bg: string; mascot?: { mood: MascotMood; accessory: MascotAccessory }; portrait?: string }> = {
@@ -323,8 +312,6 @@ export const ProfileLook: React.FC<{ session: Session; onChanged: () => void }> 
 export const FramedAvatar: React.FC<{ name: string; uri?: string | null; size?: number; frame?: LookItem | null; preset?: string | null; flag?: LookItem | null; outfit?: Pick<EquippedItem, 'code' | 'name' | 'color'> | null; style?: StyleProp<ViewStyle>; testID?: string }> = ({ name, uri, size = 40, frame, preset, flag, outfit, style, testID }) => {
   const look = frame ? FRAME_STYLE[frame.code] ?? { colors: RARITY_LOOK[frame.rarity].colors, glow: RARITY_LOOK[frame.rarity].glow, speed: 5000, sparkle: frame.rarity === 'legendary' } : null;
   const frameArt = frame ? FRAME_ART[frame.code] : undefined;
-  const spin = useLoop(look?.speed ?? 4000, Boolean(look && !frameArt));
-  const pulse = useLoop(1600, Boolean(look));
   const wornOutfit = outfit?.code && WEARABLE_OUTFIT_CODES.has(outfit.code) ? outfit : null;
   const face = preset && AVATAR_PRESETS[preset] ? <CharacterAvatar code={preset} size={size} outfitCode={wornOutfit?.code} /> : <DefaultStudentAvatar name={name} uri={uri} size={size} />;
   const flagSize = Math.max(16, Math.round(size * 0.38));
@@ -349,12 +336,10 @@ export const FramedAvatar: React.FC<{ name: string; uri?: string | null; size?: 
   const ring = Math.max(3, Math.round(size * 0.09));
   const outer = frameArt ? Math.round(size * 1.38) : size + ring * 2;
   const frameImg = Math.round(size * 1.44);
-  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
-  const glow = pulse.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.35, 0.95, 0.35] });
   return (
     <View style={[{ width: outer, height: outer, alignItems: 'center', justifyContent: 'center' }, style]} testID={testID}
       accessible accessibilityLabel={`Ảnh đại diện của ${name}${preset && avatarName(preset) ? ` (${avatarName(preset)})` : ''}${outfitLabel}, ${frame!.name}${flag ? `, cờ hiệu ${flag.name}` : ''}`}>
-      <Animated.View pointerEvents="none" style={{ position: 'absolute', width: frameArt ? Math.round(size * 1.24) : outer, height: frameArt ? Math.round(size * 1.24) : outer, borderRadius: outer / 2, opacity: glow,
+      <Loop frames={GLOW} ms={1600} pointerEvents="none" style={{ position: 'absolute', width: frameArt ? Math.round(size * 1.24) : outer, height: frameArt ? Math.round(size * 1.24) : outer, borderRadius: outer / 2, opacity: 0.95,
         ...(web ? { boxShadow: `0 0 ${Math.round(size * 0.32)}px ${Math.round(size * 0.06)}px ${look.glow}` } as object : { backgroundColor: look.glow }) }} />
       {frameArt ? (
         <>
@@ -365,7 +350,7 @@ export const FramedAvatar: React.FC<{ name: string; uri?: string | null; size?: 
         </>
       ) : (
         <>
-          <Animated.View pointerEvents="none" style={{ position: 'absolute', width: outer, height: outer, borderRadius: outer / 2, transform: [{ rotate }],
+          <Loop frames={SPIN} ms={look.speed} pointerEvents="none" style={{ position: 'absolute', width: outer, height: outer, borderRadius: outer / 2,
             ...(web ? { backgroundImage: gradient('conic', look.colors) } as object : { borderWidth: ring, borderColor: look.colors[0] }) }} />
           <View style={{ width: size + 2, height: size + 2, borderRadius: (size + 2) / 2, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' }}>
             {face}
@@ -373,10 +358,9 @@ export const FramedAvatar: React.FC<{ name: string; uri?: string | null; size?: 
         </>
       )}
       {look.sparkle ? [0, 1, 2].map((i) => (
-        <Animated.View key={i} pointerEvents="none" style={{ position: 'absolute', left: [-2, outer - 10, outer * 0.62][i], top: [outer * 0.18, outer * 0.08, outer - 10][i],
-          opacity: pulse.interpolate({ inputRange: [0, (i + 1) / 4, 1], outputRange: [0, 1, 0] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.6, 1.2, 0.6] }) }] }}>
+        <Loop key={i} frames={TWINKLE} ms={1500 + i * 400} pointerEvents="none" style={{ position: 'absolute', left: [-2, outer - 10, outer * 0.62][i], top: [outer * 0.18, outer * 0.08, outer - 10][i], transform: [{ scale: 1.2 }] }}>
           <Sparkles size={Math.max(10, Math.round(size * 0.28))} color="#fde047" fill="#fef9c3" />
-        </Animated.View>
+        </Loop>
       )) : null}
       {flagMark}
     </View>
@@ -500,10 +484,7 @@ export const EquippedGearRow: React.FC<{ equipment?: CharacterEquipment | null; 
 export const TitleBadge: React.FC<{ title: LookItem; size?: 'sm' | 'md'; center?: boolean; testID?: string }> = ({ title, size = 'sm', center = false, testID }) => {
   const r = RARITY_LOOK[title.rarity] ?? RARITY_LOOK.common;
   const art = TITLE_ART[title.code];
-  const blink = useLoop(1400, true);
-  const shine = useLoop(2600, !art && (title.rarity === 'legendary' || title.rarity === 'epic'), 1);
   const small = size === 'sm';
-  const glow = blink.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.3, 0.95, 0.3] });
   if (art) {
     return (
       <View style={{ alignSelf: center ? 'center' : 'flex-start', maxWidth: '100%' }} testID={testID} accessible accessibilityLabel={`Danh hiệu ${title.name} (${r.label})`}>
@@ -513,14 +494,13 @@ export const TitleBadge: React.FC<{ title: LookItem; size?: 'sm' | 'md'; center?
   }
   return (
     <View style={{ alignSelf: center ? 'center' : 'flex-start', maxWidth: '100%' }} testID={testID} accessible accessibilityLabel={`Danh hiệu ${title.name} (${r.label})`}>
-      <Animated.View pointerEvents="none" style={{ position: 'absolute', left: -2, right: -2, top: -2, bottom: -2, borderRadius: 999, borderWidth: 2, borderColor: r.glow, opacity: glow,
+      <Loop frames={GLOW} ms={1400} pointerEvents="none" style={{ position: 'absolute', left: -2, right: -2, top: -2, bottom: -2, borderRadius: 999, borderWidth: 2, borderColor: r.glow, opacity: 0.95,
         ...(web ? { boxShadow: `0 0 10px 1px ${r.glow}` } as object : {}) }} />
       <View style={{ borderRadius: 999, overflow: 'hidden', paddingHorizontal: small ? 11 : 14, paddingVertical: small ? 3.5 : 5, flexDirection: 'row', alignItems: 'center', gap: 4,
         borderWidth: 1.5, borderColor: r.border,
         ...(web ? { backgroundImage: gradient('linear', r.colors), boxShadow: '0 2px 6px rgba(18, 22, 34, 0.25)' } as object : { backgroundColor: r.colors[0] }) }}>
         {title.rarity === 'legendary' || title.rarity === 'epic' ? (
-          <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, width: 18, backgroundColor: 'rgba(255,255,255,0.55)', transform: [{ skewX: '-20deg' }],
-            left: shine.interpolate({ inputRange: [0, 1], outputRange: ['-20%', '120%'] }) }} />
+          <Loop frames={SHINE} ms={2600} pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: -30, width: 18, backgroundColor: 'rgba(255,255,255,0.55)', transform: [{ skewX: '-20deg' }] }} />
         ) : null}
         <Txt f="heavy" size={small ? 11.5 : 13.5} color={r.text} center style={{ letterSpacing: 0.35, flexShrink: 1 }}>{title.name}</Txt>
       </View>
