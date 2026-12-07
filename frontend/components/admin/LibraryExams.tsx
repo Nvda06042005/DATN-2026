@@ -299,7 +299,7 @@ export const StudentExams: React.FC<{ session: Session; onPlaying: (on: boolean)
       if (res.kind === 'quiz') { setPlaying({ title: entering.title, attempt: res.attempt }); onPlaying(true); setEntering(null); setPassword(''); }
     } catch (e) { setProblem(errorMessage(e)); } finally { setBusy(false); }
   };
-  // nền trang học sinh là tranh sân đình: bảng trắng phía sau để chữ luôn dễ đọc
+  // nền trang học sinh là các tầng mây: bảng trắng phía sau để chữ luôn dễ đọc
   const board = { backgroundColor: 'rgba(255, 255, 255, 0.9)', borderRadius: 20, padding: 14, gap: 10 } as const;
   if (playing) return <View style={board}><QuizPlayer session={session} initial={playing.attempt} title={playing.title} onClose={() => { setPlaying(null); onPlaying(false); list.reload(); }} /></View>;
   if (!exams.length) return null;

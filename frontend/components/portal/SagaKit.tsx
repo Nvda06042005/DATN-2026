@@ -15,6 +15,7 @@ import {
 import { errorMessage } from '@/api/client';
 import { ErrorNote } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
+import { cloudEdgeHeight, useSkyPage } from '@/components/portal/CloudSky';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { BADGE_ART } from '@/components/portal/StudentPackMedia';
 import { Btn, Spinner, Txt } from '@/components/ui';
@@ -123,7 +124,7 @@ export const LoadState: React.FC<{ loading: boolean; error: string | null; onRet
 };
 
 // ---------------------------------------------------------------------- bố cục trang
-/** Tấm nền trắng sau chữ nằm thẳng trên tranh sân đình (07/12/2026): chữ nào không ở trong thẻ trắng thì đặt lên tấm này để luôn dễ đọc */
+/** Tấm nền trắng sau chữ nằm thẳng trên nền mây (07/12/2026): chữ nào không ở trong thẻ trắng thì đặt lên tấm này để luôn dễ đọc, kể cả khi trời đầy sao */
 export const PLATE: ViewStyle = { backgroundColor: 'rgba(255, 255, 255, 0.9)', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 10 };
 
 /** Bảng trắng cho cả một màn có nhiều dòng chữ rời (trả lời câu hỏi, thách đấu, thi cùng lớp, trợ giúp, trợ lý) */
@@ -135,17 +136,29 @@ export const Board: React.FC<{ children: React.ReactNode; gap?: number; testID?:
 
 /** Chân trang của trang học sinh (07/12/2026: "toàn bộ trang học sinh phải có footer"): StudentApp cấp, mọi trang cuộn vẽ ở cuối; `onTop` cuộn trang đó về đầu */
 export const PageFooterContext = createContext<((onTop: () => void) => React.ReactNode) | null>(null);
+/** Cột mục học tập của lớp (StudentWorkspace cấp, chỉ trên web): nằm trong phần cuộn, cạnh nội dung, để chân trang tràn hết bề ngang bên dưới cả cột (người dùng yêu cầu 07/12/2026) */
+export const PageSideContext = createContext<React.ReactNode>(null);
 
-/** Một trang trong khung học sinh: cuộn dọc, lề và độ rộng như `Page` của trang quản trị; màn chơi dùng `max` rộng hơn; cuối trang là chân trang */
+/**
+ * Một trang trong khung học sinh: cuộn dọc, lề và độ rộng như `Page` của trang quản trị; màn chơi dùng `max` rộng hơn; cuối trang là chân trang.
+ * Hàng [cột mục | nội dung] luôn có mặt, kể cả khi không có cột: đổi cỡ màn hình không dựng lại nội dung, em không mất câu đang làm.
+ */
 export const SagaPage: React.FC<{ children: React.ReactNode; testID: string; max?: number; scrollRef?: React.RefObject<ScrollViewInstance | null> }> = ({ children, testID, max = 1120, scrollRef }) => {
   const { width } = useWindowDimensions();
   const own = useRef<ScrollViewInstance | null>(null);
   const scroll = scrollRef ?? own;
   const footer = useContext(PageFooterContext);
+  const side = useContext(PageSideContext);
+  const sky = useSkyPage(max);
   return (
   <View style={{ flex: 1 }} testID={testID}>
-    <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
-      <View style={{ flexGrow: 1, padding: width >= 1080 ? 26 : 16, paddingBottom: 48, gap: 22, maxWidth: max, width: '100%', alignSelf: 'center' }}>{children}</View>
+    <ScrollView ref={scroll} {...sky} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+      <View style={{ flexGrow: 1, flexDirection: 'row' }}>
+        {side}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={{ flexGrow: 1, padding: width >= 1080 ? 26 : 16, paddingBottom: 48 + (footer ? cloudEdgeHeight(width) : 0), gap: 22, maxWidth: max, width: '100%', alignSelf: 'center' }}>{children}</View>
+        </View>
+      </View>
       {footer?.(() => scroll.current?.scrollTo({ y: 0, animated: true }))}
     </ScrollView>
   </View>

@@ -28,6 +28,7 @@ import { errorMessage, prefetch } from '@/api/client';
 import type { NavLeaf } from '@/components/admin/AdminWorkspace';
 import { useLoad } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
+import { SkyContext, useSkyLink } from '@/components/portal/CloudSky';
 import { HelpCenter } from '@/components/portal/HelpCenter';
 import { DetailSheet } from '@/components/portal/Library';
 import { NoticeBell, SettingsButton } from '@/components/portal/NoticeCenter';
@@ -45,6 +46,7 @@ import { AdminUiContext, useToast, useToastSink } from '@/components/ui';
 import { usePortalTab } from '@/hooks/use-portal-tab';
 import { ThemeContext } from '@/hooks/use-theme';
 import { play, setSound, soundEnabled } from '@/lib/saga-sound';
+import { RANKS, scholarRank } from '@/lib/scholar-rank';
 import { addNote } from '@/lib/student-notes';
 import type { Celebration } from '@/types/gamification';
 import type { Prefs } from '@/types/platform';
@@ -231,6 +233,13 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   const cNo = idOf(one(params.c)), stageId = idOf(one(params.s)), v = one(params.v);
   const route: SagaRoute = useMemo(() => ({ tab, c: cNo && cNo >= 1 && cNo <= 3 ? cNo : null, s: stageId, v: STEPS.includes(v as SagaStep) ? (v as SagaStep) : null }), [tab, cNo, stageId, v]);
 
+  // bước 4 · Vào trận đánh phủ kín màn hình: không dựng nền mây, cột mục / thanh mục dưới đáy, kẻo trên điện thoại thanh mục đè lên nút của trận (06/12/2026)
+  const inBattle = route.tab === 'chien-dich' && route.s !== null && route.v === 'tran';
+  // nền tầng mây theo bậc danh hiệu; lên bậc ngay trong trận thì ra khỏi trận mới đổi trời
+  const rank = home.data && !inBattle ? scholarRank(home.data.campaigns).level : null;
+  const sky = useSkyLink(userId, rank);
+  useEffect(() => { if (sky.rise && rank !== null) toast(`Em lên ${RANKS[rank].name}! Bầu trời của em đổi màu rồi.`); }, [sky.rise]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const go = useCallback<SagaNav['go']>((next, to = {}, mode = 'push') => {
     const target = { c: to.c ?? null, s: to.s ?? null, v: to.v ?? null };
     if (next === route.tab && target.c === route.c && target.s === route.s && target.v === route.v) return; // đang ở đúng màn này
@@ -329,8 +338,6 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
       : it.id === 'tin-nhan' && unread ? { ...it, count: unread }
       : it
   ));
-  // bước 4 · Vào trận đánh phủ kín màn hình: không dựng cột mục / thanh mục dưới đáy, kẻo trên điện thoại thanh mục đè lên nút của trận (06/12/2026)
-  const inBattle = route.tab === 'chien-dich' && route.s !== null && route.v === 'tran';
   const showSubNav = inClass && route.tab !== 'lop-hoc' && !isHeaderTab(route.tab) && !inBattle;
   const primaryActive: PrimarySection = isHeaderTab(route.tab) && !joinFirst ? route.tab : 'khoa-hoc';
   const openPrimary = (id: PrimarySection): void => { if (id === 'trang-chu') goSiteHome(); else if (id === 'khoa-hoc') openCourses(); else pick(id); };
@@ -351,6 +358,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   return (
     <ThemeContext.Provider value={{ c: STUDENT_PALETTE, dark: false }}>
     <AdminUiContext.Provider value={false}>
+    <SkyContext.Provider value={inBattle ? null : sky}>
     <PageFooterContext.Provider value={inBattle ? null : footer}>
       <View style={{ flex: 1 }} testID="student-app">
             <StudentWorkspace session={session} nav={navItems} active={route.tab === 'lop-hoc' ? 'chien-dich' : route.tab} onSelect={pick}
@@ -365,6 +373,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
         {cite ? <DetailSheet session={session} type={cite.type} id={cite.id} onClose={() => setCite(null)} onOpen={(type, id) => setCite({ type, id })} /> : null}
       </View>
     </PageFooterContext.Provider>
+    </SkyContext.Provider>
     </AdminUiContext.Provider>
     </ThemeContext.Provider>
   );

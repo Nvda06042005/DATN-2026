@@ -620,7 +620,7 @@ const ShopCore: React.FC<{ session: Session; nav: SagaNav; inventory?: boolean }
           ...cellStyle(cell, ITEM_MIN),
           borderRadius: 18, borderWidth: 2, borderBottomWidth: 5,
           borderColor: item.equipped ? S.green : previewing ? '#c78d2c' : S.line,
-          // món còn khóa: nền xám nhạt và ảnh mờ; không làm mờ cả thẻ vì sau thẻ là tranh sân đình
+          // món còn khóa: nền xám nhạt và ảnh mờ; không làm mờ cả thẻ vì sau thẻ là nền mây
           backgroundColor: item.equipped ? '#f1f8ef' : item.locked ? '#f1f5f7' : '#ffffff',
           padding: 14, gap: 10, justifyContent: 'space-between',
         }}>

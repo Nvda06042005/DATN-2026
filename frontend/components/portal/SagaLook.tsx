@@ -512,7 +512,7 @@ export const TitleBadge: React.FC<{ title: LookItem; size?: 'sm' | 'md'; center?
     );
   }
   return (
-    <View style={{ alignSelf: center ? 'center' : 'flex-start' }} testID={testID} accessible accessibilityLabel={`Danh hiệu ${title.name} (${r.label})`}>
+    <View style={{ alignSelf: center ? 'center' : 'flex-start', maxWidth: '100%' }} testID={testID} accessible accessibilityLabel={`Danh hiệu ${title.name} (${r.label})`}>
       <Animated.View pointerEvents="none" style={{ position: 'absolute', left: -2, right: -2, top: -2, bottom: -2, borderRadius: 999, borderWidth: 2, borderColor: r.glow, opacity: glow,
         ...(web ? { boxShadow: `0 0 10px 1px ${r.glow}` } as object : {}) }} />
       <View style={{ borderRadius: 999, overflow: 'hidden', paddingHorizontal: small ? 11 : 14, paddingVertical: small ? 3.5 : 5, flexDirection: 'row', alignItems: 'center', gap: 4,
@@ -522,7 +522,7 @@ export const TitleBadge: React.FC<{ title: LookItem; size?: 'sm' | 'md'; center?
           <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, width: 18, backgroundColor: 'rgba(255,255,255,0.55)', transform: [{ skewX: '-20deg' }],
             left: shine.interpolate({ inputRange: [0, 1], outputRange: ['-20%', '120%'] }) }} />
         ) : null}
-        <Txt f="heavy" size={small ? 11.5 : 13.5} color={r.text} numberOfLines={1} style={{ letterSpacing: 0.35 }}>{title.name}</Txt>
+        <Txt f="heavy" size={small ? 11.5 : 13.5} color={r.text} center style={{ letterSpacing: 0.35, flexShrink: 1 }}>{title.name}</Txt>
       </View>
     </View>
   );

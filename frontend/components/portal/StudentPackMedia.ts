@@ -8,7 +8,7 @@
  *  - 8 biểu tượng 3D cho 4 chỉ số KPI (Chuỗi ngày, Vàng, KN, Tiến độ) và các Nhiệm vụ hằng ngày / tuần
  *  - 3 nền vách gỗ dọc kết hợp hoa văn Hào Khí Đông A cho toàn bộ không gian học sinh
  * 07/12/2026 (người dùng gửi ảnh 1–34): 15 nhân vật vẽ lại dạng chibi toàn thân (ảnh tròn lấy đầu và vai, thẻ Cửa hàng dùng ảnh toàn thân `AVATAR_FULL_ART`),
- * 7 biểu tượng mới của thanh đầu trang (thêm găng tay cho Thách đấu), nền sân đình có rùa đội bia cho cả trang học sinh, vật phẩm Phục hồi chuỗi.
+ * 7 biểu tượng mới của thanh đầu trang (thêm găng tay cho Thách đấu), vật phẩm Phục hồi chuỗi.
  */
 import type { ImageSourcePropType } from 'react-native';
 
@@ -240,6 +240,6 @@ export const WORKSPACE_BG = {
   dongaWood: require('@/assets/student-pack/bg/donga-wood-bg.jpg') as ImageSourcePropType,
   dongaWoodRich: require('@/assets/student-pack/bg/donga-wood-rich.jpg') as ImageSourcePropType,
   woodPlanks: require('@/assets/student-pack/bg/wood-planks.jpg') as ImageSourcePropType,
-  /** 07/12/2026 (ảnh 34 của người dùng): sân đình có mái rồng, chum gốm, rùa đội bia, núi xa – nền của toàn bộ trang học sinh */
-  sanDinh: require('@/assets/student-pack/bg/san-dinh-dong-a.jpg') as ImageSourcePropType,
+  /** 07/12/2026: thuyền rồng cắt từ tranh Đông Bộ Đầu của người dùng, đậu trên tầng mây của em (CloudSky) */
+  thuyenRong: require('@/assets/student-pack/bg/thuyen-rong.webp') as ImageSourcePropType,
 } as const;

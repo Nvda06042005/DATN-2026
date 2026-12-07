@@ -6,11 +6,11 @@
  *    không đủ thì xuống hàng thứ hai dàn đều cả bề ngang – không còn dải cuộn ngang bị che hai đầu. Điện thoại: hàng thứ hai, vuốt ngang.
  *  - Trong Khóa học: cột mục học tập bên trái (Học, Nhiệm vụ, Bộ thẻ, Tin nhắn); điện thoại dùng thanh mục dưới đáy.
  *  - Gam màu cảnh Hoàng thành (`SKY_COURT`, 06/12/2026): dải thảm đỏ viền vàng dưới thanh đầu, cột mục học tập màu tán cây (không còn vách gỗ).
- *  - 07/12/2026 (người dùng gửi ảnh 34 và yêu cầu "toàn bộ trang học sinh phải có footer"): nền của mọi mục là tranh sân đình có mái rồng và rùa đội bia,
- *    phủ sương trắng ở giữa để chữ dễ đọc; chân trang `StudentFooter` nằm cuối mọi trang cuộn.
+ *  - 07/12/2026 (người dùng yêu cầu "toàn bộ trang học sinh phải có footer", rồi "footer cho nó tràn luôn" và "các tầng mây"): chân trang `StudentFooter`
+ *    nằm cuối mọi trang cuộn, tràn hết bề ngang kể cả dưới cột mục học tập, trên có viền mây; nền của mọi mục là các tầng mây (CloudSky.tsx).
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Image, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Image, Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import { ArrowUp, BookOpen, KeyRound, LayoutDashboard, LifeBuoy, LogOut, Sparkles, Store, Swords, User } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
 import { BrandLogo } from '@/components/art';
@@ -20,15 +20,15 @@ import { ProfileSheet } from '@/components/profile';
 import { Avatar, Btn, Txt } from '@/components/ui';
 import { SKY_COURT as K } from '@/constants/theme';
 import { useSystemBrand } from '@/hooks/use-system-brand';
+import { CloudEdge, cloudEdgeHeight, CloudGate, SkyContext, SkyStage } from '@/components/portal/CloudSky';
+import { PageSideContext } from '@/components/portal/SagaKit';
 import { LearnerStats, STUDENT as S } from '@/components/portal/StudentDesign';
-import { NAV_3D_ICON, PRIMARY_3D_ICON, WORKSPACE_BG } from '@/components/portal/StudentPackMedia';
+import { NAV_3D_ICON, PRIMARY_3D_ICON } from '@/components/portal/StudentPackMedia';
 import { openSupport } from '@/components/portal/StudentQuestsShop';
 import type { ProfilePatch } from '@/types/api';
 import type { SagaHome } from '@/types/saga';
 
-/** Nền tranh chỉ để trang trí: trình đọc màn hình bỏ qua */
-const HIDDEN = Platform.OS === 'web' ? ({ 'aria-hidden': true } as object) : { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
-const VEIL = 'linear-gradient(90deg, rgba(243, 250, 253, 0.06) 0%, rgba(243, 250, 253, 0.5) 22%, rgba(243, 250, 253, 0.5) 78%, rgba(243, 250, 253, 0.06) 100%)';
+const WEB = Platform.OS === 'web';
 /** Màu viền của từng mục học tập trong lớp (mục lạ dùng đỏ thảm) */
 const TAB_COLOR: Record<string, string> = { 'chien-dich': K.red, 'nhiem-vu': K.river, 'bo-the': K.mortar, 'tin-nhan': K.riverDeep };
 const colorOf = (id: string): string => TAB_COLOR[id] ?? K.red;
@@ -65,6 +65,8 @@ export function StudentFooter({ onPrimary, onInfo, onTop }: { onPrimary: (id: Pr
     </View>
   );
   return (
+    <>
+    <CloudEdge />
     <View testID="student-footer" role="contentinfo" style={{ width: '100%', backgroundColor: K.riverDeep }}>
       <View style={{ height: 9, backgroundColor: K.red, borderTopWidth: 3, borderTopColor: K.gold, borderBottomWidth: 1.5, borderBottomColor: K.redDeep }} />
       <View style={{ width: '100%', maxWidth: 1240, alignSelf: 'center', paddingHorizontal: phone ? 18 : 26, paddingTop: 22, paddingBottom: 14, gap: 16 }}>
@@ -73,7 +75,7 @@ export function StudentFooter({ onPrimary, onInfo, onTop }: { onPrimary: (id: Pr
             <BrandLogo light />
             <Txt size={14} color={FOOT_TEXT} style={{ lineHeight: 21 }}>Học Sử vui như chơi game.</Txt>
           </View>
-          {group('Mục của em', 'student-footer-sections', 320, PRIMARY.map((p) => link(p.label, () => onPrimary(p.id), '50%')))}
+          {group('Mục của em', 'student-footer-sections', width < 860 ? 280 : 320, PRIMARY.map((p) => link(p.label, () => onPrimary(p.id), '50%')))}
           {group('Thông tin', 'student-footer-info', 180, INFO.map(([label, path]) => link(label, () => onInfo(path), phone ? '50%' : '100%')))}
         </View>
         <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(255, 255, 255, 0.22)', paddingTop: 8, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 16 }}>
@@ -85,6 +87,7 @@ export function StudentFooter({ onPrimary, onInfo, onTop }: { onPrimary: (id: Pr
         </View>
       </View>
     </View>
+    </>
   );
 }
 
@@ -99,9 +102,11 @@ export function StudentWorkspace<T extends string>({
   extra?: ReactNode; schoolName?: string; children: ReactNode; home: SagaHome | null;
   avatar?: ReactNode; roleLine?: ReactNode; profileAvatar?: ReactNode; profileExtra?: ReactNode;
 }) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const wide = width >= 1080;
   const phone = width < 760;
+  const sideW = wide ? 264 : 232;
+  const sky = useContext(SkyContext);
   const brand = useSystemBrand(session.token);
   const [profile, setProfile] = useState(false);
   const loadProfile = useCallback(() => authApi.getProfile(session.token), [session.token]);
@@ -129,8 +134,8 @@ export function StudentWorkspace<T extends string>({
     if (all.every((x) => x !== undefined)) setNeed(all.reduce<number>((a, b) => a + (b ?? 0), 0) + NAV_GAP * (PRIMARY.length + 1));
   };
   const padH = wide ? 18 : 10;
-  /** máy tính hẹp hơn 1440 px (laptop 1366): mục gọn hơn một chút để vẫn đủ một hàng với logo */
-  const tight = !phone && width < 1440;
+  /** mục gọn hơn một chút để vẫn đủ một hàng với logo: máy hẹp hơn 1440 px, và 1500–1599 px (laptop 1536) vì từ 1500 px có thêm tên với danh hiệu */
+  const tight = !phone && (width < 1440 || (width >= 1500 && width < 1600));
   const rowGap = wide ? 12 : 6;
   const room = box.row - padH * 2 - box.logo - box.right - rowGap * 2;
   /** các mục nằm cùng hàng với logo khi đủ chỗ (chưa đo xong thì đoán theo bề ngang màn hình) */
@@ -185,6 +190,76 @@ export function StudentWorkspace<T extends string>({
     </ScrollView>
   );
 
+  // cột Mục học tập màu tán cây khi đã vào lớp (màn máy tính). Trên web cột nằm trong phần cuộn của trang (PageSideContext) để chân trang tràn hết bề ngang;
+  // khung xanh kéo dài hết nội dung, tên mục dính ở đầu màn hình khi cuộn
+  const column = showSubNav && !phone ? (
+    <View
+      testID="student-class-subnav"
+      style={[{
+        width: sideW, flexShrink: 0, backgroundColor: K.forest,
+        borderRightWidth: 3, borderRightColor: K.brick,
+        paddingTop: 14, paddingBottom: WEB ? cloudEdgeHeight(width) : 14, paddingHorizontal: 11, // chừa chỗ cho viền mây của chân trang để mây không che nút cuối
+      }, WEB ? ({ backgroundImage: `linear-gradient(180deg, ${K.forestLight} 0%, ${K.forest} 46%, ${K.forestDeep} 100%)` } as object) : null]}>
+      <View style={[{ gap: 11 }, WEB ? ({ position: 'sticky', top: 14, maxHeight: Math.max(220, height - 170) } as object) : { flex: 1 }]}>
+        <View
+          style={{
+            backgroundColor: K.creamSoft,
+            borderRadius: 11, borderWidth: 2, borderColor: K.gold,
+            paddingHorizontal: 12, paddingVertical: 7,
+          }}>
+          <Txt f="heavy" size={13} color={K.forestDeep} style={{ letterSpacing: 1.3 }}>MỤC HỌC TẬP</Txt>
+        </View>
+        <ScrollView ref={strip} showsVerticalScrollIndicator={false} testID="student-tabs" accessibilityRole="tablist" accessibilityLabel="Các mục học tập trong lớp"
+          style={WEB ? { flexGrow: 0, flexShrink: 1 } : { flex: 1 }} contentContainerStyle={{ gap: 7, paddingBottom: 14 }}>
+          {nav.map(({ id, label, icon: Icon, count }) => {
+            const selected = id === active;
+            const color = colorOf(id);
+            const icon3d = NAV_3D_ICON[id];
+            return (
+              <Pressable key={id} testID={`student-nav-${id}`} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected }}
+                onLayout={(e) => { spots.current[id] = e.nativeEvent.layout.y; }} onPress={() => onSelect(id)}
+                style={({ pressed }) => ({
+                  minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 11,
+                  paddingLeft: 9, paddingRight: 11, paddingVertical: 6, borderRadius: 16,
+                  borderWidth: selected ? 2 : 1.5,
+                  borderBottomWidth: selected ? 4 : 3,
+                  borderLeftWidth: selected ? 5 : 1.5,
+                  borderColor: selected ? color : 'rgba(15, 45, 22, 0.35)',
+                  borderLeftColor: selected ? color : 'rgba(15, 45, 22, 0.35)',
+                  backgroundColor: selected ? '#ffffff' : pressed ? K.skySoft : 'rgba(255, 255, 255, 0.93)',
+                  transform: [{ translateY: pressed ? 1 : 0 }],
+                  ...(Platform.OS === 'web'
+                    ? ({ boxShadow: selected ? '0 5px 14px rgba(8, 30, 14, 0.32)' : '0 2px 6px rgba(8, 30, 14, 0.2)' } as object)
+                    : {}),
+                })}>
+                {icon3d ? (
+                  <View style={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <Image
+                      source={icon3d}
+                      style={[
+                        { width: 40, height: 40, transform: [{ scale: selected ? 1.07 : 1 }] },
+                        Platform.OS === 'web' ? ({ filter: 'drop-shadow(0 3px 4px rgba(20, 50, 70, 0.26))' } as object) : null,
+                      ]}
+                      resizeMode="contain"
+                    />
+                  </View>
+                ) : (
+                  <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: color, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3, borderBottomColor: 'rgba(0,0,0,0.24)', flexShrink: 0 }}>
+                    <Icon size={19} strokeWidth={2.5} color="#ffffff" />
+                  </View>
+                )}
+                <Txt f={selected ? 'heavy' : 'bold'} size={16} color={selected ? K.ink : K.inkSoft} numberOfLines={1} style={{ flex: 1 }}>
+                  {label}
+                </Txt>
+                {badge(count, color)}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+    </View>
+  ) : null;
+
   return (
     <View testID="student-workspace" style={{ flex: 1, backgroundColor: S.canvas }}>
       <View testID="student-topbar" accessibilityLabel={schoolName ?? 'Không gian học sinh Đông A'} style={{ backgroundColor: S.white }}>
@@ -201,7 +276,7 @@ export function StudentWorkspace<T extends string>({
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>{extra}</View>
               <Pressable testID="student-profile-open" accessibilityRole="button" accessibilityLabel="Hồ sơ cá nhân (đổi mật khẩu trong hồ sơ)" onPress={() => setProfile(true)} style={{ minHeight: 38, minWidth: 36, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 {avatar ?? <Avatar name={session.user.full_name} uri={session.user.avatar_url} size={34} />}
-                {width >= 1500 ? <View style={{ maxWidth: 150 }}><Txt f="bold" size={13} numberOfLines={1}>{session.user.full_name}</Txt>{roleLine ?? <Txt size={11} color={S.muted}>Nhà khám phá</Txt>}</View> : null}
+                {width >= 1500 ? <View style={{ maxWidth: 184 }}><Txt f="bold" size={13} numberOfLines={1}>{session.user.full_name}</Txt>{roleLine ?? <Txt size={11} color={S.muted}>Nhà khám phá</Txt>}</View> : null}
               </Pressable>
               {phone ? null : <Pressable testID="student-logout" accessibilityRole="button" accessibilityLabel="Đăng xuất" onPress={() => session.logout()} style={({ pressed }) => ({ minWidth: 40, minHeight: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? S.line : S.canvas, borderWidth: 2, borderColor: S.line })}><LogOut size={17} color={S.muted} /></Pressable>}
             </View>
@@ -213,82 +288,13 @@ export function StudentWorkspace<T extends string>({
       </View>
       {/* dải thảm đỏ viền vàng như sân Hoàng thành ở trang chủ */}
       <View pointerEvents="none" testID="student-carpet-strip" style={{ height: 9, backgroundColor: K.red, borderTopWidth: 3, borderTopColor: K.gold, borderBottomWidth: 1.5, borderBottomColor: K.redDeep }} />
-      {/* Nội dung chính: khi đã vào lớp (màn máy tính) hiển thị cột Mục học tập màu tán cây với biểu tượng 3D nổi khối và chữ lớn rõ nét */}
-      <View style={{ flex: 1, minHeight: 0, flexDirection: showSubNav && !phone ? 'row' : 'column' }}>
-        {showSubNav && !phone ? (
-          <View
-            testID="student-class-subnav"
-            style={[{
-              width: wide ? 264 : 232, flexShrink: 0, backgroundColor: K.forest,
-              borderRightWidth: 3, borderRightColor: K.brick,
-              paddingTop: 14, paddingBottom: 14, paddingHorizontal: 11, gap: 11,
-            }, Platform.OS === 'web' ? ({ backgroundImage: `linear-gradient(180deg, ${K.forestLight} 0%, ${K.forest} 46%, ${K.forestDeep} 100%)` } as object) : null]}>
-            <View
-              style={{
-                backgroundColor: K.creamSoft,
-                borderRadius: 11, borderWidth: 2, borderColor: K.gold,
-                paddingHorizontal: 12, paddingVertical: 7,
-              }}>
-              <Txt f="heavy" size={13} color={K.forestDeep} style={{ letterSpacing: 1.3 }}>MỤC HỌC TẬP</Txt>
-            </View>
-            <ScrollView ref={strip} showsVerticalScrollIndicator={false} testID="student-tabs" accessibilityRole="tablist" accessibilityLabel="Các mục học tập trong lớp"
-              style={{ flex: 1 }} contentContainerStyle={{ gap: 7, paddingBottom: 14 }}>
-              {nav.map(({ id, label, icon: Icon, count }) => {
-                const selected = id === active;
-                const color = colorOf(id);
-                const icon3d = NAV_3D_ICON[id];
-                return (
-                  <Pressable key={id} testID={`student-nav-${id}`} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected }}
-                    onLayout={(e) => { spots.current[id] = e.nativeEvent.layout.y; }} onPress={() => onSelect(id)}
-                    style={({ pressed }) => ({
-                      minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 11,
-                      paddingLeft: 9, paddingRight: 11, paddingVertical: 6, borderRadius: 16,
-                      borderWidth: selected ? 2 : 1.5,
-                      borderBottomWidth: selected ? 4 : 3,
-                      borderLeftWidth: selected ? 5 : 1.5,
-                      borderColor: selected ? color : 'rgba(15, 45, 22, 0.35)',
-                      borderLeftColor: selected ? color : 'rgba(15, 45, 22, 0.35)',
-                      backgroundColor: selected ? '#ffffff' : pressed ? K.skySoft : 'rgba(255, 255, 255, 0.93)',
-                      transform: [{ translateY: pressed ? 1 : 0 }],
-                      ...(Platform.OS === 'web'
-                        ? ({ boxShadow: selected ? '0 5px 14px rgba(8, 30, 14, 0.32)' : '0 2px 6px rgba(8, 30, 14, 0.2)' } as object)
-                        : {}),
-                    })}>
-                    {icon3d ? (
-                      <View style={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                        <Image
-                          source={icon3d}
-                          style={[
-                            { width: 40, height: 40, transform: [{ scale: selected ? 1.07 : 1 }] },
-                            Platform.OS === 'web' ? ({ filter: 'drop-shadow(0 3px 4px rgba(20, 50, 70, 0.26))' } as object) : null,
-                          ]}
-                          resizeMode="contain"
-                        />
-                      </View>
-                    ) : (
-                      <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: color, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3, borderBottomColor: 'rgba(0,0,0,0.24)', flexShrink: 0 }}>
-                        <Icon size={19} strokeWidth={2.5} color="#ffffff" />
-                      </View>
-                    )}
-                    <Txt f={selected ? 'heavy' : 'bold'} size={16} color={selected ? K.ink : K.inkSoft} numberOfLines={1} style={{ flex: 1 }}>
-                      {label}
-                    </Txt>
-                    {badge(count, color)}
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
-        ) : null}
+      <View style={{ flex: 1, minHeight: 0, flexDirection: 'row' }}>
+        {WEB ? null : column}
         <View
           testID="student-sky-bg"
           style={{ flex: 1, minHeight: 0, minWidth: 0, backgroundColor: K.skyMist }}>
-          {/* tranh đứng yên khi cuộn; sương trắng dày ở giữa (chỗ có chữ và thẻ), thưa dần ra hai bên để thấy mái rồng và rùa đội bia */}
-          <View pointerEvents="none" testID="student-page-bg" {...HIDDEN} style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
-            <Image source={WORKSPACE_BG.sanDinh} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors />
-            <View style={[StyleSheet.absoluteFill, Platform.OS === 'web' ? ({ backgroundImage: VEIL } as object) : { backgroundColor: 'rgba(243, 250, 253, 0.5)' }]} />
-          </View>
-          {children}
+          {sky ? <SkyStage level={sky.level} inset={WEB && column ? sideW : 0} bus={sky.bus} /> : null}
+          <PageSideContext.Provider value={WEB ? column : null}>{children}</PageSideContext.Provider>
         </View>
       </View>
       {phone && showSubNav ? (
@@ -310,6 +316,7 @@ export function StudentWorkspace<T extends string>({
           })}
         </View>
       ) : null}
+      {sky ? <CloudGate user={session.user.id} level={sky.level} rise={sky.rise} ready={home !== null} /> : null}
       {profile ? <ProfileSheet onClose={() => setProfile(false)} load={loadProfile} save={saveProfile} upload={uploadAvatar} onSaved={session.updateUser} avatar={profileAvatar} extra={profileExtra}>
         <Btn title="Đổi mật khẩu" icon={KeyRound} tone="giay" onPress={() => { setProfile(false); session.changePassword(); }} />
         {phone ? <Btn title="Đăng xuất" icon={LogOut} tone="giay" onPress={() => { setProfile(false); session.logout(); }} /> : null}

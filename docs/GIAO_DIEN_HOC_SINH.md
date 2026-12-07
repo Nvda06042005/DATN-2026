@@ -62,7 +62,7 @@ Kiểm tra: `npm run typecheck`, `npm test` (thêm bài "Sắc Việt" trong `te
 Người dùng gửi 7 ảnh: "Những gam màu này chỉnh lại cho hết toàn bộ trang chủ và trang học sinh luôn đi" (ảnh 1 là mép phải tranh Hoàng thành ở đầu trang chủ), chỉnh thanh đầu cho đều và bỏ chữ Trang chủ, đổi tên mục, xóa thẻ giải đấu, Cửa hàng "ngang hàng nhau".
 
 - **Bảng màu** `SKY_COURT` (`constants/theme.ts`) lấy từ tranh: trời xanh, mây trắng, xanh lá cây, vàng gạch, đỏ thảm viền vàng, xanh sông. Trang học sinh dùng qua `STUDENT` / `STUDENT_PALETTE` (`StudentDesign.tsx`): nền trời nhạt, thẻ trắng, nút chính đỏ thảm, phần thưởng vàng, tiến độ xanh lá, nút phụ xanh sông; Phần 1 / 2 / 3 là xanh lá / xanh sông / đỏ (`TONE` trong `SagaKit.tsx`, giống trang chủ). Cột mục học tập trong lớp là dải xanh lá cây; dưới thanh đầu có dải thảm đỏ viền vàng. Màn chờ phiên, nối lại, đổi mật khẩu, xác nhận hồ sơ của học sinh (`StudentTone` trong `components/auth.tsx`) cùng gam này. Tranh vẽ (nhân vật, rương, huy chương, bản đồ, trận đánh) giữ màu gốc. Giáo viên và quản trị **không đổi** (`PALETTES.light`). Thay phần "nền giấy dó, đỏ son, xanh tre" của mục "Sắc Việt" ở trên.
-- **Thanh đầu**: 7 mục Bảng điều khiển, Khóa học, Thách đấu, Cửa hàng, Trợ lý học tập, Hồ sơ, Trợ giúp; **không còn mục Trang chủ** (logo vẫn mở trang chủ chung `/`). Các mục chia đều (`space-evenly`); đủ chỗ thì nằm cùng hàng với logo (đo bề ngang thật; dưới 1440 px mục gọn hơn một chút để laptop 1366 px vẫn một hàng), thiếu chỗ (khoảng dưới 1366 px) thì xuống hàng riêng, vẫn chia đều; điện thoại vuốt ngang. Thay câu "tám mục, nhãn ngắn dưới 1640 px" của mục 04/12.
+- **Thanh đầu**: 7 mục Bảng điều khiển, Khóa học, Thách đấu, Cửa hàng, Trợ lý học tập, Hồ sơ, Trợ giúp; **không còn mục Trang chủ** (logo vẫn mở trang chủ chung `/`). Các mục chia đều (`space-evenly`); đủ chỗ thì nằm cùng hàng với logo (đo bề ngang thật; dưới 1440 px và từ 1500 đến 1599 px mục gọn hơn một chút để laptop 1366 và 1536 px vẫn một hàng), thiếu chỗ (khoảng dưới 1366 px) thì xuống hàng riêng, vẫn chia đều; điện thoại vuốt ngang. Thay câu "tám mục, nhãn ngắn dưới 1640 px" của mục 04/12.
 - **Tên mục**: Khóa học của tôi → **Khóa học**, Hồ sơ của em → **Hồ sơ**, Hỏi Tiểu Tướng → **Trợ lý học tập** (đường dẫn `tab=hoi` giữ nguyên; trợ lý bên trong vẫn tên Tiểu Tướng). Trang chủ cũng gọi là Trợ lý học tập; ngày 07/12/2026 (người dùng: "Sửa") trang Câu hỏi thường gặp, Điều khoản sử dụng (`constants/faq.ts`, `constants/terms.ts`) và mục Hướng dẫn của học sinh (`hk_faq`, migration 103) cũng đổi "Quân Sư AI" / "Hỏi Tiểu Tướng" / "Khóa học của tôi" sang tên mới. Bảng xếp hạng tuần ở Nhiệm vụ giữ nguyên (người dùng: "để").
 - **Bỏ thẻ Giải đấu tuần** ở cột Góc thành tích (cùng bảng "Xem bảng", vùng lên / xuống hạng); bảng xếp hạng tuần của lớp ở Nhiệm vụ giữ nguyên.
 - **Cửa hàng**: các lưới thẻ chia cột đều (`EvenGrid`), thẻ cùng hàng cao bằng nhau, giá và nút Thử / Mua nằm trên một đường đáy; chip vàng / cấp / đóng băng cùng cỡ, xuống dòng trên màn hẹp.
@@ -86,7 +86,7 @@ Người dùng gửi 34 ảnh kèm 12 yêu cầu cho trang học sinh.
 | 9. Để trang mở vẫn tính chuỗi; vật phẩm phục hồi chuỗi | Trang đang mở qua 0 giờ tự điểm danh ngày mới. "Phục hồi chuỗi" 120 vàng thêm lại 1 ngày quên, mỗi tuần 2 lần |
 | 10. Thêm chuỗi ngày học | `StreakPair` ở Nhiệm vụ và Hồ sơ; hai thẻ riêng ở Bảng điều khiển |
 | 11. Lui thuyền còn sót một chiếc (Bình Lệ Nguyên) | Chiếc thuyền cuối rời bến cùng lúc với cả đoàn (`lib/battle-cast.ts`) |
-| 12. Ảnh 34 làm nền cả trang học sinh | Tranh sân đình đứng yên sau nội dung, sương trắng mỏng ở giữa và gần như không có ở hai bên. Chữ nằm ngoài thẻ trắng có tấm nền trắng phía sau (`PLATE`); màn trả lời câu hỏi, thách đấu, thi cùng lớp, Trợ lý học tập, Trợ giúp nằm trên một bảng trắng (`Board`). Đo trên ảnh chụp: mọi dòng chữ đạt từ 4,5 : 1 |
+| 12. Ảnh 34 làm nền cả trang học sinh | Cùng ngày đã thay bằng nền tầng mây (mục cuối). Chữ nằm ngoài thẻ trắng có tấm nền trắng phía sau (`PLATE`); màn trả lời câu hỏi, thách đấu, thi cùng lớp, Trợ lý học tập, Trợ giúp nằm trên một bảng trắng (`Board`). Đo trên ảnh chụp: mọi dòng chữ đạt từ 4,5 : 1 |
 
 - **Phục hồi chuỗi** (`GameService.repairInfo` / `repairStreak`): máy chủ nhớ chuỗi đăng nhập vừa đứt. Quên 1 ngày mua 1 lần, quên 2 ngày mua 2 lần; chuỗi cũ nối với chuỗi đang có. Nghỉ quá 2 ngày hoặc tuần này không đủ lượt thì không cho mua, nên không mất vàng vô ích. Tuần tính từ thứ Hai. Món này không áp dụng cho chuỗi ngày học.
 - **Ngày học** là ngày em làm đúng một thẻ kiến thức, trả lời câu hỏi, đánh trận, làm bài hoặc thi cùng lớp. Đăng nhập, mở hòm báu, nhận quà không tính.
@@ -96,3 +96,17 @@ Người dùng gửi 34 ảnh kèm 12 yêu cầu cho trang học sinh.
 - Website lên bản mới trước máy chủ vài phút: `withNew` trong `StudentApp.tsx` điền giá trị trống cho tim và chuỗi ngày học để trang vẫn mở được.
 
 Kiểm tra: `tests/student-nav.test.cjs`, `tests/student-notes.test.cjs`, `tests/battle-engine.test.cjs`; máy chủ `game.spec.ts`, `saga.spec.ts`, `migrations.spec.ts`; chụp bản web xuất ở 1280, 1366, 1440, 1920 và 390 px.
+
+## Nền tầng mây và chân trang tràn bề ngang (07/12/2026)
+
+Người dùng gửi ảnh chụp trang lớp: "footer cho nó tràn luôn chứ không phải bị cắt" và "đổi background này đi, chưa phù hợp gamification thời nhà Trần… các tầng mây, vô đó toàn mây".
+
+- **Chân trang** chạm hai mép màn hình, kể cả trong lớp. Cột "Mục học tập" nằm trong phần cuộn của trang (`PageSideContext`, `SagaPage` vẽ), tên mục dính ở đầu màn hình khi cuộn. Trên chân trang có viền mây (`CloudEdge`).
+- **Nền** (`components/portal/CloudSky.tsx`, hình sinh từ mã ở `lib/cloud-sky.ts`): năm tầng mây, thuyền rồng bên trái, Hoàng thành Thăng Long trên mây bên phải. Thay tranh sân đình `san-dinh-dong-a.jpg` (còn trong lịch sử Git).
+- **Mỗi bậc danh hiệu một bầu trời**: Học trò – trời trong, Học trò chăm chỉ – nắng sớm, Học trò giỏi – ráng hồng, Học trò xuất sắc – ráng vàng, Trạng nguyên – trời sao. Lên một bậc thì thuyền rồng lên một tầng mây. Hồ sơ → bấm vào từng bậc để xem thử, 6 giây sau trở về bầu trời của em.
+- **Cổng mây** (`CloudGate`): vào trang thì mây che kín rồi mở sang hai bên; vừa lên bậc thì mây khép lại, mở ra bầu trời mới và chuông có thông báo. Chuyển mục không mở lại, không chặn bấm.
+- **Chuyển động** chỉ có trên màn rộng từ 760 px, máy có card đồ họa và không bật "Giảm chuyển động". Các máy khác thấy nền mây đứng yên. Lý do: trên máy phải vẽ bằng CPU, mây trôi liên tục làm trang còn 22–26 khung hình mỗi giây (bình thường 144). Không thêm hoạt ảnh chạy liên tục cả màn hình mà không qua `useAlive`.
+- **Kiểu mây**: vòm tròn và vân xoắn cùng nét với trang chủ. Đây là hình vẽ trang trí, không phải hoa văn chép từ hiện vật thời Trần; không dùng mây hình đao vì kiểu đó phổ biến muộn hơn (thế kỷ 16–17).
+- **Danh hiệu dài** ("Đại tướng Hào Khí Đông A") hiện đủ chữ ở thanh đầu và thẻ tên, không còn nằm dưới nút bên cạnh.
+
+Kiểm tra: `tests/student-nav.test.cjs`; chụp bản web xuất ở 360, 390, 768, 1280, 1366, 1536, 1920 px. Đo tương phản chữ ngoài thẻ trắng: trời sao trên cả 21 màn, trời trong và ráng vàng trên 10 màn chính, đều đạt từ 4,5 : 1.

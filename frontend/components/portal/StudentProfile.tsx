@@ -4,13 +4,14 @@
  * Đổi ảnh nhân vật, trang phục, vũ khí, khung, cờ hiệu, danh hiệu nằm trong hộp "Đổi ảnh đại diện" (chỉ hiện món em đã có, món còn khóa xem ở Cửa hàng);
  * tên đăng nhập, mã, email, lớp, mật khẩu nằm trong hộp "Tài khoản".
  */
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useContext, useState } from 'react';
 import { Image, Platform, Pressable, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import { KeyRound, LogOut, Shirt, User } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
 import * as game from '@/api/gameApi';
 import type { Session } from '@/components/auth';
 import { ProfileSheet } from '@/components/profile';
+import { SkyContext } from '@/components/portal/CloudSky';
 import { iconOf, ruleText } from '@/components/portal/GameKit';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { LoadState, Meter, SagaHeader, SagaPage, num, useLoad, type SagaNav } from '@/components/portal/SagaKit';
@@ -48,6 +49,7 @@ export const StudentProfileScreen: React.FC<{ session: Session; nav: SagaNav; sc
   const [allBadges, setAllBadges] = useState(false);
   const [badge, setBadge] = useState<BadgeItem | null>(null);
   const home = nav.home;
+  const sky = useContext(SkyContext);
   const badges = useLoad<BadgeItem[]>(session, (t) => game.gameBadges(t), [home?.hud.xp, home?.totals.done]);
   const streakCal = useLoad<StreakCalendar>(session, (t) => game.streakCalendar(t), [home?.hud.xp]);
   const loadProfile = useCallback(() => authApi.getProfile(session.token), [session.token]);
@@ -124,11 +126,11 @@ export const StudentProfileScreen: React.FC<{ session: Session; nav: SagaNav; sc
               {RANKS.map((r, i) => {
                 const now = i === rank.level;
                 return (
-                  <View key={r.key} accessible accessibilityLabel={`${r.name}: ${now ? 'em đang ở đây' : i < rank.level ? 'đã đạt' : `chưa đạt, ${r.need}`}`} testID={`rank-${i}`}
-                    style={{ flex: 1, minWidth: 0, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 14, borderWidth: 2, borderColor: now ? S.red : 'transparent', backgroundColor: now ? '#fff4d3' : 'transparent' }}>
+                  <Pressable key={r.key} onPress={() => sky?.peek(i)} accessibilityRole="button" accessibilityLabel={`${r.name}: ${now ? 'em đang ở đây' : i < rank.level ? 'đã đạt' : `chưa đạt, ${r.need}`}. Bấm để xem bầu trời`} testID={`rank-${i}`}
+                    style={({ pressed }) => ({ flex: 1, minWidth: 0, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 14, borderWidth: 2, borderColor: now ? S.red : pressed ? S.line : 'transparent', backgroundColor: now ? '#fff4d3' : 'transparent' })}>
                     <Image source={RANK_ART[i]} resizeMode="contain" style={[{ width: '86%', height: 76, opacity: i > rank.level ? 0.42 : 1 }, gray(i > rank.level)]} />
                     <Txt f={now ? 'heavy' : 'bold'} size={12} color={now ? S.red : S.ink} center>{r.name}</Txt>
-                  </View>
+                  </Pressable>
                 );
               })}
             </View>
@@ -138,6 +140,7 @@ export const StudentProfileScreen: React.FC<{ session: Session; nav: SagaNav; sc
                 <Txt f="semibold" size={14} color={S.muted}>Còn {rank.next.total - rank.next.done} {rank.next.unit} nữa là em lên {RANKS[rank.level + 1].name}.</Txt>
               </View>
             ) : null}
+            <Txt size={14} color={S.muted}>Mỗi bậc có một bầu trời riêng. Bấm vào từng bậc để xem thử.</Txt>
           </BlockCard>
 
           <BlockCard pad={16} style={{ gap: 12 }} testID="profile-badges">

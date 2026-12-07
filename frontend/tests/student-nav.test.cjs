@@ -533,15 +533,15 @@ test('Bộ 171 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   assert.ok(!exists('components', 'portal', 'ClassCoopShow.tsx'), 'Đã xóa hoàn toàn ClassCoopShow.tsx');
   assert.match(rail, /QUEST_3D_ICON\[q\.metric\]/);
   assert.match(rail, /AVATAR_ART\['rong-con-vua'\]/);
-  // 06/12/2026: gam cảnh Hoàng thành (trang chủ và trang học sinh cùng một bảng màu); 07/12/2026: nền là tranh sân đình người dùng gửi, có lớp phủ sáng để chữ dễ đọc
-  assert.match(ws, /source=\{WORKSPACE_BG\.sanDinh\}/);
+  // 06/12/2026: gam cảnh Hoàng thành (trang chủ và trang học sinh cùng một bảng màu); 07/12/2026: nền là các tầng mây (CloudSky)
+  assert.match(ws, /<SkyStage level=\{sky\.level\}/);
   assert.match(ws, /SKY_COURT as K/);
   assert.match(ws, /NAV_3D_ICON\[id\]/);
   assert.match(ws, /PRIMARY_3D_ICON\[id\]/);
-  assert.match(ws, /testID="student-page-bg"/);
+  assert.match(read('components', 'portal', 'CloudSky.tsx'), /testID="student-page-bg"/);
   assert.doesNotMatch(classes, /WORKSPACE_BG/);
-  // 07/12/2026: máy tính hẹp hơn 1440 px (laptop 1366) dùng mục gọn hơn để thanh đầu vẫn một hàng; hẹp nữa thì hàng mục riêng, chia đều
-  assert.match(ws, /const tight = !phone && width < 1440;/);
+  // 07/12/2026: laptop 1366 và 1536 px dùng mục gọn hơn để thanh đầu vẫn một hàng (từ 1500 px có thêm tên với danh hiệu); hẹp nữa thì hàng mục riêng, chia đều
+  assert.match(ws, /const tight = !phone && \(width < 1440 \|\| \(width >= 1500 && width < 1600\)\);/);
   assert.match(ws, /gap: phone \|\| tight \? 5 : 7,/);
   assert.match(ws, /const inline = !phone && \(need > 0 && box\.row > 0 \? need <= room : width >= 1500\);/);
   assert.match(ws, /justifyContent: phone \? 'flex-start' : 'space-evenly'/);
@@ -820,11 +820,103 @@ test('Bộ thẻ: cả 14 thẻ có hình riêng, kể cả Ngô Quyền; chặn
   assert.doesNotMatch(shop, /inspired_by|Quizizz|Duolingo|Classcraft/i);
 });
 
-test('Tranh sân đình làm nền cả trang học sinh; chữ nằm ngoài thẻ trắng luôn có tấm nền trắng phía sau', () => {
+/** Nạp một tệp lib/*.ts chỉ có hàm thuần; `scope` là các biến toàn cục giả (localStorage…) */
+const loadLib = (file, scope = {}) => {
+  const ts = require('typescript');
+  const compiled = ts.transpileModule(read('lib', file), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const loaded = { exports: {} };
+  new Function('module', 'exports', 'globalThis', compiled)(loaded, loaded.exports, scope);
+  return loaded.exports;
+};
+
+test('Nền tầng mây: mỗi bậc danh hiệu một bầu trời, năm tầng mây lặp ngang liền mạch, tầng gần trôi nhanh và nâng nhiều hơn tầng xa', () => {
+  const sky = loadLib('cloud-sky.ts');
+  const { RANKS } = loadLib('scholar-rank.ts');
+  assert.equal(sky.SKIES.length, RANKS.length);
+  assert.equal(sky.TIERS.length, RANKS.length);
+  for (const t of sky.SKIES) {
+    assert.deepEqual([t.sky.length, t.tiers.length, t.line.length, t.edge.length], [3, 5, 5, 5]);
+    for (const v of [...t.sky, ...t.tiers, ...t.line, ...t.edge, t.shade, t.sun]) assert.match(v, /^#[0-9a-f]{6}$/);
+  }
+  assert.equal(new Set(sky.SKIES.map((t) => t.sky.join())).size, 5);
+  assert.deepEqual(sky.SKIES.map((t) => Boolean(t.stars)), [false, false, false, false, true]); // trời sao dành cho Trạng nguyên
+  for (const list of [sky.TIER_TOP, sky.TIER_SPEED, sky.TIER_LIFT]) { assert.equal(list.length, 5); list.slice(1).forEach((v, i) => assert.ok(v > list[i])); }
+  for (let i = 0; i < 5; i += 1) {
+    assert.equal(sky.liftAt(i, 0), 0);
+    assert.equal(sky.liftAt(i, -80), 0); // kéo quá đầu trang trên máy Mac
+    assert.ok(sky.liftAt(i, 300) < sky.liftAt(i, 900) && sky.liftAt(i, 1e6) <= sky.TIER_LIFT[i]);
+  }
+  sky.TIERS.forEach((shape, i) => {
+    const svg = sky.tierSvg(shape, sky.inkOf(sky.SKIES[0], i));
+    assert.doesNotMatch(svg, /NaN|Infinity|undefined/);
+    assert.ok(svg.startsWith(`<svg xmlns="http://www.w3.org/2000/svg" width="${shape.W}" height="${shape.H}"`));
+    // viền mây lệch đúng một ô thì trùng khít: mép phải của ô này nối liền mép trái của ô sau
+    const ridge = svg.match(/<path d="(M[^"]+)" stroke="[^"]+" stroke-width="[\d.]+"\/><\/g>/)[1];
+    const joints = [...ridge.matchAll(/(?:^M|0 0 1 )(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    const n = shape.radii.length;
+    assert.ok(joints[0][0] <= 0 && joints[joints.length - 1][0] >= shape.W, `tầng ${i} phủ hết bề ngang`);
+    for (let j = 0; j + n < joints.length; j += 1) { assert.ok(Math.abs(joints[j + n][0] - joints[j][0] - shape.W) < 0.15, `tầng ${i}`); assert.ok(Math.abs(joints[j + n][1] - joints[j][1]) < 0.15, `tầng ${i}`); }
+    assert.ok(sky.tierSvg(shape, sky.inkOf(sky.SKIES[0], i), true).startsWith(`<svg xmlns="http://www.w3.org/2000/svg" width="${shape.H}" height="${shape.W}"`));
+  });
+  const island = sky.islandSvg([20, 32, 46, 34, 22], sky.inkOf(sky.SKIES[4], 2), 3, 3);
+  assert.ok(island.W > 0 && island.H > 0);
+  assert.doesNotMatch(island.svg, /NaN|Infinity|undefined/);
+});
+
+test('Nền tầng mây: máy nhớ bầu trời của từng học sinh; không có hoặc bị chặn lưu trữ thì coi như chưa nhớ gì', () => {
+  const box = new Map();
+  const a = loadLib('cloud-sky.ts', { localStorage: { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, String(v)) } });
+  assert.equal(a.savedSky(7), null);
+  a.saveSky(7, 0);
+  assert.equal(a.savedSky(7), 0); // bậc 0 khác với "chưa nhớ gì": nhờ vậy lần lên bậc đầu tiên vẫn có mây khép mở
+  a.saveSky(7, 3);
+  assert.deepEqual([a.savedSky(7), a.savedSky(8)], [3, null]);
+  for (const bad of ['9', '-1', '1.5', 'x']) { box.set('donga.student.sky.7', bad); assert.equal(a.savedSky(7), null, bad); }
+  assert.equal(a.savedGpu(), null);
+  a.saveGpu(false);
+  assert.equal(a.savedGpu(), false);
+  a.saveGpu(true);
+  assert.equal(a.savedGpu(), true);
+  const blocked = loadLib('cloud-sky.ts', { get localStorage() { throw new Error('SecurityError'); } });
+  blocked.saveSky(7, 2);
+  assert.deepEqual([blocked.savedSky(7), blocked.savedGpu(), loadLib('cloud-sky.ts').savedSky(7)], [null, null, null]);
+});
+
+test('07/12/2026 "footer tràn luôn, nền các tầng mây": cột mục của lớp nằm trong phần cuộn nên chân trang tràn hết bề ngang; nền mây không chặn bấm, nhẹ với máy yếu', () => {
   const kit = read('components', 'portal', 'SagaKit.tsx');
   const ws = read('components', 'portal', 'StudentWorkspace.tsx');
-  assert.match(ws, /<Image source=\{WORKSPACE_BG\.sanDinh\}/);
-  assert.match(read('components', 'portal', 'StudentPackMedia.ts'), /sanDinh: require\('@\/assets\/student-pack\/bg\/san-dinh-dong-a\.jpg'\)/);
+  const app = read('components', 'portal', 'StudentApp.tsx');
+  const sky = read('components', 'portal', 'CloudSky.tsx');
+  // [cột mục | nội dung] rồi mới tới chân trang, tất cả trong cùng một khung cuộn
+  const page = kit.slice(kit.indexOf('export const SagaPage'));
+  assert.ok(page.indexOf('{side}') > 0 && page.indexOf('{side}') < page.indexOf('{children}') && page.indexOf('{children}') < page.indexOf('{footer?.('));
+  assert.match(ws, /<PageSideContext\.Provider value=\{WEB \? column : null\}>\{children\}<\/PageSideContext\.Provider>/);
+  assert.match(ws, /position: 'sticky', top: 14/);
+  // viền mây trên chân trang không che nút cuối của cột và cuối nội dung
+  assert.match(ws, /<CloudEdge \/>\s*<View testID="student-footer"/);
+  assert.match(ws, /paddingBottom: WEB \? cloudEdgeHeight\(width\) : 14/);
+  for (const src of [kit, read('components', 'portal', 'StudentClasses.tsx')]) { assert.match(src, /paddingBottom: 48 \+ (?:\(footer \? )?cloudEdgeHeight\(width\)/); assert.match(src, /<ScrollView ref=\{scroll\} \{\.\.\.sky\}/); }
+  // trang trí: không nhận bấm, trình đọc màn hình bỏ qua; trong trận đánh thì không dựng
+  for (const id of ['student-page-bg', 'student-footer-clouds', 'cloud-gate']) assert.match(sky, new RegExp(`pointerEvents="none"(?: \\{\\.\\.\\.HIDDEN\\})? testID="${id}"`), id);
+  assert.match(app, /<SkyContext\.Provider value=\{inBattle \? null : sky\}>/);
+  // chuyển động chỉ khi màn đủ rộng, có card đồ họa và em không bật Giảm chuyển động; nhịp 20 lần mỗi giây
+  assert.match(sky, /const want = !useReduceMotion\(\) && width >= 760;/);
+  assert.match(sky, /swiftshader\|llvmpipe\|software\|basic render\|warp/);
+  assert.match(sky, /const TICK = 50;/);
+  assert.match(sky, /if \(!WEB \|\| calm \|\| gpu === false \|\| step === 'gone'\) return null;/);
+  // lên bậc thì có thông báo; Hồ sơ bấm từng bậc để xem thử bầu trời
+  assert.ok(app.includes('toast(`Em lên ${RANKS[rank].name}! Bầu trời của em đổi màu rồi.`)'));
+  const profile = read('components', 'portal', 'StudentProfile.tsx');
+  assert.match(profile, /onPress=\{\(\) => sky\?\.peek\(i\)\} accessibilityRole="button"/);
+  assert.ok(profile.includes('Mỗi bậc có một bầu trời riêng. Bấm vào từng bậc để xem thử.'));
+  // nền mây chỉ của học sinh
+  for (const f of ['TeacherApp.tsx']) assert.doesNotMatch(read('components', 'portal', f), /CloudSky|cloud-sky/, f);
+  // danh hiệu dài xuống dòng, không bị cắt hay nằm dưới nút bên cạnh
+  assert.ok(read('components', 'portal', 'SagaLook.tsx').includes('<Txt f="heavy" size={small ? 11.5 : 13.5} color={r.text} center style={{ letterSpacing: 0.35, flexShrink: 1 }}>{title.name}</Txt>'));
+});
+
+test('Chữ nằm ngoài thẻ trắng luôn có tấm nền trắng phía sau, nên bầu trời nào cũng dễ đọc', () => {
+  const kit = read('components', 'portal', 'SagaKit.tsx');
   // tiêu đề trang, dòng đang tải, tiêu đề Cửa hàng / Lộ trình / Góc thành tích, lời chào trang lớp
   assert.match(kit, /export const PLATE: ViewStyle = \{ backgroundColor: 'rgba\(255, 255, 255, 0\.9\)'/);
   assert.match(kit, /<View style=\{\[PLATE, \{ gap: 2, maxWidth: '100%' \}\]\}>\s*<Txt f="heavy" size=\{26\} color=\{K\.ink\} accessibilityRole="header">\{title\}/);

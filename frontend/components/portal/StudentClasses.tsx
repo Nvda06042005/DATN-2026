@@ -13,6 +13,7 @@ import * as learning from '@/api/learningApi';
 import { errorMessage } from '@/api/client';
 import { ErrorNote, useLoad } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
+import { cloudEdgeHeight, useSkyPage } from '@/components/portal/CloudSky';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { SKY_COURT as K } from '@/constants/theme';
 import { Avatar, Btn, Card, EmptyState, Field, InfoNote, Spinner, Txt } from '@/components/ui';
@@ -126,6 +127,7 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
   const list = useLoad(() => authApi.classCatalog(session.token), [session.token], session.expired);
   const scroll = useRef<ScrollViewInstance | null>(null);
   const footer = useContext(PageFooterContext);
+  const sky = useSkyPage(1120);
   const [q, setQ] = useState('');
   const [onlyMine, setOnlyMine] = useState(false);
   const [openId, setOpenId] = useState<number | null>(null);
@@ -152,8 +154,8 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
 
   return (
     <View testID="catalog-sky" style={{ flex: 1 }}>
-    {/* 06/12/2026: bỏ vách gỗ – nền trời của khung học sinh (StudentWorkspace) hiện qua, như cả trang học sinh theo gam cảnh Hoàng thành */}
-    <ScrollView ref={scroll} testID="student-lobby" style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+    {/* 06/12/2026: bỏ vách gỗ – nền mây của khung học sinh (StudentWorkspace) hiện qua */}
+    <ScrollView ref={scroll} {...sky} testID="student-lobby" style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
       {/* 07/12/2026 (người dùng: "hình ảnh này đang rất tối tăm, tôi muốn nó sáng và đẹp lên"): tranh lớp học để nguyên màu, không phủ tối, không làm mờ;
           bảng tên đặt ở mép trên, trên xà nhà, để thấy trọn bức tranh ba trận đánh */}
       <View testID="catalog-hero" style={{ width: '100%', aspectRatio: 2, backgroundColor: K.cream, position: 'relative', overflow: 'hidden' }}>
@@ -171,7 +173,7 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
       {/* Dải thảm đỏ viền vàng ngăn banner lớp học với danh sách lớp (như dưới thanh đầu trang) */}
       <View pointerEvents="none" style={{ height: 12, backgroundColor: K.red, borderTopWidth: 3, borderTopColor: K.gold, borderBottomWidth: 1.5, borderBottomColor: K.redDeep }} />
 
-      <View style={{ maxWidth: 1120, width: '100%', alignSelf: 'center', paddingHorizontal: padX, paddingTop: compact ? 20 : 28, paddingBottom: 48, gap: 22, flexGrow: 1 }}>
+      <View style={{ maxWidth: 1120, width: '100%', alignSelf: 'center', paddingHorizontal: padX, paddingTop: compact ? 20 : 28, paddingBottom: 48 + cloudEdgeHeight(width), gap: 22, flexGrow: 1 }}>
         <Txt f="semibold" size={compact ? 15 : 17} color={K.ink} center style={[PLATE, { lineHeight: compact ? 22 : 26, alignSelf: 'center' }]}>
           Chào mừng em đến với lớp học! Em xem thông tin và chọn lớp của mình ở dưới nhé.
         </Txt>
