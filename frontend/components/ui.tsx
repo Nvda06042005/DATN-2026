@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Path, Pattern, Rect } from 'react-native-svg';
-import { Info, Star, X } from 'lucide-react-native';
+import { Bell, Info, Star, X } from 'lucide-react-native';
 import { API_BASE_URL } from '@/api/client';
 import { Mascot, PatternOverlay, type MascotMood } from '@/components/art';
 import { FONT, ON_BRIGHT, toneColors, type FontName, type Palette, type Tone } from '@/constants/theme';
@@ -530,22 +530,41 @@ export const PhoneField: React.FC<Omit<React.ComponentProps<typeof Field>, 'onCh
 interface ToastState {
   msg: string;
   key: number;
+  /** đã lưu vào chuông (trang học sinh): chỉ hiện một dòng nhỏ ngay dưới chuông, không nổi giữa màn hình */
+  bell: boolean;
 }
-const ToastContext = createContext<{ toast: ToastState | null; show: (msg: string) => void }>({ toast: null, show: () => undefined });
+type ToastSink = (msg: string) => void;
+const ToastContext = createContext<{ toast: ToastState | null; show: (msg: string) => void; setSink: (sink: ToastSink, on: boolean) => void }>({ toast: null, show: () => undefined, setSink: () => undefined });
 
 /** Hiện thông báo ngắn ở đầu màn hình (cũng được đọc cho trình đọc màn hình) */
 export const useToast = () => useContext(ToastContext).show;
 
+/** Trang học sinh (07/12/2026): khi `active`, mọi thông báo ngắn được đưa cho `sink` lưu vào chuông thay vì nổi giữa màn hình */
+export function useToastSink(sink: ToastSink, active: boolean): void {
+  const { setSink } = useContext(ToastContext);
+  useEffect(() => {
+    if (!active) return undefined;
+    setSink(sink, true);
+    return () => setSink(sink, false);
+  }, [sink, active, setSink]);
+}
+
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toast, setToast] = useState<ToastState | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sink = useRef<ToastSink | null>(null);
+  const setSink = useCallback((fn: ToastSink, on: boolean) => {
+    if (on) sink.current = fn;
+    else if (sink.current === fn) sink.current = null;
+  }, []);
   const show = useCallback((msg: string) => {
-    setToast({ msg, key: Date.now() });
+    sink.current?.(msg);
+    setToast({ msg, key: Date.now(), bell: sink.current !== null });
     AccessibilityInfo.announceForAccessibility(msg);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setToast(null), 3500);
   }, []);
-  const value = useMemo(() => ({ toast, show }), [toast, show]);
+  const value = useMemo(() => ({ toast, show, setSink }), [toast, show, setSink]);
   return (
     <ToastContext.Provider value={value}>
       {children}
@@ -561,6 +580,19 @@ export const ToastView: React.FC = () => {
   const insets = useSafeAreaInsets();
   const pop = usePopIn(toast?.key ?? null);
   if (!toast) return null;
+  if (toast.bell) {
+    return (
+      <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 74, left: 12, right: 12, alignItems: 'flex-end', zIndex: 100 }}>
+        <Animated.View accessibilityRole="alert" testID="bell-toast"
+          style={[{ flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 340, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: '#ffffff', borderWidth: 1.5, borderColor: c.vien2, boxShadow: '0 4px 14px rgba(20, 50, 70, 0.18)' }, pop]}>
+          <Bell size={15} color={c.son} strokeWidth={2.6} />
+          <Txt f="semibold" size={13.5} color="#1f3328" style={{ flexShrink: 1 }}>
+            {toast.msg}
+          </Txt>
+        </Animated.View>
+      </View>
+    );
+  }
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 12, left: 0, right: 0, alignItems: 'center', zIndex: 100 }}>
       <Animated.View

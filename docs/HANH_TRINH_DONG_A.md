@@ -272,7 +272,18 @@ Người dùng gửi 19 ảnh và yêu cầu chín việc. Ý chung: chữ ngắ
 - Máy chủ chọn câu, giữ giờ và chấm. Mỗi ngày 3 ván có thưởng vàng.
 - Bài kiểm tra thầy cô tổ chức cho lớp hiện cùng trang này.
 
-**Chuỗi ngày học** (`POST /api/game/check-in`): trước đây chỉ tính ngày đủ mục tiêu điểm nên nhiều em đứng mãi ở 0. Migration 101 tính lại chuỗi từ các ngày em có điểm.
+**Hai chuỗi ngày** (07/12/2026, migration 104):
+
+- **Chuỗi ngày đăng nhập** (`POST /api/game/check-in`): ngày nào em vào trang thì ngày đó được tính, kể cả khi em để trang mở qua đêm. Migration 101 từng tính lại chuỗi này từ các ngày em có điểm.
+- **Chuỗi ngày học** (`GameService.markStudy`): ngày nào em làm đúng một thẻ kiến thức, trả lời câu hỏi, đánh trận, làm bài hoặc thi cùng lớp thì được tính.
+- **Phục hồi chuỗi** (120 vàng, mỗi tuần 2 lần): thêm lại một ngày em quên để nối chuỗi đăng nhập.
+
+**Tim** (07/12/2026, người dùng: "trái tim có trong hỗ trợ mà ở thanh đầu chưa hiện, cần liên kết với nhau"):
+
+- Em có 5 tim, hiện ở thanh đầu, Cửa hàng và bước 3 · Trả lời câu hỏi; ba chỗ cùng một số do máy chủ giữ.
+- Bước 3: mỗi câu sai hoặc hết giờ mất 1 tim. Hết tim thì chưa mở được lượt mới; lượt đang làm vẫn làm tiếp tới khi đủ 6 câu đúng.
+- Lấy lại tim: làm đúng một thẻ ở bước 2 được 1 tim (làm lại thẻ cũ cũng được), chờ 4 giờ được 1 tim, hoặc mua "Hồi đầy tim".
+- Thách đấu, trận đánh, câu cá không mất tim. Thầy cô tắt tim của lớp thì không hiện và không mất.
 
 **Vào trận đánh trên tranh** (05/12/2026):
 

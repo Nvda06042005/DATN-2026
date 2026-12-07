@@ -7,6 +7,8 @@
  * Mục đang mở nằm trên URL (tab, c = cuộc kháng chiến, s = chặng, v = bước) nên Back / Forward / tải lại giữ đúng chỗ.
  * Mỗi lần chuyển mục, bộ điều hướng dựng một màn mới và giữ màn cũ ẩn bên dưới: màn không còn được xem thì gỡ hết nội dung (game Phaser, đồng hồ, phím tắt, hộp thoại)
  * để lúc nào cũng chỉ có một màn chơi đang chạy; khi quay lại, màn đó tải lại trạng thái chuẩn từ máy chủ.
+ * 07/12/2026 (người dùng yêu cầu): thông báo ngắn và tin lên cấp không nổi giữa màn hình nữa mà lưu vào chuông; mọi trang có chân trang;
+ * để trang mở qua đêm thì sang ngày mới vẫn được tính chuỗi ngày đăng nhập.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -26,23 +28,25 @@ import { errorMessage, prefetch } from '@/api/client';
 import type { NavLeaf } from '@/components/admin/AdminWorkspace';
 import { useLoad } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
-import { HelpPage } from '@/components/portal/HelpCenter';
+import { HelpCenter } from '@/components/portal/HelpCenter';
 import { DetailSheet } from '@/components/portal/Library';
 import { NoticeBell, SettingsButton } from '@/components/portal/NoticeCenter';
 import { CollectionScreen, DuelScreen } from '@/components/portal/SagaExtras';
 import { CampaignScreen, HomeScreen } from '@/components/portal/SagaHome';
-import { SagaHeader, SagaPage, num, type SagaNav, type SagaRoute, type SagaStep, type SagaTab } from '@/components/portal/SagaKit';
+import { Board, PageFooterContext, SagaHeader, SagaPage, type SagaNav, type SagaRoute, type SagaStep, type SagaTab } from '@/components/portal/SagaKit';
 import { PracticeScreen, SummaryScreen } from '@/components/portal/SagaLearn';
 import { LessonScreen } from '@/components/portal/SagaSeal';
 import { BattleScreen } from '@/components/portal/SagaPlay';
 import { QuanLenhScreen } from '@/components/portal/SagaOrder';
 import { StudentAiHub } from '@/components/ai/StudentAiHub';
-import { StudentWorkspace, type PrimarySection } from '@/components/portal/StudentWorkspace';
+import { StudentFooter, StudentWorkspace, type PrimarySection } from '@/components/portal/StudentWorkspace';
 import { STUDENT_PALETTE } from '@/components/portal/StudentDesign';
-import { AdminUiContext, Btn, Sheet, Txt, useToast } from '@/components/ui';
+import { AdminUiContext, useToast, useToastSink } from '@/components/ui';
 import { usePortalTab } from '@/hooks/use-portal-tab';
 import { ThemeContext } from '@/hooks/use-theme';
 import { play, setSound, soundEnabled } from '@/lib/saga-sound';
+import { addNote } from '@/lib/student-notes';
+import type { Celebration } from '@/types/gamification';
 import type { Prefs } from '@/types/platform';
 import type { Completion, SagaHome } from '@/types/saga';
 
@@ -99,18 +103,37 @@ function writeEntered(user: number, classId: number | null): void {
   try { if (classId) globalThis.sessionStorage?.setItem(ENTER_KEY, JSON.stringify({ user, classId })); else globalThis.sessionStorage?.removeItem(ENTER_KEY); } catch { /* như trên */ }
 }
 
-function useHome(session: Session, active: boolean): { data: SagaHome | null; error: string | null; loading: boolean; reload: () => void } {
+/** Ngày theo giờ Việt Nam của máy đang dùng */
+const vnDay = (): string => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+
+/** Website lên bản mới trước máy chủ vài phút: máy chủ chưa gửi chuỗi ngày học và tim thì dùng giá trị trống để trang vẫn mở được */
+const withNew = (d: SagaHome): SagaHome => ({ ...d, hud: { ...d.hud, study: d.hud.study ?? { current: 0, longest: 0, today: true }, hearts: d.hud.hearts ?? { current: 0, max: 0, enabled: false, next_in_ms: null, regen_hours: 0 } } });
+
+/** Câu báo tin vui lưu vào chuông; lên cấp và huy hiệu dùng đúng câu của thông báo máy chủ gửi sau đó để chuông không bị trùng (lib/student-notes) */
+function cheer(x: Celebration): string | null {
+  const p = x.payload, bonus = [p.reward_xp ? `+${p.reward_xp} điểm` : '', p.reward_gold || p.gold ? `+${p.reward_gold || p.gold} vàng` : ''].filter(Boolean).join(', ');
+  if (x.kind === 'level_up') return `Em vừa lên cấp ${p.level}${p.title ? ` – ${p.title}` : ''}!`;
+  if (x.kind === 'badge') return `Em vừa nhận huy hiệu “${p.name ?? 'mới'}”!`;
+  if (x.kind === 'quest') return `Xong nhiệm vụ “${p.title ?? ''}”${bonus ? `: ${bonus}` : ''}`;
+  return x.kind === 'goal' ? `Đạt mục tiêu điểm hôm nay${bonus ? `: ${bonus}` : ''}` : null;
+}
+/** Việc đáng mừng hơn đứng sau: được lưu sau cùng nên nằm đầu chuông và hiện ở dòng nhỏ dưới chuông */
+const CHEER_ORDER = ['goal', 'quest', 'badge', 'level_up'];
+
+function useHome(session: Session, active: boolean): { data: SagaHome | null; error: string | null; loading: boolean; reload: () => void; patchHud: SagaNav['patchHud'] } {
   const [data, setData] = useState<SagaHome | null>(() => HOME_CACHE.get(session.token) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(data === null);
   const [tick, setTick] = useState(0);
   const expired = useRef(session.expired);
   expired.current = session.expired;
+  const asked = useRef(0);
   useEffect(() => {
     if (!active) return undefined; // màn đang ẩn không gọi máy chủ; khi được xem lại thì tải mới
     let live = true;
+    asked.current = Date.now();
     setLoading(true);
-    saga.home(session.token).then((d) => { HOME_CACHE.set(session.token, d); if (live) { setData(d); setError(null); setLoading(false); } }).catch((e) => {
+    saga.home(session.token).then(withNew).then((d) => { HOME_CACHE.set(session.token, d); if (live) { setData(d); setError(null); setLoading(false); } }).catch((e) => {
       if (!live) return;
       if ((e as { status?: number }).status === 401) expired.current();
       setError(errorMessage(e, 'Chưa tải được dữ liệu. Thử lại sau ít phút.'));
@@ -118,11 +141,28 @@ function useHome(session: Session, active: boolean): { data: SagaHome | null; er
     });
     return () => { live = false; };
   }, [session.token, tick, active]);
-  return { data, error, loading, reload: useCallback(() => setTick((n) => n + 1), []) };
+  // em để trang mở qua đêm (treo máy): sang ngày mới thì tải lại, máy chủ báo chưa điểm danh và ngày mới được tính vào chuỗi đăng nhập.
+  // so với ngày máy chủ gửi lần trước, hỏi lại cách nhau ít nhất 5 phút để máy chạy sai giờ không gọi liên tục
+  const day = data?.hud.daily.day;
+  useEffect(() => {
+    if (!active || !day) return undefined;
+    const check = (): void => { if (vnDay() !== day && Date.now() - asked.current > 5 * 60_000) setTick((n) => n + 1); };
+    const timer = setInterval(check, 60_000);
+    const doc = typeof document === 'undefined' ? null : document;
+    doc?.addEventListener('visibilitychange', check);
+    check();
+    return () => { clearInterval(timer); doc?.removeEventListener('visibilitychange', check); };
+  }, [active, day]);
+  const patchHud = useCallback<SagaNav['patchHud']>((hud) => setData((d) => {
+    if (!d) return d;
+    const next = { ...d, hud: { ...d.hud, ...hud } };
+    HOME_CACHE.set(session.token, next);
+    return next;
+  }), [session.token]);
+  return { data, error, loading, reload: useCallback(() => setTick((n) => n + 1), []), patchHud };
 }
 
 export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
-  const c = STUDENT_PALETTE;
   const toast = useToast();
   const router = useRouter();
   const pathname = usePathname();
@@ -147,11 +187,14 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   // Bảng điều khiển cần thêm nhiệm vụ và giải đấu sau khi có dữ liệu trang đầu: gọi sẵn cùng lúc để không phải chờ nối đuôi
   useEffect(() => { if (tab === 'bang-dieu-khien') prefetch('/api/game/quests', session.token); }, [session.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const home = useHome(session, focused);
-  // vào học lần đầu trong ngày: +5 điểm và ngày hôm nay được tính vào chuỗi ngày học (04/12/2026)
+  // mọi thông báo ngắn của trang học sinh được lưu vào chuông, không nổi giữa màn hình
+  const userId = session.user.id;
+  useToastSink(useCallback((msg: string) => addNote(userId, msg), [userId]), focused);
+  // vào học lần đầu trong ngày: +5 điểm và ngày hôm nay được tính vào chuỗi ngày đăng nhập (04/12/2026)
   const newDay = home.data?.hud.checked_in === false;
   useEffect(() => {
     if (!newDay) return;
-    game.checkIn(session.token).then((r) => { if (r.xp) toast(`+${r.xp} điểm vào học · chuỗi ${r.streak} ngày`); home.reload(); }).catch(() => undefined);
+    game.checkIn(session.token).then((r) => { if (r.xp) toast(`+${r.xp} điểm vào học · chuỗi đăng nhập ${r.streak} ngày`); home.reload(); }).catch(() => undefined);
   }, [newDay, session.token, toast, home.reload]);
   // lớp của em, tin nhắn và mã lớp điền sẵn (mở từ tin nhắn) – 16/11/2026
   const [classTick, setClassTick] = useState(0);
@@ -183,7 +226,6 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   }, [userSyncKey, home.reload]);
   // 16/11/2026: bỏ nút loa ở thanh đầu theo yêu cầu – âm thanh trò chơi luôn tắt (tắt luôn cả lựa chọn đã bật trước đây)
   useEffect(() => { if (soundEnabled()) setSound(false); }, []);
-  const [levelUp, setLevelUp] = useState<{ level: number; title: string } | null>(null);
   const [cite, setCite] = useState<{ type: string; id: number } | null>(null);
 
   const cNo = idOf(one(params.c)), stageId = idOf(one(params.s)), v = one(params.v);
@@ -209,9 +251,9 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
     if (same && router.canGoBack()) router.back(); else go(tabTo, to, 'replace');
   }, [go, navigation, router]);
 
-  const nav: SagaNav = useMemo(() => ({ route, go, back, home: home.data, refresh: home.reload, reward, setReward }), [route, go, back, home.data, home.reload, reward, setReward]);
+  const nav: SagaNav = useMemo(() => ({ route, go, back, home: home.data, refresh: home.reload, patchHud: home.patchHud, reward, setReward }), [route, go, back, home.data, home.reload, home.patchHud, reward, setReward]);
 
-  // chúc mừng do máy chủ ghi lại (lên cấp, nhiệm vụ, huy hiệu): hiện một lần rồi báo đã xem
+  // chúc mừng do máy chủ ghi lại (lên cấp, nhiệm vụ, huy hiệu, mục tiêu ngày): lưu hết vào chuông rồi báo đã xem
   const seen = useRef(false);
   const unseen = home.data?.hud.unseen_celebrations ?? 0;
   // đang ở giữa một bước của chặng thì chưa báo (không chen ngang màn chơi); tới màn tổng kết hoặc màn khác mới hiện
@@ -220,14 +262,13 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
     if (!unseen || seen.current || !focused || midStep) return;
     seen.current = true;
     game.celebrations(session.token).then((list) => {
-      const up = list.filter((x) => x.kind === 'level_up').sort((a, b) => Number(b.payload.level ?? 0) - Number(a.payload.level ?? 0))[0];
-      if (up) { setLevelUp({ level: Number(up.payload.level ?? 1), title: String(up.payload.title ?? '') }); play('reward'); }
-      const note = list.find((x) => x.kind === 'quest') ?? list.find((x) => x.kind === 'badge') ?? list.find((x) => x.kind === 'goal');
-      if (note) toast(note.kind === 'quest' ? `Xong nhiệm vụ “${String(note.payload.title ?? '')}”` : note.kind === 'badge' ? `Huy hiệu mới: ${String(note.payload.name ?? '')}` : 'Đạt mục tiêu điểm hôm nay!');
+      const lines = [...list].sort((a, b) => CHEER_ORDER.indexOf(a.kind) - CHEER_ORDER.indexOf(b.kind) || a.id - b.id).map(cheer).filter((t): t is string => Boolean(t));
+      lines.forEach((t) => addNote(userId, t, 'achievement'));
+      if (lines.length) { toast(lines[lines.length - 1]); play('reward'); }
       if (list.length) return game.ackCelebrations(session.token, list.map((x) => x.id));
       return undefined;
     }).catch(() => undefined).finally(() => { seen.current = false; });
-  }, [unseen, focused, midStep, session.token, toast]);
+  }, [unseen, focused, midStep, session.token, toast, userId]);
 
   const pick = (id: SagaTab): void => go(id, { c: null, s: null, v: null });
   const openCourses = (): void => { setLeftClass(true); enter(null); pick('lop-hoc'); };
@@ -255,10 +296,17 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
     : route.tab === 'hoi' ? (
       <SagaPage testID="saga-ask">
         <SagaHeader title="Trợ lý học tập" subtitle="Hỏi bất cứ điều gì về ba lần kháng chiến." />
-        <StudentAiHub session={session} onOpen={(type, id) => setCite({ type, id })} onPractice={() => pick('thach-dau')} onLearn={() => pick('chien-dich')} />
+        <Board>
+          <StudentAiHub session={session} onOpen={(type, id) => setCite({ type, id })} onPractice={() => pick('thach-dau')} onLearn={() => pick('chien-dich')} />
+        </Board>
       </SagaPage>
     )
-    : route.tab === 'tro-giup' ? <HelpPage session={session} />
+    : route.tab === 'tro-giup' ? (
+      <SagaPage testID="saga-help">
+        <SagaHeader title="Trợ giúp" subtitle="Hướng dẫn, câu hỏi thường gặp và gửi yêu cầu hỗ trợ." />
+        <Board><HelpCenter session={session} /></Board>
+      </SagaPage>
+    )
     : joinFirst || route.tab === 'lop-hoc' ? catalog
     : route.tab === 'thach-dau' ? <DuelScreen session={session} nav={nav} pin={livePin} onPinUsed={() => setLivePin(null)} />
     : route.tab === 'cua-hang' ? <ShopScreen session={session} nav={nav} />
@@ -289,7 +337,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   const extra = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       <SettingsButton session={session} prefs={prefs} onSaved={setPrefs} />
-      <NoticeBell session={session} onGo={(n) => pick(n.kind === 'support' ? 'tro-giup' : n.kind === 'exam' || n.kind === 'duel' ? 'thach-dau' : n.kind === 'message' ? 'tin-nhan' : 'chien-dich')} />
+      <NoticeBell session={session} notesOf={userId} onGo={(n) => pick(n.kind === 'support' ? 'tro-giup' : n.kind === 'exam' || n.kind === 'duel' ? 'thach-dau' : n.kind === 'message' ? 'tin-nhan' : 'chien-dich')} />
     </View>
   );
 
@@ -299,9 +347,11 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   const profAvatar = <FramedAvatar name={session.user.full_name} uri={session.user.avatar_url} size={56} frame={home.data?.look?.frame} preset={home.data?.look?.avatar} flag={home.data?.look?.flag} outfit={equippedOutfit} testID="profile-framed-avatar" />;
   const profExtra = <ProfileLook session={session} onChanged={home.reload} />;
 
+  const footer = (onTop: () => void) => <StudentFooter onPrimary={openPrimary} onInfo={(path) => router.push(path as Href)} onTop={onTop} />;
   return (
     <ThemeContext.Provider value={{ c: STUDENT_PALETTE, dark: false }}>
     <AdminUiContext.Provider value={false}>
+    <PageFooterContext.Provider value={inBattle ? null : footer}>
       <View style={{ flex: 1 }} testID="student-app">
             <StudentWorkspace session={session} nav={navItems} active={route.tab === 'lop-hoc' ? 'chien-dich' : route.tab} onSelect={pick}
               onPrimary={openPrimary} primaryActive={primaryActive} primaryCounts={{ 'thach-dau': home.data?.duel_invites }} showSubNav={showSubNav}
@@ -312,19 +362,9 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
               roleLine={home.data?.look?.title ? <TitleBadge title={home.data.look.title} testID="top-title" /> : undefined} schoolName={profile.data?.school?.name} extra={extra}>
               {body}
             </StudentWorkspace>
-        {levelUp && !reward ? (
-          <Sheet open onClose={() => setLevelUp(null)} title={`Lên cấp ${levelUp.level}`} subtitle={levelUp.title || undefined} footer={<Btn title="Tiếp tục" tone="son" full onPress={() => setLevelUp(null)} testID="level-up-close" />}>
-            <View style={{ alignItems: 'center', gap: 8 }} testID="level-up">
-              <View style={{ width: 88, height: 88, borderRadius: 16, backgroundColor: c.sonNhat, alignItems: 'center', justifyContent: 'center' }}>
-                <Txt f="displayHeavy" size={44} color={c.son}>{levelUp.level}</Txt>
-              </View>
-              <Txt size={15} center>Chúc mừng em đã lên cấp {levelUp.level}{levelUp.title ? ` – ${levelUp.title}` : ''}.</Txt>
-              {home.data ? <Txt size={13} color={c.muc2} center>Tổng điểm kinh nghiệm: {num(home.data.hud.xp)}</Txt> : null}
-            </View>
-          </Sheet>
-        ) : null}
         {cite ? <DetailSheet session={session} type={cite.type} id={cite.id} onClose={() => setCite(null)} onOpen={(type, id) => setCite({ type, id })} /> : null}
       </View>
+    </PageFooterContext.Provider>
     </AdminUiContext.Provider>
     </ThemeContext.Provider>
   );

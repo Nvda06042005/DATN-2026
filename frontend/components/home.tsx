@@ -360,7 +360,7 @@ const COURT = {
   rod: '#a32a18', rodCap: '#f5b938', rodEdge: '#7a3f07',
 } as const;
 
-/** Biển gỗ VÀO CHƠI có trục cuộn hai bên (mở trang đăng nhập như nút Vào học ngay); rê chuột thì nổi lên, bấm thì lún xuống */
+/** Biển gỗ VÀO HỌC có trục cuộn hai bên (mở trang đăng nhập như nút Vào học ngay; 07/12/2026 đổi chữ VÀO CHƠI thành VÀO HỌC theo yêu cầu người dùng); rê chuột thì nổi lên, bấm thì lún xuống */
 const PlaySign: React.FC<{ large: boolean; onPress: () => void }> = ({ large, onPress }) => {
   const [hovered, setHovered] = useState(false);
   const cap = { width: large ? 20 : 15, height: 10, borderRadius: 5, backgroundColor: COURT.rodCap, borderWidth: 2, borderColor: COURT.rodEdge };
@@ -375,7 +375,7 @@ const PlaySign: React.FC<{ large: boolean; onPress: () => void }> = ({ large, on
     <Pressable
       testID="home-play"
       accessibilityRole="link"
-      accessibilityLabel="Vào chơi: mở trang đăng nhập để học"
+      accessibilityLabel="Vào học: mở trang đăng nhập"
       onPress={onPress}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
@@ -391,7 +391,7 @@ const PlaySign: React.FC<{ large: boolean; onPress: () => void }> = ({ large, on
       >
         <View pointerEvents="none" style={{ position: 'absolute', left: 4, right: 4, top: 4, bottom: 4, borderWidth: 1.5, borderColor: 'rgba(255,214,102,0.55)' }} />
         <Txt f="heavy" size={large ? 32 : 24} color={hovered ? COURT.goldHover : COURT.gold} style={{ letterSpacing: 3, textShadowColor: 'rgba(0,0,0,0.65)', textShadowOffset: { width: 1, height: 2 }, textShadowRadius: 2 }}>
-          VÀO CHƠI
+          VÀO HỌC
         </Txt>
       </View>
       {rod}
@@ -408,9 +408,9 @@ const BobbingFigure: React.FC<{ source: ImageSourcePropType; label: string; w: n
 
 /**
  * Hero (26/11/2026, theo yêu cầu "vô nhánh feat/giao_dien_hs_than_thien, chỉ lấy ảnh 2, nội dung caption để lại"): cảnh mở đầu của nhánh đó –
- * trời xanh, Hoàng thành Thăng Long trên sân gạch vàng, Vua Trần và Trần Hưng Đạo bên trái, biển gỗ VÀO CHƠI bên phải, mây xoáy hai góc –
+ * trời xanh, Hoàng thành Thăng Long trên sân gạch vàng, Vua Trần và Trần Hưng Đạo bên trái, biển gỗ VÀO HỌC bên phải, mây xoáy hai góc –
  * thay ảnh bìa điện ảnh; chữ giữ nguyên: tiêu đề Hào Khí Đông A, lời giới thiệu và ba mốc năm bấm được (chữ màu mực vì nền trời sáng).
- * Màn hẹp: hai nhân vật ở giữa, biển VÀO CHƠI bên dưới. Khung cao thêm khi không đủ chỗ, chữ không bao giờ đè lên nhân vật.
+ * Màn hẹp: hai nhân vật ở giữa, biển VÀO HỌC bên dưới. Khung cao thêm khi không đủ chỗ, chữ không bao giờ đè lên nhân vật.
  */
 const HeroSection: React.FC<{ wide: boolean; go: (id: string) => void }> = ({ wide, go }) => {
   const router = useRouter();

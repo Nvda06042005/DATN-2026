@@ -4,20 +4,21 @@
  * quyết định (/api/saga/cosmetics); ở đây chỉ vẽ. Học sinh còn chọn được ảnh đại diện có sẵn theo nhân vật của dự án (Rồng Con, danh tướng) ở Hồ sơ cá nhân và Kho trang phục. Máy bật "giảm chuyển động" thì đứng yên. Không dùng hình ảnh của các trò chơi kể trên.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
 import { Check, Fence, Flag, Lock, Sparkles, Stamp, Swords } from 'lucide-react-native';
+import * as game from '@/api/gameApi';
 import * as saga from '@/lib/saga-api';
 import { initialsOf } from '@/lib/format';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
 import { Mascot, type MascotAccessory, type MascotMood } from '@/components/art';
 import { Portrait, useLoad } from '@/components/portal/SagaKit';
-import { AVATAR_ART, FLAG_ART, FRAME_ART, INITIALS_VD_ART, SHOP_ITEM_ART, TITLE_ART } from '@/components/portal/StudentPackMedia';
+import { AVATAR_ART, AVATAR_FULL_ART, FLAG_ART, FRAME_ART, INITIALS_VD_ART, SHOP_ITEM_ART, TITLE_ART } from '@/components/portal/StudentPackMedia';
 import { Avatar, Chip, Sheet, Spinner, Txt, useToast } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import type { IconType } from '@/types/game';
-import type { EquippedItem } from '@/types/gamification';
-import type { LookItem, LookRarity, LookSlot, SagaLook, Wardrobe } from '@/types/saga';
+import type { EquippedItem, Shop, ShopItem } from '@/types/gamification';
+import type { LookItem, LookRarity, LookSlot, SagaLook, StudyBoostersView, Wardrobe } from '@/types/saga';
 
 /** Màu và hiệu ứng của từng khung (mã do máy chủ cấp); món lạ dùng màu theo độ hiếm */
 const FRAME_STYLE: Record<string, { colors: string[]; glow: string; speed: number; sparkle: boolean }> = {
@@ -212,6 +213,17 @@ export const CharacterAvatar: React.FC<{ code: string; size?: number; outfitCode
   );
 };
 
+/** Nhân vật đứng cả người cho thẻ Cửa hàng, Kho đồ và hộp xác nhận (ảnh người dùng gửi ngày 07/12/2026); nhân vật chưa có ảnh cả người thì dùng ảnh sẵn có */
+export const CharacterFigure: React.FC<{ code: string; height: number }> = ({ code, height }) => {
+  const art = AVATAR_FULL_ART[code] ?? (code.startsWith('rong-') ? AVATAR_ART[code] : undefined);
+  return art ? <Image {...HIDDEN_A11Y} source={art} style={{ width: height, height }} resizeMode="contain" testID={`avatar-figure-${code}`} /> : <CharacterAvatar code={code} size={Math.round(height * 0.74)} />;
+};
+
+/** Món vừa mặc / cất được đánh dấu ngay trên danh sách đang có; cất đi thì món mặc định (giá 0, cấp 1) được dùng lại như máy chủ */
+export const wearIn = (shop: Shop, it: ShopItem, on: boolean): Shop => ({
+  ...shop, items: shop.items.map((x) => (x.kind === it.kind ? { ...x, equipped: on ? x.id === it.id : x.price === 0 && x.min_level === 1 } : x)),
+});
+
 /** Lưới chọn ảnh đại diện có sẵn (kiểu ô "Set your status"): ô đầu là ảnh / chữ cái của em, sau đó Rồng Con và các danh tướng */
 export const AvatarPicker: React.FC<{ codes: string[]; value: string | null; name: string; uri?: string | null; busy?: boolean; onPick: (code: string | null) => void }> = ({ codes, value, name, uri, busy, onPick }) => {
   const { c } = useTheme();
@@ -238,12 +250,15 @@ export const AvatarPicker: React.FC<{ codes: string[]; value: string | null; nam
 
 /**
  * Phần riêng của học sinh trong Hồ sơ cá nhân (17/11/2026): ảnh có khung và danh hiệu nhận từ hòm báu, lưới chọn ảnh đại diện có sẵn theo nhân vật.
+ * 07/12/2026 (người dùng yêu cầu): có đủ mọi món em đang giữ trong Kho đồ, thêm trang phục, vũ khí, cờ hiệu (bấm để dùng ngay) và vật phẩm hỗ trợ.
  * Đổi ảnh xong gọi `onChanged` để thanh đầu, cột phải cập nhật.
  */
 export const ProfileLook: React.FC<{ session: Session; onChanged: () => void }> = ({ session, onChanged }) => {
   const { c } = useTheme();
   const toast = useToast();
   const data = useLoad<Wardrobe>(session, (t) => saga.wardrobe(t), []);
+  const gear = useLoad<Shop>(session, (t) => game.gameShop(t), []);
+  const boosters = useLoad<StudyBoostersView>(session, (t) => saga.boosters(t), []);
   const [busy, setBusy] = useState(false);
   const w = data.data;
   if (!w) return data.error ? <Txt size={12} color={c.muc3}>{data.error}</Txt> : <Spinner />;
@@ -255,106 +270,50 @@ export const ProfileLook: React.FC<{ session: Session; onChanged: () => void }> 
     setBusy(true);
     saga.equipLook(session.token, body).then((next) => { data.set(next); onChanged(); toast(msg); }).catch((e) => toast(errorMessage(e))).finally(() => setBusy(false));
   };
-  const unlockedFrames = w.frames.filter((f) => f.unlocked);
-  const unlockedFlags = (w.flags ?? []).filter((f) => f.unlocked);
-  const unlockedTitles = w.titles.filter((t) => t.unlocked);
+  const wear = (it: ShopItem): void => {
+    setBusy(true);
+    game.setAppearance(session.token, { [`${it.kind}_id`]: it.id })
+      .then(() => { if (gear.data) gear.set(wearIn(gear.data, it, true)); onChanged(); toast(`Đã trang bị ${it.name}`); })
+      .catch((e) => toast(errorMessage(e))).finally(() => setBusy(false));
+  };
+  const items = gear.data?.items ?? [];
+  const pill = (active: boolean, plain = false): ViewStyle => ({ minHeight: 40, paddingHorizontal: plain ? 4 : 11, borderRadius: 999, borderWidth: 1.5, borderColor: active ? c.mocChu : plain ? 'transparent' : c.adminLine,
+    backgroundColor: active ? c.mocNhat : c.the, flexDirection: 'row', alignItems: 'center', gap: 6 });
+  const art = (source?: ImageSourcePropType): React.ReactNode => (source ? <Image source={source} style={{ width: 24, height: 24 }} resizeMode="contain" /> : null);
+  /** Một món em đang có: bấm để dùng, món đang dùng có viền xanh */
+  const chip = (key: string, label: string, active: boolean, onPress: () => void, face?: React.ReactNode, plain = false): React.ReactElement => (
+    <Pressable key={key} onPress={onPress} disabled={busy || active} accessibilityRole="button" accessibilityLabel={`${label}${active ? ', đang dùng' : ''}`} accessibilityState={{ selected: active }} style={pill(active, plain)}>
+      {face}
+      {plain ? null : <Txt f="bold" size={12.5} color={active ? c.mocChu : c.muc}>{label}</Txt>}
+    </Pressable>
+  );
+  const group = (title: string, chips: React.ReactElement[], testID: string): React.ReactElement | null => (chips.length ? (
+    <View style={{ gap: 6 }} testID={testID}>
+      <Txt f="bold" size={13}>{title}</Txt>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{chips}</View>
+    </View>
+  ) : null);
+  const worn = (kind: 'outfit' | 'weapon' | 'banner'): React.ReactElement[] => items.filter((i) => i.kind === kind && i.owned).map((i) => chip(i.code, i.name, i.equipped, () => wear(i), art(SHOP_ITEM_ART[i.code])));
+  /** Khung, cờ góc ảnh, danh hiệu đã mở; đứng đầu là "Không dùng" để bỏ ra */
+  const slots = (kind: 'frame' | 'flag' | 'title', list: LookSlot[], face: (x: LookSlot) => React.ReactNode): React.ReactElement[] => {
+    const open = list.filter((x) => x.unlocked), now = w.equipped[kind]?.code ?? null;
+    return open.length ? [chip('none', 'Không dùng', !now, () => equipExtra({ [kind]: null }, 'Đã bỏ ra')), ...open.map((x) => chip(x.code, x.name, now === x.code, () => equipExtra({ [kind]: x.code }, `Đã dùng ${x.name}`), face(x), kind === 'title'))] : [];
+  };
+  const held = [...items.filter((i) => i.kind === 'streak_freeze' || i.kind === 'hint'), ...(boosters.data?.items ?? [])].filter((i) => (i.qty ?? 0) > 0);
   return (
-    <View style={{ gap: 12, borderRadius: 14, borderWidth: 1, borderColor: c.adminLine, backgroundColor: c.the, padding: 12 }} testID="profile-look">
+    <View style={{ gap: 14, borderRadius: 14, borderWidth: 1, borderColor: c.adminLine, backgroundColor: c.the, padding: 12 }} testID="profile-look">
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <Txt f="bold" size={14} style={{ flex: 1 }}>Chọn ảnh đại diện nhân vật</Txt>
         {w.equipped.title ? <TitleBadge title={w.equipped.title} /> : null}
       </View>
       <AvatarPicker codes={w.avatars} value={w.equipped.avatar ?? null} name={session.user.full_name} uri={session.user.avatar_url} busy={busy} onPick={pick} />
-      {unlockedFrames.length ? (
-        <View style={{ gap: 6 }}>
-          <Txt f="bold" size={13}>Khung ảnh đại diện</Txt>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            <Pressable
-              onPress={() => equipExtra({ frame: null }, 'Đã bỏ khung ảnh')}
-              disabled={busy || !w.equipped.frame}
-              accessibilityRole="button"
-              accessibilityState={{ selected: !w.equipped.frame }}
-              style={{ minHeight: 34, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1.5, borderColor: !w.equipped.frame ? c.mocChu : c.adminLine, backgroundColor: !w.equipped.frame ? c.mocNhat : c.the, justifyContent: 'center' }}>
-              <Txt f="bold" size={12} color={!w.equipped.frame ? c.mocChu : c.muc3}>Không dùng</Txt>
-            </Pressable>
-            {unlockedFrames.map((fr) => {
-              const active = w.equipped.frame?.code === fr.code;
-              const fArt = FRAME_ART[fr.code];
-              return (
-                <Pressable
-                  key={fr.code}
-                  onPress={() => equipExtra({ frame: fr.code }, `Đã gắn ${fr.name}`)}
-                  disabled={busy || active}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  style={{ minHeight: 34, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1.5, borderColor: active ? c.mocChu : c.adminLine, backgroundColor: active ? c.mocNhat : c.the, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  {fArt ? <Image source={fArt} style={{ width: 20, height: 20 }} resizeMode="contain" /> : null}
-                  <Txt f="bold" size={12} color={active ? c.mocChu : c.muc}>{fr.name}</Txt>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-      ) : null}
-      {unlockedFlags.length ? (
-        <View style={{ gap: 6 }}>
-          <Txt f="bold" size={13}>Logo cờ hiệu góc ảnh</Txt>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            <Pressable
-              onPress={() => equipExtra({ flag: null }, 'Đã bỏ cờ hiệu')}
-              disabled={busy || !w.equipped.flag}
-              accessibilityRole="button"
-              accessibilityState={{ selected: !w.equipped.flag }}
-              style={{ minHeight: 34, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1.5, borderColor: !w.equipped.flag ? c.mocChu : c.adminLine, backgroundColor: !w.equipped.flag ? c.mocNhat : c.the, justifyContent: 'center' }}>
-              <Txt f="bold" size={12} color={!w.equipped.flag ? c.mocChu : c.muc3}>Không dùng</Txt>
-            </Pressable>
-            {unlockedFlags.map((fl) => {
-              const active = w.equipped.flag?.code === fl.code;
-              return (
-                <Pressable
-                  key={fl.code}
-                  onPress={() => equipExtra({ flag: fl.code }, `Đã gắn ${fl.name}`)}
-                  disabled={busy || active}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  style={{ minHeight: 34, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1.5, borderColor: active ? c.mocChu : c.adminLine, backgroundColor: active ? c.mocNhat : c.the, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <FlagMark flag={fl} size={18} />
-                  <Txt f="bold" size={12} color={active ? c.mocChu : c.muc}>{fl.name}</Txt>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-      ) : null}
-      {unlockedTitles.length ? (
-        <View style={{ gap: 6 }}>
-          <Txt f="bold" size={13}>Danh hiệu đã mở</Txt>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            <Pressable
-              onPress={() => equipExtra({ title: null }, 'Đã bỏ danh hiệu')}
-              disabled={busy || !w.equipped.title}
-              accessibilityRole="button"
-              accessibilityState={{ selected: !w.equipped.title }}
-              style={{ minHeight: 34, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1.5, borderColor: !w.equipped.title ? c.mocChu : c.adminLine, backgroundColor: !w.equipped.title ? c.mocNhat : c.the, justifyContent: 'center' }}>
-              <Txt f="bold" size={12} color={!w.equipped.title ? c.mocChu : c.muc3}>Không dùng</Txt>
-            </Pressable>
-            {unlockedTitles.map((t) => {
-              const active = w.equipped.title?.code === t.code;
-              return (
-                <Pressable
-                  key={t.code}
-                  onPress={() => equipExtra({ title: t.code }, `Đã dùng danh hiệu ${t.name}`)}
-                  disabled={busy || active}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  style={{ minHeight: 34, paddingHorizontal: 4, borderRadius: 999, borderWidth: 1.5, borderColor: active ? c.mocChu : 'transparent', justifyContent: 'center' }}>
-                  <TitleBadge title={t} />
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-      ) : null}
+      {group('Trang phục', worn('outfit'), 'look-outfits')}
+      {group('Vũ khí', worn('weapon'), 'look-weapons')}
+      {group('Cờ hiệu và bảo vật', worn('banner'), 'look-banners')}
+      {group('Khung ảnh đại diện', slots('frame', w.frames, (f) => art(FRAME_ART[f.code])), 'look-frames')}
+      {group('Logo cờ hiệu góc ảnh', slots('flag', w.flags ?? [], (f) => <FlagMark flag={f} size={20} />), 'look-flags')}
+      {group('Danh hiệu đã mở', slots('title', w.titles, (t) => <TitleBadge title={t} />), 'look-titles')}
+      {group('Vật phẩm hỗ trợ', held.map((i) => <View key={i.code} style={pill(false)}>{art(SHOP_ITEM_ART[i.code])}<Txt f="bold" size={12.5} color={c.muc}>{i.name} × {i.qty}</Txt></View>), 'look-support')}
       {w.equipped.frame ? null : <Txt size={13} color={c.muc3}>Mở hòm báu trên bản đồ để nhận khung ảnh và danh hiệu.</Txt>}
     </View>
   );

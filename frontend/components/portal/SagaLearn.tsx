@@ -3,26 +3,29 @@
  *   - Bước 2/5 · Học thẻ kiến thức: SagaSeal.tsx.
  *   - Bước 3/5 · Trả lời câu hỏi (PracticeScreen): em đọc đề trước, bấm "Bắt đầu" thì 10 giây mới chạy (máy chủ giữ giờ); sai / hết giờ thì có thêm câu mới,
  *     đúng đủ 6 câu là xong; dùng túi gợi ý câu được ở bước 1 trước, rồi tới vật phẩm trong kho. Thách đấu (SagaExtras.tsx) dùng chung useTimedRun và TimedQuestion.
+ *     Tim (07/12/2026): sai một câu mất một tim; hết tim vẫn làm xong lượt đang chơi nhưng muốn chơi lượt mới thì học lại thẻ (mỗi thẻ đúng được 1 tim) hoặc mua "Hồi đầy tim".
  *   - Bước 5/5 · Xem kết quả (SummaryScreen): sao, tổng điểm, điểm từng bước và phần thưởng. Người dùng yêu cầu bỏ mọi phần giải thích dài.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Pressable, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import {
-  ArrowDown, ArrowUp, BookOpen, Check, ChevronRight, Coins, Lightbulb, Map as MapIcon, Play, RotateCcw, Sparkles, Swords, Target, Trophy, X,
+  ArrowDown, ArrowUp, BookOpen, Check, ChevronRight, Coins, Heart, Lightbulb, Map as MapIcon, Play, RotateCcw, Sparkles, Swords, Target, Trophy, X,
 } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
 import {
-  Flash, LoadState, Medal, OptionButton, Portrait, RARITY, SagaHeader, SagaPage, SourceLine, StarRow, mapSize, mapSource, mapSpotPos, num, useFlash, useKeys, useLoad, type OptionMark, type SagaNav,
+  Board, Flash, LoadState, Medal, OptionButton, Portrait, RARITY, SagaHeader, SagaPage, SourceLine, StarRow, mapSize, mapSource, mapSpotPos, num, useFlash, useKeys, useLoad, type OptionMark, type SagaNav,
 } from '@/components/portal/SagaKit';
+import { HEART } from '@/components/portal/StudentDesign';
 import { SHOP_ITEM_ART } from '@/components/portal/StudentPackMedia';
+import { openSupport } from '@/components/portal/StudentQuestsShop';
 import { Btn, Card, Chip, InfoNote, Inset, Sheet, Txt } from '@/components/ui';
 import { useReduceMotion, useShake } from '@/hooks/use-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { play } from '@/lib/saga-sound';
 import type {
-  ActResult, AnswerOutcome, Choice, Completion, FishCode, LessonCard, LessonView, PracticeFinished, PracticeItem, PracticeSession, SagaMapInfo, StageDetail, StageSummary, StudyBoosterCode, StudyBoostersView, TimedSession,
+  ActResult, AnswerOutcome, Choice, Completion, FishCode, LessonCard, LessonView, PracticeFinished, PracticeItem, PracticeSession, SagaHome, SagaMapInfo, StageDetail, StageSummary, StudyBoosterCode, StudyBoostersView, TimedSession,
 } from '@/types/saga';
 
 type StageProps = { session: Session; nav: SagaNav; stageId: number; campaignNo: number };
@@ -585,8 +588,8 @@ export function useTimedRun<V extends TimedSession, F>(session: Session, start: 
 }
 export type TimedRun = Pick<ReturnType<typeof useTimedRun<TimedSession, unknown>>, 'shown' | 'item' | 'outcome' | 'finished' | 'busy' | 'flash' | 'clock' | 'begin' | 'answer' | 'next'>;
 
-/** Câu hỏi đang làm: đề bài, thời gian đọc hoặc đồng hồ, các phương án và lời giải sau khi trả lời */
-export const TimedQuestion: React.FC<{ session: Session; q: TimedRun; aid?: React.ReactNode }> = ({ session, q, aid }) => {
+/** Câu hỏi đang làm: đề bài, thời gian đọc hoặc đồng hồ, các phương án và lời giải sau khi trả lời; `note` là dòng báo thêm trên lời giải (mất tim) */
+export const TimedQuestion: React.FC<{ session: Session; q: TimedRun; aid?: React.ReactNode; note?: React.ReactNode }> = ({ session, q, aid, note }) => {
   const { c } = useTheme();
   const { shown, item, outcome, clock, busy } = q;
   if (!shown) return <LoadState loading error={null} onRetry={() => undefined} />;
@@ -602,7 +605,12 @@ export const TimedQuestion: React.FC<{ session: Session; q: TimedRun; aid?: Reac
       <Flash text={q.flash} />
       {outcome ? (
         <>
-          {outcome.added ? <Chip text="Có thêm một câu mới để em thử lại" bg={c.sonNhat} fg={c.sonChu} style={{ alignSelf: 'flex-start' }} /> : null}
+          {outcome.added || note ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {note}
+              {outcome.added ? <Chip text="Có thêm một câu mới để em thử lại" bg={c.sonNhat} fg={c.sonChu} /> : null}
+            </View>
+          ) : null}
           <Feedback outcome={outcome} kind={shown.kind} onNext={q.next} nextLabel={q.finished ? 'Xem kết quả' : 'Câu tiếp'} />
         </>
       ) : null}
@@ -610,16 +618,39 @@ export const TimedQuestion: React.FC<{ session: Session; q: TimedRun; aid?: Reac
   );
 };
 
-/** Cuộn xuống lời giải ngay khi em trả lời xong */
+/** Cuộn tới lời giải ngay khi em trả lời xong (cuối trang nay là chân trang nên trên web cuộn đúng tới ô lời giải) */
 export function useShowFeedback(outcome: AnswerOutcome | null): React.RefObject<ScrollViewInstance | null> {
   const scroller = useRef<ScrollViewInstance | null>(null);
   useEffect(() => {
     if (!outcome) return undefined;
-    const t = setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 120);
+    const t = setTimeout(() => {
+      const box = typeof document === 'undefined' ? null : document.querySelector('[data-testid="item-feedback"]');
+      if (box) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      else scroller.current?.scrollToEnd({ animated: true });
+    }, 120);
     return () => clearTimeout(t);
   }, [outcome]);
   return scroller;
 }
+
+/** Hết tim ở bước 3: nói rõ hai cách lấy lại tim, có nút đi ngay */
+const NoHearts: React.FC<{ hearts: SagaHome['hud']['hearts']; onLearn: () => void; onShop: () => void }> = ({ hearts, onLearn, onShop }) => {
+  const { c } = useTheme();
+  const mins = hearts.next_in_ms ? Math.max(1, Math.ceil(hearts.next_in_ms / 60_000)) : 0;
+  return (
+    <Card flat pad={22} style={{ borderRadius: 16, alignItems: 'center', gap: 10 }} testID="practice-no-hearts">
+      <View style={{ flexDirection: 'row', gap: 6 }}>{Array.from({ length: hearts.max }).map((_, i) => <Heart key={i} size={26} color={HEART} strokeWidth={2.2} />)}</View>
+      <Txt f="displayHeavy" size={24} color={c.logoInk} center accessibilityRole="header">Em hết tim rồi</Txt>
+      <Txt size={15.5} color={c.muc2} center style={{ lineHeight: 24, maxWidth: 460 }}>
+        Học lại thẻ kiến thức, mỗi thẻ đúng em được 1 tim. {mins ? `Hoặc chờ ${mins >= 60 ? `khoảng ${Math.round(mins / 60)} giờ` : `${mins} phút`} để có thêm 1 tim.` : ''}
+      </Txt>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center', marginTop: 4 }}>
+        <Btn title="Học lại thẻ" icon={BookOpen} tone="son" onPress={onLearn} testID="no-hearts-lesson" />
+        <Btn title="Mua Hồi đầy tim" icon={Heart} tone="giay" onPress={onShop} testID="no-hearts-shop" />
+      </View>
+    </Card>
+  );
+};
 
 const AID_DONE: Record<'goi-y-50-50' | StudyBoosterCode, string> = {
   'goi-y-50-50': 'Đã gạch bớt phương án sai!', 'luot-thu-lai': 'Đã bật khiên: em được sai một lần ở câu này.', 'dong-bang-gio': 'Thêm 10 giây!', 'cuon-su-goi-mo': 'Đã mở gợi ý.', 'nhan-doi-kn': 'Nhân đôi điểm kinh nghiệm trong 15 phút!',
@@ -638,6 +669,10 @@ export const PracticeScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
     if (res.completion?.first) nav.setReward({ stageId, completion: res.completion });
   });
   const { run, item, finished, over } = q;
+  const { patchHud } = nav;
+  const hearts = run?.hearts ?? nav.home?.hud.hearts;
+  useEffect(() => { if (run?.hearts) patchHud({ hearts: run.hearts }); }, [run?.hearts, patchHud]); // tim trên thanh đầu đổi theo ngay
+  const toLesson = (): void => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'hoc' }, 'replace');
   const scroller = useShowFeedback(q.outcome);
   useEffect(() => { if (over && finished) play(finished.passed ? 'win' : 'lose'); }, [over, finished]);
 
@@ -662,7 +697,9 @@ export const PracticeScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
   return (
     <SagaPage testID="saga-practice" max={920} scrollRef={scroller}>
       <SagaHeader title={run?.stage ? run.stage.title : 'Trả lời câu hỏi'} subtitle={`Bước 3/5 · Trả lời câu hỏi · đúng ${target} câu là qua`} back={backToStage(nav, campaignNo, stageId)} />
-      {!run ? <LoadState loading={!q.error} error={q.error} onRetry={() => q.reload()} /> : over && finished ? (
+      {!run ? (q.error && hearts?.enabled && hearts.current <= 0
+        ? <NoHearts hearts={hearts} onLearn={toLesson} onShop={() => openSupport(nav)} />
+        : <LoadState loading={!q.error} error={q.error} onRetry={() => q.reload()} />) : over && finished ? (
         <Card flat pad={20} style={{ borderRadius: 14, alignItems: 'center', gap: 10 }} testID="practice-result">
           <Txt f="displayHeavy" size={26} color={finished.passed ? c.mocChu : c.sonChu} center accessibilityRole="header">
             {finished.passed ? 'Giỏi lắm! Em đã đúng đủ câu.' : 'Chưa đủ câu đúng, em làm lại nhé.'}
@@ -676,12 +713,12 @@ export const PracticeScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
               ? detail.data?.battle && !completed
                 ? <Btn title="Vào trận đánh" icon={Swords} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'tran' }, 'replace')} testID="practice-to-battle" />
                 : <Btn title="Xem kết quả" icon={Trophy} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'tong-ket' }, 'replace')} testID="practice-to-summary" />
-              : <Btn title="Học lại thẻ" icon={BookOpen} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'hoc' }, 'replace')} testID="practice-to-lesson" />}
+              : <Btn title="Học lại thẻ" icon={BookOpen} tone="son" onPress={toLesson} testID="practice-to-lesson" />}
             <Btn title="Làm lại" icon={RotateCcw} tone="giay" onPress={() => { setCompleted(false); q.reload(true); }} testID="practice-retry" />
           </View>
         </Card>
       ) : (
-        <>
+        <Board>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }} accessible accessibilityLabel={`Đã đúng ${right} trên ${target} câu`} testID="council-progress">
             <Txt f="bold" size={14} color={c.logoInk}>Đúng {right}/{target}</Txt>
             {Array.from({ length: target }).map((_, i) => (
@@ -690,9 +727,11 @@ export const PracticeScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
               </View>
             ))}
             <View style={{ flex: 1 }} />
+            {hearts?.enabled ? <Chip text={`${hearts.current}/${hearts.max} tim`} icon={Heart} bg="#fde7ee" fg={HEART} /> : null}
             <Chip text={`${num(run.points)} điểm`} icon={Sparkles} bg={c.vangNhat} fg={c.vangChu} />
           </View>
           <TimedQuestion session={session} q={q}
+            note={q.outcome && q.outcome.score < 1 && hearts?.enabled ? <Chip text={hearts.current ? `Mất 1 tim, em còn ${hearts.current} tim` : 'Em hết tim, vẫn làm xong lượt này được'} icon={Heart} bg="#fde7ee" fg={HEART} /> : null}
             aid={item ? <StudyAidBar item={item} boosters={boosters.data} bag={run.bag} disabled={q.busy} onUse={(code) => { void useAid(code); }} onActivateXp={() => { void activateXp(); }} /> : null} />
           {ownedLore.length ? (
             <View style={{ gap: 8, marginTop: 4 }} testID="practice-lore">
@@ -711,7 +750,7 @@ export const PracticeScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
               </View>
             </View>
           ) : null}
-        </>
+        </Board>
       )}
       {peekCard ? <LoreSheet card={peekCard} onClose={() => setPeekCard(null)} /> : null}
     </SagaPage>

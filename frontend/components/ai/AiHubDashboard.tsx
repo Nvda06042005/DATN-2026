@@ -222,7 +222,7 @@ export const AiHubDashboard: React.FC<AiHubDashboardProps> = ({ session, onOpenS
         {/* Header chào mừng */}
         <View style={{ alignItems: 'center', gap: 8, paddingTop: 6 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Txt f="displayHeavy" size={24} color={c.muc}>
+            <Txt f="displayHeavy" size={24} color={c.muc} center style={{ flexShrink: 1 }}>
               Trợ lý AI Sử học Đông A — Hào Khí Đông A
             </Txt>
           </View>
@@ -317,7 +317,7 @@ export const AiHubDashboard: React.FC<AiHubDashboardProps> = ({ session, onOpenS
                     Chẩn đoán Năng lực BKT & Chủ điểm cần ôn
                   </Txt>
                   {bktData?.profile?.mastery_rank ? (
-                    <Chip text={bktData.profile.mastery_rank} bg={c.thuyNhat} fg={c.thuyChu} />
+                    <Chip text={bktData.profile.mastery_rank} bg={c.thuyNhat} fg={c.thuyChu} wrap style={{ maxWidth: '100%' }} />
                   ) : null}
                 </View>
                 <Txt size={12} color={c.muc2}>
@@ -325,7 +325,7 @@ export const AiHubDashboard: React.FC<AiHubDashboardProps> = ({ session, onOpenS
                 </Txt>
               </View>
             </View>
-            <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap', maxWidth: '100%' }}>
               <Btn
                 icon={Sparkles}
                 title="Mở Lộ trình theo ngày"

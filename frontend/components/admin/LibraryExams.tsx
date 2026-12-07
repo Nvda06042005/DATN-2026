@@ -299,11 +299,13 @@ export const StudentExams: React.FC<{ session: Session; onPlaying: (on: boolean)
       if (res.kind === 'quiz') { setPlaying({ title: entering.title, attempt: res.attempt }); onPlaying(true); setEntering(null); setPassword(''); }
     } catch (e) { setProblem(errorMessage(e)); } finally { setBusy(false); }
   };
-  if (playing) return <QuizPlayer session={session} initial={playing.attempt} title={playing.title} onClose={() => { setPlaying(null); onPlaying(false); list.reload(); }} />;
+  // nền trang học sinh là tranh sân đình: bảng trắng phía sau để chữ luôn dễ đọc
+  const board = { backgroundColor: 'rgba(255, 255, 255, 0.9)', borderRadius: 20, padding: 14, gap: 10 } as const;
+  if (playing) return <View style={board}><QuizPlayer session={session} initial={playing.attempt} title={playing.title} onClose={() => { setPlaying(null); onPlaying(false); list.reload(); }} /></View>;
   if (!exams.length) return null;
   const now = Date.now();
   return (
-    <View style={{ gap: 10 }}>
+    <View style={board}>
       <Txt f="heavy" size={18} accessibilityRole="header">Bài kiểm tra của lớp</Txt>
       <View style={{ gap: 10 }} testID="student-exams">
         {exams.map((a) => {

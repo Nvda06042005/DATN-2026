@@ -84,7 +84,7 @@ export const SPECS: Record<string, Spec> = {
   },
   items: {
     entity: 'items', label: 'Vật phẩm', plural: 'Cửa hàng và vật phẩm', table: 'hk_shop_items', pk: 'id', order: 'kind, sort_order, id', summary: ['name', 'price'],
-    fields: [code, enumOf('kind', 'Loại', [['outfit', 'Trang phục'], ['weapon', 'Vũ khí'], ['banner', 'Cờ hiệu'], ['streak_freeze', 'Đóng băng chuỗi'], ['heart', 'Hồi tim'], ['hint', 'Gợi ý 50/50']]),
+    fields: [code, enumOf('kind', 'Loại', [['outfit', 'Trang phục'], ['weapon', 'Vũ khí'], ['banner', 'Cờ hiệu'], ['streak_freeze', 'Đóng băng chuỗi'], ['streak_repair', 'Phục hồi chuỗi'], ['heart', 'Hồi tim'], ['hint', 'Gợi ý 50/50']]),
       text('name', 'Tên', 80, true), { name: 'description', label: 'Mô tả', type: 'textarea', maxLen: 300 }, icon, color,
       { ...int('price', 'Giá (vàng); 0 = mở khóa miễn phí khi đủ cấp', 0, 100000, true) }, int('min_level', 'Cấp yêu cầu', 1, 100), sort, active],
     blockers: async (q, id) => { const n = Number((await q<{ n: string }>('SELECT count(*) AS n FROM hk_inventory WHERE item_id = $1', [id]))[0].n); return n ? `Có ${n} học sinh đang giữ vật phẩm này; hãy tắt "Đang dùng" thay vì xóa` : null; },

@@ -7,7 +7,7 @@
  */
 import React from 'react';
 import { Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
-import { BookOpen, Coins, Flag, Flame, Star } from 'lucide-react-native';
+import { BookOpen, Coins, Flag, Flame, Heart, Star } from 'lucide-react-native';
 import { Txt } from '@/components/ui';
 import { Chibi, DrumSun, VnScene, type ChibiKind, type VnSceneKind } from '@/components/portal/StudentArt';
 import { PALETTES, SKY_COURT as K, type Palette } from '@/constants/theme';
@@ -133,24 +133,32 @@ export function AdventureHero({ eyebrow = 'HÀO KHÍ ĐÔNG A', title, subtitle,
   );
 }
 
-/** Chỉ số của em (chuỗi ngày, vàng, điểm kinh nghiệm); `bare` là kiểu gọn trên thanh đầu (biểu tượng + số) */
-export function LearnerStats({ home, compact = false, bare = false }: { home: SagaHome; compact?: boolean; bare?: boolean }) {
-  const stats = [
-    { icon: Flame, value: home.hud.streak.current, label: 'ngày liên tiếp', short: 'ngày', color: STUDENT.orange, ink: '#9a4300', bg: STUDENT.orangeSoft, fill: true },
+/** Màu tim (chữ số trên nền trắng vẫn đủ tương phản) */
+export const HEART = '#c81e4f';
+
+/**
+ * Chỉ số của em (tim, chuỗi ngày đăng nhập, vàng, điểm kinh nghiệm); `bare` là kiểu gọn trên thanh đầu (biểu tượng + số).
+ * Tim (07/12/2026) là cùng số tim mà "Hồi đầy tim" ở Cửa hàng hồi lại; bấm vào tim để mở Cửa hàng. Lớp tắt tim thì không hiện.
+ */
+export function LearnerStats({ home, compact = false, bare = false, onHearts }: { home: SagaHome; compact?: boolean; bare?: boolean; onHearts?: () => void }) {
+  const h = home.hud.hearts;
+  const stats: Array<{ icon: typeof Star; value: string | number; label: string; short: string; color: string; ink: string; bg: string; fill: boolean; onPress?: () => void }> = [
+    ...(h?.enabled ? [{ icon: Heart, value: `${h.current}/${h.max}`, label: 'tim', short: 'tim', color: HEART, ink: HEART, bg: '#fde7ee', fill: true, onPress: onHearts }] : []),
+    { icon: Flame, value: home.hud.streak.current, label: 'ngày đăng nhập liên tiếp', short: 'ngày', color: STUDENT.orange, ink: '#9a4300', bg: STUDENT.orangeSoft, fill: true },
     { icon: Coins, value: home.hud.gold.toLocaleString('vi-VN'), label: 'vàng', short: 'vàng', color: STUDENT.goldDeep, ink: STUDENT.goldInk, bg: STUDENT.goldSoft, fill: true },
     { icon: Star, value: home.hud.xp.toLocaleString('vi-VN'), label: 'kinh nghiệm', short: 'XP', color: STUDENT.red, ink: STUDENT.deep, bg: STUDENT.mint, fill: true },
   ];
   const tight = bare && compact;
   return (
     <View testID="student-live-stats" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tight ? 8 : bare ? 4 : compact ? 8 : 12 }}>
-      {stats.map(({ icon: Icon, value, label, short, color, ink, bg, fill }) => (
-        <View key={label} accessible accessibilityLabel={`${value} ${label}`}
+      {stats.map(({ icon: Icon, value, label, short, color, ink, bg, fill, onPress }) => (
+        <Pressable key={label} disabled={!onPress} onPress={onPress} hitSlop={onPress ? 8 : 0} accessible accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={onPress ? `${value} ${label}, mở Cửa hàng` : `${value} ${label}`} testID={`stat-${label === 'tim' ? 'hearts' : short}`}
           style={{ flexDirection: 'row', alignItems: 'center', gap: tight ? 3 : 6, borderRadius: 14, minHeight: tight ? 22 : bare ? 40 : 44, paddingHorizontal: tight ? 2 : bare ? 8 : compact ? 11 : 14,
             backgroundColor: bare ? 'transparent' : bg, borderWidth: bare ? 0 : 2, borderBottomWidth: bare ? 0 : 4, borderColor: bare ? 'transparent' : `${color}55` }}>
           <Icon size={tight ? 14 : bare ? 22 : compact ? 18 : 21} color={color} fill={fill ? color : 'transparent'} strokeWidth={2.2} />
           <Txt f="heavy" size={tight ? 12 : bare ? 16 : compact ? 14 : 16} color={bare ? color : ink}>{value}</Txt>
           {bare ? null : <Txt f="semibold" size={compact ? 12 : 13} color={ink}>{compact ? short : label}</Txt>}
-        </View>
+        </Pressable>
       ))}
     </View>
   );

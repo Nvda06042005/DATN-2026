@@ -16,7 +16,7 @@ import { Check, ChevronLeft, ChevronRight, Fish, Play, RotateCcw, ScrollText, St
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
-import { Flash, LoadState, SagaHeader, SagaPage, useFlash, useKeys, useLoad, type SagaNav } from '@/components/portal/SagaKit';
+import { Flash, LoadState, PLATE, SagaHeader, SagaPage, useFlash, useKeys, useLoad, type SagaNav } from '@/components/portal/SagaKit';
 import { BlockCard, GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { AVATAR_ART, SHOP_ITEM_ART } from '@/components/portal/StudentPackMedia';
@@ -333,7 +333,7 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
             </BlockCard>
           ) : null}
 
-          <InfoNote>{story.fiction}</InfoNote>
+          <InfoNote style={PLATE}>{story.fiction}</InfoNote>
         </View>
       )}
     </SagaPage>

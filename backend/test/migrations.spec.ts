@@ -825,4 +825,40 @@ describe('file migration', () => {
     expect(await count("SELECT count(*) AS n FROM hk_faq WHERE category = 'Tiểu Tướng (AI)' OR question LIKE '%Hỏi Tiểu Tướng%'")).toBe(0);
     expect((await sql<{ answer: string }>(url, "SELECT answer FROM hk_faq WHERE question = 'Câu trường tự soạn'"))[0].answer).toBe('Mở "Khóa học của tôi" rồi chọn lớp.');
   });
+
+  test('104 chuỗi ngày học lấy lại từ lịch sử (ngày chỉ đăng nhập không tính, theo giờ Việt Nam), vật phẩm Phục hồi chuỗi, hai câu Hướng dẫn mới; câu quản trị đã tự sửa giữ nguyên', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('104_'))!;
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 104)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    await sql(url, `INSERT INTO app_users(id,username,full_name,role,password_hash,is_active,created_at) VALUES
+        (91040,'study.streak','Học sinh học đều','student','fixture-hash',1,'2026-01-01'), (91041,'login.only','Học sinh chỉ vào trang','student','fixture-hash',1,'2026-01-01'), (91042,'faq.editor','Người sửa hướng dẫn','student','fixture-hash',1,'2026-01-01');
+      INSERT INTO hk_players(user_id, streak_current, streak_longest, streak_last_day, gold) VALUES (91040, 7, 7, '2026-12-06', 55), (91041, 2, 2, '2026-12-06', 5);
+      INSERT INTO hk_daily(user_id, day, goal, xp) SELECT 91040, d::date, 50, 5 FROM generate_series('2026-11-30'::date, '2026-12-06'::date, '1 day') d;
+      INSERT INTO hk_daily(user_id, day, goal, xp) VALUES (91041, '2026-12-05', 50, 5), (91041, '2026-12-06', 50, 5);
+      INSERT INTO hk_points(user_id, points, reason, ref_key, created_at) VALUES
+        (91040, 10, 'node', 'n1', '2026-11-30T03:00:00Z'), (91040, 10, 'lesson', 'l1', '2026-12-01T03:00:00Z'), (91040, 50, 'battle', 'b1', '2026-12-02T03:00:00Z'), (91040, 5, 'login', 'login:2026-12-03', '2026-12-03T03:00:00Z'),
+        (91040, 5, 'chest', 'c1', '2026-12-04T03:00:00Z'), (91040, 30, 'practice', 'p1', '2026-12-05T17:30:00Z'), (91041, 5, 'login', 'login:2026-12-06', '2026-12-06T03:00:00Z');
+      INSERT INTO hk_saga_answers(user_id, item_id, stage_id, mode, correct, created_at) SELECT 91040, id, stage_id, 'practice', false, '2026-12-05T03:00:00Z' FROM hk_saga_items ORDER BY id LIMIT 1;
+      INSERT INTO hk_faq(audience,category,question,answer,updated_by) VALUES('student','Học bài','Trả lời sai thì sao?','Câu trường tự soạn.',91042)`);
+    expect(await count("SELECT count(*) AS n FROM hk_faq WHERE audience = 'student' AND updated_by IS NULL AND question IN ('Chuỗi ngày học tính thế nào?', 'Trả lời sai thì sao?')")).toBe(2);
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    // 30/11–02/12 học ba ngày liền (dài nhất), 03 chỉ đăng nhập, 04 chỉ mở hòm, 05 trả lời câu hỏi, 06 luyện tập lúc 0 giờ 30 (giờ Việt Nam)
+    expect(await sql(url, "SELECT user_id, study_streak, study_longest, study_last_day::text AS last, streak_current, streak_lost, streak_lost_day, gold FROM hk_players WHERE user_id IN (91040, 91041) ORDER BY user_id")).toEqual([
+      { user_id: 91040, study_streak: 2, study_longest: 3, last: '2026-12-06', streak_current: 7, streak_lost: 0, streak_lost_day: null, gold: 55 },
+      { user_id: 91041, study_streak: 0, study_longest: 0, last: null, streak_current: 2, streak_lost: 0, streak_lost_day: null, gold: 5 },
+    ]);
+    expect((await sql<{ day: string }>(url, "SELECT to_char(day, 'DD/MM') AS day FROM hk_daily WHERE studied ORDER BY hk_daily.day")).map((r) => r.day)).toEqual(['30/11', '01/12', '02/12', '05/12', '06/12']);
+    expect(await sql(url, "SELECT kind, name, price, min_level, is_active FROM hk_shop_items WHERE code = 'phuc-hoi-chuoi'")).toEqual([{ kind: 'streak_repair', name: 'Phục hồi chuỗi', price: 120, min_level: 1, is_active: true }]);
+    expect((await sql<{ d: string }>(url, "SELECT description AS d FROM hk_shop_items WHERE code = 'dong-bang-chuoi'"))[0].d).toBe('Giữ chuỗi ngày đăng nhập khi em nghỉ một ngày (tối đa 2 cái).');
+    const faq = await sql<{ question: string; answer: string; own: boolean }>(url, "SELECT question, answer, updated_by IS NOT NULL AS own FROM hk_faq WHERE audience = 'student' AND (question LIKE '%chuỗi ngày%' OR question LIKE 'Chuỗi ngày%' OR question LIKE 'Trả lời sai%') ORDER BY own, question");
+    expect(faq.map((r) => [r.question, r.own])).toEqual([['Hai chuỗi ngày tính thế nào?', false], ['Trả lời sai thì sao? Tim là gì?', false], ['Trả lời sai thì sao?', true]]);
+    expect(faq[0].answer).toContain('"Phục hồi chuỗi"');
+    expect(faq[1].answer).toContain('mỗi thẻ đúng được 1 tim');
+    expect(faq[2].answer).toBe('Câu trường tự soạn.');
+    // một ngày quên chỉ thêm lại được một lần; bảng mới có RLS
+    await sql(url, "INSERT INTO hk_streak_repairs(user_id, week_start, filled_day) VALUES (91041, '2026-11-30', '2026-12-04')");
+    await expect(sql(url, "INSERT INTO hk_streak_repairs(user_id, week_start, filled_day) VALUES (91041, '2026-11-30', '2026-12-04')")).rejects.toThrow(/unique/);
+    expect((await sql<{ rls: boolean }>(url, "SELECT relrowsecurity AS rls FROM pg_class WHERE oid = 'public.hk_streak_repairs'::regclass"))[0].rls).toBe(true);
+  });
 });

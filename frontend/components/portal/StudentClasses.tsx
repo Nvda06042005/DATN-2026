@@ -5,13 +5,13 @@
  *   (mã thầy cô gửi trong Tin nhắn); đăng ký xong vào học ngay. Chưa vào lớp nào thì học sinh chưa có các menu học tập khác.
  * - Tin nhắn: hộp thư đến (thầy cô, quản trị trường gửi); tin nhắn kèm mã lớp có nút mở trang đăng ký lớp với mã điền sẵn.
  */
-import React, { useMemo, useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import React, { useContext, useMemo, useRef, useState } from 'react';
+import { Image, Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import { ArrowLeft, Check, ChevronDown, ChevronRight, Inbox, KeyRound, LogIn, Mail, Play, Search } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
 import * as learning from '@/api/learningApi';
 import { errorMessage } from '@/api/client';
-import { ErrorNote, Page, useLoad } from '@/components/admin/kit';
+import { ErrorNote, useLoad } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { SKY_COURT as K } from '@/constants/theme';
@@ -20,7 +20,7 @@ import { useTheme } from '@/hooks/use-theme';
 import type { CatalogClass, InboxMessage } from '@/types/learning';
 import type { SagaHome } from '@/types/saga';
 import { BlockCard, GameButton, IconBadge, STUDENT as S } from '@/components/portal/StudentDesign';
-import { SagaHeader } from '@/components/portal/SagaKit';
+import { PLATE, PageFooterContext, SagaHeader, SagaPage } from '@/components/portal/SagaKit';
 
 const when = (iso: string) => new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const searchable = (value: string) => value.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
@@ -92,10 +92,9 @@ const EnrolPage: React.FC<{ session: Session; k: CatalogClass; code?: string; on
     try { await authApi.joinClass(session.token, code.trim(), k.id); onJoined(); } catch (e) { setProblem(errorMessage(e)); } finally { setBusy(false); }
   };
   return (
-    <Page>
-      <Btn icon={ArrowLeft} title="Danh sách lớp" tone="ghost" size="sm" onPress={onBack} style={{ marginLeft: -10, alignSelf: 'flex-start' }} testID="enrol-back" />
+    <SagaPage testID="saga-enrol">
+      <Btn icon={ArrowLeft} title="Danh sách lớp" tone="giay" size="sm" onPress={onBack} testID="enrol-back" />
       <SagaHeader title={`Lớp ${k.name}`} subtitle={`${k.year_label ?? ''} · Học kỳ ${k.semester} · Khối ${k.grade ?? '?'}`} />
-      <Txt f="bold" size={20}>Tùy chọn tham gia</Txt>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }} testID="enrol-page">
         <View style={{ flexGrow: 1, flexBasis: 300, maxWidth: 460 }}><ClassCard k={k} preview onPress={() => undefined} /></View>
         <BlockCard pad={18} style={{ flexGrow: 2, flexBasis: 320, gap: 12 }}>
@@ -110,7 +109,7 @@ const EnrolPage: React.FC<{ session: Session; k: CatalogClass; code?: string; on
           <Txt size={12} color={c.muc3}>Chưa có mã? Mở mục Tin nhắn: thầy cô gửi mã tham gia lớp ở đó.</Txt>
         </BlockCard>
       </View>
-    </Page>
+    </SagaPage>
   );
 };
 
@@ -125,6 +124,8 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
   const cardWidth = Math.min(340, Math.floor((innerW - gap * (cols - 1)) / cols));
 
   const list = useLoad(() => authApi.classCatalog(session.token), [session.token], session.expired);
+  const scroll = useRef<ScrollViewInstance | null>(null);
+  const footer = useContext(PageFooterContext);
   const [q, setQ] = useState('');
   const [onlyMine, setOnlyMine] = useState(false);
   const [openId, setOpenId] = useState<number | null>(null);
@@ -152,29 +153,16 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
   return (
     <View testID="catalog-sky" style={{ flex: 1 }}>
     {/* 06/12/2026: bỏ vách gỗ – nền trời của khung học sinh (StudentWorkspace) hiện qua, như cả trang học sinh theo gam cảnh Hoàng thành */}
-    <ScrollView testID="student-lobby" style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ flexGrow: 1, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
-      {/* Banner mở đầu lớp học thời Trần phủ mờ nhẹ + tiêu đề tiếng Việt căn giữa giống trang mẫu */}
-      <View testID="catalog-hero" style={{ width: '100%', aspectRatio: 2, backgroundColor: K.riverDeep, position: 'relative', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-        <Image
-          source={HALL_ART.classroomBanner}
-          style={[
-            { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, width: '100%', height: '100%' },
-            Platform.OS === 'web' ? ({ filter: 'blur(1.5px) brightness(0.74)', transform: [{ scale: 1.02 }] } as object) : { opacity: 0.78 },
-          ]}
-          resizeMode="cover"
-          accessibilityLabel="Lớp học lịch sử Đông A với ba chiến dịch 1258, 1285 và 1288"
-        />
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(14, 10, 6, 0.34)' }} />
-
-        <View pointerEvents="none" style={{ paddingHorizontal: 20, alignItems: 'center', gap: compact ? 8 : 12, maxWidth: 820 }}>
-          <View style={{ backgroundColor: K.red, borderWidth: 2, borderColor: K.gold, paddingHorizontal: compact ? 18 : 26, paddingVertical: compact ? 6 : 8, borderRadius: 6, boxShadow: '0 6px 18px rgba(0,0,0,0.32)' } as object}>
-            <Txt f="heavy" size={compact ? 24 : 42} color="#ffffff" center accessibilityRole="header" style={{ letterSpacing: 2 }}>
+    <ScrollView ref={scroll} testID="student-lobby" style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+      {/* 07/12/2026 (người dùng: "hình ảnh này đang rất tối tăm, tôi muốn nó sáng và đẹp lên"): tranh lớp học để nguyên màu, không phủ tối, không làm mờ;
+          bảng tên đặt ở mép trên, trên xà nhà, để thấy trọn bức tranh ba trận đánh */}
+      <View testID="catalog-hero" style={{ width: '100%', aspectRatio: 2, backgroundColor: K.cream, position: 'relative', overflow: 'hidden' }}>
+        <Image source={HALL_ART.classroomBanner} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, width: '100%', height: '100%' }} resizeMode="cover"
+          accessibilityLabel="Lớp học lịch sử Đông A với ba chiến dịch 1258, 1285 và 1288" />
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' }}>
+          <View style={{ backgroundColor: K.red, borderWidth: 2, borderTopWidth: 0, borderColor: K.gold, paddingHorizontal: compact ? 22 : 38, paddingTop: compact ? 5 : 10, paddingBottom: compact ? 6 : 12, borderBottomLeftRadius: 16, borderBottomRightRadius: 16, boxShadow: '0 6px 16px rgba(80, 40, 10, 0.28)' } as object}>
+            <Txt f="heavy" size={compact ? 20 : 38} color="#ffffff" center accessibilityRole="header" style={{ letterSpacing: 2 }}>
               LỚP HỌC
-            </Txt>
-          </View>
-          <View style={{ backgroundColor: K.riverDeep, paddingHorizontal: compact ? 12 : 18, paddingVertical: compact ? 5 : 6, borderRadius: 6, boxShadow: '0 4px 14px rgba(0,0,0,0.28)' } as object}>
-            <Txt f="semibold" size={compact ? 12 : 15} color="#ffffff" center style={{ lineHeight: compact ? 18 : 22 }}>
-              Chào mừng em đến với lớp học, tại đây em có thể xem thông tin chi tiết và danh sách các lớp học
             </Txt>
           </View>
         </View>
@@ -183,7 +171,10 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
       {/* Dải thảm đỏ viền vàng ngăn banner lớp học với danh sách lớp (như dưới thanh đầu trang) */}
       <View pointerEvents="none" style={{ height: 12, backgroundColor: K.red, borderTopWidth: 3, borderTopColor: K.gold, borderBottomWidth: 1.5, borderBottomColor: K.redDeep }} />
 
-      <View style={{ maxWidth: 1120, width: '100%', alignSelf: 'center', paddingHorizontal: padX, paddingTop: compact ? 22 : 34, gap: 22 }}>
+      <View style={{ maxWidth: 1120, width: '100%', alignSelf: 'center', paddingHorizontal: padX, paddingTop: compact ? 20 : 28, paddingBottom: 48, gap: 22, flexGrow: 1 }}>
+        <Txt f="semibold" size={compact ? 15 : 17} color={K.ink} center style={[PLATE, { lineHeight: compact ? 22 : 26, alignSelf: 'center' }]}>
+          Chào mừng em đến với lớp học! Em xem thông tin và chọn lớp của mình ở dưới nhé.
+        </Txt>
         {/* Thanh tìm kiếm trắng căn giữa giống trang mẫu + bộ lọc gọn ngay dưới */}
         <View style={{ alignItems: 'center', gap: 12 }}>
           <View style={{
@@ -239,7 +230,7 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
           </View>
         ) : null}
 
-        {list.loading && !list.data ? <Spinner /> : null}
+        {list.loading && !list.data ? <View style={[PLATE, { alignSelf: 'center' }]}><Spinner /></View> : null}
 
         {list.data && !list.data.length ? (
           <View style={{ maxWidth: 520, width: '100%', alignSelf: 'center', backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: 20, padding: 16 }}>
@@ -274,6 +265,7 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
           })}
         </View>
       </View>
+      {footer?.(() => scroll.current?.scrollTo({ y: 0, animated: true }))}
     </ScrollView>
     </View>
   );
@@ -290,8 +282,8 @@ export const StudentInbox: React.FC<{ session: Session; onJoinCode: (classId: nu
   };
   if (open) {
     return (
-      <Page>
-        <Btn icon={ArrowLeft} title="Hộp thư" tone="ghost" size="sm" onPress={() => setOpen(null)} style={{ marginLeft: -10, alignSelf: 'flex-start' }} />
+      <SagaPage testID="saga-inbox">
+        <Btn icon={ArrowLeft} title="Hộp thư" tone="giay" size="sm" onPress={() => setOpen(null)} />
         <BlockCard pad={20} style={{ gap: 14 }} testID="inbox-view">
           <Txt f="bold" size={20} accessibilityRole="header">{open.subject}</Txt>
           <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
@@ -309,15 +301,15 @@ export const StudentInbox: React.FC<{ session: Session; onJoinCode: (classId: nu
             </Card>
           ) : null}
         </BlockCard>
-      </Page>
+      </SagaPage>
     );
   }
   const rows = list.data ?? [];
   return (
-    <Page>
+    <SagaPage testID="saga-inbox">
       <SagaHeader title="Tin nhắn" subtitle="Tin nhắn thầy cô và nhà trường gửi cho em." />
       <ErrorNote message={list.error} />
-      {list.loading && !list.data ? <Spinner /> : null}
+      {list.loading && !list.data ? <View style={[PLATE, { alignSelf: 'center' }]}><Spinner /></View> : null}
       <BlockCard pad={0} style={{ overflow: 'hidden' }} testID="inbox-list">
         {rows.length ? rows.map((m) => (
           <Pressable key={m.id} onPress={() => read(m)} accessibilityRole="button" accessibilityLabel={`${m.read_at ? '' : 'Chưa đọc. '}${m.subject}, từ ${m.sender ?? 'thầy cô'}`} testID={`inbox-row-${m.id}`}
@@ -341,6 +333,6 @@ export const StudentInbox: React.FC<{ session: Session; onJoinCode: (classId: nu
           </View>
         )}
       </BlockCard>
-    </Page>
+    </SagaPage>
   );
 };

@@ -9,17 +9,18 @@
  */
 import React from 'react';
 import { Image, Platform, Pressable, View, type ImageSourcePropType } from 'react-native';
-import { Check, Shirt, Swords, User } from 'lucide-react-native';
+import { BookOpen, Check, Flame, Shirt, Snowflake, Swords, User } from 'lucide-react-native';
 import * as game from '@/api/gameApi';
 import type { Session } from '@/components/auth';
 import { HALL_ART } from '@/components/portal/HallMedia';
-import { Meter, num, useLoad, type SagaNav } from '@/components/portal/SagaKit';
-import { AVATAR_ART, QUEST_3D_ICON, STAT_3D_ICON } from '@/components/portal/StudentPackMedia';
+import { Meter, PLATE, num, useLoad, type SagaNav } from '@/components/portal/SagaKit';
+import { AVATAR_ART, PRIMARY_3D_ICON, QUEST_3D_ICON, SHOP_ITEM_ART, STAT_3D_ICON } from '@/components/portal/StudentPackMedia';
 import { Btn, Card, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import type { GameQuest, GameQuests, StreakCalendar } from '@/types/gamification';
+import type { SagaHome } from '@/types/saga';
 import { FramedAvatar, TitleBadge, WardrobeSheet } from '@/components/portal/SagaLook';
-import { STUDENT as S } from '@/components/portal/StudentDesign';
+import { GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 
 // ---------------------------------------------------------------------- hình vẽ: hòm báu
 /** Hòm báu gỗ chạm mây thời Trần (tách nền trong suốt): khóa (dịu nhẹ), sẵn sàng (sáng rực), đã mở (kèm dấu hoàn thành) */
@@ -109,22 +110,62 @@ export const QuestRow: React.FC<{ q: GameQuest; last?: boolean; onPress?: () => 
 };
 
 const WEEKDAY = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-/** Bảy ngày gần nhất: ngày nào em có vào học thì được đánh dấu */
-export const StreakWeek: React.FC<{ days: StreakCalendar['days'] }> = ({ days }) => {
+/**
+ * Hai chuỗi ngày (07/12/2026, người dùng yêu cầu thêm chuỗi ngày học): đăng nhập = ngày nào em vào trang (để trang mở qua đêm cũng tính);
+ * học = ngày nào em học thẻ, trả lời câu hỏi hoặc đánh trận. Hiện ở Nhiệm vụ, Bảng điều khiển và Hồ sơ.
+ */
+const STREAKS = {
+  login: { title: 'Chuỗi đăng nhập', icon: Flame, color: '#ea580c', said: 'đăng nhập', on: (d: StreakCalendar['days'][number]) => Boolean(d.counted) },
+  study: { title: 'Chuỗi ngày học', icon: BookOpen, color: S.greenDeep, said: 'có học', on: (d: StreakCalendar['days'][number]) => Boolean(d.studied) },
+} as const;
+/** Bảy ngày gần nhất: ngày nào được tính thì có dấu */
+const StreakWeek: React.FC<{ days: StreakCalendar['days']; kind: keyof typeof STREAKS }> = ({ days, kind }) => {
+  const { on, color, said } = STREAKS[kind];
   const week = days.slice(-7);
   return (
-    <View style={{ flexDirection: 'row', gap: 4 }} accessible accessibilityLabel={`Bảy ngày gần nhất em vào học ${week.filter((d) => d.counted).length} ngày`} testID="streak-week">
+    <View style={{ flexDirection: 'row', gap: 4 }} accessible accessibilityLabel={`Bảy ngày gần nhất em ${said} ${week.filter(on).length} ngày`} testID={`streak-week-${kind}`}>
       {week.map((d) => (
         <View key={d.day} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
           <Txt f="heavy" size={12} color={d.today ? S.red : S.muted}>{WEEKDAY[new Date(`${d.day}T12:00:00Z`).getUTCDay()]}</Txt>
-          <View style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: d.counted ? '#ea580c' : 'transparent', borderWidth: d.counted ? 0 : 2, borderColor: d.today ? S.red : S.line }}>
-            {d.counted ? <Check size={17} color="#ffffff" strokeWidth={3} /> : null}
+          <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: on(d) ? color : 'transparent', borderWidth: on(d) ? 0 : 2, borderColor: d.today ? S.red : S.line }}>
+            {on(d) ? <Check size={16} color="#ffffff" strokeWidth={3} /> : null}
           </View>
         </View>
       ))}
     </View>
   );
 };
+/** Hai chuỗi ngày kèm bảy ngày gần nhất; chuỗi đăng nhập vừa đứt mà còn nối được thì có nút Phục hồi */
+export const StreakPair: React.FC<{ hud: SagaHome['hud']; days?: StreakCalendar['days']; onRepair: () => void }> = ({ hud, days, onRepair }) => (
+  <View style={{ gap: 14 }}>
+    {(['login', 'study'] as const).map((k) => {
+      const { title, icon: Icon, color } = STREAKS[k];
+      const run = k === 'login' ? hud.streak : hud.study;
+      return (
+        <View key={k} style={{ gap: 10, ...(k === 'study' ? { borderTopWidth: 1, borderTopColor: S.line, paddingTop: 14 } : {}) }} testID={`streak-${k}`}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Icon size={23} color={color} fill={k === 'login' && run.current ? color : 'transparent'} strokeWidth={2.3} />
+            <Txt f="heavy" size={17} color={S.ink} style={{ flex: 1 }}>{title}: {run.current} ngày</Txt>
+            {k === 'login' && hud.streak.freezes ? (
+              <View accessible accessibilityLabel={`Em có ${hud.streak.freezes} Đóng băng chuỗi`} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                <Snowflake size={16} color="#0284c7" /><Txt f="heavy" size={14} color="#0c4a6e">{hud.streak.freezes}</Txt>
+              </View>
+            ) : null}
+            <Txt f="bold" size={13} color={S.muted}>Kỷ lục {Math.max(run.longest, run.current)}</Txt>
+          </View>
+          {days ? <StreakWeek days={days} kind={k} /> : null}
+          {k === 'login' && hud.streak.repair ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, backgroundColor: '#fff4d3', paddingLeft: 12, paddingRight: 8, paddingVertical: 8 }} testID="streak-repair">
+              <Txt f="semibold" size={14} color={S.goldInk} style={{ flex: 1, lineHeight: 20 }}>Em quên {hud.streak.repair.gap} ngày nên đứt chuỗi {hud.streak.repair.lost} ngày.</Txt>
+              <GameButton title="Phục hồi" tone="green" size="sm" onPress={onRepair} label="Phục hồi chuỗi ở Cửa hàng" testID="streak-repair-open" />
+            </View>
+          ) : null}
+          {k === 'study' && !hud.study.today ? <Txt f="semibold" size={13.5} color={S.muted}>Hôm nay em chưa học. Học 1 thẻ hoặc trả lời 1 câu là được tính.</Txt> : null}
+        </View>
+      );
+    })}
+  </View>
+);
 
 // ---------------------------------------------------------------------- cột bên phải
 export const SagaRail: React.FC<{ session: Session; nav: SagaNav; wide: boolean; lead?: React.ReactNode }> = ({ session, nav, wide, lead }) => {
@@ -139,7 +180,9 @@ export const SagaRail: React.FC<{ session: Session; nav: SagaNav; wide: boolean;
   const streakDays = sc ? sc.days : Math.min(7, hud.streak.current);
   const dragonArt = sc?.ready || sc?.opened ? AVATAR_ART['rong-con-vua'] : AVATAR_ART['rong-con-vui'];
   const stats: Array<{ icon3d: ImageSourcePropType; value: string; label: string; energy?: number }> = [
-    { icon3d: dragonArt, value: num(hud.streak.current), label: `ngày liên tiếp (${streakDays}/7)`, energy: Math.round((streakDays / 7) * 100) },
+    { icon3d: dragonArt, value: num(hud.streak.current), label: `ngày đăng nhập (${streakDays}/7)`, energy: Math.round((streakDays / 7) * 100) },
+    { icon3d: PRIMARY_3D_ICON['khoa-hoc'], value: num(hud.study.current), label: 'ngày học liên tiếp' },
+    ...(hud.hearts.enabled ? [{ icon3d: SHOP_ITEM_ART['hoi-tim'], value: `${hud.hearts.current}/${hud.hearts.max}`, label: 'tim' }] : []),
     { icon3d: STAT_3D_ICON.gold, value: num(hud.gold), label: 'vàng' },
     { icon3d: STAT_3D_ICON.xp, value: num(hud.xp), label: 'điểm kinh nghiệm' },
     { icon3d: STAT_3D_ICON.flag, value: `${home.totals.done}/${home.totals.stages}`, label: 'chặng đã xong' },
@@ -147,7 +190,7 @@ export const SagaRail: React.FC<{ session: Session; nav: SagaNav; wide: boolean;
   const card = { borderRadius: 20, borderWidth: 2, borderBottomWidth: 5 } as const;
   const metrics = (
     <>
-      <Txt f="heavy" size={22} accessibilityRole="header">Góc thành tích</Txt>
+      <View style={[PLATE, { alignSelf: 'flex-start' }]}><Txt f="heavy" size={22} accessibilityRole="header">Góc thành tích</Txt></View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }} testID="home-metrics">
         {stats.map((s) => (
           <View key={s.label} style={{ flexGrow: 1, flexBasis: '45%', borderRadius: 16, borderWidth: 2, borderBottomWidth: 4, borderColor: S.line, backgroundColor: '#ffffff', padding: 12, gap: 6 }} accessible accessibilityLabel={`${s.value} ${s.label}`}>

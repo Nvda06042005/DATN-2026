@@ -23,7 +23,7 @@ export interface StreakChestInfo {
 }
 export interface SagaHome {
   learner: { name: string; full_name: string; avatar_url: string | null; class_name: string | null };
-  hud: Pick<Hud, 'level' | 'gold' | 'xp' | 'streak' | 'daily' | 'unseen_celebrations' | 'checked_in'>;
+  hud: Pick<Hud, 'level' | 'gold' | 'xp' | 'streak' | 'study' | 'hearts' | 'daily' | 'unseen_celebrations' | 'checked_in'>;
   campaigns: SagaCampaign[];
   next: { stage_id: number; title: string; campaign_no: number; state: StageState } | null;
   daily: { title: string; progress: number; target: number; done: boolean; reward_xp: number; reward_gold: number; done_count: number; total: number } | null;
@@ -119,7 +119,9 @@ export type CardSealMark = 'vang' | 'son';
 export interface LessonView { stage: StageRef; objectives: Array<{ id: string; text: string }>; cards: LessonCard[]; sources: SourceRef[]; lore?: string[]; done: boolean; seals?: Record<string, CardSealMark | null>; reward_xp?: number }
 export interface LoreCollect { card: string; correct: boolean; seal: CardSealMark | null; fresh: boolean; lore: string[]; total: number; done: boolean; first_done: boolean; xp: number;
   /** chỗ Rồng Con kể nhầm, gửi về khi em đã chỉ ra đúng câu sai */
-  fix?: { said: string; right: string } }
+  fix?: { said: string; right: string };
+  /** tim sau khi làm đúng thẻ; `heart_gain` = số tim vừa được hồi (0 khi tim đã đầy hoặc lớp tắt tim) */
+  hearts?: Hud['hearts']; heart_gain?: number }
 export interface StageRef { id: number; title: string; place: string; date_label: string; campaign_no: number }
 
 // ---------------------------------------------------------------------- câu hỏi có giờ: bước 3 của chặng và Thách đấu
@@ -195,7 +197,7 @@ interface SessionHead { session_id: number; seq: number; status: 'active' | 'don
 /** Phần chung của mọi lượt câu hỏi có giờ */
 export interface TimedSession { session_id: number; seq: number; index: number; items: PracticeItem[]; timer: { limit_s: number; left_ms: number } | null; right: number; points: number }
 export type PracticeSession = SessionHead & TimedSession & {
-  kind: 'practice'; mode: 'council'; total: number; target: number; answered: number; wrong: number; bag: Partial<Record<FishCode, number>>;
+  kind: 'practice'; mode: 'council'; total: number; target: number; answered: number; wrong: number; bag: Partial<Record<FishCode, number>>; hearts: Hud['hearts'];
 };
 export type BattleSession = SessionHead & { kind: 'battle'; knowledge: number; events?: Array<TacticsEvent | BdEvent> } & (TacticsView | BdView);
 

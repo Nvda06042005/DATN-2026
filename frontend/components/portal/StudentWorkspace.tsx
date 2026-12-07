@@ -5,11 +5,13 @@
  *    "Khóa học", "Trợ lý học tập", "Hồ sơ"; các mục dàn đều. Bề ngang các mục được đo thật: đủ chỗ thì nằm giữa logo và cụm tài khoản,
  *    không đủ thì xuống hàng thứ hai dàn đều cả bề ngang – không còn dải cuộn ngang bị che hai đầu. Điện thoại: hàng thứ hai, vuốt ngang.
  *  - Trong Khóa học: cột mục học tập bên trái (Học, Nhiệm vụ, Bộ thẻ, Tin nhắn); điện thoại dùng thanh mục dưới đáy.
- *  - Gam màu cảnh Hoàng thành (`SKY_COURT`, 06/12/2026): nền trời nhạt, dải thảm đỏ viền vàng dưới thanh đầu, cột mục học tập màu tán cây (không còn vách gỗ).
+ *  - Gam màu cảnh Hoàng thành (`SKY_COURT`, 06/12/2026): dải thảm đỏ viền vàng dưới thanh đầu, cột mục học tập màu tán cây (không còn vách gỗ).
+ *  - 07/12/2026 (người dùng gửi ảnh 34 và yêu cầu "toàn bộ trang học sinh phải có footer"): nền của mọi mục là tranh sân đình có mái rồng và rùa đội bia,
+ *    phủ sương trắng ở giữa để chữ dễ đọc; chân trang `StudentFooter` nằm cuối mọi trang cuộn.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Image, Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
-import { BookOpen, KeyRound, LayoutDashboard, LifeBuoy, LogOut, Sparkles, Store, Swords, User } from 'lucide-react-native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
+import { ArrowUp, BookOpen, KeyRound, LayoutDashboard, LifeBuoy, LogOut, Sparkles, Store, Swords, User } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
 import { BrandLogo } from '@/components/art';
 import type { Session } from '@/components/auth';
@@ -19,10 +21,14 @@ import { Avatar, Btn, Txt } from '@/components/ui';
 import { SKY_COURT as K } from '@/constants/theme';
 import { useSystemBrand } from '@/hooks/use-system-brand';
 import { LearnerStats, STUDENT as S } from '@/components/portal/StudentDesign';
-import { NAV_3D_ICON, PRIMARY_3D_ICON } from '@/components/portal/StudentPackMedia';
+import { NAV_3D_ICON, PRIMARY_3D_ICON, WORKSPACE_BG } from '@/components/portal/StudentPackMedia';
+import { openSupport } from '@/components/portal/StudentQuestsShop';
 import type { ProfilePatch } from '@/types/api';
 import type { SagaHome } from '@/types/saga';
 
+/** Nền tranh chỉ để trang trí: trình đọc màn hình bỏ qua */
+const HIDDEN = Platform.OS === 'web' ? ({ 'aria-hidden': true } as object) : { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
+const VEIL = 'linear-gradient(90deg, rgba(243, 250, 253, 0.06) 0%, rgba(243, 250, 253, 0.5) 22%, rgba(243, 250, 253, 0.5) 78%, rgba(243, 250, 253, 0.06) 100%)';
 /** Màu viền của từng mục học tập trong lớp (mục lạ dùng đỏ thảm) */
 const TAB_COLOR: Record<string, string> = { 'chien-dich': K.red, 'nhiem-vu': K.river, 'bo-the': K.mortar, 'tin-nhan': K.riverDeep };
 const colorOf = (id: string): string => TAB_COLOR[id] ?? K.red;
@@ -39,6 +45,49 @@ const PRIMARY: ReadonlyArray<{ id: Exclude<PrimarySection, 'trang-chu'>; label: 
   { id: 'ho-so', label: 'Hồ sơ', icon: User, color: K.forestLight },
   { id: 'tro-giup', label: 'Trợ giúp', icon: LifeBuoy, color: K.wood },
 ];
+/** Ba trang thông tin công khai, cùng tên và đường dẫn với chân trang của trang chủ */
+const INFO = [['Điều khoản sử dụng', '/dieu-khoan-su-dung'], ['Câu hỏi thường gặp', '/cau-hoi-thuong-gap'], ['Thông tin hình ảnh', '/thong-tin-hinh-anh']] as const;
+const FOOT_TEXT = 'rgba(255, 255, 255, 0.88)', FOOT_GOLD = '#f7d36b';
+
+/** Chân trang của mọi trang học sinh: nền xanh sông như chân trang của trang chủ, có lối tới các mục của em và ba trang thông tin */
+export function StudentFooter({ onPrimary, onInfo, onTop }: { onPrimary: (id: PrimarySection) => void; onInfo: (path: (typeof INFO)[number][1]) => void; onTop: () => void }) {
+  const { width } = useWindowDimensions();
+  const phone = width < 760;
+  const link = (label: string, onPress: () => void, w: '50%' | '100%'): ReactNode => (
+    <Pressable key={label} accessibilityRole="link" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => ({ width: w, minHeight: phone ? 44 : 34, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+      {({ hovered }: { pressed: boolean; hovered?: boolean }) => <Txt f="semibold" size={14.5} color={hovered ? FOOT_GOLD : '#ffffff'} numberOfLines={1} style={{ textDecorationLine: hovered ? 'underline' : 'none' }}>{label}</Txt>}
+    </Pressable>
+  );
+  const group = (title: string, testID: string, w: number, children: ReactNode): ReactNode => (
+    <View testID={testID} style={{ width: phone ? '100%' : w, gap: 4 }}>
+      <Txt f="heavy" size={15} color={FOOT_GOLD}>{title}</Txt>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>{children}</View>
+    </View>
+  );
+  return (
+    <View testID="student-footer" role="contentinfo" style={{ width: '100%', backgroundColor: K.riverDeep }}>
+      <View style={{ height: 9, backgroundColor: K.red, borderTopWidth: 3, borderTopColor: K.gold, borderBottomWidth: 1.5, borderBottomColor: K.redDeep }} />
+      <View style={{ width: '100%', maxWidth: 1240, alignSelf: 'center', paddingHorizontal: phone ? 18 : 26, paddingTop: 22, paddingBottom: 14, gap: 16 }}>
+        <View style={{ flexDirection: phone ? 'column' : 'row', justifyContent: 'space-between', gap: phone ? 18 : 24 }}>
+          <View style={{ flexShrink: 1, maxWidth: 300, gap: 8 }}>
+            <BrandLogo light />
+            <Txt size={14} color={FOOT_TEXT} style={{ lineHeight: 21 }}>Học Sử vui như chơi game.</Txt>
+          </View>
+          {group('Mục của em', 'student-footer-sections', 320, PRIMARY.map((p) => link(p.label, () => onPrimary(p.id), '50%')))}
+          {group('Thông tin', 'student-footer-info', 180, INFO.map(([label, path]) => link(label, () => onInfo(path), phone ? '50%' : '100%')))}
+        </View>
+        <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(255, 255, 255, 0.22)', paddingTop: 8, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 16 }}>
+          <Txt size={13} color={FOOT_TEXT}>© 2026 · Bản quyền thuộc quản lý Đông A</Txt>
+          <Pressable accessibilityRole="button" accessibilityLabel="Về đầu trang" onPress={onTop} testID="student-footer-top" style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, opacity: pressed ? 0.7 : 1 })}>
+            <Txt f="semibold" size={13} color={FOOT_TEXT}>Về đầu trang</Txt>
+            <ArrowUp size={16} color={FOOT_GOLD} strokeWidth={2.4} />
+          </Pressable>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 /** Khoảng trống nhỏ nhất giữa hai mục (và ở hai đầu) khi dàn đều */
 const NAV_GAP = 10;
 
@@ -156,7 +205,8 @@ export function StudentWorkspace<T extends string>({
               </Pressable>
               {phone ? null : <Pressable testID="student-logout" accessibilityRole="button" accessibilityLabel="Đăng xuất" onPress={() => session.logout()} style={({ pressed }) => ({ minWidth: 40, minHeight: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? S.line : S.canvas, borderWidth: 2, borderColor: S.line })}><LogOut size={17} color={S.muted} /></Pressable>}
             </View>
-            {home ? <View style={{ paddingRight: phone ? 0 : 10 }}><LearnerStats home={home} bare compact /></View> : null}
+            {/* giữ sẵn chỗ khi đang tải để thanh đầu không nhảy */}
+            <View style={{ minHeight: 22, paddingRight: phone ? 0 : 10 }}>{home ? <LearnerStats home={home} bare compact onHearts={() => openSupport({ go: onPrimary })} /> : null}</View>
           </View>
         </View>
         {inline ? null : <View testID="student-primary-row" style={{ borderTopWidth: phone ? 0 : 1, borderTopColor: S.line }}>{primaryNav}</View>}
@@ -232,8 +282,12 @@ export function StudentWorkspace<T extends string>({
         ) : null}
         <View
           testID="student-sky-bg"
-          style={[{ flex: 1, minHeight: 0, minWidth: 0, backgroundColor: K.skyMist },
-            Platform.OS === 'web' ? ({ backgroundImage: `linear-gradient(180deg, ${K.skySoft} 0px, ${K.skyMist} 360px, #f7fcfe 100%)` } as object) : null]}>
+          style={{ flex: 1, minHeight: 0, minWidth: 0, backgroundColor: K.skyMist }}>
+          {/* tranh đứng yên khi cuộn; sương trắng dày ở giữa (chỗ có chữ và thẻ), thưa dần ra hai bên để thấy mái rồng và rùa đội bia */}
+          <View pointerEvents="none" testID="student-page-bg" {...HIDDEN} style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
+            <Image source={WORKSPACE_BG.sanDinh} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors />
+            <View style={[StyleSheet.absoluteFill, Platform.OS === 'web' ? ({ backgroundImage: VEIL } as object) : { backgroundColor: 'rgba(243, 250, 253, 0.5)' }]} />
+          </View>
           {children}
         </View>
       </View>

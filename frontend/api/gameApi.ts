@@ -21,7 +21,7 @@ export const chooseCharacter = (token: string, classId: number) => apiRequest<Hu
 export const setDailyGoal = (token: string, goal: number) => apiRequest<Hud>('/api/game/goal', { token, method: 'PUT', body: { goal } });
 export const setAppearance = (token: string, body: { outfit_id?: number | null; weapon_id?: number | null; banner_id?: number | null }) => apiRequest<Hud['appearance']>('/api/game/appearance', { token, method: 'PUT', body });
 export const gameShop = (token: string) => apiRequest<Shop>('/api/game/shop', { token });
-export const buyItem = (token: string, id: number) => apiRequest<{ item: string; gold: number }>(`/api/game/shop/${id}/buy`, { token, body: {} });
+export const buyItem = (token: string, id: number) => apiRequest<{ item: string; gold: number; note?: string }>(`/api/game/shop/${id}/buy`, { token, body: {} });
 export const gameBadges = (token: string) => apiRequest<BadgeItem[]>('/api/game/badges', { token });
 export const gameCards = (token: string) => apiRequest<{ total: number; owned: number; cards: CardAlbumItem[] }>('/api/game/cards', { token });
 export const cardDetail = (token: string, id: number) => apiRequest<CardDetail>(`/api/game/cards/${id}`, { token });

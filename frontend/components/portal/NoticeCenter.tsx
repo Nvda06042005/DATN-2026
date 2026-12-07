@@ -2,24 +2,42 @@
  * Chuông thông báo và cài đặt cá nhân (Sprint 11): danh sách thông báo có số chưa đọc theo nhóm Hệ thống / Lớp học / Thành tích, đánh dấu đã đọc và xóa (HK.HS.106–107, HK.GV.077–078, HK.QT.053),
  * cài đặt giao diện sáng / tối lưu theo tài khoản (HK.HS.016) và nhắc học qua thông báo trên web hoặc email (HK.HS.015). Dùng chung cho mọi vai trò; máy chủ quyết định mọi dữ liệu.
  */
-import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { Animated, Pressable, View } from 'react-native';
 import { Bell, Minus, Plus, Settings, Trash2 } from 'lucide-react-native';
 import * as api from '@/api/platformApi';
 import { ErrorNote, useAction, useLoad, usePaged } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
 import { Btn, Card, Chip, EmptyState, InfoNote, Segmented, Sheet, Spinner, ToggleRow, Txt } from '@/components/ui';
+import { useShake } from '@/hooks/use-motion';
 import { useTheme } from '@/hooks/use-theme';
+import { markNotesRead, readNotes, removeNotes, settleNotes, subscribeNotes, type StudentNote } from '@/lib/student-notes';
 import { CATEGORY_TEXT, type NoticeCategory, type NoticeItem, type Prefs } from '@/types/platform';
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' }) : '—');
 
+/** Thông báo ngắn của trang học sinh lưu trên máy (lib/student-notes): mã âm để không lẫn với thông báo của máy chủ */
+const asNotice = (n: StudentNote): NoticeItem => ({ id: -n.id, kind: 'note', category: n.kind, title: n.text, body: '', read_at: n.read ? n.at : null, created_at: n.at, class_id: null, class_name: null, ref: null });
+const useNotes = (user: number | undefined): StudentNote[] => useSyncExternalStore(subscribeNotes, () => readNotes(user), () => readNotes(user));
+
 // ---------------------------------------------------------------------- chuông thông báo
-export const NoticeBell: React.FC<{ session: Session; refreshKey?: number; onGo?: (n: NoticeItem) => void }> = ({ session, refreshKey = 0, onGo }) => {
+/** `notesOf` (trang học sinh): mã người dùng có thông báo ngắn lưu trên máy, xếp chung với thông báo của máy chủ */
+export const NoticeBell: React.FC<{ session: Session; refreshKey?: number; onGo?: (n: NoticeItem) => void; notesOf?: number }> = ({ session, refreshKey = 0, onGo, notesOf }) => {
   const { c } = useTheme();
-  const [unread, setUnread] = useState(0);
+  const [fromServer, setFromServer] = useState(0);
   const [open, setOpen] = useState(false);
-  const poll = useCallback(() => { api.notices(session.token, { unread: true }).then((d) => setUnread(d.unread)).catch(() => undefined); }, [session.token]);
+  const notes = useNotes(notesOf);
+  const unread = fromServer + notes.filter((n) => !n.read).length;
+  // có thông báo mới (không tính lúc vừa mở trang): chuông rung nhẹ một cái
+  const [first] = useState(notes[0]?.id);
+  const ring = useShake(notes[0] && !notes[0].read && notes[0].id !== first ? notes[0].id : null);
+  const poll = useCallback(() => {
+    api.notices(session.token, { unread: true }).then((d) => {
+      const seen = notesOf === undefined ? [] : settleNotes(notesOf, d.items);
+      if (seen.length) api.readNotices(session.token, seen).catch(() => undefined);
+      setFromServer(d.unread - seen.length);
+    }).catch(() => undefined);
+  }, [session.token, notesOf]);
   useEffect(() => {
     poll();
     const timer = setInterval(poll, 60_000);
@@ -29,32 +47,37 @@ export const NoticeBell: React.FC<{ session: Session; refreshKey?: number; onGo?
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={unread ? `Thông báo, ${unread} chưa đọc` : 'Thông báo'} onPress={() => setOpen(true)} testID="notice-bell"
         style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-        <Bell size={22} color={unread ? c.son : c.muc2} />
+        <Animated.View style={ring}><Bell size={22} color={unread ? c.son : c.muc2} /></Animated.View>
         {unread ? <View style={{ position: 'absolute', top: 4, right: 2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: c.son, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}><Txt f="bold" size={11} color="#ffffff">{unread > 99 ? '99+' : unread}</Txt></View> : null}
       </Pressable>
-      {open ? <NoticeSheet session={session} onClose={() => { setOpen(false); poll(); }} onGo={onGo} /> : null}
+      {open ? <NoticeSheet session={session} onClose={() => { setOpen(false); poll(); }} onGo={onGo} notesOf={notesOf} /> : null}
     </>
   );
 };
 
-const NoticeSheet: React.FC<{ session: Session; onClose: () => void; onGo?: (n: NoticeItem) => void }> = ({ session, onClose, onGo }) => {
+const NoticeSheet: React.FC<{ session: Session; onClose: () => void; onGo?: (n: NoticeItem) => void; notesOf?: number }> = ({ session, onClose, onGo, notesOf }) => {
   const { c } = useTheme();
   const [category, setCategory] = useState<'all' | NoticeCategory>('all');
   const list = useLoad(() => api.notices(session.token, { category: category === 'all' ? undefined : category }), [session.token, category], session.expired);
   const { busy, run } = useAction(session.expired);
-  const items = list.data?.items ?? [];
+  const notes = useNotes(notesOf);
+  const local = notes.filter((n) => category === 'all' || n.kind === category).map(asNotice);
+  const items = local.length ? [...(list.data?.items ?? []), ...local].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)) : list.data?.items ?? [];
   const paged = usePaged(items, category);
+  const fresh = (key: 'all' | NoticeCategory): number => notes.filter((n) => !n.read && (key === 'all' || n.kind === key)).length;
+  const total = (list.data?.unread ?? 0) + fresh('all');
   const by = list.data?.unread_by_category;
   const open = async (n: NoticeItem) => {
+    if (n.id < 0) { markNotesRead(notesOf!, [-n.id]); return; }
     if (!n.read_at) { await api.readNotices(session.token, [n.id]).catch(() => undefined); list.reload(); }
     if (onGo) { onClose(); onGo(n); }
   };
-  const label = (key: 'all' | NoticeCategory, text: string) => { const n = key === 'all' ? by?.total : by?.[key]; return n ? `${text} (${n})` : text; };
+  const label = (key: 'all' | NoticeCategory, text: string) => { const n = ((key === 'all' ? by?.total : by?.[key]) ?? 0) + fresh(key); return n ? `${text} (${n})` : text; };
   return (
-    <Sheet open onClose={onClose} title="Thông báo" subtitle={list.data ? `${list.data.unread} chưa đọc` : undefined} wide
+    <Sheet open onClose={onClose} title="Thông báo" subtitle={list.data ? `${total} chưa đọc` : undefined} wide
       footer={<View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
-        <Btn title="Đánh dấu đã đọc tất cả" tone="giay" disabled={!list.data?.unread} loading={busy} onPress={async () => { if (await run(() => api.readNotices(session.token))) list.reload(); }} testID="notice-read-all" />
-        <Btn title="Xóa thông báo đã đọc" tone="giay" loading={busy} onPress={async () => { if (await run(() => api.deleteNotices(session.token), 'Đã xóa các thông báo đã đọc')) list.reload(); }} testID="notice-delete-read" />
+        <Btn title="Đánh dấu đã đọc tất cả" tone="giay" disabled={!total} loading={busy} onPress={async () => { if (notesOf !== undefined) markNotesRead(notesOf); if (await run(() => api.readNotices(session.token))) list.reload(); }} testID="notice-read-all" />
+        <Btn title="Xóa thông báo đã đọc" tone="giay" loading={busy} onPress={async () => { if (await run(() => api.deleteNotices(session.token), notesOf === undefined ? 'Đã xóa các thông báo đã đọc' : undefined)) { if (notesOf !== undefined) removeNotes(notesOf); list.reload(); } }} testID="notice-delete-read" />
         <Btn title="Đóng" tone="ngoc" onPress={onClose} /></View>}>
       <Segmented<'all' | NoticeCategory> label="Nhóm thông báo" value={category} onChange={setCategory}
         options={[{ value: 'all', label: label('all', 'Tất cả') }, { value: 'system', label: label('system', CATEGORY_TEXT.system) }, { value: 'class', label: label('class', CATEGORY_TEXT.class) }, { value: 'achievement', label: label('achievement', CATEGORY_TEXT.achievement) }]} />
@@ -72,9 +95,9 @@ const NoticeSheet: React.FC<{ session: Session; onClose: () => void; onGo?: (n: 
                 <Txt size={12} color={c.muc3}>{when(n.created_at)}</Txt>
               </View>
               <Txt f="bold" size={15}>{n.title}</Txt>
-              <Txt size={14} color={c.muc2}>{n.body}</Txt>
+              {n.body ? <Txt size={14} color={c.muc2}>{n.body}</Txt> : null}
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Xóa thông báo ${n.title}`} onPress={async () => { if (await run(() => api.deleteNotices(session.token, [n.id]))) list.reload(); }}
+            <Pressable accessibilityRole="button" accessibilityLabel={`Xóa thông báo ${n.title}`} onPress={async () => { if (n.id < 0) removeNotes(notesOf!, [-n.id]); else if (await run(() => api.deleteNotices(session.token, [n.id]))) list.reload(); }}
               style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }} testID={`notice-delete-${n.id}`}>
               <Trash2 size={18} color={c.muc3} />
             </Pressable>

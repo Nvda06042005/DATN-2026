@@ -110,7 +110,7 @@ export const ruleText = (rule: BadgeRule | null, campaigns: Record<number, strin
   const v = rule.value ?? 0;
   switch (rule.type) {
     case 'campaign_complete': return `Hoàn thành hành trình ${rule.campaign_id && campaigns[rule.campaign_id] ? campaigns[rule.campaign_id] : 'của một cuộc kháng chiến'}`;
-    case 'streak_days': return `Giữ chuỗi học ${v} ngày liên tiếp`;
+    case 'streak_days': return `Đăng nhập ${v} ngày liên tiếp`;
     case 'correct_answers': return `Trả lời đúng ${v} câu`;
     case 'nodes_completed': return `Hoàn thành ${v} nút trên bản đồ`;
     case 'level': return `Đạt cấp ${v}`;

@@ -17,7 +17,7 @@ import type { Session } from '@/components/auth';
 import { BossPanel, LiveAvatar, LiveAvatarPicker, LiveBoard, LiveChoice, LiveCountdown, LivePodium, LiveShapeButton } from '@/components/portal/LiveKit';
 import { MediaView } from '@/components/portal/Media';
 import { QuestionInput, buildAnswer, initialDraft, keyLines, ready, type Draft } from '@/components/portal/QuizPlayer';
-import { LoadState, SagaHeader, SagaPage, num, useLoad } from '@/components/portal/SagaKit';
+import { Board, LoadState, SagaHeader, SagaPage, num, useLoad } from '@/components/portal/SagaKit';
 import { BlockCard, GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { Btn, Chip, Field, InfoNote, Spinner, Txt } from '@/components/ui';
 import { FONT } from '@/constants/theme';
@@ -312,7 +312,7 @@ const Final: React.FC<{ view: LiveView; onReview: () => void; onExit: () => void
         <BlockCard pad={18} style={{ alignItems: 'center', gap: 8 }} testID="live-mine">
           <Txt f="heavy" size={20} center>Em hạng {me.rank ?? '–'}/{view.player_count} · {num(me.score)} điểm</Txt>
           <Txt size={15} color={S.muted}>Đúng {me.correct_count}/{Math.max(0, f.played - me.joined_q)} câu</Txt>
-          {me.xp_awarded ? <Chip text={`+${me.xp_awarded} điểm`} icon={Sparkles} bg={S.goldSoft} fg={S.goldInk} /> : null}
+          {me.xp_awarded ? <Chip text={`+${me.xp_awarded} điểm`} icon={Sparkles} bg={S.goldSoft} fg={S.goldInk} style={{ alignSelf: 'center' }} /> : null}
         </BlockCard>
       ) : null}
       <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -346,14 +346,14 @@ export const LiveRoom: React.FC<{ session: Session; roomId: number; onExit: () =
           <GameButton title="Về Thách đấu" tone="paper" onPress={onExit} />
         </BlockCard>
       ) : !v ? <LoadState loading={!room.error} error={room.error} onRetry={() => { void room.refresh().catch(() => undefined); }} /> : (
-        <>
+        <Board>
           {room.error ? <InfoNote>{room.error}</InfoNote> : null}
           {v.room.state === 'lobby' ? <Lobby view={v} onAvatar={(avatar) => room.profile({ avatar })} />
             : v.room.state === 'question' && v.question ? <Ask key={v.question.index} view={v} skew={room.skew} answered={room.answered} send={room.answer} />
             : v.room.state === 'results' && v.results ? <Result view={v} />
             : v.room.state === 'ended' && v.final ? <Final view={v} onReview={() => onReview(roomId)} onExit={onExit} />
             : <LoadState loading error={null} onRetry={() => undefined} />}
-        </>
+        </Board>
       )}
     </SagaPage>
   );

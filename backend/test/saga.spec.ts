@@ -625,8 +625,14 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect(home.next).toMatchObject({ stage_id: stageId['vuon-khong-nha-trong'] });
     expect(home.hud.xp).toBeGreaterThanOrEqual(210);
     const cards = (await api('GET', '/api/saga/cards', undefined, login.body.token)).body;
-    // 13 thẻ của 066 + thẻ Ngô Quyền do 083 của main thêm (Supabase đã chạy; chặng Bạch Đằng 938 về bản nháp ở 090, thẻ giữ lại để không mất thẻ học sinh đã nhận)
-    expect([cards.total, cards.owned, cards.latest_code]).toEqual([14, 1, 'le-phu-tran']);
+    // thẻ Ngô Quyền (083 của main) thuộc chặng đã về bản nháp ở 090: không mở được nữa nên không hiện, ai đã nhận trước đó thì vẫn còn
+    expect([cards.total, cards.owned, cards.latest_code]).toEqual([13, 1, 'le-phu-tran']);
+    expect(cards.cards.every((c: any) => c.stage_id)).toBe(true);
+    await sql(s.url, "INSERT INTO hk_saga_user_cards (user_id, card_code, unlocked_at) VALUES ($1, 'ngo-quyen', '2026-11-01')", [f.S1.id]);
+    const kept = (await api('GET', '/api/saga/cards', undefined, login.body.token)).body;
+    expect([kept.total, kept.owned]).toEqual([14, 2]);
+    expect(kept.cards.find((c: any) => c.code === 'ngo-quyen')).toMatchObject({ owned: true, stage_id: null });
+    await sql(s.url, "DELETE FROM hk_saga_user_cards WHERE user_id = $1 AND card_code = 'ngo-quyen'", [f.S1.id]);
     expect(cards.cards.find((c: any) => c.code === 'le-phu-tran')).toMatchObject({ owned: true });
     expect(cards.cards.find((c: any) => c.code === 'le-phu-tran').intro.length).toBeGreaterThan(20);
     const hidden = cards.cards.find((c: any) => c.code === 'tran-hung-dao');
@@ -965,5 +971,59 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
     expect(questsRes.status).toBe(200);
     expect(questsRes.body.daily).toHaveLength(6);
     expect(questsRes.body.weekly).toHaveLength(5);
+  });
+
+  it('07/12: tim nối với bước trả lời câu hỏi – sai một câu mất một tim, hết tim thì chưa mở được lượt mới, thẻ đúng được một tim, "Hồi đầy tim" hồi đủ; Thách đấu không mất tim; học thẻ tính ngày học', async () => {
+    const t = f.S3.token;
+    const id = stageId['binh-le-nguyen'];
+    const hud = async () => (await api('GET', '/api/saga/home', undefined, t)).body.hud;
+    const open = (body: unknown = {}) => api('POST', `/api/saga/stages/${id}/practice`, body, t);
+    const cards = (await content('binh-le-nguyen')).cards;
+    const card = (i: number, answer: string) => api('POST', `/api/saga/stages/${id}/lore/${cards[i].id}`, { answer }, t);
+    expect(await hud()).toMatchObject({ hearts: { current: 5, max: 5, enabled: true }, study: { current: 0, longest: 0, today: false } });
+    await fishAll('binh-le-nguyen', t);
+    expect((await hud()).study.today).toBe(false); // nghe kể chuyện chưa phải là học thẻ
+    expect((await card(0, cards[0].seal.correct)).body).toMatchObject({ correct: true, hearts: { current: 5 }, heart_gain: 0 }); // tim đang đầy
+    expect((await hud()).study).toEqual({ current: 1, longest: 1, today: true });
+    await sealAll('binh-le-nguyen', t);
+
+    // sai năm câu trong một lượt: hết tim, lượt đang làm vẫn làm tiếp tới khi đúng đủ 6 câu
+    const start = await open();
+    expect(start.body.hearts).toMatchObject({ current: 5, max: 5, enabled: true });
+    const done = await playCouncil(start.body, t, 5);
+    expect(done.finished).toMatchObject({ passed: true, right: 6, wrong: 5 });
+    expect(done.view.hearts.current).toBe(0);
+    expect((await hud()).hearts).toMatchObject({ current: 0, max: 5 });
+    const none = await open();
+    expect(none.status).toBe(409);
+    expect(none.body.detail).toBe('Em hết tim rồi. Học lại thẻ kiến thức: mỗi thẻ đúng được 1 tim. Hoặc mua "Hồi đầy tim" ở Cửa hàng.');
+    expect((await api('POST', `/api/saga/stages/${id}/battle`, {}, t)).status).toBe(200); // vào trận đánh không cần tim
+
+    // học lại thẻ: sai không được tim, đúng được một tim; có tim thì mở được lượt mới và hết tim giữa chừng vẫn mở lại đúng lượt đó
+    const bad = ['a', 'b', 'c'].find((x) => x !== cards[0].seal.correct)!;
+    expect((await card(0, bad)).body.correct).toBe(false);
+    expect((await hud()).hearts.current).toBe(0);
+    expect((await card(0, cards[0].seal.correct)).body).toMatchObject({ correct: true, hearts: { current: 1, max: 5 }, heart_gain: 1 });
+    const again = (await open()).body;
+    const cur = again.items[0];
+    const miss = await act(again.session_id, again.seq, { type: 'answer', item_id: cur.id, answer: await councilAnswer(again.session_id, cur, false) }, t);
+    expect(miss.body.view.hearts.current).toBe(0);
+    expect((await open()).body).toMatchObject({ session_id: again.session_id, resumed: true, hearts: { current: 0 } });
+    expect((await open({ restart: true })).status).toBe(409); // làm lại từ đầu là lượt mới; lượt cũ vẫn còn
+    expect((await open()).body).toMatchObject({ session_id: again.session_id, resumed: true });
+
+    // Cửa hàng: cùng số tim với thanh đầu trang, mua "Hồi đầy tim" thì đầy ngay
+    await sql(s.url, 'UPDATE hk_players SET gold = gold + 500 WHERE user_id = $1', [f.S3.id]);
+    const shop = (await api('GET', '/api/game/shop', undefined, t)).body;
+    expect(shop.hearts).toMatchObject({ current: 0, max: 5, enabled: true });
+    const refill = shop.items.find((i: any) => i.kind === 'heart');
+    expect((await api('POST', `/api/game/shop/${refill.id}/buy`, undefined, t)).status).toBe(200);
+    expect((await hud()).hearts.current).toBe(5);
+    expect((await api('POST', `/api/game/shop/${refill.id}/buy`, undefined, t)).body.detail).toBe('Tim của em đã đầy');
+
+    // Thách đấu: sai không mất tim
+    const duel = (await playCouncil((await api('POST', '/api/saga/duels', {}, t)).body, t, 2)).finished;
+    expect(duel).toMatchObject({ right: 3, total: 5 });
+    expect((await hud()).hearts.current).toBe(5);
   });
 });

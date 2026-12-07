@@ -68,3 +68,29 @@ Người dùng gửi 7 ảnh: "Những gam màu này chỉnh lại cho hết to�
 - **Cửa hàng**: các lưới thẻ chia cột đều (`EvenGrid`), thẻ cùng hàng cao bằng nhau, giá và nút Thử / Mua nằm trên một đường đáy; chip vàng / cấp / đóng băng cùng cỡ, xuống dòng trên màn hẹp.
 
 Kiểm tra: `tests/student-nav.test.cjs`, `tests/home-hall.test.cjs`; chụp bản web xuất ở 1280, 1366, 1440, 1920 và 390 px (thanh đầu, Bảng điều khiển, Khóa học, Thách đấu, Cửa hàng, Trợ lý học tập, Hồ sơ, Trợ giúp, năm bước của chặng, màn chờ phiên).
+
+## Mười hai việc ngày 07/12/2026
+
+Người dùng gửi 34 ảnh kèm 12 yêu cầu cho trang học sinh.
+
+| Yêu cầu | Đã làm |
+|---|---|
+| 1. Đổi ảnh trong Cửa hàng (ảnh 1–15) | 15 nhân vật dùng hình mới: thẻ Cửa hàng hiện toàn thân (`assets/student-pack/avatars/toan-than/`), ảnh đại diện tròn lấy đầu và vai của đúng hình đó |
+| 2. Biểu tượng thanh đầu (ảnh 16–22) | Bảy biểu tượng mới cho bảy mục (`nav/*.png`, thêm `thach-dau.png`) |
+| 3. "Vào chơi" → "Vào học" | Nút ở đầu trang chủ ghi VÀO HỌC |
+| 4. Kho đồ nằm ở Hồ sơ | `InventoryPanel` ở cuối trang Hồ sơ (Trang bị, Nhân vật, Khung ảnh, Cờ góc ảnh, Danh hiệu, Hỗ trợ). Bảng hồ sơ mở từ thanh đầu (`ProfileLook`) hiện đủ món em đã có. Cửa hàng chỉ còn phần mua, có nút "Xem Kho đồ" |
+| 5. Tim ở phần Hỗ trợ nối với thanh đầu | Thanh đầu có số tim (bấm mở mục Hỗ trợ của Cửa hàng); cùng một số với Cửa hàng và bước Trả lời câu hỏi. Luật tim: `docs/HANH_TRINH_DONG_A.md` mục 16 |
+| 6. Khung đầu trang lớp học sáng hơn | Tranh lớp học để nguyên màu, không phủ tối, không làm mờ; biển "LỚP HỌC" ở mép trên, lời chào nằm dưới tranh |
+| 7. Thông báo nổi giữa màn hình lưu vào chuông | `useToastSink` đưa mọi thông báo ngắn vào `lib/student-notes.ts` (giữ trên máy theo tài khoản, tối đa 30 mục, trùng nội dung thì đưa lên đầu); trên màn hình chỉ có một dòng nhỏ dưới chuông, chuông rung nhẹ. Lên cấp, huy hiệu, nhiệm vụ, mục tiêu ngày cũng vào chuông (bỏ hộp "Lên cấp") |
+| 8. Mọi trang có chân trang | `StudentFooter` qua `PageFooterContext`: lối tới bảy mục, ba trang thông tin, "Về đầu trang". Lúc đang đánh trận (toàn màn hình) không hiện |
+| 9. Để trang mở vẫn tính chuỗi; vật phẩm phục hồi chuỗi | Trang đang mở qua 0 giờ tự điểm danh ngày mới. "Phục hồi chuỗi" 120 vàng thêm lại 1 ngày quên, mỗi tuần 2 lần |
+| 10. Thêm chuỗi ngày học | `StreakPair` ở Nhiệm vụ và Hồ sơ; hai thẻ riêng ở Bảng điều khiển |
+| 11. Lui thuyền còn sót một chiếc (Bình Lệ Nguyên) | Chiếc thuyền cuối rời bến cùng lúc với cả đoàn (`lib/battle-cast.ts`) |
+| 12. Ảnh 34 làm nền cả trang học sinh | Tranh sân đình đứng yên sau nội dung, sương trắng mỏng ở giữa và gần như không có ở hai bên. Chữ nằm ngoài thẻ trắng có tấm nền trắng phía sau (`PLATE`); màn trả lời câu hỏi, thách đấu, thi cùng lớp, Trợ lý học tập, Trợ giúp nằm trên một bảng trắng (`Board`). Đo trên ảnh chụp: mọi dòng chữ đạt từ 4,5 : 1 |
+
+- **Phục hồi chuỗi** (`GameService.repairInfo` / `repairStreak`): máy chủ nhớ chuỗi đăng nhập vừa đứt. Quên 1 ngày mua 1 lần, quên 2 ngày mua 2 lần; chuỗi cũ nối với chuỗi đang có. Nghỉ quá 2 ngày hoặc tuần này không đủ lượt thì không cho mua, nên không mất vàng vô ích. Tuần tính từ thứ Hai. Món này không áp dụng cho chuỗi ngày học.
+- **Ngày học** là ngày em làm đúng một thẻ kiến thức, trả lời câu hỏi, đánh trận, làm bài hoặc thi cùng lớp. Đăng nhập, mở hòm báu, nhận quà không tính.
+- **Bộ thẻ** chỉ hiện thẻ của chặng đang mở và thẻ em đã có. Thẻ Ngô Quyền thuộc chặng Bạch Đằng 938 đã gỡ ngày 29/11 nên không còn hiện với em chưa có (trước đó là thẻ thứ 14 không thể mở); dữ liệu giữ nguyên.
+- Website lên bản mới trước máy chủ vài phút: `withNew` trong `StudentApp.tsx` điền giá trị trống cho tim và chuỗi ngày học để trang vẫn mở được.
+
+Kiểm tra: `tests/student-nav.test.cjs`, `tests/student-notes.test.cjs`, `tests/battle-engine.test.cjs`; máy chủ `game.spec.ts`, `saga.spec.ts`, `migrations.spec.ts`; chụp bản web xuất ở 1280, 1366, 1440, 1920 và 390 px.

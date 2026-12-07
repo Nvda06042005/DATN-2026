@@ -457,7 +457,7 @@ export class SagaService {
     const dailyDone = (quests.daily as Array<Record<string, any>>).filter((d) => d.completed_at).length;
     return {
       learner: { name: user.nickname || user.full_name, full_name: user.full_name, avatar_url: user.avatar_url, class_name: user.class_name },
-      hud: { level: hud.level, gold: hud.gold, xp: hud.xp, streak: hud.streak, daily: hud.daily, unseen_celebrations: hud.unseen_celebrations, checked_in: hud.checked_in },
+      hud: { level: hud.level, gold: hud.gold, xp: hud.xp, streak: hud.streak, study: hud.study, hearts: hud.hearts, daily: hud.daily, unseen_celebrations: hud.unseen_celebrations, checked_in: hud.checked_in },
       campaigns, next: next ? { stage_id: next.id, title: next.title, campaign_no: next.campaign_no, state: next.state } : null,
       daily: daily ? { title: daily.title, progress: daily.progress, target: daily.target, done: Boolean(daily.completed_at), reward_xp: daily.reward_xp, reward_gold: daily.reward_gold, done_count: dailyDone, total: (quests.daily as unknown[]).length } : null,
       duel_invites: duels.n, totals: { stages: briefs.length, done: briefs.filter((b) => b.state === 'done').length },
@@ -1044,9 +1044,13 @@ export class SagaService {
       const fresh = !existing.includes(cardId);
       const lore = fresh ? [...existing, cardId] : existing;
       await save({ ...(old.s !== seal || old.m ? put('saga_seals', { ...marks, [cardId]: { s: seal } }) : {}), ...(fresh ? put('saga_lore', lore) : {}) });
+      // làm đúng một thẻ là một lần học: tính ngày học và hồi tim (đường lấy lại tim miễn phí khi em hết tim ở bước trả lời câu hỏi)
+      await this.game.markStudy(q, user);
+      const gained = await this.game.gainHearts(q, user, (await this.game.cfg()).hearts.per_practice_correct);
       const complete = validIds.every((id) => lore.includes(id));
       const xp = complete ? await this.finishLesson(q, user, stage, p) : 0;
-      return { card: cardId, correct: true, seal, fresh, lore, total: validIds.length, done: complete, first_done: xp > 0, xp, ...(slip ? { fix: { said: slip.said, right: slip.right } } : {}) };
+      const hearts = await this.game.heartsInfo(q, user, await this.game.peek(q, user));
+      return { card: cardId, correct: true, seal, fresh, lore, total: validIds.length, done: complete, first_done: xp > 0, xp, hearts, heart_gain: hearts.enabled ? gained : 0, ...(slip ? { fix: { said: slip.said, right: slip.right } } : {}) };
     });
   }
 
@@ -1149,6 +1153,7 @@ export class SagaService {
       let events: unknown[] = [];
       if (kind === 'practice') {
         if (!p.lesson_done_at) throw new ConflictException('Em học hết thẻ kiến thức ở bước 2 trước nhé.');
+        await this.assertHearts(q, user);
         state = await this.newCouncil(q, stage) satisfies CouncilState;
       } else {
         if (!stage.content.battle) throw new ConflictException('Chặng này không có trận đánh');
@@ -1161,6 +1166,12 @@ export class SagaService {
       const row = (await q<SessionRow>(`INSERT INTO hk_saga_sessions (user_id, stage_id, kind, state) VALUES ($1, $2, $3, $4) RETURNING ${SESSION_COLS}`, [user.id, stage.id, kind, JSON.stringify(state)]))[0];
       return { ...(await this.view(q, user, row, stage)), resumed: false, events };
     });
+  }
+
+  /** Tim nối với vật phẩm "Hồi đầy tim" (07/12/2026): hết tim thì chưa mở được lượt câu hỏi mới; lượt đang làm dở vẫn làm tiếp được */
+  private async assertHearts(q: Q, user: UserRow): Promise<void> {
+    const h = await this.game.heartsInfo(q, user, await this.game.fresh(q, user));
+    if (h.enabled && h.current <= 0) throw new ConflictException('Em hết tim rồi. Học lại thẻ kiến thức: mỗi thẻ đúng được 1 tim. Hoặc mua "Hồi đầy tim" ở Cửa hàng.');
   }
 
   private async owned(q: Q, user: UserRow, sessionId: number, lock: boolean): Promise<SessionRow> {
@@ -1229,7 +1240,9 @@ export class SagaService {
   private async recordAnswer(q: Q, user: UserRow, item: ItemRow & { stage_id: number }, sessionId: number, mode: 'practice' | 'duel', correct: boolean): Promise<void> {
     // câu tự sinh từ thẻ kiến thức (mã âm) không có dòng trong hk_saga_items nên không ghi bảng trả lời, chỉ tính nhiệm vụ câu đúng
     if (item.id > 0) await q('INSERT INTO hk_saga_answers (user_id, item_id, stage_id, session_id, mode, correct) VALUES ($1, $2, $3, $4, $5, $6)', [user.id, item.id, item.stage_id, sessionId, mode, correct]);
+    await this.game.markStudy(q, user);
     if (correct) await this.game.onCorrectAnswer(q, user);
+    else if (mode === 'practice') await this.game.loseHeart(q, user); // bước 3: sai một câu mất một tim; Thách đấu không mất tim
   }
 
   /** Giải thích và nguồn của một câu, chỉ gửi sau khi học sinh đã trả lời */
@@ -1330,10 +1343,10 @@ export class SagaService {
     const index = st.slots.findIndex((s) => !s.done);
     const right = st.slots.filter((s) => s.done && s.score >= 1).length;
     const answered = st.slots.filter((s) => s.done).length;
-    const [bag, ...items] = await Promise.all([this.bagOf(q, user.id, stage.id), ...st.slots.map(async (slot) => this.timedView(await this.slotItem(q, stage.id, slot), slot))]);
+    const [bag, hearts, ...items] = await Promise.all([this.bagOf(q, user.id, stage.id), this.game.peek(q, user).then((p) => this.game.heartsInfo(q, user, p)), ...st.slots.map(async (slot) => this.timedView(await this.slotItem(q, stage.id, slot), slot))]);
     return {
       ...head, mode: 'council', pass_percent: null, target: st.target, right, answered, wrong: answered - right, points: st.slots.reduce((n, s) => n + (s.points ?? 0), 0),
-      index: index < 0 ? st.slots.length : index, total: st.slots.length, items, timer: this.councilTimer(st.slots[index]), bag,
+      index: index < 0 ? st.slots.length : index, total: st.slots.length, items, timer: this.councilTimer(st.slots[index]), bag, hearts,
     };
   }
 
@@ -1667,12 +1680,14 @@ export class SagaService {
   }
 
   // ------------------------------------------------------------------ bộ sưu tập
+  /** Thẻ của các chặng đang công bố; thẻ của chặng đã gỡ (Ngô Quyền – Bạch Đằng 938) chỉ còn thấy ở học sinh đã nhận trước đó */
   async cards(user: UserRow) {
     const rows = await this.db.query<Record<string, any>>(
       `SELECT c.code, c.name, c.title, c.rarity, c.years, c.intro, c.role_text, c.quote, c.quote_source, c.source, c.source_url, c.portrait, uc.unlocked_at, (uc.user_id IS NOT NULL) AS owned,
               s.id AS stage_id, s.title AS stage_title, s.campaign_no
        FROM hk_saga_cards c LEFT JOIN hk_saga_user_cards uc ON uc.card_code = c.code AND uc.user_id = $1
-       LEFT JOIN hk_saga_stages s ON s.card_code = c.code AND s.status = 'published' ORDER BY c.sort_order, c.code`, [user.id]);
+       LEFT JOIN hk_saga_stages s ON s.card_code = c.code AND s.status = 'published'
+       WHERE s.id IS NOT NULL OR uc.user_id IS NOT NULL ORDER BY c.sort_order, c.code`, [user.id]);
     // thẻ chưa mở chỉ lộ tên, danh hiệu và điều kiện mở; phần giới thiệu mở cùng thẻ
     const cards = rows.map((r) => (r.owned ? r : { code: r.code, name: r.name, title: r.title, rarity: r.rarity, portrait: r.portrait, owned: false, stage_id: r.stage_id, stage_title: r.stage_title, campaign_no: r.campaign_no }));
     const latest = rows.filter((r) => r.owned).sort((a, b) => new Date(b.unlocked_at).getTime() - new Date(a.unlocked_at).getTime())[0] ?? null;
@@ -1752,6 +1767,7 @@ export class SagaService {
     const score = Math.max(0, Math.min(100000, Math.trunc(body.score)));
     return this.db.tx(async (q) => {
       await this.game.fresh(q, user);
+      await this.game.markStudy(q, user);
       const row = (await q<{ appearance: Record<string, any> }>('SELECT appearance FROM hk_players WHERE user_id = $1 FOR UPDATE', [user.id]))[0];
       const appearance = isObj(row?.appearance) ? row.appearance : {};
       const prev = this.normalizeTopDown(appearance.saga_topdown);

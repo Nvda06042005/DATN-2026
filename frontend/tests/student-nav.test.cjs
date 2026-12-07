@@ -42,9 +42,10 @@ test('trang học sinh: khung game riêng giữ các mục học tập, điều 
   // ba kiểu điều hướng: thêm bước lịch sử, thay bước hiện tại (bước chơi vừa xong), đổi ngay trên màn (mở / đóng bảng chặng)
   assert.match(app, /if \(mode === 'params'\) \{ router\.setParams\(/);
   assert.match(app, /router\.replace\(\{ pathname, params:/);
-  // màn "Lên cấp" không chen ngang bước đang chơi và không chồng lên màn nhận thưởng
+  // tin lên cấp, huy hiệu, nhiệm vụ không chen ngang bước đang chơi; 07/12/2026: lưu vào chuông, không còn hộp "Lên cấp" giữa màn hình
   assert.match(app, /const midStep = route\.v !== null && route\.v !== 'tong-ket';/);
-  assert.match(app, /\{levelUp && !reward \? \(/);
+  assert.match(app, /lines\.forEach\(\(t\) => addNote\(userId, t, 'achievement'\)\);/);
+  assert.doesNotMatch(app, /levelUp|level-up/);
   assert.match(app, /platform\.prefs\(session\.token\)/);
   const shell = read('components', 'portal', 'StudentWorkspace.tsx');
   for (const text of ['Hồ sơ cá nhân', 'Đổi mật khẩu', 'Đăng xuất', 'session.changePassword()', 'session.logout()', 'Không gian học sinh', '<BrandLogo ', 'testID="student-tabs"', 'accessibilityRole="tablist"', 'accessibilityRole="tab"']) assert.ok(shell.includes(text), text);
@@ -330,9 +331,10 @@ test('23/11/2026 "Sắc Việt": trang học sinh kiểu trò chơi học tập 
   assert.match(home, /testID=\{`path-chest-\$\{box\.key\}`\}/);
   assert.match(home, /onPick=\{\(st\) => setSheet\(\{ id: st\.id, no: i \+ 1 \}\)\}/);
   assert.doesNotMatch(home, /Xem bản đồ|const toMap =|Bản đồ gốc/);
-  // Chiến dịch (trong lớp): lộ trình + cột phải → dòng bản quyền Đông A (không lặp lại thang danh hiệu vốn đã nằm ở Trang chủ / Bảng điều khiển)
-  const order = ['{units}{rail}', '© 2026 · Bản quyền thuộc quản lý Đông A'].map((t) => home.indexOf(t));
-  assert.ok(order.every((at, k) => at > 0 && (k === 0 || at > order[k - 1])), String(order));
+  // Chiến dịch (trong lớp): lộ trình + cột phải (không lặp lại thang danh hiệu vốn đã nằm ở Bảng điều khiển); dòng bản quyền nằm một lần ở chân trang chung (07/12/2026)
+  assert.ok(home.includes('{units}{rail}'));
+  assert.doesNotMatch(home, /© 2026/);
+  assert.ok(shell.includes('© 2026 · Bản quyền thuộc quản lý Đông A'));
   assert.doesNotMatch(home, /<RankLadder /);
   // 30/11/2026: sân khấu Bảng vàng của sảnh học sinh đã xóa cùng sảnh; Bảng vàng sân khấu nằm ở trang chủ website (home-hall.test.cjs)
   assert.doesNotMatch(hall, /<StageBackdrop |<Chibi /);
@@ -466,7 +468,7 @@ test('05/12/2026: Thách đấu có ô "Thi cùng lớp" – nhập mã PIN th�
   assert.doesNotMatch(live, /awardXp|addGold/);
 });
 
-test('Bộ 154 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ bộ 120 ảnh & 8 vũ khí) + Trang phục khoác trực tiếp lên nhân vật + Chọn vũ khí Xuất trận', () => {
+test('Bộ 171 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ bộ 120 ảnh & 8 vũ khí, +17 ảnh ngày 07/12/2026) + Trang phục khoác trực tiếp lên nhân vật + Chọn vũ khí Xuất trận', () => {
   const media = read('components', 'portal', 'StudentPackMedia.ts');
   const look = read('components', 'portal', 'SagaLook.tsx');
   const profile = read('components', 'portal', 'StudentProfile.tsx');
@@ -483,7 +485,7 @@ test('Bộ 154 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   const tdCanvas = read('components', 'portal', 'TopDownCanvas.web.tsx');
 
   const requires = [...media.matchAll(/require\('@\/assets\/(student-pack\/[^']+)'\)/g)].map((m) => m[1]);
-  assert.equal(requires.length, 154, `Cần đủ 154 tài nguyên hình ảnh, hiện có ${requires.length}`);
+  assert.equal(requires.length, 171, `Cần đủ 171 tài nguyên hình ảnh, hiện có ${requires.length}`);
   for (const rel of requires) {
     assert.ok(exists('assets', ...rel.split('/')), `Thiếu tệp ảnh: ${rel}`);
   }
@@ -531,12 +533,12 @@ test('Bộ 154 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   assert.ok(!exists('components', 'portal', 'ClassCoopShow.tsx'), 'Đã xóa hoàn toàn ClassCoopShow.tsx');
   assert.match(rail, /QUEST_3D_ICON\[q\.metric\]/);
   assert.match(rail, /AVATAR_ART\['rong-con-vua'\]/);
-  // 06/12/2026: nền gỗ đổi thành nền trời theo gam cảnh Hoàng thành (trang chủ và trang học sinh cùng một bảng màu)
-  assert.doesNotMatch(ws, /WORKSPACE_BG/);
+  // 06/12/2026: gam cảnh Hoàng thành (trang chủ và trang học sinh cùng một bảng màu); 07/12/2026: nền là tranh sân đình người dùng gửi, có lớp phủ sáng để chữ dễ đọc
+  assert.match(ws, /source=\{WORKSPACE_BG\.sanDinh\}/);
   assert.match(ws, /SKY_COURT as K/);
   assert.match(ws, /NAV_3D_ICON\[id\]/);
   assert.match(ws, /PRIMARY_3D_ICON\[id\]/);
-  assert.match(ws, /testID="student-sky-bg"/);
+  assert.match(ws, /testID="student-page-bg"/);
   assert.doesNotMatch(classes, /WORKSPACE_BG/);
   // 07/12/2026: máy tính hẹp hơn 1440 px (laptop 1366) dùng mục gọn hơn để thanh đầu vẫn một hàng; hẹp nữa thì hàng mục riêng, chia đều
   assert.match(ws, /const tight = !phone && width < 1440;/);
@@ -558,7 +560,6 @@ test('Bộ 154 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   assert.match(shop, /SHOP_ITEM_ART\[item\.code\]/);
   assert.match(shop, /SHOP_ITEM_ART\[confirm\.code\]/);
   assert.match(shop, /<AvatarEquipmentStage/);
-  assert.match(shop, /testID="shop-inventory-section"/);
   assert.match(shop, /testID="shop-all-titles"/);
   assert.match(shop, /saga\.buyCosmetic\(/);
   assert.match(shop, /saga\.buyBooster\(/);
@@ -661,7 +662,7 @@ test('04/12/2026: khắc lại thẻ đã có ấn là trò "Bắt lỗi Rồng 
   assert.match(seal, /setSlips\(list\.filter\(\(x\) => x\.slip && marks\[x\.id\]\)\.map\(\(x\) => x\.id\)\);/);
   // trình duyệt chỉ có ba câu kể; chỗ sai và chữ đúng do máy chủ gửi về sau khi em chỉ đúng
   assert.match(read('types', 'saga.ts'), /slip\?: \{ lines: string\[\] \} \| null \}/);
-  assert.match(read('types', 'saga.ts'), /fix\?: \{ said: string; right: string \} \}/);
+  assert.match(read('types', 'saga.ts'), /fix\?: \{ said: string; right: string \};/);
   assert.match(seal, /setFix\(res\.fix \?\? null\);/);
   // kết quả từng câu luôn có chữ, không chỉ đổi màu; nút đủ lớn để chạm
   assert.match(seal, /\{fixed \? 'Đã sửa' : 'Câu này đúng'\}/);
@@ -730,4 +731,85 @@ test('01/12/2026: bước Quân lệnh mở bằng video "Rồng Con kể chuy�
     assert.ok(c.ms > 1000 && c.at.length === c.end.length && c.at.length >= 1, name);
     for (let i = 1; i < c.at.length; i += 1) assert.ok(c.at[i] > c.at[i - 1] && c.at[i] < c.ms && c.end[i] > c.end[i - 1], `${name} câu ${i}`);
   }
+});
+
+test('07/12/2026: Cửa hàng có ảnh nhân vật mới cả người; Kho đồ nằm ở Hồ sơ; món em đang có đều đổi được trong hộp ảnh đại diện', () => {
+  const media = read('components', 'portal', 'StudentPackMedia.ts');
+  const shop = read('components', 'portal', 'StudentQuestsShop.tsx');
+  const look = read('components', 'portal', 'SagaLook.tsx');
+  const profile = read('components', 'portal', 'StudentProfile.tsx');
+  const full = [...media.slice(media.indexOf('export const AVATAR_FULL_ART')).matchAll(/'([a-z-]+)': require\('@\/assets\/student-pack\/avatars\/toan-than\/([a-z-]+)\.png'\)/g)];
+  assert.equal(full.length, 15);
+  for (const [, code, file] of full) { assert.equal(code, file); assert.ok(exists('assets', 'student-pack', 'avatars', `${code}.png`), code); }
+  assert.match(shop, /<CharacterFigure code=\{slot\.code\} height=\{108\} \/>/);
+  assert.match(shop, /<CharacterFigure code=\{confirmCosmetic\.slot\.code\} height=\{170\} \/>/);
+  // Kho đồ: Cửa hàng không còn mục này, Hồ sơ có; nút "Xem Kho đồ" đưa em tới đúng chỗ
+  assert.match(profile, /<InventoryPanel session=\{session\} nav=\{nav\} \/>/);
+  assert.doesNotMatch(shop, /value: 'inventory'|thế giới khối/);
+  for (const id of ['profile-inventory', 'shop-open-inventory', 'inv-open-shop', 'inv-support']) assert.ok(shop.includes(`testID="${id}"`), id);
+  assert.match(shop, /const openBag = \(nav: SagaNav\): void => \{ jump\.to = 'bag'; nav\.go\('ho-so'\); \};/);
+  for (const id of ['look-outfits', 'look-weapons', 'look-banners', 'look-frames', 'look-flags', 'look-titles', 'look-support']) assert.ok(look.includes(`'${id}'`), id);
+  assert.match(read('components', 'home.tsx'), /VÀO HỌC/);
+});
+
+test('07/12/2026: tim nối với "Hồi đầy tim"; hai chuỗi ngày và "Phục hồi chuỗi"; để trang mở qua đêm vẫn được tính ngày', () => {
+  const app = read('components', 'portal', 'StudentApp.tsx');
+  const design = read('components', 'portal', 'StudentDesign.tsx');
+  const ws = read('components', 'portal', 'StudentWorkspace.tsx');
+  const shop = read('components', 'portal', 'StudentQuestsShop.tsx');
+  const learn = read('components', 'portal', 'SagaLearn.tsx');
+  const rail = read('components', 'portal', 'SagaRail.tsx');
+  const dash = read('components', 'portal', 'StudentDashboard.tsx');
+  // thanh đầu có tim, bấm vào mở đúng mục Hỗ trợ; Cửa hàng hiện số tim; hết tim ở bước 3 thì nói rõ cách lấy lại
+  assert.match(design, /h\?\.enabled \? \[\{ icon: Heart, value: `\$\{h\.current\}\/\$\{h\.max\}`/);
+  assert.match(ws, /onHearts=\{\(\) => openSupport\(\{ go: onPrimary \}\)\}/);
+  assert.ok(shop.includes('testID="shop-hearts"'));
+  assert.match(learn, /<NoHearts hearts=\{hearts\} onLearn=\{toLesson\} onShop=\{\(\) => openSupport\(nav\)\} \/>/);
+  // hai chuỗi ngày ở Nhiệm vụ, Hồ sơ, Bảng điều khiển; chuỗi vừa đứt thì có lối Phục hồi
+  assert.match(rail, /login: \{ title: 'Chuỗi đăng nhập'/);
+  assert.match(rail, /study: \{ title: 'Chuỗi ngày học'/);
+  for (const src of [shop, read('components', 'portal', 'StudentProfile.tsx')]) assert.match(src, /<StreakPair hud=\{(?:home\.)?hud\} days=\{\w+\.data\?\.days\} onRepair=\{\(\) => openSupport\(nav\)\} \/>/);
+  assert.match(dash, /label: 'Chuỗi ngày học', value: `\$\{study\.current\} ngày`/);
+  assert.match(dash, />Chuỗi đăng nhập<\/Txt>/);
+  assert.ok(dash.includes('testID="dashboard-streak-repair"'));
+  assert.match(shop, /streak_repair: 'Phục hồi chuỗi'/);
+  // để trang mở qua đêm: sang ngày mới thì tải lại trang đầu để được điểm danh, cách nhau ít nhất 5 phút
+  assert.match(app, /if \(vnDay\(\) !== day && Date\.now\(\) - asked\.current > 5 \* 60_000\) setTick/);
+  assert.match(app, /addEventListener\('visibilitychange', check\)/);
+  // website lên trước máy chủ vài phút vẫn mở được
+  assert.match(app, /saga\.home\(session\.token\)\.then\(withNew\)/);
+});
+
+test('07/12/2026: thông báo ngắn của học sinh lưu vào chuông; mọi trang cuộn có chân trang, màn trận đánh thì không; giáo viên và quản trị giữ thông báo cũ', () => {
+  const app = read('components', 'portal', 'StudentApp.tsx');
+  const ui = read('components', 'ui.tsx');
+  const kit = read('components', 'portal', 'SagaKit.tsx');
+  const ws = read('components', 'portal', 'StudentWorkspace.tsx');
+  const classes = read('components', 'portal', 'StudentClasses.tsx');
+  assert.match(app, /useToastSink\(useCallback\(\(msg: string\) => addNote\(userId, msg\), \[userId\]\), focused\);/);
+  assert.match(app, /<NoticeBell session=\{session\} notesOf=\{userId\}/);
+  assert.ok(ui.includes('testID="bell-toast"'));
+  for (const f of ['TeacherApp.tsx']) assert.doesNotMatch(read('components', 'portal', f), /useToastSink|notesOf/, f);
+  for (const f of ['AdminApp.tsx', 'SchoolAdmin.tsx', 'AdminWorkspace.tsx']) if (exists('components', 'admin', f)) assert.doesNotMatch(read('components', 'admin', f), /useToastSink|notesOf/, f);
+  assert.match(app, /<PageFooterContext\.Provider value=\{inBattle \? null : footer\}>/);
+  assert.match(kit, /\{footer\?\.\(\(\) => scroll\.current\?\.scrollTo\(\{ y: 0, animated: true \}\)\)\}/);
+  for (const id of ['testID="student-footer"', "'student-footer-sections'", "'student-footer-info'", 'testID="student-footer-top"']) assert.ok(ws.includes(id), id);
+  // trang Lớp học có khung cuộn riêng nên tự vẽ chân trang; Trợ giúp, nhập mã lớp, Tin nhắn dùng SagaPage
+  assert.match(classes, /PageFooterContext/);
+  for (const id of ['saga-enrol', 'saga-inbox']) assert.ok(classes.includes(`testID="${id}"`), id);
+  assert.ok(app.includes('testID="saga-help"'));
+});
+
+test('Tranh sân đình làm nền cả trang học sinh; chữ nằm ngoài thẻ trắng luôn có tấm nền trắng phía sau', () => {
+  const kit = read('components', 'portal', 'SagaKit.tsx');
+  const ws = read('components', 'portal', 'StudentWorkspace.tsx');
+  assert.match(ws, /<Image source=\{WORKSPACE_BG\.sanDinh\}/);
+  assert.match(read('components', 'portal', 'StudentPackMedia.ts'), /sanDinh: require\('@\/assets\/student-pack\/bg\/san-dinh-dong-a\.jpg'\)/);
+  // tiêu đề trang, dòng đang tải, tiêu đề Cửa hàng / Lộ trình / Góc thành tích, lời chào trang lớp
+  assert.match(kit, /export const PLATE: ViewStyle = \{ backgroundColor: 'rgba\(255, 255, 255, 0\.9\)'/);
+  assert.match(kit, /<View style=\{\[PLATE, \{ gap: 2, maxWidth: '100%' \}\]\}>\s*<Txt f="heavy" size=\{26\} color=\{K\.ink\} accessibilityRole="header">\{title\}/);
+  assert.match(kit, /if \(loading\) return <View style=\{\[PLATE,/);
+  for (const f of ['StudentHall.tsx', 'SagaRail.tsx', 'SagaExtras.tsx', 'SagaOrder.tsx', 'StudentClasses.tsx']) assert.match(read('components', 'portal', f), /\bPLATE\b[\s\S]*\bPLATE\b/, f);
+  // màn có nhiều dòng chữ rời nằm trên một bảng trắng
+  for (const f of ['SagaLearn.tsx', 'SagaExtras.tsx', 'SagaLive.tsx', 'StudentApp.tsx']) assert.match(read('components', 'portal', f), /<Board>/, f);
 });

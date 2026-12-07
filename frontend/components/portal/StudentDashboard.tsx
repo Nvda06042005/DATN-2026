@@ -1,5 +1,5 @@
 /**
- * Màn "Bảng điều khiển" của học sinh: lời chào, chuỗi ngày – vàng – điểm – số chặng, tiến độ ba cuộc kháng chiến, cấp độ, giải đấu tuần và nhiệm vụ hằng ngày (SagaRail).
+ * Màn "Bảng điều khiển" của học sinh: lời chào, hai chuỗi ngày (đăng nhập, học – 07/12/2026), vàng – điểm – số chặng, tiến độ ba cuộc kháng chiến, cấp độ, giải đấu tuần và nhiệm vụ hằng ngày (SagaRail).
  * 04/12/2026: bỏ khối "Lối tắt học tập nhanh" theo yêu cầu người dùng (các mục đã có ở thanh đầu trang và menu trái).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -12,10 +12,11 @@ import { EquippedGearRow, FramedAvatar, TitleBadge } from '@/components/portal/S
 import { ChestArt, SagaRail } from '@/components/portal/SagaRail';
 import { BlockCard, GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { RANKS, scholarRank } from '@/components/portal/StudentHall';
-import { AVATAR_ART, STAT_3D_ICON } from '@/components/portal/StudentPackMedia';
+import { AVATAR_ART, PRIMARY_3D_ICON, STAT_3D_ICON } from '@/components/portal/StudentPackMedia';
+import { openSupport } from '@/components/portal/StudentQuestsShop';
 import { Txt, useToast } from '@/components/ui';
 import * as saga from '@/lib/saga-api';
-import type { StreakChestInfo } from '@/types/saga';
+import type { SagaHome, StreakChestInfo } from '@/types/saga';
 
 export interface StudentDashboardProps {
   session: Session;
@@ -25,14 +26,16 @@ export interface StudentDashboardProps {
   onOpenCourses: () => void;
 }
 
-/** Thẻ Chuỗi ngày học có Rồng Sử Nhi chạy thanh năng lượng 0/7 → 7/7 ngày và tự động mở rương báu khi đủ 7 ngày */
+/** Thẻ Chuỗi đăng nhập có Rồng Sử Nhi chạy thanh năng lượng 0/7 → 7/7 ngày và tự động mở rương báu khi đủ 7 ngày; chuỗi vừa đứt mà còn nối được thì có lối Phục hồi */
 const DragonStreakCard: React.FC<{
   current: number;
   longest: number;
   chest: StreakChestInfo;
-  compact: boolean;
+  oneRow: boolean;
+  repair: SagaHome['hud']['streak']['repair'];
+  onRepair: () => void;
   onOpenChest: () => void;
-}> = ({ current, longest, chest, compact, onOpenChest }) => {
+}> = ({ current, longest, chest, oneRow, repair, onRepair, onOpenChest }) => {
   const toast = useToast();
   const [motion, setMotion] = useState(true);
   const charge = useRef(new Animated.Value(0)).current;
@@ -89,10 +92,10 @@ const DragonStreakCard: React.FC<{
       return;
     }
     if (chest.opened) {
-      toast(`Em đã mở Rương Rồng Sử Nhi chu kỳ ${chest.cycle} rồi! Học tiếp ngày mai để nạp chu kỳ mới nhé.`);
+      toast('Em đã mở rương này rồi. Ngày mai em vào tiếp để nạp lượt mới nhé.');
       return;
     }
-    toast(`Rồng Sử Nhi đã nạp ${chest.days}/7 năng lượng. Còn ${leftDays} ngày học liên tiếp nữa rương sẽ tự động mở!`);
+    toast(`Rồng Con đã nạp ${chest.days}/7. Em đăng nhập ${leftDays} ngày liên tiếp nữa là rương tự mở!`);
   };
 
   return (
@@ -101,7 +104,7 @@ const DragonStreakCard: React.FC<{
       pad={14}
       bg="#ffffff"
       color={chest.ready ? '#e6a825' : '#cfe5ef'}
-      style={{ flexGrow: 1.25, flexShrink: 1, flexBasis: compact ? 220 : 275, gap: 9, justifyContent: 'space-between' }}>
+      style={{ flexGrow: 1.25, flexShrink: 1, flexBasis: oneRow ? 275 : '100%', gap: 9, justifyContent: 'space-between' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <Animated.View
           style={{
@@ -118,7 +121,7 @@ const DragonStreakCard: React.FC<{
         </Animated.View>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-            <Txt f="bold" size={13.5} color="#1f3328" numberOfLines={1}>Chuỗi ngày học</Txt>
+            <Txt f="bold" size={13.5} color="#1f3328" numberOfLines={1}>Chuỗi đăng nhập</Txt>
             <View style={{ backgroundColor: '#fff4d3', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1.5, borderWidth: 1, borderColor: '#f5c26b' }}>
               <Txt f="heavy" size={10.5} color="#6b4a07">Kỷ lục {longest}</Txt>
             </View>
@@ -202,6 +205,12 @@ const DragonStreakCard: React.FC<{
           <ChestArt size={38} state={chestState} />
         </Pressable>
       </View>
+      {repair ? (
+        <Pressable onPress={onRepair} accessibilityRole="button" accessibilityLabel={`Em quên ${repair.gap} ngày, mở Cửa hàng để phục hồi chuỗi ${repair.lost} ngày`} testID="dashboard-streak-repair"
+          style={({ pressed }) => ({ minHeight: 44, borderRadius: 12, paddingHorizontal: 10, justifyContent: 'center', backgroundColor: '#fff4d3', opacity: pressed ? 0.8 : 1 })}>
+          <Txt f="bold" size={13} color={S.goldInk} center>Em quên {repair.gap} ngày · Phục hồi chuỗi {repair.lost} ngày</Txt>
+        </Pressable>
+      ) : null}
     </BlockCard>
   );
 };
@@ -212,6 +221,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   const { width } = useWindowDimensions();
   const wide = width >= 980;
   const compact = width < 640;
+  const oneRow = width >= 1200; // đủ chỗ cho cả 5 thẻ chỉ số trên một hàng
   const home = nav.home;
   const rank = useMemo(() => scholarRank(home?.campaigns), [home]);
   const currentRank = RANKS[rank.level] ?? RANKS[0];
@@ -255,8 +265,10 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   const totalStars = home.campaigns.reduce((n, c) => n + c.stars, 0);
   const maxStars = home.campaigns.reduce((n, c) => n + c.max_stars, 0);
 
+  const { study } = home.hud;
   const metrics: ReadonlyArray<{ label: string; value: string; sub: string; icon3d: ImageSourcePropType; bg: string }> = [
-    { label: 'Vàng tích lũy', value: num(home.hud.gold), sub: 'Nhận khi hoàn thành chặng', icon3d: STAT_3D_ICON.gold, bg: S.goldSoft },
+    { label: 'Chuỗi ngày học', value: `${study.current} ngày`, sub: study.today ? 'Hôm nay em đã học' : 'Hôm nay em chưa học', icon3d: PRIMARY_3D_ICON['khoa-hoc'], bg: S.greenSoft },
+    { label: 'Vàng tích lũy', value: num(home.hud.gold), sub: 'Nhận khi xong chặng', icon3d: STAT_3D_ICON.gold, bg: S.goldSoft },
     { label: 'Điểm kinh nghiệm', value: `${num(home.hud.xp)} XP`, sub: `Cấp ${home.hud.level.level} · ${home.hud.level.title}`, icon3d: STAT_3D_ICON.xp, bg: S.mint },
     { label: 'Tiến độ hành trình', value: `${home.totals.done}/${home.totals.stages} chặng`, sub: `${totalStars}/${maxStars} sao đạt được`, icon3d: STAT_3D_ICON.flag, bg: S.greenSoft },
   ];
@@ -288,17 +300,19 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
         </View>
       </BlockCard>
 
-      {/* 4 thẻ chỉ số nổi bật: Thẻ 1 là Rồng Sử Nhi nạp năng lượng 7 ngày tự mở rương */}
+      {/* 5 thẻ chỉ số: thẻ 1 là chuỗi đăng nhập (Rồng Sử Nhi nạp năng lượng 7 ngày tự mở rương), thẻ 2 là chuỗi ngày học */}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }} testID="dashboard-metrics">
         <DragonStreakCard
           current={home.hud.streak.current}
           longest={home.hud.streak.longest}
           chest={streakChest}
-          compact={compact}
+          oneRow={oneRow}
+          repair={home.hud.streak.repair}
+          onRepair={() => openSupport(nav)}
           onOpenChest={() => setStreakChestModal(streakChest)}
         />
         {metrics.map(({ label, value, sub, icon3d, bg }) => (
-          <BlockCard key={label} pad={16} bg="#ffffff" style={{ flexGrow: 1, flexShrink: 1, flexBasis: compact ? 150 : 210, gap: 8, justifyContent: 'center' }}>
+          <BlockCard key={label} pad={16} bg="#ffffff" style={{ flexGrow: 1, flexShrink: 1, flexBasis: width >= 920 ? 200 : '44%', gap: 8, justifyContent: 'center' }} testID={label === 'Chuỗi ngày học' ? 'dashboard-study-streak' : undefined}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
                 <Image

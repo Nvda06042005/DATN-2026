@@ -6,7 +6,7 @@
 import { call, hasPostgres, Started, startApp } from './harness';
 import { bootstrap, Fixture, flattenSeedJourneys, publish } from './fixture';
 import type { DatabaseService } from '../src/database/database.service';
-import { GameClock, nextDailyResetAt, nextWeeklyResetAt, questWeekKey } from '../src/game/clock';
+import { dayKey, GameClock, isoWeekday, nextDailyResetAt, nextWeeklyResetAt, questWeekKey } from '../src/game/clock';
 import type { GameService } from '../src/game/game.service';
 import type { GameJob } from '../src/game/game.job';
 
@@ -661,5 +661,100 @@ const userRow = async (id: number) => (await db.query<any>('SELECT * FROM app_us
     }
     const quests = (await api('GET', '/api/game/quests', undefined, f.S3.token)).body;
     expect(new Set(quests.daily.map((x: any) => x.title)).size).toBe(quests.daily.length); // không giao trùng nhiệm vụ
+  });
+
+  // ------------------------------------------------------------------ 07/12/2026: hai chuỗi ngày và vật phẩm Phục hồi chuỗi
+  test('Phục hồi chuỗi: thêm lại ngày quên và nối chuỗi cũ với chuỗi đang có; mỗi tuần 2 lần; không nối liền được thì không cho mua, không trừ vàng', async () => {
+    const t = f.S3.token;
+    const visit = async (days = 0) => { clock.advance(days * DAY); return (await api('POST', '/api/game/check-in', undefined, t)).body.streak; };
+    const shop = async () => (await api('GET', '/api/game/shop', undefined, t)).body;
+    const item = (await shop()).items.find((i: any) => i.code === 'phuc-hoi-chuoi');
+    expect(item).toMatchObject({ kind: 'streak_repair', name: 'Phục hồi chuỗi', price: 120 });
+    const buy = () => api('POST', `/api/game/shop/${item.id}/buy`, undefined, t);
+    const nextMonday = () => clock.advance((8 - isoWeekday(dayKey(clock.now()))) * DAY);
+    const uses = async () => (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM hk_streak_repairs WHERE user_id = $1', [f.S3.id]))[0].n;
+    nextMonday();
+    await db.query('UPDATE hk_players SET freezes = 0, streak_current = 0, streak_last_day = NULL, streak_lost = 0, streak_lost_day = NULL, gold = 0 WHERE user_id = $1', [f.S3.id]);
+
+    // thứ Hai vào học, quên thứ Ba, thứ Tư vào lại: chuỗi về 1 và có một ngày để nối
+    expect(await visit()).toBe(1);
+    expect((await shop()).repair).toEqual({ lost: 0, gap: 0, left: 2, max: 2, reason: 'Chuỗi của em chưa bị đứt' });
+    expect((await buy()).body.detail).toBe('Chuỗi của em chưa bị đứt');
+    expect(await visit(2)).toBe(1);
+    expect((await me(t)).streak).toMatchObject({ current: 1, repair: { lost: 1, gap: 1, left: 2 } });
+    // chưa đủ vàng: không ghi lượt dùng
+    const gold0 = (await me(t)).gold;
+    await db.query('UPDATE hk_players SET gold = 119 WHERE user_id = $1', [f.S3.id]);
+    expect((await buy()).body.detail).toMatch(/Chưa đủ vàng: cần 120/);
+    expect(await uses()).toBe(0);
+    await db.query('UPDATE hk_players SET gold = $2::int + 2000 WHERE user_id = $1', [f.S3.id, gold0]);
+    const gold = gold0 + 2000;
+    expect((await buy()).body).toEqual({ item: 'Phục hồi chuỗi', gold: gold - 120, note: 'Chuỗi ngày đăng nhập của em là 3 ngày.' });
+    expect(await me(t)).toMatchObject({ gold: gold - 120, streak: { current: 3, repair: null } });
+    const calendar = (await api('GET', '/api/game/streak', undefined, t)).body;
+    expect(calendar.days.slice(-3)).toMatchObject([{ counted: true, studied: false }, { xp: 0, counted: true, studied: false }, { today: true, counted: true, studied: false }]);
+    expect((await buy()).status).toBe(409);
+
+    // quên thứ Năm; thứ Sáu mua trước khi có điểm vào học cũng nối được
+    clock.advance(2 * DAY);
+    expect((await me(t)).streak).toMatchObject({ current: 0, repair: { lost: 3, gap: 1, left: 1 } });
+    expect((await buy()).body.note).toBe('Chuỗi ngày đăng nhập của em là 4 ngày.');
+    expect(await visit()).toBe(5);
+
+    // quên thứ Bảy: tuần này đã dùng đủ 2 lần; sang thứ Hai có lại 2 lần
+    expect(await visit(2)).toBe(1);
+    expect((await shop()).repair).toEqual({ lost: 5, gap: 1, left: 0, max: 2, reason: 'Tuần này em đã dùng đủ 2 lần' });
+    expect((await me(t)).streak.repair).toBeNull();
+    const before = (await me(t)).gold;
+    expect(await buy()).toMatchObject({ status: 409, body: { detail: 'Tuần này em đã dùng đủ 2 lần' } });
+    expect([(await me(t)).gold, await uses()]).toEqual([before, 2]);
+    expect(await visit(1)).toBe(2);
+    expect((await buy()).body.note).toBe('Chuỗi ngày đăng nhập của em là 8 ngày.');
+
+    // quên hai ngày cần hai lần; tuần này chỉ còn một lần thì chưa cho mua
+    expect(await visit(3)).toBe(1);
+    expect(await buy()).toMatchObject({ status: 409, body: { detail: 'Cần 2 lần mà tuần này em còn 1 lần' } });
+    for (const n of [2, 3, 4, 5]) expect(await visit(1)).toBe(n);
+    expect((await me(t)).streak.repair).toEqual({ lost: 8, gap: 2, left: 2 });
+    expect((await buy()).body.note).toBe('Đã thêm lại 1 ngày. Dùng thêm 1 lần nữa là chuỗi nối liền.');
+    expect((await me(t)).streak).toMatchObject({ current: 5, repair: { lost: 9, gap: 1, left: 1 } });
+    expect((await buy()).body.note).toBe('Chuỗi ngày đăng nhập của em là 15 ngày.');
+    expect((await me(t)).streak).toMatchObject({ current: 15, longest: 15, repair: null });
+
+    // nghỉ ba ngày thì không nối lại được, kể cả khi sang tuần mới
+    expect(await visit(4)).toBe(1);
+    for (const n of [2, 3, 4]) expect(await visit(1)).toBe(n);
+    expect((await shop()).repair).toEqual({ lost: 15, gap: 3, left: 2, max: 2, reason: 'Em nghỉ quá 2 ngày nên chưa nối lại được' });
+    expect((await buy()).status).toBe(409);
+    expect((await me(t)).streak).toMatchObject({ current: 4, longest: 15, repair: null });
+  });
+
+  test('chuỗi ngày học: chỉ tính ngày em học thật, mỗi ngày một lần; ngày chỉ vào trang không tính; nghỉ một ngày thì hiện 0 và chuỗi dài nhất được giữ', async () => {
+    const t = f.S2.token;
+    const study = async () => (await me(t)).study;
+    const visit = () => api('POST', '/api/game/check-in', undefined, t);
+    clock.advance(2 * DAY);
+    await db.query('UPDATE hk_players SET study_streak = 0, study_longest = 0, study_last_day = NULL WHERE user_id = $1', [f.S2.id]);
+    await visit();
+    expect(await study()).toEqual({ current: 0, longest: 0, today: false });
+    expect((await me(t)).streak.current).toBeGreaterThanOrEqual(1);
+    await earn(f.S2.id, 10, 'study-1');
+    expect(await study()).toEqual({ current: 1, longest: 1, today: true });
+    await earn(f.S2.id, 10, 'study-1b');
+    expect(await study()).toEqual({ current: 1, longest: 1, today: true });
+    clock.advance(DAY);
+    expect(await study()).toEqual({ current: 1, longest: 1, today: false }); // hôm nay chưa học: chuỗi vẫn còn
+    await earn(f.S2.id, 10, 'study-2');
+    expect(await study()).toEqual({ current: 2, longest: 2, today: true });
+    // hôm sau chỉ vào trang: được tính ngày đăng nhập, không tính ngày học
+    clock.advance(DAY);
+    await visit();
+    clock.advance(DAY);
+    await visit();
+    expect(await study()).toEqual({ current: 0, longest: 2, today: false });
+    // học mà chưa có điểm nào trong ngày (trả lời sai hết) vẫn là ngày học
+    await tx(async (q) => game.markStudy(q, await userRow(f.S2.id)));
+    expect(await study()).toEqual({ current: 1, longest: 2, today: true });
+    expect((await api('GET', '/api/game/streak', undefined, t)).body.days.slice(-4).map((d: any) => [d.counted, d.studied])).toEqual([[true, true], [true, true], [true, false], [true, true]]);
   });
 });

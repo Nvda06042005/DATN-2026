@@ -5,7 +5,7 @@
  * không phải chân dung lịch sử), huy chương, ảnh bản đồ, thanh tiến độ, dòng nguồn tham khảo, ô phương án trả lời và phím tắt.
  * Chữ dùng Manrope / Newsreader qua `Txt`; mọi nút có vùng chạm ≥ 44pt và nhãn trợ năng.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Image, Linking, Platform, Pressable, ScrollView, View, useWindowDimensions, type ImageSourcePropType, type ScrollViewInstance, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Polygon, Rect } from 'react-native-svg';
 import {
@@ -112,7 +112,7 @@ export function useLoad<T>(session: Session, fetcher: (token: string) => Promise
 
 /** Đang tải / lỗi (có nút thử lại) như các trang quản trị */
 export const LoadState: React.FC<{ loading: boolean; error: string | null; onRetry: () => void }> = ({ loading, error, onRetry }) => {
-  if (loading) return <View style={{ paddingVertical: 32 }}><Spinner /></View>;
+  if (loading) return <View style={[PLATE, { alignSelf: 'center', marginVertical: 22 }]}><Spinner /></View>;
   if (!error) return null;
   return (
     <View style={{ gap: 10 }}>
@@ -123,26 +123,45 @@ export const LoadState: React.FC<{ loading: boolean; error: string | null; onRet
 };
 
 // ---------------------------------------------------------------------- bố cục trang
-/** Một trang trong khung học sinh: cuộn dọc, lề và độ rộng như `Page` của trang quản trị; màn chơi dùng `max` rộng hơn */
-export const SagaPage: React.FC<{ children: React.ReactNode; testID: string; max?: number; scrollRef?: React.Ref<ScrollViewInstance> }> = ({ children, testID, max = 1120, scrollRef }) => {
+/** Tấm nền trắng sau chữ nằm thẳng trên tranh sân đình (07/12/2026): chữ nào không ở trong thẻ trắng thì đặt lên tấm này để luôn dễ đọc */
+export const PLATE: ViewStyle = { backgroundColor: 'rgba(255, 255, 255, 0.9)', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 10 };
+
+/** Bảng trắng cho cả một màn có nhiều dòng chữ rời (trả lời câu hỏi, thách đấu, thi cùng lớp, trợ giúp, trợ lý) */
+export const Board: React.FC<{ children: React.ReactNode; gap?: number; testID?: string }> = ({ children, gap = 18, testID }) => {
   const { width } = useWindowDimensions();
+  const pad = width < 600 ? 12 : 20;
+  return <View testID={testID} style={[PLATE, { gap, borderRadius: 20, paddingHorizontal: pad, paddingVertical: pad }]}>{children}</View>;
+};
+
+/** Chân trang của trang học sinh (07/12/2026: "toàn bộ trang học sinh phải có footer"): StudentApp cấp, mọi trang cuộn vẽ ở cuối; `onTop` cuộn trang đó về đầu */
+export const PageFooterContext = createContext<((onTop: () => void) => React.ReactNode) | null>(null);
+
+/** Một trang trong khung học sinh: cuộn dọc, lề và độ rộng như `Page` của trang quản trị; màn chơi dùng `max` rộng hơn; cuối trang là chân trang */
+export const SagaPage: React.FC<{ children: React.ReactNode; testID: string; max?: number; scrollRef?: React.RefObject<ScrollViewInstance | null> }> = ({ children, testID, max = 1120, scrollRef }) => {
+  const { width } = useWindowDimensions();
+  const own = useRef<ScrollViewInstance | null>(null);
+  const scroll = scrollRef ?? own;
+  const footer = useContext(PageFooterContext);
   return (
   <View style={{ flex: 1 }} testID={testID}>
-    <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ padding: width >= 1080 ? 26 : 16, paddingBottom: 48, gap: 22, maxWidth: max, width: '100%', alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
-      {children}
+    <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+      <View style={{ flexGrow: 1, padding: width >= 1080 ? 26 : 16, paddingBottom: 48, gap: 22, maxWidth: max, width: '100%', alignSelf: 'center' }}>{children}</View>
+      {footer?.(() => scroll.current?.scrollTo({ y: 0, animated: true }))}
     </ScrollView>
   </View>
   );
 };
 
-/** Đầu trang: nút quay về màn cha (dạng đường dẫn nhỏ) rồi tiêu đề hai nửa của trang quản trị */
+/** Đầu trang: nút quay về màn cha, tiêu đề và một dòng giới thiệu trên tấm nền trắng; nút hành động ở bên phải */
 export const SagaHeader: React.FC<{ title: string; subtitle?: string; back?: { label: string; onPress: () => void; hint?: string }; actions?: React.ReactNode }> = ({ title, subtitle, back, actions }) => (
   <View style={{ gap: 8 }}>
-    {back ? <Btn title={back.label} icon={ChevronLeft} tone="ghost" size="sm" onPress={back.onPress} label={back.hint ?? back.label} testID="saga-back" style={{ marginLeft: -10 }} /> : null}
+    {back ? <Btn title={back.label} icon={ChevronLeft} tone="giay" size="sm" onPress={back.onPress} label={back.hint ?? back.label} testID="saga-back" /> : null}
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 13 }}>
-      <View style={{ flex: 1, minWidth: 200, gap: 6 }}>
-        <Txt f="heavy" size={26} color={K.ink} accessibilityRole="header">{title}</Txt>
-        {subtitle ? <Txt f="semibold" size={15.5} color={K.inkSoft} style={{ lineHeight: 24 }}>{subtitle}</Txt> : null}
+      <View style={{ flex: 1, minWidth: 200, alignItems: 'flex-start' }}>
+        <View style={[PLATE, { gap: 2, maxWidth: '100%' }]}>
+          <Txt f="heavy" size={26} color={K.ink} accessibilityRole="header">{title}</Txt>
+          {subtitle ? <Txt f="semibold" size={15.5} color={K.inkSoft} style={{ lineHeight: 24 }}>{subtitle}</Txt> : null}
+        </View>
       </View>
       {actions ? <View style={{ maxWidth: '100%' }}>{actions}</View> : null}
     </View>
@@ -338,6 +357,8 @@ export interface SagaNav {
   /** Dữ liệu trang chủ (cấp độ, vàng, chuỗi ngày, ba cuộc kháng chiến) và hàm tải lại sau khi có thưởng */
   home: SagaHome | null;
   refresh: () => void;
+  /** Sửa ngay vài chỉ số trên thanh đầu (tim vừa mất / vừa hồi) mà không phải tải lại cả trang chủ */
+  patchHud: (hud: Partial<SagaHome['hud']>) => void;
   /** Phần thưởng của chặng vừa hoàn thành, chờ màn tổng kết hiển thị một lần */
   reward: { stageId: number; completion: Completion } | null;
   setReward: (r: { stageId: number; completion: Completion } | null) => void;

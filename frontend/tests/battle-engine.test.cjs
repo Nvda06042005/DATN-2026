@@ -245,5 +245,7 @@ test('Bình Lệ Nguyên: người, voi, ngựa trong tranh diễn đúng lời 
   t = 0;
   while (b.busy() && t < 15) { b.animate(1 / 30); t += 1 / 30; }
   assert.ok(t < 6 && boat.x > 1672 && le.x > 1650, 'thuyền vua chưa lui khỏi tranh');
+  // 07/12/2026: không còn sót thuyền nào trên sông (trước đây thuyền buồm lớn ở góc trên đứng yên)
+  for (const id of ['thuyen-tren', 'thuyen-duoi', 'thuyen-nho', 'thuyen-buom']) assert.ok(who(id).x > 1672, `${id} chưa lui khỏi tranh`);
 });
 

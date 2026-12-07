@@ -13,6 +13,7 @@
  */
 import React from 'react';
 import { View, useWindowDimensions } from 'react-native';
+import { PLATE } from '@/components/portal/SagaKit';
 import { Txt } from '@/components/ui';
 import { RANKS, scholarRank, type RankState } from '@/lib/scholar-rank';
 
@@ -48,7 +49,7 @@ export const HallTitle: React.FC<{ eyebrow: string; ink: string; red: string; su
   const { width } = useWindowDimensions();
   const size = width < 600 ? 24 : 30;
   return (
-    <View style={{ gap: 6, alignItems: center ? 'center' : 'flex-start' }}>
+    <View style={[PLATE, { gap: 4, maxWidth: '100%', alignSelf: center ? 'center' : 'flex-start', alignItems: center ? 'center' : 'flex-start' }]}>
       <Txt f="bold" size={12} color={HALL.red} style={{ letterSpacing: 1.8 }}>{eyebrow}</Txt>
       <Txt f="heavy" size={size} color={HALL.ink} center={center} accessibilityRole="header" style={{ lineHeight: size + 9 }}>
         {ink} <Txt f="serifItalic" size={size + 2} color={HALL.red}>{red}</Txt>

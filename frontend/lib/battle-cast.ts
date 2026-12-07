@@ -177,10 +177,12 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
         { who: 'le-tan', also: true, steps: [{ do: 'shield', sec: 8, from: 'ky-muon' }, { do: 'label', text: 'Lê Tần', sec: 8 }] },
         { who: 'thuyen-tren', also: true, steps: [{ do: 'label', text: 'Thuyền vua', sec: 8 }] },
       ],
-      // Triệt Triệt Đô tới chặn đường lui nhưng không kịp: thuyền vua lui nhanh xuống hạ lưu (về giữ sông Lô), kỵ binh ghìm ngựa ở bờ
+      // Triệt Triệt Đô tới chặn đường lui nhưng không kịp: thuyền vua lui nhanh xuống hạ lưu (về giữ sông Lô), kỵ binh ghìm ngựa ở bờ.
+      // 07/12/2026 (người dùng: "lui thuyền không hết, còn sót 1 cái"): thuyền buồm lớn ở góc trên cũng theo đoàn lui ra khỏi tranh
       'outro-1': [
         { who: 'thuyen-tren', wait: true, steps: [{ do: 'turn', face: 1 }, { do: 'go', to: [[1560, 720], [1850, 870]], speed: 120 }] },
         { who: 'thuyen-duoi', wait: true, delay: 0.3, steps: [{ do: 'turn', face: 1 }, { do: 'go', to: [[1480, 890], [1810, 1000]], speed: 120 }] },
+        { who: 'thuyen-buom', wait: true, delay: 0.15, steps: [{ do: 'go', to: [[1620, 520], [1900, 760]], speed: 120 }] },
         { who: 'ky-muon', also: true, steps: [{ do: 'rear', sec: 1 }] },
       ],
     },

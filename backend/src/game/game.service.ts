@@ -6,13 +6,14 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { DatabaseService, Q, UserRow } from '../database/database.service';
 import { notFound } from '../content/access';
-import { addDays, dayKey, daysBetween, dayStart, GameClock, monthKey, nextDailyResetAt, nextWeeklyResetAt, questWeekKey } from './clock';
+import { addDays, dayKey, daysBetween, dayStart, GameClock, monthKey, nextDailyResetAt, nextWeeklyResetAt, questWeekKey, weekKey } from './clock';
 import { DAILY_GOALS, GameSettings, SettingsService, tierIndex } from './settings';
 
 export interface PlayerRow {
   user_id: number; class_id: number | null; hearts: number; hearts_at: Date; gold: number; xp: number; level: number; daily_goal: number; streak_current: number; streak_longest: number;
   streak_last_day: string | null; freezes: number; appearance: Record<string, number | null>; last_gift_day: string | null; gift_streak: number; league_tier: number;
   ap: number; ap_day: string | null; buffs: Record<string, number>; binh_thu: number;
+  study_streak: number; study_longest: number; study_last_day: string | null; streak_lost: number; streak_lost_day: string | null;
 }
 interface LevelRow { level: number; title: string; xp_required: number; reward_gold: number }
 interface ItemRow { id: number; code: string; kind: string; name: string; description: string | null; icon: string; color: string; price: number; min_level: number; sort_order: number; is_active: boolean }
@@ -21,6 +22,10 @@ interface CardRow { id: number; code: string; name: string; rarity: 'common' | '
 
 export const RARITY_TEXT = { common: 'Thường', rare: 'Hiếm', epic: 'Sử thi', legendary: 'Huyền thoại' } as const;
 const STUDY_REASONS = ['node', 'lesson', 'practice'];
+/** Điểm nào cho biết hôm đó em có học thật (chuỗi ngày học, 07/12/2026); điểm đăng nhập, hòm báu, quà, thầy cô thưởng thì không */
+const STUDY_DAY_REASONS = ['node', 'lesson', 'practice', 'battle', 'minigame', 'assignment', 'live', 'contest'];
+/** Vật phẩm Phục hồi chuỗi: số lần dùng tối đa mỗi tuần (tuần tính từ thứ Hai) */
+const REPAIRS_PER_WEEK = 2;
 /** Điểm kinh nghiệm cho lần vào học đầu tiên mỗi ngày */
 const VISIT_XP = 5;
 const SLOTS = [['outfit', 'outfit_id'], ['weapon', 'weapon_id'], ['banner', 'banner_id']] as const;
@@ -72,7 +77,7 @@ export class GameService {
       const missed = daysBetween(p.streak_last_day, today) - 1;
       if (missed >= 1) {
         if (p.freezes >= missed) { patch.freezes = p.freezes - missed; patch.streak_last_day = addDays(today, -1); }
-        else { patch.streak_current = 0; patch.streak_last_day = null; }
+        else { patch.streak_lost = p.streak_current; patch.streak_lost_day = p.streak_last_day; patch.streak_current = 0; patch.streak_last_day = null; } // nhớ chuỗi vừa đứt để Phục hồi chuỗi nối lại được
       }
     }
 
@@ -87,6 +92,48 @@ export class GameService {
     if (hearts !== p.hearts) patch.hearts = hearts;
     if (at !== new Date(p.hearts_at).getTime()) patch.hearts_at = new Date(at);
     return patch;
+  }
+
+  /** Hôm nay em có học thật (học thẻ, trả lời câu hỏi, đánh trận): tính vào chuỗi ngày học, mỗi ngày một lần (07/12/2026) */
+  async markStudy(q: Q, user: UserRow): Promise<void> {
+    const today = dayKey(this.clock.now());
+    const next = 'CASE WHEN study_last_day = $2::date - 1 THEN study_streak + 1 ELSE 1 END';
+    const [p] = await q<{ daily_goal: number }>(
+      `UPDATE hk_players SET study_streak = ${next}, study_longest = GREATEST(study_longest, ${next}), study_last_day = $2::date, updated_at = now()
+       WHERE user_id = $1 AND study_last_day IS DISTINCT FROM $2::date RETURNING daily_goal`, [user.id, today]);
+    if (p) await q('INSERT INTO hk_daily (user_id, day, goal, studied) VALUES ($1, $2, $3, true) ON CONFLICT (user_id, day) DO UPDATE SET studied = true', [user.id, today, p.daily_goal]);
+  }
+
+  /**
+   * Chuỗi đăng nhập vừa đứt và cách nối lại: `gap` = số ngày em quên nằm giữa chuỗi cũ và chuỗi đang có (chưa có thì tính tới hôm nay),
+   * `left` = số lần còn dùng được trong tuần. Mỗi lần dùng thêm lại một ngày nên chỉ cho dùng khi đủ lượt để nối liền, tránh mất vàng vô ích.
+   */
+  private async repairInfo(q: Q, p: PlayerRow) {
+    const now = this.clock.now();
+    const [used] = await q<{ n: number }>('SELECT count(*)::int AS n FROM hk_streak_repairs WHERE user_id = $1 AND week_start = $2', [p.user_id, weekKey(now)]);
+    const left = Math.max(0, REPAIRS_PER_WEEK - used.n);
+    const lost = p.streak_lost_day ? p.streak_lost : 0;
+    const start = p.streak_last_day && p.streak_current > 0 ? addDays(p.streak_last_day, 1 - p.streak_current) : dayKey(now);
+    const gap = lost && p.streak_lost_day ? daysBetween(p.streak_lost_day, start) - 1 : 0;
+    const reason = gap < 1 ? 'Chuỗi của em chưa bị đứt' : !left ? 'Tuần này em đã dùng đủ 2 lần' : gap > REPAIRS_PER_WEEK ? 'Em nghỉ quá 2 ngày nên chưa nối lại được'
+      : gap > left ? `Cần ${gap} lần mà tuần này em còn ${left} lần` : null;
+    return { lost: gap < 1 ? 0 : lost, gap: Math.max(0, gap), left, max: REPAIRS_PER_WEEK, reason };
+  }
+
+  /** Dùng Phục hồi chuỗi: thêm lại ngày quên kế tiếp của chuỗi cũ; hết ngày trống thì chuỗi cũ nối liền chuỗi đang có */
+  private async repairStreak(q: Q, user: UserRow, p: PlayerRow, gap: number): Promise<string> {
+    const now = this.clock.now();
+    const day = addDays(p.streak_lost_day!, 1);
+    await q('INSERT INTO hk_streak_repairs (user_id, week_start, filled_day, created_at) VALUES ($1, $2, $3, $4)', [user.id, weekKey(now), day, now]);
+    if (gap > 1) {
+      await q('UPDATE hk_players SET streak_lost = streak_lost + 1, streak_lost_day = $2, updated_at = now() WHERE user_id = $1', [user.id, day]);
+      return `Đã thêm lại 1 ngày. Dùng thêm ${gap - 1} lần nữa là chuỗi nối liền.`;
+    }
+    const total = p.streak_lost + 1 + (p.streak_last_day ? p.streak_current : 0);
+    await q(`UPDATE hk_players SET streak_current = $2, streak_longest = GREATEST(streak_longest, $2), streak_last_day = COALESCE(streak_last_day, $3::date), streak_lost = 0, streak_lost_day = NULL, updated_at = now()
+             WHERE user_id = $1`, [user.id, total, day]);
+    await this.evaluateBadges(q, user);
+    return `Chuỗi ngày đăng nhập của em là ${total} ngày.`;
   }
 
   /** Lớp của học sinh có tắt cơ chế tim không (giáo viên cấu hình, HK.HS.047): chỉ cần một lớp tắt là tắt */
@@ -146,12 +193,15 @@ export class GameService {
     return true;
   }
 
-  async gainHearts(q: Q, user: UserRow, n: number): Promise<void> {
-    if (n <= 0) return;
+  /** Hồi `n` tim (không quá mức tối đa); trả về số tim thật sự được thêm */
+  async gainHearts(q: Q, user: UserRow, n: number): Promise<number> {
+    if (n <= 0) return 0;
     const p = await this.fresh(q, user);
     const max = await this.heartsMax(q, user.id);
     const hearts = Math.min(max, p.hearts + n);
+    if (hearts <= p.hearts) return 0;
     await q('UPDATE hk_players SET hearts = $2::int, hearts_at = CASE WHEN $2::int >= $3::int THEN $4::timestamptz ELSE hearts_at END, updated_at = now() WHERE user_id = $1', [user.id, hearts, max, this.clock.now()]);
+    return hearts - p.hearts;
   }
 
   /** Giáo viên thưởng/phạt tim (HK.GV.059): trả về số tim thật sự thay đổi sau khi chặn trong khoảng 0 đến HP tối đa */
@@ -278,7 +328,7 @@ export class GameService {
 
     const p = await this.fresh(q, user);
     const today = dayKey(now);
-    // chuỗi ngày học (04/12/2026): ngày nào em có điểm, kể cả 5 điểm vào học, thì ngày đó được tính; trước đây phải đủ mục tiêu ngày nên chuỗi đứng mãi ở 0
+    // chuỗi ngày đăng nhập (04/12/2026): ngày nào em có điểm, kể cả 5 điểm vào học, thì ngày đó được tính; chuỗi ngày học thật ở markStudy
     const counted = p.streak_last_day === today;
     const streak = counted ? p.streak_current : p.streak_last_day === addDays(today, -1) ? p.streak_current + 1 : 1;
     const [[daily]] = await Promise.all([
@@ -292,6 +342,7 @@ export class GameService {
       await this.addGold(q, user, gold, 'goal', `goal:${today}`);
       await this.celebrate(q, user, 'goal', { goal: daily.goal, streak, gold });
     }
+    if (STUDY_DAY_REASONS.includes(reason)) await this.markStudy(q, user);
     await this.leagueAdd(q, user, points, now);
     await this.checkLevel(q, user);
     if (STUDY_REASONS.includes(reason)) await this.bumpQuests(q, user, 'xp_earned', points);
@@ -299,7 +350,7 @@ export class GameService {
     return true;
   }
 
-  /** Vào học: lần đầu mỗi ngày được 5 điểm kinh nghiệm, và ngày đó được tính vào chuỗi ngày học */
+  /** Vào học: lần đầu mỗi ngày được 5 điểm kinh nghiệm, và ngày đó được tính vào chuỗi ngày đăng nhập */
   async checkIn(user: UserRow) {
     return this.db.tx(async (q) => {
       const first = await this.awardXp(q, user, VISIT_XP, 'login', `login:${dayKey(this.clock.now())}`);
@@ -612,7 +663,7 @@ export class GameService {
         this.peek(q, user), q<ItemRow>('SELECT * FROM hk_shop_items WHERE is_active ORDER BY kind, sort_order, id'), q<{ item_id: number; qty: number }>('SELECT item_id, qty FROM hk_inventory WHERE user_id = $1', [user.id]),
       ]);
       const inv = new Map(stock.map((r) => [r.item_id, r.qty]));
-      const appearance = await this.appearance(q, p);
+      const [appearance, hearts, repair] = await Promise.all([this.appearance(q, p), this.heartsInfo(q, user, p), this.repairInfo(q, p)]);
       const out = items.map((it) => {
         const cosmetic = ['outfit', 'weapon', 'banner'].includes(it.kind);
         const owned = cosmetic && (it.price === 0 ? p.level >= it.min_level : (inv.get(it.id) ?? 0) > 0); // cùng luật với ownsItem, kho đã đọc sẵn một lần
@@ -622,7 +673,7 @@ export class GameService {
           free_unlock: cosmetic && it.price === 0 && it.min_level > 1,
         };
       });
-      return { gold: p.gold, level: p.level, freezes: p.freezes, items: out };
+      return { gold: p.gold, level: p.level, freezes: p.freezes, hearts, repair, items: out };
     });
   }
 
@@ -634,11 +685,16 @@ export class GameService {
       if (!it) throw notFound('vật phẩm');
       if (p.level < it.min_level) throw new ConflictException(`Cần đạt cấp ${it.min_level} để mua vật phẩm này`);
       const cosmetic = ['outfit', 'weapon', 'banner'].includes(it.kind);
+      let repair: { gap: number; reason: string | null } | null = null;
+      let note: string | undefined;
       if (cosmetic) {
         if (it.price === 0) throw new ConflictException('Vật phẩm này mở khóa miễn phí khi đủ cấp, không cần mua');
         if (await this.ownsItem(q, user.id, it, p.level)) throw new ConflictException('Em đã sở hữu vật phẩm này');
       } else if (it.kind === 'streak_freeze') {
         if (p.freezes >= s.streak.freeze_max) throw new ConflictException(`Em chỉ giữ tối đa ${s.streak.freeze_max} vật phẩm đóng băng chuỗi`);
+      } else if (it.kind === 'streak_repair') {
+        repair = await this.repairInfo(q, p);
+        if (repair.reason) throw new ConflictException(repair.reason);
       } else if (it.kind === 'heart') {
         if (!(await this.heartsEnabled(q, user.id))) throw new ConflictException('Lớp của em đang tắt cơ chế tim');
         if (p.hearts >= (await this.heartsMax(q, user.id))) throw new ConflictException('Tim của em đã đầy');
@@ -652,7 +708,8 @@ export class GameService {
       if (cosmetic || it.kind === 'hint') await q('INSERT INTO hk_inventory (user_id, item_id, qty) VALUES ($1, $2, 1) ON CONFLICT (user_id, item_id) DO UPDATE SET qty = hk_inventory.qty + 1', [user.id, it.id]);
       else if (it.kind === 'streak_freeze') await q('UPDATE hk_players SET freezes = freezes + 1 WHERE user_id = $1', [user.id]);
       else if (it.kind === 'heart') await q('UPDATE hk_players SET hearts = $2, hearts_at = $3 WHERE user_id = $1', [user.id, await this.heartsMax(q, user.id), this.clock.now()]);
-      return { item: it.name, gold: p.gold - it.price };
+      else if (repair) note = await this.repairStreak(q, user, p, repair.gap);
+      return { item: it.name, gold: p.gold - it.price, note };
     });
   }
 
@@ -708,7 +765,8 @@ export class GameService {
           progress: 50,
         },
         hearts: { current: 5, max: 5, enabled: true, next_in_ms: null, regen_hours: 1 },
-        streak: { current: 7, longest: 14, freezes: 2, freeze_max: 2, last_day: '2026-11-04', at_risk: false },
+        streak: { current: 7, longest: 14, freezes: 2, freeze_max: 2, last_day: '2026-11-04', at_risk: false, repair: null },
+        study: { current: 3, longest: 5, today: false },
         daily: { day: '2026-11-04', xp: 45, goal: 50, reached: false, options: [50, 100, 200], selected: 50 },
         league: { tier: 'amethyst', name: 'Amethyst League' },
         gift: { available: true },
@@ -722,7 +780,7 @@ export class GameService {
       const now = this.clock.now();
       const today = dayKey(now);
       const count = async (sql: string): Promise<number> => Number((await q<{ n: string }>(sql, [user.id]))[0].n);
-      const [s, levels, days, classes, hints, drops, unseen, appearance, hearts, visits] = await Promise.all([
+      const [s, levels, days, classes, hints, drops, unseen, appearance, hearts, visits, repair] = await Promise.all([
         this.settings.get(), this.levels(q),
         q<{ xp: number; goal: number; reached: boolean }>('SELECT xp, goal, reached FROM hk_daily WHERE user_id = $1 AND day = $2', [user.id, today]),
         p.class_id ? q<Record<string, any>>('SELECT id, code, name, description, icon, color, stats, skills FROM hk_character_classes WHERE id = $1', [p.class_id]) : [],
@@ -730,6 +788,7 @@ export class GameService {
         count('SELECT count(*) AS n FROM hk_card_drops WHERE user_id = $1 AND flipped_at IS NULL'),
         count('SELECT count(*) AS n FROM hk_celebrations WHERE user_id = $1 AND seen_at IS NULL'),
         this.appearance(q, p), this.heartsInfo(q, user, p), q("SELECT 1 FROM hk_points WHERE user_id = $1 AND reason = 'login' AND ref_key = $2", [user.id, `login:${today}`]),
+        p.streak_lost ? this.repairInfo(q, p) : null,
       ]);
       const cls = classes[0] ?? null, day = days[0];
       const cur = levels.filter((l) => l.xp_required <= p.xp).pop() ?? levels[0];
@@ -741,7 +800,9 @@ export class GameService {
         level: { level: cur?.level ?? 1, title: cur?.title ?? '', xp: p.xp, floor: cur?.xp_required ?? 0, next_xp: next?.xp_required ?? null, next_title: next?.title ?? null,
           progress: next ? Math.round(((p.xp - (cur?.xp_required ?? 0)) / Math.max(1, next.xp_required - (cur?.xp_required ?? 0))) * 100) : 100 },
         hearts,
-        streak: { current: active ? p.streak_current : 0, longest: p.streak_longest, freezes: p.freezes, freeze_max: s.streak.freeze_max, last_day: p.streak_last_day, at_risk: active && p.streak_last_day !== today },
+        streak: { current: active ? p.streak_current : 0, longest: p.streak_longest, freezes: p.freezes, freeze_max: s.streak.freeze_max, last_day: p.streak_last_day, at_risk: active && p.streak_last_day !== today,
+          repair: repair && !repair.reason ? { lost: repair.lost, gap: repair.gap, left: repair.left } : null },
+        study: { current: p.study_last_day && p.study_last_day >= addDays(today, -1) ? p.study_streak : 0, longest: p.study_longest, today: p.study_last_day === today },
         daily: { day: today, xp: day?.xp ?? 0, goal: day?.goal ?? p.daily_goal, reached: day?.reached ?? false, options: [...DAILY_GOALS], selected: p.daily_goal },
         league: { tier: tierIndex(s.league.tiers, p.league_tier), name: s.league.tiers[tierIndex(s.league.tiers, p.league_tier)] },
         gift: { available: p.last_gift_day !== today },
@@ -825,9 +886,13 @@ export class GameService {
       const p = await this.fresh(q, user);
       const today = dayKey(this.clock.now());
       const from = addDays(today, -34);
-      const rows = await q<{ day: string; xp: number; goal: number; reached: boolean }>('SELECT to_char(day, \'YYYY-MM-DD\') AS day, xp, goal, reached FROM hk_daily WHERE user_id = $1 AND day >= $2 ORDER BY day', [user.id, from]);
+      const [rows, fills] = await Promise.all([
+        q<{ day: string; xp: number; goal: number; reached: boolean; studied: boolean }>('SELECT to_char(day, \'YYYY-MM-DD\') AS day, xp, goal, reached, studied FROM hk_daily WHERE user_id = $1 AND day >= $2 ORDER BY day', [user.id, from]),
+        q<{ day: string }>("SELECT to_char(filled_day, 'YYYY-MM-DD') AS day FROM hk_streak_repairs WHERE user_id = $1 AND filled_day >= $2", [user.id, from]),
+      ]);
+      const filled = new Set(fills.map((r) => r.day));
       const byDay = new Map(rows.map((r) => [r.day, r]));
-      const days = Array.from({ length: 35 }, (_, i) => { const d = addDays(from, i); const r = byDay.get(d); return { day: d, xp: r?.xp ?? 0, goal: r?.goal ?? p.daily_goal, reached: r?.reached ?? false, counted: (r?.xp ?? 0) > 0, today: d === today }; });
+      const days = Array.from({ length: 35 }, (_, i) => { const d = addDays(from, i); const r = byDay.get(d); return { day: d, xp: r?.xp ?? 0, goal: r?.goal ?? p.daily_goal, reached: r?.reached ?? false, counted: (r?.xp ?? 0) > 0 || filled.has(d), studied: r?.studied ?? false, today: d === today }; });
       return { current: p.streak_current, longest: p.streak_longest, freezes: p.freezes, days };
     });
   }

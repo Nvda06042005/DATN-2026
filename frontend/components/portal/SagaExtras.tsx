@@ -12,7 +12,7 @@ import * as game from '@/api/gameApi';
 import * as saga from '@/lib/saga-api';
 import { StudentExams } from '@/components/admin/LibraryExams';
 import type { Session } from '@/components/auth';
-import { BlockTitle, LoadState, Medal, Portrait, RARITY, SagaHeader, SagaPage, SourceLine, StarRow, num, useLoad, type SagaNav } from '@/components/portal/SagaKit';
+import { BlockTitle, Board, LoadState, Medal, PLATE, Portrait, RARITY, SagaHeader, SagaPage, SourceLine, StarRow, num, useLoad, type SagaNav } from '@/components/portal/SagaKit';
 import { TimedQuestion, useShowFeedback, useTimedRun } from '@/components/portal/SagaLearn';
 import { LiveJoin, LiveReviewScreen, LiveRoom } from '@/components/portal/SagaLive';
 import { FramedAvatar } from '@/components/portal/SagaLook';
@@ -70,13 +70,13 @@ const DuelFight: React.FC<{ session: Session; nav: SagaNav; start: DuelStart; on
           <GameButton title="Đấu ván khác" icon={Swords} onPress={onExit} testID="duel-done" style={{ alignSelf: 'center' }} />
         </BlockCard>
       ) : (
-        <>
+        <Board>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }} testID="duel-progress">
             <Txt f="heavy" size={16}>Câu {Math.min(run.total, q.outcome ? run.index : run.index + 1)}/{run.total}</Txt>
             <Chip text={`${num(run.points)} điểm`} icon={Sparkles} bg="#fff4d3" fg="#6b4a07" />
           </View>
           <TimedQuestion session={session} q={q} />
-        </>
+        </Board>
       )}
     </SagaPage>
   );
@@ -136,7 +136,7 @@ export const DuelScreen: React.FC<{ session: Session; nav: SagaNav; pin?: string
                 {(all ? ready : ready.slice(0, ROOM)).map((m) => rival(String(m.id), <FramedAvatar name={m.name} uri={m.avatar_url} preset={m.avatar} size={54} />, m.name, `Cấp ${m.level}`, m.waiting, { opponent: m.id }))}
               </View>
               {!all && ready.length > ROOM ? <Btn title={`Xem thêm ${ready.length - ROOM} bạn`} tone="giay" onPress={() => setAll(true)} style={{ alignSelf: 'center' }} testID="duel-more" /> : null}
-              {later ? <Txt size={14} color={c.muc2}>{later} bạn chưa học chung chặng nào với em nên chưa đấu được.</Txt> : null}
+              {later ? <Txt size={14} color={c.muc2} style={[PLATE, { alignSelf: 'flex-start' }]}>{later} bạn chưa học chung chặng nào với em nên chưa đấu được.</Txt> : null}
               {d.history.length ? (
                 <BlockCard pad={14} testID="duel-history">
                   <Txt f="heavy" size={16} accessibilityRole="header">Ván gần đây</Txt>
@@ -239,7 +239,7 @@ export const CollectionScreen: React.FC<{ session: Session; nav: SagaNav }> = ({
           </View>
         </Card>
       ) : null}
-      <InfoNote>Hình trên thẻ là tranh minh họa cách điệu của trò chơi, không phải chân dung lịch sử.</InfoNote>
+      <InfoNote style={PLATE}>Hình trên thẻ là tranh minh họa cách điệu của trò chơi, không phải chân dung lịch sử.</InfoNote>
       {open ? <CardDetail card={open} onClose={() => setOpen(null)} onStage={() => { const cd = open; setOpen(null); if (cd.stage_id && cd.campaign_no) nav.go('chien-dich', { c: cd.campaign_no, s: cd.stage_id, v: null }); }} /> : null}
     </SagaPage>
   );

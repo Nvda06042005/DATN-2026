@@ -1,22 +1,24 @@
 /**
  * Màn "Hồ sơ" (trước 06/12/2026 tên "Hồ sơ của em"), xếp gọn lại ngày 04/12/2026 theo yêu cầu người dùng: thẻ của em và chỉ số, chuỗi ngày học, đường tới Trạng nguyên, huy hiệu.
- * Đổi ảnh nhân vật, khung, cờ hiệu, danh hiệu nằm trong hộp "Đổi ảnh đại diện" (chỉ hiện món em đã mở, món còn khóa xem ở Cửa hàng);
+ * 07/12/2026 (người dùng yêu cầu): "Kho đồ của em" chuyển từ Cửa hàng sang đây; có hai chuỗi ngày (đăng nhập và học).
+ * Đổi ảnh nhân vật, trang phục, vũ khí, khung, cờ hiệu, danh hiệu nằm trong hộp "Đổi ảnh đại diện" (chỉ hiện món em đã có, món còn khóa xem ở Cửa hàng);
  * tên đăng nhập, mã, email, lớp, mật khẩu nằm trong hộp "Tài khoản".
  */
 import React, { useCallback, useState } from 'react';
 import { Image, Platform, Pressable, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
-import { Flame, KeyRound, LogOut, Shirt, User } from 'lucide-react-native';
+import { KeyRound, LogOut, Shirt, User } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
 import * as game from '@/api/gameApi';
 import type { Session } from '@/components/auth';
 import { ProfileSheet } from '@/components/profile';
 import { iconOf, ruleText } from '@/components/portal/GameKit';
 import { HALL_ART } from '@/components/portal/HallMedia';
-import { LoadState, Meter, SagaPage, num, useLoad, type SagaNav } from '@/components/portal/SagaKit';
+import { LoadState, Meter, SagaHeader, SagaPage, num, useLoad, type SagaNav } from '@/components/portal/SagaKit';
 import { FramedAvatar, ProfileLook, TitleBadge } from '@/components/portal/SagaLook';
-import { StreakWeek } from '@/components/portal/SagaRail';
+import { StreakPair } from '@/components/portal/SagaRail';
 import { BlockCard, GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { BADGE_ART, STAT_3D_ICON } from '@/components/portal/StudentPackMedia';
+import { InventoryPanel, openSupport } from '@/components/portal/StudentQuestsShop';
 import { Btn, Sheet, Txt } from '@/components/ui';
 import { RANKS, scholarRank } from '@/lib/scholar-rank';
 import type { ProfilePatch } from '@/types/api';
@@ -54,7 +56,7 @@ export const StudentProfileScreen: React.FC<{ session: Session; nav: SagaNav; sc
   if (!home) return <SagaPage testID="saga-profile"><LoadState loading error={null} onRetry={nav.refresh} /></SagaPage>;
 
   const name = session.user.full_name;
-  const { level: lv, streak } = home.hud;
+  const { level: lv } = home.hud;
   const rank = scholarRank(home.campaigns);
   const chest = home.streak_chest;
   const sorted = [...(badges.data ?? [])].sort((a, b) => Number(b.earned) - Number(a.earned));
@@ -70,13 +72,12 @@ export const StudentProfileScreen: React.FC<{ session: Session; nav: SagaNav; sc
 
   return (
     <SagaPage testID="saga-profile" max={1180}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-        <Txt f="heavy" size={26} color="#1f3328" accessibilityRole="header">Hồ sơ</Txt>
+      <SagaHeader title="Hồ sơ" actions={(
         <View style={{ flexDirection: 'row', gap: 8 }} testID="profile-actions">
           <Btn title="Tài khoản" icon={User} tone="giay" onPress={() => setOpen('account')} testID="profile-account" />
           <Btn title="Đăng xuất" icon={LogOut} tone="giay" onPress={() => session.logout()} testID="profile-logout" />
         </View>
-      </View>
+      )} />
 
       <View style={{ flexDirection: wide ? 'row' : 'column', gap: 18, alignItems: 'flex-start' }}>
         <View style={{ flex: wide ? 1 : undefined, width: wide ? undefined : '100%', minWidth: 0, gap: 16 }}>
@@ -110,14 +111,9 @@ export const StudentProfileScreen: React.FC<{ session: Session; nav: SagaNav; sc
           </View>
 
           <BlockCard pad={16} style={{ gap: 12 }} testID="profile-streak">
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Flame size={26} color="#ea580c" fill={streak.current ? '#ea580c' : 'transparent'} />
-              <Txt f="heavy" size={19} style={{ flex: 1 }}>{streak.current} ngày liên tiếp</Txt>
-              <Txt f="bold" size={13.5} color={S.muted}>Kỷ lục {Math.max(streak.longest, streak.current)}</Txt>
-            </View>
-            {streakCal.data ? <StreakWeek days={streakCal.data.days} /> : null}
+            <StreakPair hud={home.hud} days={streakCal.data?.days} onRepair={() => openSupport(nav)} />
             {chest?.ready ? <GameButton title="Mở hòm báu 7 ngày" tone="gold" size="sm" onPress={() => nav.go('bang-dieu-khien')} testID="profile-chest" />
-              : chest ? <Txt f="semibold" size={14} color={S.muted}>Còn {7 - (chest.days % 7)} ngày nữa là có hòm báu.</Txt> : null}
+              : chest ? <Txt f="semibold" size={14} color={S.muted}>Đăng nhập thêm {7 - (chest.days % 7)} ngày là có hòm báu.</Txt> : null}
           </BlockCard>
         </View>
 
@@ -164,6 +160,8 @@ export const StudentProfileScreen: React.FC<{ session: Session; nav: SagaNav; sc
           </BlockCard>
         </View>
       </View>
+
+      <InventoryPanel session={session} nav={nav} />
 
       {open === 'look' ? (
         <Sheet open onClose={() => setOpen(null)} title="Đổi ảnh đại diện" footer={<Btn title="Xong" tone="son" full onPress={() => setOpen(null)} testID="profile-look-close" />}>

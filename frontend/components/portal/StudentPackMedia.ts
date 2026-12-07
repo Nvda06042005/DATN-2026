@@ -7,6 +7,8 @@
  *  - 8 biểu tượng 3D bóng nổi cho thanh Mục học tập + 6 biểu tượng 3D cho thanh điều hướng chính trên cùng
  *  - 8 biểu tượng 3D cho 4 chỉ số KPI (Chuỗi ngày, Vàng, KN, Tiến độ) và các Nhiệm vụ hằng ngày / tuần
  *  - 3 nền vách gỗ dọc kết hợp hoa văn Hào Khí Đông A cho toàn bộ không gian học sinh
+ * 07/12/2026 (người dùng gửi ảnh 1–34): 15 nhân vật vẽ lại dạng chibi toàn thân (ảnh tròn lấy đầu và vai, thẻ Cửa hàng dùng ảnh toàn thân `AVATAR_FULL_ART`),
+ * 7 biểu tượng mới của thanh đầu trang (thêm găng tay cho Thách đấu), nền sân đình có rùa đội bia cho cả trang học sinh, vật phẩm Phục hồi chuỗi.
  */
 import type { ImageSourcePropType } from 'react-native';
 
@@ -34,6 +36,25 @@ export const AVATAR_ART: Record<string, ImageSourcePropType> = {
   'nguoi-chep-su': require('@/assets/student-pack/avatars/nguoi-chep-su.png') as ImageSourcePropType,
   'dan-cong-tai-luong': require('@/assets/student-pack/avatars/dan-cong-tai-luong.png') as ImageSourcePropType,
   'nguoi-giu-trong': require('@/assets/student-pack/avatars/nguoi-giu-trong.png') as ImageSourcePropType,
+};
+
+/** Ảnh toàn thân của 15 nhân vật bán ở Cửa hàng (07/12/2026): thẻ Cửa hàng và hộp xác nhận hiện cả người; ảnh tròn ở các chỗ khác vẫn lấy `AVATAR_ART` */
+export const AVATAR_FULL_ART: Record<string, ImageSourcePropType> = {
+  'rong-con-dang-yeu': require('@/assets/student-pack/avatars/toan-than/rong-con-dang-yeu.png') as ImageSourcePropType,
+  'rong-con-vua': require('@/assets/student-pack/avatars/toan-than/rong-con-vua.png') as ImageSourcePropType,
+  'tran-hung-dao': require('@/assets/student-pack/avatars/toan-than/tran-hung-dao.png') as ImageSourcePropType,
+  'tran-quoc-toan': require('@/assets/student-pack/avatars/toan-than/tran-quoc-toan.png') as ImageSourcePropType,
+  'tran-thu-do': require('@/assets/student-pack/avatars/toan-than/tran-thu-do.png') as ImageSourcePropType,
+  'tran-binh-trong': require('@/assets/student-pack/avatars/toan-than/tran-binh-trong.png') as ImageSourcePropType,
+  'tran-nhan-tong': require('@/assets/student-pack/avatars/toan-than/tran-nhan-tong.png') as ImageSourcePropType,
+  'tran-khanh-du': require('@/assets/student-pack/avatars/toan-than/tran-khanh-du.png') as ImageSourcePropType,
+  'su-gia-thang-long': require('@/assets/student-pack/avatars/toan-than/su-gia-thang-long.png') as ImageSourcePropType,
+  'bo-lao-dien-hong': require('@/assets/student-pack/avatars/toan-than/bo-lao-dien-hong.png') as ImageSourcePropType,
+  'hoa-tieu-van-don': require('@/assets/student-pack/avatars/toan-than/hoa-tieu-van-don.png') as ImageSourcePropType,
+  'tho-thuyen-bach-dang': require('@/assets/student-pack/avatars/toan-than/tho-thuyen-bach-dang.png') as ImageSourcePropType,
+  'nguoi-chep-su': require('@/assets/student-pack/avatars/toan-than/nguoi-chep-su.png') as ImageSourcePropType,
+  'dan-cong-tai-luong': require('@/assets/student-pack/avatars/toan-than/dan-cong-tai-luong.png') as ImageSourcePropType,
+  'nguoi-giu-trong': require('@/assets/student-pack/avatars/toan-than/nguoi-giu-trong.png') as ImageSourcePropType,
 };
 
 /** 20 huy hiệu thành tích (12 huy hiệu trò chơi hóa + 5 huy chương Hành trình Đông A + 3 huy hiệu mới) */
@@ -92,6 +113,8 @@ export const SHOP_ITEM_ART: Record<string, ImageSourcePropType> = {
   'nhan-doi-kn': require('@/assets/student-pack/shop/nhan-doi-kn.png') as ImageSourcePropType,
   'cuon-su-goi-mo': require('@/assets/student-pack/shop/cuon-su-goi-mo.png') as ImageSourcePropType,
   'bao-ve-chuoi-cau': require('@/assets/student-pack/shop/bao-ve-chuoi-cau.png') as ImageSourcePropType,
+  // 07/12/2026: bùa sen giữ chuỗi có dấu cộng – thêm lại một ngày em quên vào học
+  'phuc-hoi-chuoi': require('@/assets/student-pack/shop/phuc-hoi-chuoi.png') as ImageSourcePropType,
 };
 
 /** 20 khung ảnh đại diện của Hành trình Đông A */
@@ -179,7 +202,7 @@ export const PRIMARY_3D_ICON: Record<string, ImageSourcePropType> = {
   'trang-chu': require('@/assets/student-pack/nav/trang-chu.png') as ImageSourcePropType,
   'bang-dieu-khien': require('@/assets/student-pack/nav/bang-dieu-khien.png') as ImageSourcePropType,
   'khoa-hoc': require('@/assets/student-pack/nav/khoa-hoc.png') as ImageSourcePropType,
-  'thach-dau': require('@/assets/student-pack/stats/swords.png') as ImageSourcePropType,
+  'thach-dau': require('@/assets/student-pack/nav/thach-dau.png') as ImageSourcePropType,
   'cua-hang': require('@/assets/student-pack/nav/cua-hang.png') as ImageSourcePropType,
   hoi: require('@/assets/student-pack/nav/hoi.png') as ImageSourcePropType,
   'ho-so': require('@/assets/student-pack/nav/ho-so.png') as ImageSourcePropType,
@@ -217,4 +240,6 @@ export const WORKSPACE_BG = {
   dongaWood: require('@/assets/student-pack/bg/donga-wood-bg.jpg') as ImageSourcePropType,
   dongaWoodRich: require('@/assets/student-pack/bg/donga-wood-rich.jpg') as ImageSourcePropType,
   woodPlanks: require('@/assets/student-pack/bg/wood-planks.jpg') as ImageSourcePropType,
+  /** 07/12/2026 (ảnh 34 của người dùng): sân đình có mái rồng, chum gốm, rùa đội bia, núi xa – nền của toàn bộ trang học sinh */
+  sanDinh: require('@/assets/student-pack/bg/san-dinh-dong-a.jpg') as ImageSourcePropType,
 } as const;

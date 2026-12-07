@@ -9,18 +9,18 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, Linking, Pressable, View, useWindowDimensions } from 'react-native';
-import { ArrowRight, Check, ExternalLink, RotateCcw, ScrollText, Star } from 'lucide-react-native';
+import { ArrowRight, Check, ExternalLink, Heart, RotateCcw, ScrollText, Star } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
 import { Flash, LoadState, SagaHeader, SagaPage, useFlash, useKeys, useLoad, type SagaNav } from '@/components/portal/SagaKit';
 import { storyArt } from '@/components/portal/SagaOrder';
-import { BlockCard, GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
+import { BlockCard, GameButton, HEART, STUDENT as S } from '@/components/portal/StudentDesign';
 import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
-import { Btn, Txt } from '@/components/ui';
+import { Btn, Chip, Txt } from '@/components/ui';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { play } from '@/lib/saga-sound';
-import type { CardSealMark, LessonCard, LessonView, LoreCollect, StageDetail } from '@/types/saga';
+import type { CardSealMark, LessonCard, LessonView, LoreCollect, SagaHome, StageDetail } from '@/types/saga';
 
 type StageProps = { session: Session; nav: SagaNav; stageId: number; campaignNo: number };
 type Step = 'read' | 'try' | 'sealed';
@@ -156,6 +156,7 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
   /** lựa chọn vừa bấm: sáng lên ngay trong lúc máy chủ chấm, và là chữ điền vào câu khi đúng */
   const [picked, setPicked] = useState('');
   const [busy, setBusy] = useState(false);
+  const [gain, setGain] = useState(0);
   const [flash, setFlash] = useFlash();
 
   const view = data.data;
@@ -183,6 +184,8 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
       setQueue(deck); // giữ nguyên lượt đang chơi: thẻ vừa xong còn ở lại để hiện con dấu
       setHave(res.lore);
       setSeals({ ...marks, [card.id]: res.seal });
+      setGain(res.heart_gain ?? 0);
+      if (res.hearts) nav.patchHud({ hearts: res.hearts });
       setStep('sealed');
       play('reward');
       if (res.first_done) nav.refresh();
@@ -212,6 +215,7 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
   const sealed = card && step === 'sealed' ? (
     <>
       <Stamp key={card.id} mark={marks[card.id] ?? 'son'} still={still} />
+      {gain ? <Chip text={`+${gain} tim`} icon={Heart} bg="#fde7ee" fg={HEART} style={{ alignSelf: 'center' }} /> : null}
       <GameButton title={deck.length > 1 ? 'Thẻ tiếp theo' : 'Xem các thẻ của em'} icon={ArrowRight} size="lg" onPress={next} testID="seal-next" style={{ alignSelf: 'stretch' }} />
     </>
   ) : null;
@@ -275,7 +279,7 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
           </BlockCard>
         </View>
       ) : (
-        <Finish view={view} marks={marks} detail={detail.data} campaignNo={campaignNo} wide={wide} onAgain={again}
+        <Finish view={view} marks={marks} detail={detail.data} campaignNo={campaignNo} wide={wide} hearts={nav.home?.hud.hearts} onAgain={again}
           onCouncil={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'luyen' }, 'replace')} />
       )}
     </SagaPage>
@@ -283,7 +287,7 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
 };
 
 /** Màn hoàn thành: sao, phần thưởng, các thẻ mở lại được */
-const Finish: React.FC<{ view: LessonView; marks: Record<string, CardSealMark | null>; detail: StageDetail | null; campaignNo: number; wide: boolean; onAgain: () => void; onCouncil: () => void }> = ({ view, marks, detail, campaignNo, wide, onAgain, onCouncil }) => {
+const Finish: React.FC<{ view: LessonView; marks: Record<string, CardSealMark | null>; detail: StageDetail | null; campaignNo: number; wide: boolean; hearts?: SagaHome['hud']['hearts']; onAgain: () => void; onCouncil: () => void }> = ({ view, marks, detail, campaignNo, wide, hearts, onAgain, onCouncil }) => {
   const { width } = useWindowDimensions();
   const [open, setOpen] = useState(view.cards[0]?.id ?? '');
   const n = view.cards.length;
@@ -293,6 +297,7 @@ const Finish: React.FC<{ view: LessonView; marks: Record<string, CardSealMark | 
   const hints = Object.values(detail?.quan_lenh?.bag ?? {}).reduce((a, b) => a + (b ?? 0), 0);
   const card = view.cards.find((x) => x.id === open) ?? view.cards[0];
   const tile = width >= 560 ? '47%' : '100%';
+  const out = Boolean(hearts?.enabled && !hearts.current); // hết tim: chơi lại thẻ để lấy tim là việc chính
   const stat = (value: string, label: string) => (
     <View key={label} style={{ flex: 1, backgroundColor: '#6f1212', borderRadius: 14, paddingVertical: 10, alignItems: 'center' }}>
       <Txt f="heavy" size={21} color="#ffffff">{value}</Txt>
@@ -330,8 +335,9 @@ const Finish: React.FC<{ view: LessonView; marks: Record<string, CardSealMark | 
         {stat(`+${view.reward_xp ?? 10}`, 'kinh nghiệm')}
         {hints ? stat(String(hints), 'gợi ý mang theo') : null}
       </View>
-      <GameButton title="Trả lời câu hỏi" icon={ArrowRight} tone="gold" size="lg" onPress={onCouncil} testID="lesson-finish" style={{ alignSelf: 'stretch' }} />
-      <GameButton title={!sealed ? 'Đóng dấu các thẻ này' : gold < n ? 'Bắt lỗi Rồng Con để lấy dấu vàng' : 'Chơi Bắt lỗi Rồng Con'} icon={sealed ? RotateCcw : Check} tone="paper" size="sm" onPress={onAgain} testID="seal-again" style={{ alignSelf: 'stretch' }} />
+      <GameButton title="Trả lời câu hỏi" icon={ArrowRight} tone={out ? 'paper' : 'gold'} size={out ? 'sm' : 'lg'} onPress={onCouncil} testID="lesson-finish" style={{ alignSelf: 'stretch' }} />
+      {hearts?.enabled && hearts.current < hearts.max ? <Txt f="semibold" size={14.5} color="#ffffff" center testID="seal-hearts">Em có {hearts.current}/{hearts.max} tim. Chơi lại, mỗi thẻ đúng được 1 tim.</Txt> : null}
+      <GameButton title={!sealed ? 'Đóng dấu các thẻ này' : gold < n ? 'Bắt lỗi Rồng Con để lấy dấu vàng' : 'Chơi Bắt lỗi Rồng Con'} icon={sealed ? RotateCcw : Check} tone={out ? 'gold' : 'paper'} size={out ? 'lg' : 'sm'} onPress={onAgain} testID="seal-again" style={{ alignSelf: 'stretch' }} />
     </View>
   );
   // điện thoại thấy kết quả trước, máy tính thấy các thẻ bên trái: thứ tự đọc luôn khớp thứ tự nhìn

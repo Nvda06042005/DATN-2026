@@ -20,7 +20,7 @@ import { ChestOpening } from '@/components/portal/SagaChest';
 import { BlockCard, GameButton, LearnerStats, STUDENT as S } from '@/components/portal/StudentDesign';
 import { DrumSun } from '@/components/portal/StudentArt';
 import { HALL_ART } from '@/components/portal/HallMedia';
-import { HALL, HallTitle } from '@/components/portal/StudentHall';
+import { HallTitle } from '@/components/portal/StudentHall';
 import { RANKS, scholarRank } from '@/lib/scholar-rank';
 import { chapterForStageCode } from '@/lib/topdown-chapters';
 import { STAGE_SPOT } from '@/constants/campaigns';
@@ -544,9 +544,6 @@ export const HomeScreen: React.FC<{ session: Session; nav: SagaNav; loading: boo
           <View style={{ flexDirection: wide ? 'row' : 'column', gap: 24, alignItems: 'flex-start' }}>
             {units}{rail}
           </View>
-          <Txt size={12} color={HALL.muted} center style={{ lineHeight: 18 }}>
-            © 2026 · Bản quyền thuộc quản lý Đông A
-          </Txt>
         </>
       )}
       {sheet ? <StageSheet session={session} nav={nav} stageId={sheet.id} campaignNo={sheet.no} onClose={() => setSheet(null)} /> : null}

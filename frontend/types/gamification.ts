@@ -14,7 +14,10 @@ export interface Hud {
   gold: number; binh_thu: number; xp: number; hints: number; pending_drops: number; unseen_celebrations: number;
   level: { level: number; title: string; xp: number; floor: number; next_xp: number | null; next_title: string | null; progress: number };
   hearts: { current: number; max: number; enabled: boolean; next_in_ms: number | null; regen_hours: number };
-  streak: { current: number; longest: number; freezes: number; freeze_max: number; last_day: string | null; at_risk: boolean };
+  /** chuỗi ngày đăng nhập; `repair` có khi chuỗi vừa đứt mà còn nối lại được bằng "Phục hồi chuỗi" (gap = số ngày quên, left = số lần còn dùng được trong tuần) */
+  streak: { current: number; longest: number; freezes: number; freeze_max: number; last_day: string | null; at_risk: boolean; repair?: { lost: number; gap: number; left: number } | null };
+  /** chuỗi ngày học: ngày nào em học thẻ, trả lời câu hỏi hoặc đánh trận thì ngày đó được tính (07/12/2026) */
+  study: { current: number; longest: number; today: boolean };
   daily: { day: string; xp: number; goal: number; reached: boolean; options: number[]; selected: number };
   league: { tier: number; name: string }; gift: { available: boolean };
   /** Điểm hành động hôm nay để dùng kỹ năng nhân vật và hiệu ứng đang chờ (Sprint 7, HK.HS.072) */
@@ -28,10 +31,14 @@ export interface GameConfig {
 }
 
 export interface ShopItem {
-  id: number; code: string; kind: 'outfit' | 'weapon' | 'banner' | 'streak_freeze' | 'heart' | 'hint'; name: string; description: string | null; icon: string; color: string;
+  id: number; code: string; kind: 'outfit' | 'weapon' | 'banner' | 'streak_freeze' | 'streak_repair' | 'heart' | 'hint'; name: string; description: string | null; icon: string; color: string;
   price: number; min_level: number; owned: boolean; qty?: number; equipped: boolean; locked: boolean; free_unlock: boolean;
 }
-export interface Shop { gold: number; level: number; freezes: number; items: ShopItem[] }
+export interface Shop {
+  gold: number; level: number; freezes: number; items: ShopItem[]; hearts: Hud['hearts'];
+  /** Phục hồi chuỗi: `reason` là lý do chưa dùng được, null là dùng được ngay */
+  repair: { lost: number; gap: number; left: number; max: number; reason: string | null };
+}
 
 export interface BadgeRule { type: string; value?: number; campaign_id?: number }
 export interface BadgeItem { id: number; code: string; scope: 'system' | 'school'; name: string; description: string | null; icon: string; color: string; rule: BadgeRule | null; awarded_at: string | null; earned: boolean }
@@ -46,7 +53,7 @@ export interface GameQuest { id: number; title: string; metric: string; target: 
 export interface GameQuests { daily: GameQuest[]; weekly: GameQuest[]; monthly?: { completed: number; target: number }; resets: { daily: string; weekly: string; daily_at?: string; weekly_at?: string } }
 export interface GiftState { claimed_today: boolean; streak: number; today_day: number; days: Array<{ day: number; gold: number; freeze: boolean }> }
 export interface GiftClaim { day: number; streak: number; gold: number; freeze: boolean; state: GiftState }
-export interface StreakCalendar { current: number; longest: number; freezes: number; days: Array<{ day: string; xp: number; goal: number; reached: boolean; counted?: boolean; today: boolean }> }
+export interface StreakCalendar { current: number; longest: number; freezes: number; days: Array<{ day: string; xp: number; goal: number; reached: boolean; counted?: boolean; studied?: boolean; today: boolean }> }
 
 export interface Celebration { id: number; kind: 'level_up' | 'badge' | 'card' | 'goal' | 'quest' | 'gift' | 'league' | 'contest'; payload: Record<string, any>; created_at: string }
 

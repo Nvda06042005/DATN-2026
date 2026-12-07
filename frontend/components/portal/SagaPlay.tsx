@@ -12,7 +12,7 @@ import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
 import { GameViewport } from '@/components/portal/GameViewport';
 import { TopDownGameScreen } from '@/components/portal/TopDownGameScreen';
-import { BlockTitle, Flash, LoadState, Meter, OptionButton, SagaHeader, SagaPage, StarRow, num, useFlash, useKeys, type SagaNav } from '@/components/portal/SagaKit';
+import { BlockTitle, Flash, LoadState, Meter, OptionButton, PLATE, SagaHeader, SagaPage, StarRow, num, useFlash, useKeys, type SagaNav } from '@/components/portal/SagaKit';
 import { chapterForStageCode } from '@/lib/topdown-chapters';
 import { Btn, Card, Chip, Inset, Sheet, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -319,7 +319,7 @@ const TacticsHost: React.FC<HostProps<TacticsView>> = ({ session, nav, stageId, 
   return (
     <SagaPage testID="saga-battle" max={1320}>
       <SagaHeader title={view.title} subtitle={`Bước 4/5 · Vào trận đánh · ${view.objective_text}`} back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.go('chien-dich', { ...stage, v: null }, 'replace') }} />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+      <View style={[PLATE, { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }]}>
         <Chip text={`Vòng ${view.round}/${view.max_rounds}`} bg={c.adminCanvas} fg={c.muc} />
         <Chip text={`Quân lương: ${view.supply.ally}`} icon={Wheat} bg={c.vangNhat} fg={c.vangChu} />
         <Chip text={`Hiểu bài ${view.knowledge}%${view.knowledge >= 90 ? ': +2 lương, +10% sức đánh' : view.knowledge >= 70 ? ': +1 lương' : ''}`} icon={BookOpen} bg={c.adminCanvas} fg={c.muc2} />
