@@ -1,15 +1,17 @@
 /**
  * Khung chung của các trang thông tin công khai: Điều khoản sử dụng, Câu hỏi thường gặp và Thông tin hình ảnh.
- * Dùng lại đúng thanh điều hướng (to ở đầu trang, co thành viên thuốc kính khi cuộn như trang chủ; logo chữ tối vì nền là giấy kem), chân trang, nút lên đầu trang,
+ * Dùng lại đúng thanh điều hướng (to ở đầu trang, co thành viên thuốc trắng khi cuộn như trang chủ; logo chữ tối vì nền sáng), chân trang, nút lên đầu trang,
  * bảng màu sáng cố định (như trang chủ, không có nút đổi sáng/tối) và cuộn mượt của trang chủ; menu chỉ có ba mục: Trang chủ, Điều khoản sử dụng, Câu hỏi thường gặp.
- * Phần nội dung của từng trang đặt trong `Band` của trang chủ. Cũng chứa AnswerBody và QaRow: cách hiển thị câu hỏi – trả lời giống khối "Câu hỏi thường gặp" ở trang chủ.
+ * Từ 08/12/2026 nền là bầu trời tầng mây như trang chủ (`SkyStage home`), cảnh hai bên hiện ngay vì không có khung đầu trang. Nội dung đặt trong `InfoBand`, chữ nằm trên các bảng trắng `SkyPlate`.
+ * Cũng chứa AnswerBody và QaRow: cách hiển thị câu hỏi – trả lời giống khối "Câu hỏi thường gặp" ở trang chủ.
  */
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { Plus, X } from 'lucide-react-native';
-import { BackToTop, FooterSection, Header, INK_LINE, INK_SOFT } from '@/components/home';
-import { Txt, PaperBg } from '@/components/ui';
+import { BackToTop, FooterSection, Header, INK_LINE, INK_SOFT, SKY_W, SkyBand } from '@/components/home';
+import { SkyStage, cloudEdgeHeight, useHomeSky } from '@/components/portal/CloudSky';
+import { Txt } from '@/components/ui';
 import type { FaqParagraph } from '@/constants/faq';
 import { HOME_PALETTE } from '@/constants/theme';
 import { useReduceMotion } from '@/hooks/use-motion';
@@ -32,6 +34,13 @@ export function PublicSiteNotice() {
     </View>
   );
 }
+
+/** Thân trang trên nền mây: chừa chỗ cho thanh điều hướng nổi ở trên, viền mây của chân trang ở dưới */
+export const InfoBand: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { width } = useWindowDimensions();
+  const wide = width >= 760;
+  return <SkyBand wide={wide} top={wide ? 116 : 96} foot={cloudEdgeHeight(width)}>{children}</SkyBand>;
+};
 
 /** Mục menu của thanh điều hướng ở hai trang này (id cũng là đường dẫn, trừ "home") */
 const INFO_NAV = [
@@ -117,19 +126,22 @@ const Page: React.FC<{ active: InfoTab; scrollRef: React.RefObject<ScrollViewIns
   const scrollY = useRef(new Animated.Value(0)).current;
   const [stuck, setStuck] = useState(false);
   const [showTop, setShowTop] = useState(false);
+  const { bus, slide } = useHomeSky(SKY_W);
+  const here = useIsFocused(); // đã sang trang khác thì gỡ nền mây cho nhẹ máy
 
-  /** Như trang chủ: thanh điều hướng to ở đầu trang, co thành viên thuốc kính khi cuộn xuống (stuck) */
+  /** Như trang chủ: thanh điều hướng to ở đầu trang, co thành viên thuốc trắng khi cuộn xuống (stuck) */
   const onScroll = useMemo(
     () =>
       Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
         useNativeDriver: false,
         listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
           const y = e.nativeEvent.contentOffset.y;
+          slide(y);
           setStuck(y > 40);
           setShowTop(y > 560);
         },
       }),
-    [scrollY],
+    [scrollY, slide],
   );
   const getScrollNode = useCallback(() => (scrollRef.current as unknown as { getScrollableNode?: () => HTMLElement | null } | null)?.getScrollableNode?.() ?? null, [scrollRef]);
   useSmoothScroll(getScrollNode, WEB && !reduce);
@@ -144,9 +156,9 @@ const Page: React.FC<{ active: InfoTab; scrollRef: React.RefObject<ScrollViewIns
 
   return (
     <View style={{ flex: 1 }}>
-      <PaperBg />
+      {here ? <SkyStage home level={0} inset={0} bus={bus} /> : null}
       <ScrollView ref={scrollRef} onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ flexGrow: 1 }}>
-        {children}
+        <View style={{ flexGrow: 1 }}>{children}</View>
         <FooterSection wide={wide} go={go} onTop={top} />
       </ScrollView>
       <Header width={width} scrollY={scrollY} stuck={stuck} active={ACTIVE_ID[active]} go={go} items={INFO_NAV} paper />

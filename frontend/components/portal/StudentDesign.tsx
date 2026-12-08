@@ -42,7 +42,7 @@ export const STUDENT_PALETTE: Palette = {
   logoInk: STUDENT.ink, logoPaper: STUDENT.canvas, logoRed: STUDENT.red, logoGold: K.brick,
   adminLine: STUDENT.line, adminCanvas: '#f2f9fc', adminTint: STUDENT.mint,
   xanhMuc: K.ink, xanhMuc2: K.inkSoft, bienXanh: K.line, nhan: K.river, troi5: K.skySoft, bong: 'rgba(28, 93, 122, 0.12)',
-  cloudGoldTip: K.cloudShade, cloudGoldBase: K.cloud, cloudGoldEdge: K.line2, cloudGoldShadow: K.riverDeep, hoaTiet: K.river,
+  hoaTiet: K.river,
 };
 
 type GameTone = 'red' | 'gold' | 'green' | 'paper';

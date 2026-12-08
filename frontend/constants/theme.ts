@@ -88,11 +88,6 @@ const light = {
   adminCanvas: '#f5f5f8',
   adminLine: '#e8e6eb',
   adminTint: '#fcf6f6',
-  /** Chất liệu mây vàng be nhạt, giữ cùng tông logo ở cả hai chế độ. */
-  cloudGoldTip: '#efdcae',
-  cloudGoldBase: '#f9f0d9',
-  cloudGoldEdge: '#dcc48f',
-  cloudGoldShadow: '#5a3d10',
   /** Màu nhuộm họa tiết nền chìm (`PatternOverlay`); rỗng = giữ màu nâu gốc của ảnh họa tiết */
   hoaTiet: '',
 };
@@ -179,8 +174,8 @@ export const SKY_COURT = {
 
 /**
  * Bảng màu của trang chủ và các trang công khai (Điều khoản, Câu hỏi thường gặp, Thông tin hình ảnh) từ 06/12/2026: giữ mọi khóa của bảng sáng để
- * các khối dùng chung không phải sửa, chỉ đổi bộ "giấy kem – mực xanh – vàng cổ – mây vàng be" sang gam cảnh Hoàng thành: nền sương trời, chữ xanh mực,
- * đỏ thảm, vàng gạch, mây trắng viền xanh trời, họa tiết nền nhuộm xanh sông. Giáo viên, quản trị vẫn dùng `PALETTES.light`.
+ * các khối dùng chung không phải sửa, chỉ đổi bộ "giấy kem – mực xanh – vàng cổ" sang gam cảnh Hoàng thành: nền sương trời, chữ xanh mực,
+ * đỏ thảm, vàng gạch, họa tiết nền nhuộm xanh sông. Giáo viên, quản trị vẫn dùng `PALETTES.light`.
  */
 export const HOME_PALETTE: Palette = {
   ...light,
@@ -206,10 +201,6 @@ export const HOME_PALETTE: Palette = {
   logoRed: SKY_COURT.red,
   logoGold: SKY_COURT.brick,
   logoPaper: '#f4fafd',
-  cloudGoldTip: SKY_COURT.cloudShade,
-  cloudGoldBase: SKY_COURT.cloud,
-  cloudGoldEdge: SKY_COURT.line2,
-  cloudGoldShadow: SKY_COURT.riverDeep,
   hoaTiet: SKY_COURT.river,
 };
 

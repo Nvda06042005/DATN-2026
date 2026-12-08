@@ -10,7 +10,8 @@
  *      1 – máy tính không có card hoặc card quá yếu: năm tầng mây là một ảnh đứng yên, vài đám mây nhỏ trôi bên trên nên mỗi nhịp chỉ phải vẽ lại một vùng nhỏ.
  *      0 – em bật "Giảm chuyển động", hoặc mức 1 mà trang vẫn chậm: đứng yên.
  *    Trang tự đo số khung hình lúc yên và lúc cuộn; thấy chậm thì hạ một mức, nhớ tới hết hôm đó.
- *  - Trang chủ dùng chung nền này (`home`): trời trong xanh, khách chưa có tiến độ nên thuyền rồng ở tầng dưới cùng và ba huy chương 1258, 1285, 1288 phía trên; cảnh hai bên hiện dần khi cuộn qua khung đầu trang.
+ *  - Trang chủ, Điều khoản, Câu hỏi thường gặp, Thông tin hình ảnh dùng chung nền này (`home`): trời trong xanh, khách chưa có tiến độ nên thuyền rồng ở tầng dưới cùng và ba huy chương 1258, 1285, 1288 phía trên.
+ *    Riêng trang chủ (`hero`), cảnh hai bên hiện dần khi cuộn qua khung đầu trang.
  *  - `Picture`: hình mây vẽ một lần thành canvas rồi dùng lại, chuyển mục không phải vẽ lại (máy không có card từng mất khoảng 0,4 giây mỗi lần chuyển).
  *  - `CloudGate`: mây che kín rồi mở sang hai bên khi em vào trang; em vừa lên bậc thì mây khép lại, mở ra bầu trời mới. `CloudEdge`: viền mây trên chân trang.
  * Tất cả chỉ để trang trí: không nhận bấm, trình đọc màn hình bỏ qua. Nét mây ở lib/cloud-sky.ts.
@@ -18,6 +19,7 @@
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Image, Platform, StyleSheet, View, useWindowDimensions, type ImageSourcePropType, type NativeScrollEvent, type NativeSyntheticEvent, type ViewInstance, type ViewStyle } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
+import { useIsFocused } from 'expo-router';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { WORKSPACE_BG } from '@/components/portal/StudentPackMedia';
 import { useReduceMotion } from '@/hooks/use-motion';
@@ -64,8 +66,6 @@ function useGear(at: Place): Gear {
   const strong = useRef(gpu === true).current; // card vừa dò xong thì tới màn sau mới dùng, để mây em đang nhìn không nhảy chỗ
   return calm ? 0 : (Math.min(top, TOUCH || (strong && width >= 760) ? 2 : 1) as Gear);
 }
-/** Đã biết máy này yếu (không có card đồ họa, hoặc đo thấy trang chủ chậm): mép mây quanh các khối tối của trang chủ đứng yên */
-export const weakHome = (): boolean => gpu === false || cap.home < 2;
 
 const wait = (ms: number) => new Promise<void>((ok) => { setTimeout(ok, ms); });
 /** Khoảng cách giữa các khung hình trong `ms` */
@@ -110,7 +110,7 @@ export interface SkyLink { level: number; peek: (level: number) => void; rise: n
 export const SkyContext = createContext<SkyLink | null>(null);
 
 const slide = (bus: SkyBus, y: number): void => { bus.y = y; bus.on?.move(y); watchScroll(); };
-/** Trang chủ: bảng nội dung rộng tối đa `max`; gọi `slide(y)` mỗi lần trang cuộn */
+/** Trang chủ và các trang công khai: bảng nội dung rộng tối đa `max`; gọi `slide(y)` mỗi lần trang cuộn */
 export function useHomeSky(max: number) {
   const bus = useRef<SkyBus>({ max: max + 2 * PAGE_PAD, y: 0, on: null }).current;
   return { bus, slide: useCallback((y: number) => slide(bus, y), [bus]) };
@@ -301,11 +301,11 @@ const Pearls = ({ at, dx, from, to, walked, k }: { at: string; dx: number; from:
 };
 
 // ---------------------------------------------------------------------- bầu trời
-interface SkyProps { level: number; inset: number; bus: SkyBus; home?: boolean }
+interface SkyProps { level: number; inset: number; bus: SkyBus; home?: boolean; hero?: boolean }
 /** Chiều cao cảnh ở màn trước: màn mới dựng đúng ngay, không phải dựng hai lần */
 let lastTall = 0;
-/** Bầu trời của một bậc; `inset` là bề ngang cột mục học tập bên trái (nếu có); `home` là trang chủ */
-const CloudSky = memo(function CloudSky({ level, inset, bus, home = false, gear }: SkyProps & { gear: Gear }) {
+/** Bầu trời của một bậc; `inset` là bề ngang cột mục học tập bên trái (nếu có); `home` là trang công khai, `hero` là trang có khung đầu trang (trang chủ) */
+const CloudSky = memo(function CloudSky({ level, inset, bus, home = false, hero = false, gear }: SkyProps & { gear: Gear }) {
   const { width, height } = useWindowDimensions(), rise = useContext(SkyContext)?.rise;
   const phone = width < 760, k = scaleOf(width), tone = SKIES[level];
   const [max, setMax] = useState(bus.max);
@@ -332,11 +332,11 @@ const CloudSky = memo(function CloudSky({ level, inset, bus, home = false, gear 
 
   // năm tầng mây, rồi những thứ đi cùng tầng của mình: Hoàng thành, thuyền, voi, thuyền giặc, tháp, bốn mốc huy chương (9 + i)
   const layers = useRef<Array<ViewInstance | null>>([]);
-  /** Trang chủ: khung đầu trang có cảnh riêng, cuộn qua rồi mới hiện cảnh hai bên */
-  const [shown, setShown] = useState(!home);
+  /** Khung đầu trang có cảnh riêng, cuộn qua rồi mới hiện cảnh hai bên */
+  const [shown, setShown] = useState(!hero);
   useLayoutEffect(() => {
     const move = (y: number): void => {
-      if (home) setShown(y > height * 0.8);
+      if (hero) setShown(y > height * 0.8);
       layers.current.forEach((v, i) => { const el = dom(v); if (el) el.style.transform = gear === 2 && !TOUCH ? `translate3d(0, ${-liftAt([0, 1, 2, 3, 4, townAt, seat, 3, 4, 0, 1, 2, 3, 4][i], y) * k}px, 0)` : ''; });
     };
     const on = { move, room: setMax };
@@ -344,7 +344,7 @@ const CloudSky = memo(function CloudSky({ level, inset, bus, home = false, gear 
     setMax(bus.max);
     move(bus.y);
     return () => { if (bus.on === on) bus.on = null; };
-  }, [bus, gear, k, townAt, seat, home, height]);
+  }, [bus, gear, k, townAt, seat, hero, height]);
   const hold = (i: number) => (el: ViewInstance | null): void => { layers.current[i] = el; };
   const follow = gear === 2 ? LIFT : null;
   const bob = useLoop(gear ? BOB : null, 7200, { tick: 200, late: LATE, beat: gear === 1 });
@@ -360,7 +360,7 @@ const CloudSky = memo(function CloudSky({ level, inset, bus, home = false, gear 
           {gear === 2 ? TIERS.map((_, i) => <Tier key={i} i={i} level={level} k={k} hold={hold(i)} />) : <Picture id={`tang${level}`} w={span(width)} h={h} most={1.5} paint={(c, s) => paintTiers(c, tone, span(width), h, k, s)} />}
           {/* hai đám thấp chỉ dành cho mức 1, khi các tầng mây đứng yên; màn hẹp thì thẻ nội dung che gần hết nên bỏ */}
           {DRIFT.map((d, i) => (d[0] === 'wisp' && (gear !== 1 || phone) ? null : <Drifter key={i} i={i} level={level} h={h} k={k} gear={gear} />))}
-          <View style={[StyleSheet.absoluteFill, home ? css({ opacity: shown ? 1 : 0, transition: 'opacity 0.45s ease-out' }) : null]}>
+          <View style={[StyleSheet.absoluteFill, hero ? css({ opacity: shown ? 1 : 0, transition: 'opacity 0.45s ease-out' }) : null]}>
             {home ? null : (
               <View ref={hold(9)} testID="sky-tower" style={[{ position: 'absolute', left: phone ? width - 34 : inset + (width - inset) * 0.54, top: spire + 8, width: spire * 0.29, height: 0 }, follow]}>
                 <Image source={WORKSPACE_BG.thapPhoMinh} style={{ position: 'absolute', left: 0, bottom: 0, width: spire * 0.29, height: spire }} resizeMode="contain" accessibilityIgnoresInvertColors />
@@ -403,7 +403,7 @@ const CloudSky = memo(function CloudSky({ level, inset, bus, home = false, gear 
 });
 
 /** Nền mây của trang; đổi bầu trời (lên bậc, xem trước ở Hồ sơ) thì trời mới hiện dần trên trời cũ. Ứng dụng cài trên máy chỉ có màu trời */
-export const SkyStage = ({ level, inset, bus, home = false }: SkyProps) => {
+export const SkyStage = ({ level, inset, bus, home = false, hero = false }: SkyProps) => {
   const at: Place = home ? 'home' : 'student', { width } = useWindowDimensions(), calm = useReduceMotion(), gear = useGear(at);
   const [shown, setShown] = useState(level);
   const top = useRef<ViewInstance | null>(null);
@@ -429,8 +429,8 @@ export const SkyStage = ({ level, inset, bus, home = false }: SkyProps) => {
   if (!WEB) return <View pointerEvents="none" {...HIDDEN} style={[StyleSheet.absoluteFill, { backgroundColor: SKIES[level].tiers[1] }]} />;
   return (
     <>
-      {shown === level ? null : <CloudSky key={`cu${shown}`} level={shown} inset={inset} bus={bus} home={home} gear={gear} />}
-      <View key={level} ref={top} pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: shown === level ? 1 : 0 }]}><CloudSky level={level} inset={inset} bus={bus} home={home} gear={gear} /></View>
+      {shown === level ? null : <CloudSky key={`cu${shown}`} level={shown} inset={inset} bus={bus} home={home} hero={hero} gear={gear} />}
+      <View key={level} ref={top} pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: shown === level ? 1 : 0 }]}><CloudSky level={level} inset={inset} bus={bus} home={home} hero={hero} gear={gear} /></View>
     </>
   );
 };
@@ -439,14 +439,17 @@ export const SkyStage = ({ level, inset, bus, home = false }: SkyProps) => {
 const edgeOf = (width: number, tall: number): number => Math.round(tall * Math.min(1, scaleOf(width) + 0.1));
 /** Phần viền mây và thuyền chèo nằm chờm lên cuối trang; trang cuộn chừa thêm chừng này ở đáy để không che nội dung */
 export const cloudEdgeHeight = (width: number): number => (WEB ? edgeOf(width, 96) : 0);
-/** Viền mây trên chân trang học sinh. `home`: tên chỗ đặt ở trang chủ, trước khối nền tối (mỗi chỗ cần một hình riêng); `boat` = false thì không có thuyền chèo */
+/**
+ * Viền mây trên chân trang. `home`: tên chỗ đặt ở trang công khai (hai chỗ cùng hiện cần hai tên); `boat` = false thì không có thuyền chèo.
+ * Chỉ vẽ ở màn đang xem: các màn đã qua vẫn nằm bên dưới, mà hình mây chỉ có một tấm, màn trước giữ tấm đó thì màn sau không có.
+ */
 export const CloudEdge = ({ home = '', boat: rowing = true }: { home?: string; boat?: boolean }) => {
-  const { width } = useWindowDimensions();
+  const { width } = useWindowDimensions(), here = useIsFocused();
   const level = useContext(SkyContext)?.level ?? 0, tall = cloudEdgeHeight(width), h = edgeOf(width, 74), z = (0.36 * h) / 74, w = span(width);
   // thuyền chèo mang cờ sáu chữ của Trần Quốc Toản lướt trên viền mây, từ trái sang phải
   const gear = useGear(home ? 'home' : 'student'), boat = h * 2, far = width + boat * 1.2, x = width * 0.3;
-  const row = useLoop(gear && rowing ? glide(-boat * 1.1, width + boat * 0.1) : null, (far / 14) * 1000, { tick: 100, done: (x + boat * 1.1) / far, late: LATE / 2, beat: gear === 1 });
-  if (!WEB) return null;
+  const row = useLoop(gear && rowing && here ? glide(-boat * 1.1, width + boat * 0.1) : null, (far / 14) * 1000, { tick: 100, done: (x + boat * 1.1) / far, late: LATE / 2, beat: gear === 1 });
+  if (!WEB || !here) return null;
   return (
     <View pointerEvents="none" {...HIDDEN} testID={home ? `home-clouds-${home}` : 'student-footer-clouds'} style={{ height: tall, marginTop: -tall }}>
       <View style={{ position: 'absolute', left: 0, right: 0, top: -48, bottom: 0, overflow: 'hidden' }}>

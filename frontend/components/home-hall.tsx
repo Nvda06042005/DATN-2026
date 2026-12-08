@@ -18,7 +18,7 @@ import Svg, { Path } from 'react-native-svg';
 import { Bob, Loop, useOnScreen } from '@/components/motion';
 import { HALL_ART, HALL_RANK_ART } from '@/components/portal/HallMedia';
 import { DrumSun } from '@/components/portal/StudentArt';
-import { SkyPlate } from '@/components/section-heading';
+import { SkyFrame, SkyPlate } from '@/components/section-heading';
 import { Txt } from '@/components/ui';
 import { HERO_PROFILE } from '@/constants/heroes';
 import { RANKS } from '@/lib/scholar-rank';
@@ -38,9 +38,6 @@ const LOGO = {
   gold: K.gold, goldLight: K.goldSoft,
   paper: K.creamSoft,
 };
-
-/** Màu đáy khu trưng bày (nền chuyển dần về màu này) */
-export const SHOWCASE_EDGE = LOGO.inkDeep;
 
 /** Chỉ nạp ảnh khi khối sắp vào màn hình (web, sớm 600 px); ứng dụng gốc hoặc trình duyệt thiếu IntersectionObserver thì nạp ngay */
 function useSeen(): [React.RefObject<ViewInstance | null>, boolean] {
@@ -80,14 +77,14 @@ const FEATURES: ReadonlyArray<{ image: ImageSourcePropType; title: string; text:
   { image: HALL_ART.featureAi, title: 'ÔN TẬP & TRỢ LÝ AI', text: 'Chấm điểm tức thì, luyện lại câu hay sai, thi đấu cùng lớp và hỏi đáp sử liệu cùng Trợ lý học tập mọi lúc.' },
 ];
 
-/** Trên nền mây (08/12/2026): cả khối nằm trên một bảng trắng, đáy chừa chỗ cho viền mây trước khung video */
+/** Trên nền mây (08/12/2026): cả khối nằm trên một bảng trắng */
 export const TrangNguyenSection: React.FC<{ wide: boolean }> = ({ wide }) => {
   const { width } = useWindowDimensions();
   const compact = width < 640;
   const [ref, seen] = useSeen();
   const big = compact ? 25 : 35;
   return (
-    <View ref={ref} testID="home-trang-nguyen" style={{ width: '100%', paddingTop: wide ? 40 : 24, paddingBottom: wide ? 150 : 96, paddingHorizontal: 16 }}>
+    <View ref={ref} testID="home-trang-nguyen" style={{ width: '100%', paddingTop: wide ? 40 : 24, paddingBottom: 24, paddingHorizontal: 16 }}>
       <SkyPlate wide={wide} max={1080} style={{ alignItems: 'center', gap: 18, paddingVertical: wide ? 48 : 28 }}>
         <View style={{ alignItems: 'center', gap: 8 }}>
           <Txt f="heavy" size={big} color={K.ink} center accessibilityRole="header" style={{ letterSpacing: 0.8, lineHeight: compact ? 34 : 44 }}>
@@ -173,7 +170,7 @@ const Thumb: React.FC<{ label: string; selected: boolean; onPress: () => void; t
       {children}
     </View>
     <View style={{ width: '100%', minHeight: 26, paddingHorizontal: 4, paddingVertical: 5, borderRadius: 12, backgroundColor: selected ? LOGO.gold : 'rgba(255,244,211, 0.9)', alignItems: 'center', justifyContent: 'center' }}>
-      <Txt f={selected ? 'heavy' : 'bold'} size={small ? 10.5 : 11.5} color={LOGO.ink} numberOfLines={2} center style={{ lineHeight: small ? 13 : 15 }}>{label}</Txt>
+      <Txt f={selected ? 'heavy' : 'bold'} size={small ? 10.5 : 11.5} color={LOGO.ink} numberOfLines={3} center style={{ lineHeight: small ? 13 : 15 }}>{label}</Txt>
     </View>
     <View style={{ width: 7, height: 7, borderRadius: 4, borderWidth: 1.5, borderColor: selected ? LOGO.gold : 'rgba(250,244,231,0.65)', backgroundColor: selected ? LOGO.gold : 'transparent' }} />
   </Pressable>
@@ -196,8 +193,8 @@ const Sparkle: React.FC<{ size: number; color: string }> = ({ size, color }) => 
 );
 
 /**
- * Khu trưng bày "Bậc danh hiệu (5)" / "Nhân vật thời Trần (9)" như sảnh của nhánh nhưng theo tông logo: nền xanh mực có quầng mặt trời vàng, ruy-băng vàng
- * viền đỏ cờ, khay chọn kem. Tự chuyển sau mỗi 6 giây khi đang trong màn hình; dừng khi người xem bấm chọn hoặc bật giảm chuyển động.
+ * Khu trưng bày "Bậc danh hiệu (5)" / "Nhân vật thời Trần (9)" như sảnh của nhánh: khung xanh tán cây viền vàng nổi trên nền mây (08/12/2026, trước là dải xanh tràn ngang),
+ * quầng mặt trời vàng, ruy-băng vàng viền đỏ, khay chọn kem. Tự chuyển sau mỗi 6 giây khi đang trong màn hình; dừng khi người xem bấm chọn hoặc bật giảm chuyển động.
  */
 export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) => {
   const { width } = useWindowDimensions();
@@ -205,7 +202,7 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
   const [ref, seen] = useSeen();
   const [screenRef, onScreen] = useOnScreen();
   const wide = width >= 940;
-  const oneRow = width >= 1120;
+  const oneRow = width >= 1000;
   /** Màn hẹp: tên thẻ rút gọn để hai thẻ vừa một hàng */
   const tight = width < 480;
   const [mode, setMode] = useState<ShowcaseMode>(initial);
@@ -231,10 +228,10 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
 
   const rank = RANKS[rankIdx] ?? RANKS[0];
   const hero = CAST[heroIdx] ?? CAST[0];
-  // Nền tán cây: xanh rừng đậm → xanh rừng → xanh sông ở góc dưới, quầng vàng góc trên; đáy chuyển dần về SHOWCASE_EDGE
+  // Nền tán cây: xanh rừng đậm → xanh rừng → xanh sông ở góc dưới, quầng vàng góc trên
   const bg = (WEB
-    ? { backgroundImage: `linear-gradient(180deg, rgba(31,74,38,0) 72%, ${SHOWCASE_EDGE} 100%), radial-gradient(circle at 86% 14%, rgba(243,197,82,0.30) 0%, rgba(243,197,82,0) 30%), linear-gradient(160deg, ${K.forestDeep} 0%, ${K.forest} 55%, #24543a 80%, ${K.riverDeep} 100%)` }
-    : { backgroundColor: SHOWCASE_EDGE }) as ViewStyle;
+    ? { backgroundImage: `radial-gradient(circle at 86% 14%, rgba(243,197,82,0.30) 0%, rgba(243,197,82,0) 30%), linear-gradient(160deg, ${K.forestDeep} 0%, ${K.forest} 55%, #24543a 80%, ${K.riverDeep} 100%)` }
+    : { backgroundColor: LOGO.inkDeep }) as ViewStyle;
   const shadow = (WEB ? { boxShadow: '0 18px 40px rgba(0,0,0,0.46)' } : null) as ViewStyle | null;
   const panel = { backgroundColor: 'rgba(14, 38, 20, 0.55)', borderRadius: 20, padding: wide ? 22 : 16, gap: 10, borderWidth: 1, borderColor: 'rgba(243,197,82,0.28)' } as const;
   const pickMode = (m: ShowcaseMode): void => { setMode(m); setPaused(false); };
@@ -278,7 +275,7 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
             <Txt f="heavy" size={14.5} color={LOGO.gold}>Điều kiện trong trò chơi: </Txt>{rank.need}
           </Txt>
         </View>
-        <View style={{ backgroundColor: 'rgba(250,244,231,0.1)', borderRadius: 20, padding: wide ? 16 : 10, borderWidth: 1, borderColor: 'rgba(243,197,82,0.3)', flexDirection: 'row', gap: wide ? 12 : 6, alignItems: 'flex-start' }}>
+        <View style={{ backgroundColor: 'rgba(250,244,231,0.1)', borderRadius: 20, padding: wide ? 16 : 7, borderWidth: 1, borderColor: 'rgba(243,197,82,0.3)', flexDirection: 'row', gap: wide ? 12 : 5, alignItems: 'flex-start' }}>
           {RANKS.map((rk, i) => (
             <Thumb key={rk.key} testID={`home-rank-${rk.key}`} label={rk.name} selected={i === rankIdx} small={!wide} a11y={`Xem bậc ${rk.name}`}
               onPress={() => { setRankIdx(i); setPaused(true); }} boxStyle={{ aspectRatio: 1, backgroundColor: LOGO.inkDeep }}>
@@ -355,11 +352,13 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
   );
 
   return (
-    <View ref={ref} testID="home-showcase" style={[{ width: '100%', overflow: 'hidden', paddingHorizontal: wide ? 36 : 16, paddingTop: wide ? 118 : 86, paddingBottom: wide ? 96 : 76 }, bg]}>
-      <View ref={screenRef} style={{ maxWidth: 1180, width: '100%', alignSelf: 'center', gap: 26 }}>
-        {tabs}
-        {mode === 'ranks' ? ranksView : heroesView}
-      </View>
+    <View ref={ref} testID="home-showcase" style={{ width: '100%', paddingHorizontal: tight ? 8 : 16, paddingTop: wide ? 72 : 40, paddingBottom: wide ? 64 : 40 }}>
+      <SkyFrame wide={wide} style={{ ...bg, paddingHorizontal: wide ? 32 : tight ? 10 : 18, paddingTop: wide ? 34 : 22, paddingBottom: wide ? 40 : 24 }}>
+        <View ref={screenRef} style={{ gap: 26 }}>
+          {tabs}
+          {mode === 'ranks' ? ranksView : heroesView}
+        </View>
+      </SkyFrame>
     </View>
   );
 };

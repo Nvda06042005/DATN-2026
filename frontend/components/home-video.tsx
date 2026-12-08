@@ -1,4 +1,4 @@
-/** Video giới thiệu: khung màu logo phóng lớn theo cuộn/kéo; bấm mở một trình phát riêng trên nền tối. */
+/** Video giới thiệu: khung viền vàng nằm trên nền mây của trang chủ, phóng lớn theo cuộn/kéo; bấm mở một trình phát riêng trên nền tối. Hết phim thì mây dâng lên che mép dưới. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated, Image, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions,
@@ -8,7 +8,8 @@ import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { Play, Volume2, VolumeX, X } from 'lucide-react-native';
 import { useScrollY } from '@/components/motion';
-import { HALL_ART } from '@/components/portal/HallMedia';
+import { CloudEdge } from '@/components/portal/CloudSky';
+import { SkyMist } from '@/components/section-heading';
 import { Btn, Txt } from '@/components/ui';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { useTheme } from '@/hooks/use-theme';
@@ -27,19 +28,6 @@ function playVideo(player: VideoPlayer, container: ViewInstance | null) {
     // Trình duyệt có thể từ chối autoplay; nút phát gốc và trạng thái lỗi của player vẫn hoạt động.
     if (video) void video.play().catch(() => undefined);
   } else player.play();
-}
-
-/**
- * Nền khung video (27/11/2026, người dùng: lấy nền của khối "Hướng dẫn cách chơi" ở sảnh nhánh feat/giao_dien_hs_than_thien): tranh bàn kế trận Bạch Đằng
- * (ban-ke-bach-dang.jpg) phủ kín, thêm lớp tối như khối đó để khung video nổi lên.
- */
-function CouncilBackdrop() {
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <Image source={HALL_ART.bachDangPlan} resizeMode="cover" accessibilityLabel="Tranh minh họa các tướng nhà Trần họp bàn kế trận Bạch Đằng" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(5, 22, 43, 0.5)' }]} />
-    </View>
-  );
 }
 
 /** Chỉ gắn khung phát khi hộp thoại mở; player được dừng trước khi đóng để âm thanh ngắt ngay. */
@@ -91,7 +79,7 @@ export function HomeVideo({ wide, onImmersiveChange }: { wide: boolean; onImmers
   const pin = WEB && wide && !reduce;
   const dragging = useDragScroll(trigger, pin);
   const travel = height * 1.1;
-  const initialWidth = Math.min(960, width * (wide ? 0.62 : 0.9));
+  const initialWidth = Math.min(960, width * (width >= 1000 ? 0.62 : 0.9));
   const player = useVideoPlayer(SOURCE, (p) => { p.loop = true; p.muted = true; });
   const detailPlayer = useVideoPlayer(SOURCE, (p) => { p.muted = false; p.volume = 1; });
   const { status: previewStatus } = useEvent(player, 'statusChange', { status: player.status });
@@ -179,19 +167,16 @@ export function HomeVideo({ wide, onImmersiveChange }: { wide: boolean; onImmers
     width: progress.interpolate({ inputRange: [0, 1], outputRange: [initialWidth, width], ...clipped }),
     height: progress.interpolate({ inputRange: [0, 1], outputRange: [initialWidth * 9 / 16, height], ...clipped }),
     borderWidth: progress.interpolate({ inputRange: [0, 0.9, 1], outputRange: [14, 2, 0], ...clipped }),
-    borderRadius: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0], ...clipped }),
-  } : { width: initialWidth, height: initialWidth * 9 / 16, borderWidth: wide ? 14 : 8, borderRadius: 8 };
+    borderRadius: progress.interpolate({ inputRange: [0, 1], outputRange: [28, 0], ...clipped }),
+  } : { width: initialWidth, height: initialWidth * 9 / 16, borderWidth: wide ? 14 : 8, borderRadius: wide ? 28 : 20 };
   const playerWidth = Math.min(1200, width - (wide ? 80 : 24), (height - 120) * 16 / 9);
 
   return (
-    <View ref={section} id="video-gioi-thieu" testID="home-video-section" style={{ height: pin ? height + travel + height * 0.35 : undefined, backgroundColor: c.logoPaper }}>
+    <View ref={section} id="video-gioi-thieu" testID="home-video-section" style={{ height: pin ? height + travel + height * 0.35 : undefined }}>
       <View testID="home-video-stage" style={[
-        { width: '100%', height: pin ? height : undefined, minHeight: pin ? undefined : Math.max(380, initialWidth * 9 / 16 + 150), alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+        { width: '100%', height: pin ? height : undefined, paddingVertical: pin ? 0 : wide ? 64 : 40, alignItems: 'center', justifyContent: 'center', overflow: pin ? 'hidden' : 'visible' },
         pin ? { position: 'sticky', top: 0 } as unknown as ViewStyle : null,
       ]}>
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: progress.interpolate({ inputRange: [0, 0.8, 1], outputRange: [1, 0.6, 0], ...clipped }) }]}>
-          <CouncilBackdrop />
-        </Animated.View>
         <Animated.View testID="home-video-frame" style={[{ borderColor: c.logoGold, overflow: 'hidden', backgroundColor: c.logoInk, boxShadow: `0 24px 70px ${c.bong}` }, frameStyle]}>
           <View ref={preview} pointerEvents="none" style={StyleSheet.absoluteFill}>
             <VideoView player={player} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} contentFit="cover" nativeControls={false} playsInline fullscreenOptions={{ enable: false }} surfaceType="textureView" onFirstFrameRender={() => setReady(true)} />
@@ -231,6 +216,12 @@ export function HomeVideo({ wide, onImmersiveChange }: { wide: boolean; onImmers
           )}
         </Animated.View>
       </View>
+      {pin ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+          <CloudEdge home="phim" boat={false} />
+          <SkyMist wide={wide} color={c.logoPaper} over={30} />
+        </View>
+      ) : null}
       <Modal visible={open} transparent animationType={reduce ? 'none' : 'fade'} onRequestClose={close} onShow={() => { if (WEB) (closeButton.current as unknown as HTMLElement | null)?.focus(); }} statusBarTranslucent>
         <View accessibilityViewIsModal role="dialog" aria-modal aria-label="Video giới thiệu Hào Khí Đông A" style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <Pressable testID="home-video-backdrop" accessibilityRole="button" accessibilityLabel="Đóng video" onPress={close} style={[StyleSheet.absoluteFill, { backgroundColor: c.den, opacity: 0.96 }]} />

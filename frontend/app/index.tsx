@@ -119,7 +119,7 @@ function HomePage() {
 
   return (
     <View style={{ flex: 1 }}>
-      {here ? <SkyStage home level={0} inset={0} bus={bus} /> : null}
+      {here ? <SkyStage home hero level={0} inset={0} bus={bus} /> : null}
       <FxProvider scrollY={scrollY}>
         <ScrollView ref={scrollRef} onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ flexGrow: 1 }}>
           <HomeSections wide={wide} go={go} onSection={onSection} onVideoImmersiveChange={setVideoImmersive} />

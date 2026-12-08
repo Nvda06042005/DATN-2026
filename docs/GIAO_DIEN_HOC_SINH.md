@@ -151,18 +151,23 @@ Người dùng: "background đó thêm chi tiết thời nhà Trần đi và m�
 - **Bảng điều khiển** hẹp lại còn 1180 px (cửa sổ từ 1330 px) hoặc 1280 px (từ 1500 px), vì trước đó nội dung che gần hết nền ở trang học sinh thấy đầu tiên.
 - Huy chương, thuyền và voi đứng đúng chỗ ngay từ khung hình đầu khi chuyển mục (`useLayoutEffect` trong `useSkyPage`).
 
-## Nền tầng mây ở trang chủ (08/12/2026)
+## Nền tầng mây ở trang chủ và các trang công khai (08/12/2026)
 
-Người dùng: "Coi áp dụng bên trang chủ luôn đi".
+Người dùng: "Coi áp dụng bên trang chủ luôn đi", rồi "áp dụng toàn bộ trang chủ, điều khoản, câu hỏi thường gặp".
 
 - **Nền**: cùng thành phần với trang học sinh (`SkyStage home` ở `app/index.tsx`), đứng yên sau trang cuộn. Khách chưa có tiến độ nên trang chủ dùng trời trong xanh, thuyền rồng ở tầng dưới cùng, ba huy chương 1258 – 1285 – 1288 đều sáng. Cảnh hai bên hiện dần khi cuộn qua khung đầu trang. Màn hẹp và điện thoại chỉ có mây. Mở trang khác thì nền được gỡ.
-- **Khối sáng trong suốt** (`SkyBand` trong `components/home.tsx`), nội dung rộng tối đa 1080 px để lộ hai lề. Thẻ nằm thẳng trên mây; tiêu đề và chữ rời nằm trên tấm trắng `SkyPlate`. Khối tối (phim, khu trưng bày, lời mời cuối trang) vẫn đục, có viền mây `CloudEdge` phía trên.
-- **Đã bỏ**: năm dải mây ngăn giữa hai khối sáng và dải sóng mảnh dưới khung đầu trang, vì nền giờ liền một mảnh. Chân trang vẫn có dải sóng.
-- Trang Câu hỏi thường gặp, Điều khoản, Thông tin hình ảnh và trang đăng nhập giữ nền cũ.
-- **Nhẹ máy**: thêm nền mây mà trang chủ nhẹ hơn trước, vì ba chỗ tốn máy đã sửa:
+- **Mọi khối trong suốt** (`SkyBand` trong `components/home.tsx`), nội dung rộng tối đa 1080 px để lộ hai lề. Thẻ nằm thẳng trên mây; tiêu đề và chữ rời nằm trên tấm trắng `SkyPlate`. Khu trưng bày và lời mời cuối trang là khung viền vàng `SkyFrame` nổi trên mây.
+- **Khung phim** nằm thẳng trên mây, phóng to dần khi cuộn. Hết phim, viền mây `CloudEdge home="phim"` che mép dưới rồi tan vào nền. Tranh bàn kế trận Bạch Đằng không còn làm nền khung phim, vẫn có trong THƯ VIỆN.
+- **Chân trang**: viền mây `CloudEdge home="chan-trang"`, rồi dải đỏ viền vàng giống chân trang học sinh. Dùng chung cho trang chủ và các trang công khai.
+- **Điều khoản, Câu hỏi thường gặp, Thông tin hình ảnh** (`InfoShell`, `InfoBand`): cùng nền mây, cảnh hai bên hiện ngay. Nội dung nằm trên tấm trắng, mỗi nhóm câu hỏi một tấm. Trang đăng nhập giữ nền cũ.
+- **Một hình mây, nhiều màn**: các màn đã qua vẫn nằm bên dưới màn đang xem, mà mỗi hình mây chỉ có một tấm canvas. Vì vậy `CloudEdge` chỉ vẽ ở màn đang xem (`useIsFocused`).
+- **Đã bỏ**: mọi dải mây và dải sóng ngăn giữa các khối (`section-cloud.tsx`, `threaded-wave-band.tsx`, `lib/cloud-morph.ts`), vì nền giờ liền một mảnh.
+- **Máy tính bảng dọc** (768–999 px), hai lỗi có từ trước đã sửa:
+  - Chân trang từng mất cột bên phải. Giờ phần giới thiệu nằm trên, hai cột liên kết nằm dưới.
+  - Ba nút chọn "Ba lần kháng chiến" từng bị ép còn 256 px. Giờ ba nút nằm ngang hàng, chi tiết và bản đồ ở dưới.
+- **Nhẹ máy**: thêm nền mây mà trang chủ nhẹ hơn trước, vì hai chỗ tốn máy đã sửa:
   - Hai nhân vật ở khung đầu và các hình của thẻ "Nhân vật thời Trần" chuyển từ `Animated` sang `Loop`. Trước đó chúng đổi hình 60 lần mỗi giây, kể cả khi đã cuộn qua.
   - Thanh điều hướng nổi bỏ kính mờ (`backdropFilter`), nền trắng 97 %.
-  - Mép mây quanh các khối tối đứng yên trên máy đã biết là yếu (`weakHome`); máy khỏe vẫn đổi dáng.
 - **Máy không có card đồ họa** (mức 1), cả trang chủ và trang học sinh: mây nhỏ do đồng hồ của trang đặt chỗ 10 lần mỗi giây (`beat` trong `useLoop`). Để trình duyệt tự chạy thì hễ trang có thứ khác chuyển động, như vòng thẻ 3D "Mười ba chặng", mọi đám mây bị vẽ lại 60 lần mỗi giây.
 - Trang chủ và trang học sinh đo tốc độ riêng, nhớ mức riêng (`cap.home`, `cap`).
 - **Số đo** trên máy giả lập không có card đồ họa, 2 nhân chậm, màn 1366 × 650 (hai lượt, cùng lúc với bản cũ đang chạy):
@@ -175,6 +180,14 @@ Người dùng: "Coi áp dụng bên trang chủ luôn đi".
 
   Điện thoại giả lập chậm cũng nhanh hơn bản cũ ở mọi lượt đo. Chưa đo trên điện thoại thật.
 
-Kiểm tra: `tests/home-hall.test.cjs`, `tests/student-nav.test.cjs`; chụp cả trang chủ ở 390, 768, 1024, 1280, 1366, 1536, 1920 px, không có lỗi JavaScript.
+  Khu phim, cùng máy giả lập, so với bản ngay trước đó (hai lượt):
+
+  | Khu phim | Trước | Sau |
+  |---|---|---|
+  | Cuộn qua phim | 41 và 50 khung hình mỗi giây | 57 và 56 |
+  | CPU khi phim chạy trong khung nhỏ | 84 % và 50 % | 78 % và 34 % |
+  | CPU khi phim tràn màn hình | 106 % và 52 % | 92 % và 48 % |
+
+Kiểm tra: `tests/home-hall.test.cjs`, `tests/student-nav.test.cjs`; chụp trang chủ ở 320, 390, 768, 1024, 1280, 1366, 1536, 1920 px và ba trang công khai ở 390, 768, 1366 px, đi qua lại giữa các trang rồi bấm Quay lại, không có lỗi JavaScript.
 
 Kiểm tra: `tests/student-nav.test.cjs`; chụp bản web xuất ở 390, 768, 1280, 1366, 1536, 1920 px, cả năm bầu trời, trong lớp học, bật "Giảm chuyển động", cửa sổ thấp. Chữ ngoài thẻ trắng vẫn đạt từ 4,5 : 1.

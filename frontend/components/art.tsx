@@ -15,7 +15,7 @@ import { LinearGradient as Gradient } from 'expo-linear-gradient';
 import { Crown } from 'lucide-react-native';
 import React from 'react';
 import { Animated,Easing,Image,Platform,Pressable,StyleSheet,Text,View,type ImageSourcePropType,type StyleProp,type ViewStyle } from 'react-native';
-import Svg,{ Circle,Defs,Ellipse,G,LinearGradient,Path,Pattern,RadialGradient,Rect,Stop,Text as SvgText } from 'react-native-svg';
+import Svg,{ Circle,Defs,Ellipse,G,LinearGradient,Path,RadialGradient,Rect,Stop,Text as SvgText } from 'react-native-svg';
 
 export type MascotMood = 'happy' | 'excited' | 'sad' | 'sleepy' | 'thinking' | 'love';
 export type MascotAccessory = 'none' | 'helmet' | 'conical' | 'crown' | 'scholar';
@@ -536,30 +536,6 @@ export const FilmBackdrop: React.FC<{ wide?: boolean; only?: number[]; indicator
           </View>
         </View>
       )}
-    </View>
-  );
-};
-
-/** Dải mây cuộn làm mép chuyển giữa hai vùng nền (flip: mây treo từ mép trên xuống); color là màu vùng nền bên cạnh */
-export const CloudBank: React.FC<{ color: string; flip?: boolean; height?: number }> = ({ color, flip = false, height = 72 }) => {
-  const gid = React.useId().replace(/:/g, '');
-  return (
-    <View
-      pointerEvents="none"
-      style={{ position: 'absolute', left: 0, right: 0, height, ...(flip ? { top: -1 } : { bottom: -1 }), transform: flip ? [{ scaleY: -1 }] : undefined }}
-    >
-      <Svg width="100%" height={height}>
-        <Defs>
-          <Pattern id={`k-${gid}`} width="220" height={height} patternUnits="userSpaceOnUse">
-            <Circle cx="40" cy="46" r="26" fill={color} />
-            <Circle cx="96" cy="34" r="34" fill={color} />
-            <Circle cx="158" cy="44" r="28" fill={color} />
-            <Circle cx="198" cy="50" r="20" fill={color} />
-            <Rect x="0" y="48" width="220" height={height - 48} fill={color} />
-          </Pattern>
-        </Defs>
-        <Rect width="100%" height={height} fill={`url(#k-${gid})`} />
-      </Svg>
     </View>
   );
 };

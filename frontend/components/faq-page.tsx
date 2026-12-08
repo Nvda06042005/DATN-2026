@@ -1,15 +1,16 @@
 /**
  * Trang "Câu hỏi thường gặp" (/cau-hoi-thuong-gap), mở từ nút "Xem tất cả câu hỏi" ở trang chủ. Dùng khung của trang chủ (components/info-page.tsx: cùng thanh điều
  * hướng và chân trang) và bố cục khối "Câu hỏi thường gặp" ở trang chủ: bên trái nhãn nhỏ, tiêu đề Manrope đậm kèm dòng nhấn Newsreader nghiêng đỏ, mô tả và nút;
- * bên phải danh sách các câu ngăn bằng đường kẻ mảnh, gom theo nhóm bằng nhãn đỏ nhỏ, bấm để mở/đóng (đóng sẵn, mỗi câu độc lập). Hẹp hơn 1000 px thì xếp dọc.
+ * bên phải danh sách các câu ngăn bằng đường kẻ mảnh, mỗi nhóm một bảng trắng có nhãn đỏ nhỏ, bấm để mở/đóng (đóng sẵn, mỗi câu độc lập). Hẹp hơn 1000 px thì xếp dọc.
  * Nội dung ở constants/faq.ts. Không có hiệu ứng hiện dần hay trượt.
  */
 import { useRef, useState } from 'react';
 import { View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useDocumentTitle } from '@/hooks/use-document-title';
-import { Band, Cta, GoldRings, INK_LINE, INK_SOFT } from '@/components/home';
-import { InfoShell, PublicSiteNotice, QaRow } from '@/components/info-page';
+import { Cta, INK_LINE, INK_SOFT, SKY_W } from '@/components/home';
+import { InfoBand, InfoShell, PublicSiteNotice, QaRow } from '@/components/info-page';
+import { SkyPlate } from '@/components/section-heading';
 import { Txt } from '@/components/ui';
 import { FAQ_GROUPS } from '@/constants/faq';
 import { useTheme } from '@/hooks/use-theme';
@@ -25,9 +26,9 @@ function FaqBody() {
   const toggle = (id: string) => setOpen((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   return (
-    <Band bg={c.logoPaper} wide={wide} padTop={wide ? 136 : 108} decor={<GoldRings />}>
-      <View style={{ flexDirection: two ? 'row' : 'column', alignItems: 'flex-start', gap: two ? 56 : 32 }}>
-        <View testID="faq-heading" style={{ width: two ? 420 : '100%', gap: 16 }}>
+    <InfoBand>
+      <View style={{ flexDirection: two ? 'row' : 'column', alignItems: 'flex-start', gap: wide ? 24 : 20 }}>
+        <SkyPlate testID="faq-heading" wide={wide} max={two ? 400 : SKY_W} style={{ gap: 16, alignSelf: 'flex-start', paddingHorizontal: wide ? 32 : 18 }}>
           <Txt f="bold" size={12.5} color={c.logoRed} upper style={{ letterSpacing: 1.6 }}>
             Có thể bạn đang tò mò
           </Txt>
@@ -42,10 +43,10 @@ function FaqBody() {
           </Txt>
           <Cta title="Xem điều khoản sử dụng" tone="logo" arrow onPress={() => router.push('/dieu-khoan-su-dung')} testID="faq-terms" />
           <PublicSiteNotice />
-        </View>
-        <View style={{ flex: two ? 1 : undefined, width: two ? undefined : '100%', gap: 40 }}>
+        </SkyPlate>
+        <View style={{ flex: two ? 1 : undefined, width: two ? undefined : '100%', gap: wide ? 24 : 20 }}>
           {FAQ_GROUPS.map((g) => (
-            <View key={g.id} style={{ gap: 14 }}>
+            <SkyPlate key={g.id} testID={`faq-group-${g.id}`} wide={wide} max={SKY_W} style={{ gap: 14, paddingHorizontal: wide ? 36 : 18 }}>
               <Txt f="bold" size={12.5} color={c.logoRed} upper style={{ letterSpacing: 1.6 }}>
                 {g.title}
               </Txt>
@@ -54,11 +55,11 @@ function FaqBody() {
                   <QaRow key={item.id} q={item.q} paragraphs={item.a} open={open.includes(item.id)} onToggle={() => toggle(item.id)} testID={`faq-q-${item.id}`} />
                 ))}
               </View>
-            </View>
+            </SkyPlate>
           ))}
         </View>
       </View>
-    </Band>
+    </InfoBand>
   );
 }
 

@@ -118,15 +118,19 @@ test('"Mười ba chặng hành trình" chép đúng 13 chặng của trang họ
   assert.match(read('lib', 'scholar-rank.ts'), /need: 'Đủ sao cả ba phần'/);
 });
 
-test('nền khung video là tranh bàn kế trận Bạch Đằng; lời mời cuối trang là tranh pixel', () => {
+test('khung phim nằm trên nền mây, hết phim thì mây che mép dưới; lời mời cuối trang là tranh pixel trong khung viền vàng', () => {
   const video = read('components', 'home-video.tsx');
-  assert.match(video, /HALL_ART\.bachDangPlan/);
-  assert.ok(!video.includes('LogoBackdrop'));
+  // 08/12/2026: tranh bàn kế trận Bạch Đằng không còn làm nền khung phim, vẫn có trong thư viện tranh
+  assert.ok(!/bachDangPlan|CouncilBackdrop|LogoBackdrop/.test(video));
+  assert.match(read('components', 'home-hall.tsx'), /key: 'bach-dang-plan'/);
+  assert.doesNotMatch(video.slice(video.indexOf('testID="home-video-section"'), video.indexOf('testID="home-video-frame"')), /backgroundColor/);
+  assert.match(video, /\{pin \? \([\s\S]{0,160}<CloudEdge home="phim" boat=\{false\} \/>\s*<SkyMist /);
   const home = read('components', 'home.tsx');
   assert.match(home, /require\('\.\.\/assets\/loi-moi-bach-dang\.jpg'\)/);
   assert.ok(exists('assets', 'loi-moi-bach-dang.jpg'));
-  const closing = home.slice(home.indexOf('const ClosingSection'));
-  assert.ok(!closing.slice(0, 1200).includes('FilmBackdrop'), 'lời mời cuối trang không còn ảnh bìa điện ảnh');
+  const closing = home.slice(home.indexOf('const ClosingSection'), home.indexOf('const FOOT_LINKS'));
+  assert.ok(!closing.includes('FilmBackdrop'), 'lời mời cuối trang không còn ảnh bìa điện ảnh');
+  assert.match(closing, /<SkyFrame [^>]*>\s*<Image source=\{CLOSING_ART\}/);
 });
 
 test('thư viện tranh (ảnh 15) ngay sau Lời ông cha còn vang mãi; tự đổi chỗ nhưng dừng khi rê chuột, ra khỏi màn hình hoặc giảm chuyển động', () => {
@@ -140,37 +144,52 @@ test('thư viện tranh (ảnh 15) ngay sau Lời ông cha còn vang mãi; tự 
   assert.equal((hall.match(/\{ key: '[a-z0-9-]+', title: '/g) || []).filter(Boolean).length >= 10, true);
 });
 
-test('chỗ nối quanh khu trưng bày sau khi xóa Tính năng và Bảng vàng: mây nền sáng treo xuống đầu khu, mọc lên ở chân khu', () => {
-  const home = read('components', 'home.tsx');
-  const body = home.slice(home.indexOf('export const HomeSections'));
-  assert.match(body, /<HomeVideo [^>]*\/>\s*\{\/\*[^*]*\*\/\}\s*<SectionCloud color=\{c\.logoPaper\} rim wide=\{wide\} variant=\{2\} \/>/);
-  assert.match(body, /<TranShowcase initial="ranks" \/>\s*<\/View>\s*<SectionCloud color=\{c\.logoPaper\} rim wide=\{wide\} direction="up" variant=\{0\} \/>\s*<SkyMist [^>]*\/>\s*<ExplorerSection/);
-  const hall = read('components', 'home-hall.tsx');
-  assert.match(hall, /export const SHOWCASE_EDGE = LOGO\.inkDeep;/);
-  assert.match(hall, /linear-gradient\(180deg, rgba\(31,74,38,0\) 72%, \$\{SHOWCASE_EDGE\} 100%\)/);
-});
-
-// 08/12/2026 (người dùng gửi ảnh nền mây của trang học sinh: "áp dụng bên trang chủ luôn đi")
-test('trang chủ dùng bầu trời tầng mây của trang học sinh: khối sáng trong suốt, chữ rời nằm trên tấm trắng, nhẹ với máy yếu', () => {
+// 08/12/2026 (người dùng gửi ảnh nền mây của trang học sinh: "áp dụng bên trang chủ luôn đi", rồi "áp dụng toàn bộ trang chủ, điều khoản, câu hỏi thường gặp")
+test('cả trang chủ nằm trên bầu trời tầng mây của trang học sinh: khối trong suốt, chữ rời nằm trên tấm trắng, nhẹ với máy yếu', () => {
   const home = read('components', 'home.tsx');
   const index = read('app', 'index.tsx');
-  const body = home.slice(home.indexOf('export const HomeSections'));
+  const hall = read('components', 'home-hall.tsx');
   // nền đứng yên sau trang cuộn; mở trang khác thì gỡ để không chạy ngầm
   assert.match(index, /const here = useIsFocused\(\);/);
-  assert.match(index, /\{here \? <SkyStage home level=\{0\} inset=\{0\} bus=\{bus\} \/> : null\}/);
+  assert.match(index, /\{here \? <SkyStage home hero level=\{0\} inset=\{0\} bus=\{bus\} \/> : null\}/);
   assert.ok(!index.includes('<PaperBg'));
   for (const id of ['khang-chien', 'loi-ong-cha', 'cach-hoat-dong', 'cau-hoi']) assert.match(home, new RegExp(`<SkyBand id="${id}"`), id);
   for (const id of ['phases-heading', 'campaigns-heading', 'quotes-heading', 'how-heading']) assert.match(home, new RegExp(`<SkyPlate wide=\\{wide\\}><SectionHeading [^\\n]*testID="${id}" /></SkyPlate>`), id);
-  assert.match(read('components', 'section-heading.tsx'), /export function SkyPlate\(/);
-  assert.match(read('components', 'home-hall.tsx'), /<SkyPlate wide=\{wide\} max=\{1080\}/);
-  // viền mây trước hai khối tối, mỗi chỗ một tên
-  assert.deepEqual([...body.matchAll(/<CloudEdge home="([a-z]+)"/g)].map((m) => m[1]), ['phim', 'cuoi']);
-  // nền liền một mảnh nên không còn dải mây ngăn giữa hai khối sáng
-  assert.ok(!home.includes('CloudPair') && !read('components', 'section-cloud.tsx').includes('CloudPair'));
+  assert.match(hall, /<SkyPlate wide=\{wide\} max=\{1080\}/);
+  // khu trưng bày: khung xanh viền vàng nổi trên mây, không còn dải xanh tràn ngang
+  assert.match(hall, /testID="home-showcase" style=\{\{ width: '100%', paddingHorizontal[^\n]*\n\s*<SkyFrame wide=\{wide\} style=\{\{ \.\.\.bg,/);
+  // nền liền một mảnh nên không còn dải ngăn giữa các khối
+  for (const f of [['components', 'section-cloud.tsx'], ['components', 'threaded-wave-band.tsx'], ['lib', 'cloud-morph.ts']]) assert.ok(!exists(...f), f.join('/'));
   // kính mờ phải làm mờ lại ở mỗi nhịp mây trôi: máy không có card đồ họa tốn gấp đôi
   assert.ok(!code(home).includes('backdropFilter'));
-  // mép mây quanh khung phim đổi dáng là phải tô lại cả dải ở mỗi khung hình: máy đã biết là yếu thì đứng yên
-  assert.match(read('components', 'section-cloud.tsx'), /visible && !weakHome\(\);/);
-  // trang Câu hỏi thường gặp, Điều khoản giữ nền giấy
-  assert.ok(!read('components', 'info-page.tsx').includes('SkyStage'));
+});
+
+test('Điều khoản, Câu hỏi thường gặp, Thông tin hình ảnh cùng nền mây; chân trang có viền mây và dải đỏ viền vàng như trang học sinh', () => {
+  const info = read('components', 'info-page.tsx');
+  assert.match(info, /\{here \? <SkyStage home level=\{0\} inset=\{0\} bus=\{bus\} \/> : null\}/);
+  assert.ok(!info.includes('PaperBg'));
+  for (const f of ['faq-page.tsx', 'terms-page.tsx', 'image-credits.tsx']) {
+    const page = read('components', f);
+    assert.match(page, /<InfoBand>/, f);
+    assert.match(page, /<SkyPlate /, f);
+    assert.ok(!/GoldRings|PAPER_CARD|<Band /.test(page), f);
+  }
+  const home = read('components', 'home.tsx');
+  const footer = home.slice(home.indexOf('export const FooterSection'), home.indexOf('export const HomeSections'));
+  assert.match(footer, /<CloudEdge home="chan-trang" \/>\s*<View testID="home-footer"/);
+  assert.match(footer, /backgroundColor: K\.red, borderTopWidth: 3, borderTopColor: K\.gold/);
+  // các màn đã qua vẫn nằm bên dưới mà hình mây chỉ có một tấm: chỉ màn đang xem được vẽ viền mây
+  const sky = read('components', 'portal', 'CloudSky.tsx');
+  assert.match(sky.slice(sky.indexOf('export const CloudEdge')), /here = useIsFocused\(\);[\s\S]*?if \(!WEB \|\| !here\) return null;/);
+});
+
+// 08/12/2026 (người dùng: "sửa luôn"): máy tính bảng dọc 768 px từng mất cột phải của chân trang, ba nút "Ba lần kháng chiến" bị ép còn 256 px
+test('máy tính bảng dọc: chân trang xếp hai cột dưới phần giới thiệu, ba nút chọn cuộc kháng chiến ngang hàng', () => {
+  const home = read('components', 'home.tsx');
+  assert.match(home, /const three = width >= 1000;/);
+  assert.match(home, /flexWrap: wide && !three \? 'wrap' : 'nowrap'/);
+  assert.match(home, /<View style=\{\{ width: three \? 340 : '100%', gap: 16 \}\}>/);
+  assert.match(home, /const two = width >= 1000, tablet = wide && !two;/);
+  assert.match(home, /testID="home-campaign-picks" style=\{\{ gap: 10, flexDirection: tablet \? 'row' : 'column' \}\}/);
+  assert.match(home, /\{two \? null : picks\}/);
 });

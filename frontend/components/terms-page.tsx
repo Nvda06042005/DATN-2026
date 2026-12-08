@@ -1,6 +1,6 @@
 /**
  * Trang "Điều khoản sử dụng" (/dieu-khoan-su-dung): dùng khung của trang chủ (components/info-page.tsx: cùng thanh điều hướng và chân trang) và các khối của trang chủ
- * (nền giấy kem, vòng vàng, tiêu đề Manrope đậm kèm dòng nhấn Newsreader nghiêng đỏ). Bố cục học từ trang "Chính sách & Điều khoản" của EduPath AI: bên trái cột "Danh mục"
+ * (nền tầng mây, bảng trắng, tiêu đề Manrope đậm kèm dòng nhấn Newsreader nghiêng đỏ). Bố cục học từ trang "Chính sách & Điều khoản" của EduPath AI: bên trái cột "Danh mục"
  * (các nhóm, mỗi nhóm nhiều mục, mục đang xem sáng đỏ); bên phải cột "Thông tin mô tả" (các câu của mục đang chọn, mở sẵn, bấm để đóng/mở), ngày cập nhật lần cuối và
  * liên kết sang "Câu hỏi thường gặp". Mỗi mục có địa chỉ riêng theo dấu # (ví dụ #bm-bao-ve); điện thoại xếp dọc và tự cuộn tới nội dung khi chọn mục.
  * Nội dung nằm ở constants/terms.ts. Không có hiệu ứng hiện dần hay trượt.
@@ -10,9 +10,9 @@ import { Platform, Pressable, View, useWindowDimensions, type ScrollViewInstance
 import { useRouter } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
 import { useDocumentTitle } from '@/hooks/use-document-title';
-import { Band, Cta, GoldRings, INK_LINE, INK_SOFT, PAPER_CARD } from '@/components/home';
-import { InfoShell, PublicSiteNotice, QaRow } from '@/components/info-page';
-import { SectionHeading } from '@/components/section-heading';
+import { Cta, INK_LINE, INK_SOFT, SKY_W } from '@/components/home';
+import { InfoBand, InfoShell, PublicSiteNotice, QaRow } from '@/components/info-page';
+import { SectionHeading, SkyPlate } from '@/components/section-heading';
 import { Txt } from '@/components/ui';
 import { TERMS_CATEGORIES, TERMS_GROUPS, TERMS_UPDATED } from '@/constants/terms';
 import { useReduceMotion } from '@/hooks/use-motion';
@@ -32,7 +32,7 @@ function TermsBody({ scroll }: { scroll: React.RefObject<ScrollViewInstance | nu
   const reduce = useReduceMotion();
   const { width } = useWindowDimensions();
   const wide = width >= 760;
-  const side = width >= 900; // hai cột cần đủ chỗ: hẹp hơn thì xếp dọc
+  const side = width >= 1000; // hai cột cần đủ chỗ: hẹp hơn thì xếp dọc
   const [cat, setCat] = useState<string>(() => readHash() ?? TERMS_CATEGORIES[0].id);
   const [closed, setClosed] = useState<string[]>([]);
   const y = useRef({ layout: 0, content: 0 });
@@ -72,15 +72,17 @@ function TermsBody({ scroll }: { scroll: React.RefObject<ScrollViewInstance | nu
   );
 
   return (
-    <Band bg={c.logoPaper} wide={wide} padTop={wide ? 136 : 108} decor={<GoldRings />}>
-      <SectionHeading eyebrow="Thông tin cần biết" title="Điều khoản" accent="sử dụng" description="Quy tắc dùng Đông A và cách ứng dụng bảo vệ thông tin của bạn." wide={wide} singleLine testID="terms-heading" />
-      <PublicSiteNotice />
-      <View onLayout={(e) => { y.current.layout = e.nativeEvent.layout.y; }} style={{ flexDirection: side ? 'row' : 'column', alignItems: 'flex-start', gap: side ? 48 : 32 }}>
-        <View role="navigation" aria-label="Danh mục điều khoản" style={{ width: side ? 340 : '100%', gap: 16 }}>
-          {eyebrow('Danh mục')}
-          <View style={{ gap: 16 }}>
+    <InfoBand>
+      <SkyPlate wide={wide} max={SKY_W} style={{ gap: 20 }}>
+        <SectionHeading eyebrow="Thông tin cần biết" title="Điều khoản" accent="sử dụng" description="Quy tắc dùng Đông A và cách ứng dụng bảo vệ thông tin của bạn." wide={wide} singleLine testID="terms-heading" />
+        <PublicSiteNotice />
+      </SkyPlate>
+      <View onLayout={(e) => { y.current.layout = e.nativeEvent.layout.y; }} style={{ flexDirection: side ? 'row' : 'column', alignItems: 'flex-start', gap: wide ? 24 : 20 }}>
+        <View role="navigation" aria-label="Danh mục điều khoản" style={{ width: side ? 360 : '100%' }}>
+          <SkyPlate wide={wide} max={SKY_W} style={{ gap: 16, paddingHorizontal: wide ? 24 : 16 }}>
+            {eyebrow('Danh mục')}
             {TERMS_GROUPS.map((g) => (
-              <View key={g.id} style={[{ borderRadius: 28, borderWidth: 1, overflow: 'hidden' }, PAPER_CARD]}>
+              <View key={g.id} style={{ borderRadius: 20, borderWidth: 1, borderColor: INK_LINE, overflow: 'hidden' }}>
                 <View style={{ paddingVertical: 18, paddingHorizontal: 22, borderLeftWidth: 4, borderLeftColor: c.logoRed }}>
                   <Txt f="heavy" size={18} color={c.logoInk} accessibilityRole="header" style={{ lineHeight: 24 }}>
                     {g.title}
@@ -107,7 +109,7 @@ function TermsBody({ scroll }: { scroll: React.RefObject<ScrollViewInstance | nu
                 })}
               </View>
             ))}
-          </View>
+          </SkyPlate>
         </View>
 
         <View
@@ -118,29 +120,31 @@ function TermsBody({ scroll }: { scroll: React.RefObject<ScrollViewInstance | nu
               if (!side) setTimeout(toContent, 0);
             }
           }}
-          style={{ flex: side ? 1 : undefined, width: side ? undefined : '100%', minWidth: 0, gap: 16 }}
+          style={{ flex: side ? 1 : undefined, width: side ? undefined : '100%', minWidth: 0 }}
         >
-          {eyebrow('Thông tin mô tả')}
-          <View accessibilityLiveRegion="polite" testID="terms-content" style={{ gap: 12 }}>
-            <Txt f="heavy" size={wide ? 30 : 26} color={c.logoInk} accessibilityRole="header" style={{ lineHeight: wide ? 36 : 32, letterSpacing: -0.6 }}>
-              {current.label}
-            </Txt>
-            <View style={{ borderTopWidth: 1, borderTopColor: INK_LINE }}>
-              {current.items.map((item) => (
-                <QaRow key={item.id} q={item.q} paragraphs={item.a} open={!closed.includes(item.id)} onToggle={() => toggle(item.id)} />
-              ))}
+          <SkyPlate wide={wide} max={SKY_W} style={{ gap: 16, paddingHorizontal: wide ? 36 : 18 }}>
+            {eyebrow('Thông tin mô tả')}
+            <View accessibilityLiveRegion="polite" testID="terms-content" style={{ gap: 12 }}>
+              <Txt f="heavy" size={wide ? 30 : 26} color={c.logoInk} accessibilityRole="header" style={{ lineHeight: wide ? 36 : 32, letterSpacing: -0.6 }}>
+                {current.label}
+              </Txt>
+              <View style={{ borderTopWidth: 1, borderTopColor: INK_LINE }}>
+                {current.items.map((item) => (
+                  <QaRow key={item.id} q={item.q} paragraphs={item.a} open={!closed.includes(item.id)} onToggle={() => toggle(item.id)} />
+                ))}
+              </View>
             </View>
-          </View>
-          <Txt size={14} color={INK_SOFT}>
-            Cập nhật lần cuối: {TERMS_UPDATED}
-          </Txt>
-          <Txt size={15} color={INK_SOFT} style={{ lineHeight: 24 }}>
-            Cần hướng dẫn sử dụng Đông A?
-          </Txt>
-          <Cta title="Xem câu hỏi thường gặp" tone="logo" arrow onPress={() => router.push('/cau-hoi-thuong-gap')} testID="terms-faq" />
+            <Txt size={14} color={INK_SOFT}>
+              Cập nhật lần cuối: {TERMS_UPDATED}
+            </Txt>
+            <Txt size={15} color={INK_SOFT} style={{ lineHeight: 24 }}>
+              Cần hướng dẫn sử dụng Đông A?
+            </Txt>
+            <Cta title="Xem câu hỏi thường gặp" tone="logo" arrow onPress={() => router.push('/cau-hoi-thuong-gap')} testID="terms-faq" />
+          </SkyPlate>
         </View>
       </View>
-    </Band>
+    </InfoBand>
   );
 }
 
