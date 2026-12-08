@@ -131,3 +131,23 @@ Người dùng gửi ảnh chụp trang lớp: "footer cho nó tràn luôn chứ
 - **Danh hiệu dài** ("Đại tướng Hào Khí Đông A") hiện đủ chữ ở thanh đầu và thẻ tên, không còn nằm dưới nút bên cạnh.
 
 Kiểm tra: `tests/student-nav.test.cjs`; chụp bản web xuất ở 360, 390, 768, 1280, 1366, 1536, 1920 px. Đo tương phản chữ ngoài thẻ trắng: trời sao trên cả 21 màn, trời trong và ráng vàng trên 10 màn chính, đều đạt từ 4,5 : 1.
+
+## Cảnh thời Trần trên nền mây (08/12/2026)
+
+Người dùng: "background đó thêm chi tiết thời nhà Trần đi và một xíu cho game game tí, hiện tại đang có thuyền với thành Thăng Long rồi".
+
+| Chỗ | Cảnh | Màn hình |
+|---|---|---|
+| Lề trái | **Đường lên bậc như bản đồ màn chơi** (`Mark`): xong Phần 1, 2, 3 thì tầng mây vừa rời có cờ đỏ ghi 1258, 1285, 1288; đủ sao thì có cờ vàng "Đủ sao". Tầng chưa tới là cờ nét đứt. Vết chấm nối các tầng: vàng là đoạn em đã qua | Lề từ 92 px, cửa sổ cao từ khoảng 560 px |
+| Lề phải, dưới Hoàng thành | Voi chiến (Bình Lệ Nguyên, 1258); thuyền giặc cháy, mắc cọc gỗ (Bạch Đằng, 1288) | Như trên |
+| Trên cao | Tháp Phổ Minh (Nam Định, dựng năm 1305): 2 tầng đá, 12 tầng gạch, đỉnh búp sen | Mọi màn hình, kể cả điện thoại |
+| Viền mây trên chân trang | Thuyền chèo từ trái sang phải, mang cờ sáu chữ 破強敵報皇恩 "Phá cường địch, báo hoàng ân" của Trần Quốc Toản | Mọi màn hình, kể cả điện thoại |
+
+- **Em vừa lên bậc**: cửa mây mở ra thì lá cờ của phần vừa xong rơi xuống và cắm vào mây.
+- **Hình**: voi, thuyền giặc, thuyền chèo cắt từ tranh các trận của người dùng; tháp, cọc gỗ rời, lá cờ sáu chữ vẽ mới. Bốn tệp webp trong `assets/student-pack/bg/`, tổng cộng 96 KB. Cờ trên đường lên bậc vẽ bằng mã (`paintFlag`, `paintTrail`).
+- **Không vẽ ngôi sao vàng lên cờ đỏ**: dễ nhầm với Quốc kỳ ngày nay. Không bịt sắt đầu cọc vì chưa có nguồn chắc chắn.
+- **Nhẹ máy**: chỉ thuyền chèo chuyển động (10 nhịp mỗi giây), các cảnh khác đứng yên. Trên máy giả lập không có card đồ họa, cuộn trang vẫn 60 khung hình mỗi giây; trên máy có card từ khoảng 132 còn khoảng 120.
+- **Bảng điều khiển** hẹp lại còn 1180 px (cửa sổ từ 1330 px) hoặc 1280 px (từ 1500 px), vì trước đó nội dung che gần hết nền ở trang học sinh thấy đầu tiên.
+- Cờ, thuyền và voi đứng đúng chỗ ngay từ khung hình đầu khi chuyển mục (`useLayoutEffect` trong `useSkyPage`).
+
+Kiểm tra: `tests/student-nav.test.cjs`; chụp bản web xuất ở 390, 768, 1280, 1366, 1536, 1920 px, cả năm bầu trời, trong lớp học, bật "Giảm chuyển động", cửa sổ thấp. Chữ ngoài thẻ trắng vẫn đạt từ 4,5 : 1.

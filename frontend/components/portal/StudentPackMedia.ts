@@ -242,4 +242,9 @@ export const WORKSPACE_BG = {
   woodPlanks: require('@/assets/student-pack/bg/wood-planks.jpg') as ImageSourcePropType,
   /** 07/12/2026: thuyền rồng cắt từ tranh Đông Bộ Đầu của người dùng, đậu trên tầng mây của em (CloudSky) */
   thuyenRong: require('@/assets/student-pack/bg/thuyen-rong.webp') as ImageSourcePropType,
+  /** 08/12/2026: cảnh thời Trần trên nền mây. Voi chiến cắt từ tranh Bình Lệ Nguyên; thuyền giặc mắc cọc từ tranh thắng trận Bạch Đằng; thuyền chèo mang cờ sáu chữ của Trần Quốc Toản; tháp Phổ Minh (1305) vẽ mới: 2 tầng đá, 12 tầng gạch */
+  voiChien: require('@/assets/student-pack/bg/voi-chien.webp') as ImageSourcePropType,
+  thuyenMacCoc: require('@/assets/student-pack/bg/thuyen-mac-coc.webp') as ImageSourcePropType,
+  thuyenQuocToan: require('@/assets/student-pack/bg/thuyen-quoc-toan.webp') as ImageSourcePropType,
+  thapPhoMinh: require('@/assets/student-pack/bg/thap-pho-minh.webp') as ImageSourcePropType,
 } as const;

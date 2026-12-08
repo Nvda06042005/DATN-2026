@@ -202,6 +202,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   const wide = width >= 980;
   const compact = width < 640;
   const oneRow = width >= 1200; // đủ chỗ cho cả 5 thẻ chỉ số trên một hàng
+  const max = width >= 1500 ? 1280 : width >= 1330 ? 1180 : 1420; // chừa hai lề cho cờ, thuyền và voi trên nền mây; màn hẹp hơn thì không đủ lề nên dùng hết bề ngang
   const home = nav.home;
   const rank = useMemo(() => scholarRank(home?.campaigns), [home]);
   const currentRank = RANKS[rank.level] ?? RANKS[0];
@@ -236,7 +237,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
   if (!home) {
     return (
-      <SagaPage testID="student-dashboard" max={1420}>
+      <SagaPage testID="student-dashboard" max={max}>
         <LoadState loading={loading} error={error} onRetry={nav.refresh} />
       </SagaPage>
     );
@@ -254,7 +255,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   ];
 
   return (
-    <SagaPage testID="student-dashboard" max={1420}>
+    <SagaPage testID="student-dashboard" max={max}>
       {/* Khối chào mừng & nút vào học nhanh */}
       <BlockCard pad={compact ? 18 : 24} bg="#ffffff" color="#f3c552" style={{ gap: 16 }}>
         <View style={{ flexDirection: wide ? 'row' : 'column', alignItems: wide ? 'center' : 'flex-start', justifyContent: 'space-between', gap: 16 }}>
@@ -292,7 +293,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           onOpenChest={() => setStreakChestModal(streakChest)}
         />
         {metrics.map(({ label, value, sub, icon3d, bg }) => (
-          <BlockCard key={label} pad={16} bg="#ffffff" style={{ flexGrow: 1, flexShrink: 1, flexBasis: width >= 920 ? 200 : '44%', gap: 8, justifyContent: 'center' }} testID={label === 'Chuỗi ngày học' ? 'dashboard-study-streak' : undefined}>
+          <BlockCard key={label} pad={16} bg="#ffffff" style={{ flexGrow: 1, flexShrink: 1, flexBasis: width >= 920 ? 190 : '44%', gap: 8, justifyContent: 'center' }} testID={label === 'Chuỗi ngày học' ? 'dashboard-study-streak' : undefined}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
                 <Image

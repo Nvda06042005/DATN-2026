@@ -203,7 +203,7 @@ export function StudentWorkspace<T extends string>({
       style={[{
         width: sideW, flexShrink: 0, backgroundColor: K.forest,
         borderRightWidth: 3, borderRightColor: K.brick,
-        paddingTop: 14, paddingBottom: WEB ? cloudEdgeHeight(width) : 14, paddingHorizontal: 11, // chừa chỗ cho viền mây của chân trang để mây không che nút cuối
+        paddingTop: 14, paddingBottom: WEB ? 28 + cloudEdgeHeight(width) : 14, paddingHorizontal: 11, // chừa chỗ cho viền mây và thuyền chèo của chân trang để không che nút cuối
       }, WEB ? ({ backgroundImage: `linear-gradient(180deg, ${K.forestLight} 0%, ${K.forest} 46%, ${K.forestDeep} 100%)` } as object) : null]}>
       <View style={[{ gap: 11 }, WEB ? ({ position: 'sticky', top: 14, maxHeight: Math.max(220, height - 170) } as object) : { flex: 1 }]}>
         <View

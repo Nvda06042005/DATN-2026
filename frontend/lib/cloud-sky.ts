@@ -149,6 +149,50 @@ export function paintIsland(c: Pen, { H, body, curls }: { H: number; body: strin
   stroke(c, shape, ink.edge, edgeW);
 }
 
+// ---------------------------------------------------------------------- đường lên bậc ở lề trái, như bản đồ màn chơi
+/** Bốn chặng, từ tầng mây thấp nhất: em rời tầng nào thì tầng ấy có lá cờ ghi năm thắng trận của phần vừa học xong; chặng cuối là đủ sao */
+export const MARKS = ['1258', '1285', '1288', 'Đủ sao'] as const;
+const INK = '#3d1710', RED = '#c8281e', GOLD = '#f7c948';
+/** Lá cờ cao 95, chân cán ở gốc tọa độ, bay sang trái như các lá cờ khác trong cảnh; viền vàng, đuôi nheo theo cờ trong tranh các trận. `won` = false: em chưa tới, chỉ có nét đứt */
+export function paintFlag(c: Pen, mark: number, won: boolean, shade: string): void {
+  const pole = new Path2D('M0 0V-80'), cloth = new Path2D('M0-79C-20-88-40-70-66-78L-78-73L-67-65L-78-58L-67-51L-78-44L-66-36C-40-28-20-46 0-37Z');
+  if (!won) {
+    c.globalAlpha = 0.35;
+    fill(c, cloth, '#ffffff');
+    c.globalAlpha = 0.6;
+    stroke(c, pole, shade, 2.4);
+    c.setLineDash([6, 5]);
+    stroke(c, cloth, shade, 2);
+    return;
+  }
+  const last = mark === MARKS.length - 1, tip = new Path2D('M-5-80L0-94L5-80Z');
+  stroke(c, pole, INK, 7);
+  stroke(c, pole, '#c98a35', 3.6);
+  fill(c, tip, GOLD);
+  stroke(c, tip, INK, 1.8);
+  fill(c, cloth, last ? GOLD : RED);
+  stroke(c, cloth, INK, 2.4);
+  stroke(c, new Path2D('M-6-73C-22-79-41-63-61-70V-44C-41-37-22-53-6-46Z'), last ? RED : GOLD, 2);
+  c.fillStyle = last ? '#8f1712' : '#fff3cf';
+  c.font = `800 ${last ? 14 : 18}px Manrope_800ExtraBold, sans-serif`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(MARKS[mark], -33.5, -57);
+}
+/** Vết chấm từ chân cờ (gốc tọa độ) vòng sang phải rồi lên tầng trên, cách `dx`, cao `rise`; bỏ những chấm thấp hơn `from` (thuyền che) */
+export function paintTrail(c: Pen, dx: number, rise: number, from: number, walked: boolean, shade: string): void {
+  const n = Math.round(rise / 14);
+  c.globalAlpha = walked ? 1 : 0.4;
+  for (let j = 0; j <= n; j += 1) {
+    const t = j / n, u = 1 - t, dot = new Path2D();
+    const x = u * u * u * 16 + 3 * u * u * t * 54 + 3 * u * t * t * (dx + 50) + t * t * t * dx, y = -(u * u * u * 8 + 3 * u * u * t * rise * 0.22 + 3 * u * t * t * rise * 0.72 + t * t * t * (rise - 22));
+    if (-y < from) continue;
+    dot.ellipse(x, y, 4.4, 3.1, 0, 0, Math.PI * 2);
+    fill(c, dot, walked ? GOLD : shade);
+    if (walked) stroke(c, dot, '#9a5a12', 1.2);
+  }
+}
+
 // ---------------------------------------------------------------------- nhớ trên máy này (trình duyệt chặn lưu trữ thì coi như chưa có gì)
 const KEY = 'donga.student.sky.';
 const recall = (k: string): string | null => { try { return globalThis.localStorage?.getItem(KEY + k) ?? null; } catch { return null; } };

@@ -1,6 +1,9 @@
 /**
  * Nền "tầng mây" đứng yên sau mọi trang học sinh (07/12/2026, thay tranh sân đình): bầu trời, năm tầng mây, Hoàng thành Thăng Long trên mây bên phải, thuyền rồng bên trái.
  *  - Năm tầng mây = năm bậc danh hiệu: thuyền rồng đậu ở tầng của em, bầu trời đổi màu theo bậc (`SKIES`).
+ *  - Cảnh thời Trần (08/12/2026, người dùng: "thêm chi tiết thời nhà Trần và một xíu cho game"). Lề trái là đường lên bậc như bản đồ màn chơi (`Mark`): xong phần nào thì tầng vừa rời có cờ đỏ
+ *    1258, 1285, 1288. Lề phải, dưới Hoàng thành: voi chiến và thuyền giặc mắc cọc Bạch Đằng. Trên cao: tháp Phổ Minh. Chân trang: thuyền chèo mang cờ sáu chữ của Trần Quốc Toản.
+ *    Chỉ thuyền chèo chuyển động, các cảnh còn lại đứng yên cho nhẹ; màn hẹp và điện thoại không có lề nên chỉ có tháp và thuyền chèo.
  *  - Ba mức chuyển động, tự chọn theo sức máy (`Gear`, `useGear`; người dùng: "dùng cho máy yếu, không có card đồ họa và điện thoại luôn, tránh giật lag"):
  *      2 – cả năm tầng mây trôi. Máy tính có card đồ họa đủ khỏe: 20 nhịp mỗi giây, cuộn trang thì các tầng nâng lên khác nhau. Điện thoại, máy tính bảng: 10 nhịp, hình bớt nét để nhẹ.
  *      1 – máy tính không có card hoặc card quá yếu: năm tầng mây là một ảnh đứng yên, vài đám mây nhỏ trôi bên trên nên mỗi nhịp chỉ phải vẽ lại một vùng nhỏ.
@@ -11,12 +14,12 @@
  * Tất cả chỉ để trang trí: không nhận bấm, trình đọc màn hình bỏ qua. Nét mây ở lib/cloud-sky.ts.
  */
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Image, Platform, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ViewInstance, type ViewStyle } from 'react-native';
+import { Image, Platform, StyleSheet, View, useWindowDimensions, type ImageSourcePropType, type NativeScrollEvent, type NativeSyntheticEvent, type ViewInstance, type ViewStyle } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { WORKSPACE_BG } from '@/components/portal/StudentPackMedia';
 import { useReduceMotion } from '@/hooks/use-motion';
-import { SKIES, TIERS, TIER_SPEED, TIER_TOP, inkOf, isSlow, islandPaths, liftAt, paintIsland, paintStrip, paintTiers, saveCap, saveGpu, saveSky, savedCap, savedGpu, savedSky, tierRise, tierStart, weakGpu, type CloudInk, type Gear, type Pen } from '@/lib/cloud-sky';
+import { SKIES, TIERS, TIER_SPEED, TIER_TOP, inkOf, isSlow, islandPaths, liftAt, paintFlag, paintIsland, paintStrip, paintTiers, paintTrail, saveCap, saveGpu, saveSky, savedCap, savedGpu, savedSky, tierRise, tierStart, weakGpu, type CloudInk, type Gear, type Pen } from '@/lib/cloud-sky';
 
 const WEB = Platform.OS === 'web';
 /** Trang trí: trình đọc màn hình bỏ qua */
@@ -102,7 +105,8 @@ export const SkyContext = createContext<SkyLink | null>(null);
 /** Trang cuộn gọi hook này: báo bề rộng nội dung cho nền mây và nhận thuộc tính cuộn (nền tự dời tầng mây, trang không vẽ lại) */
 export function useSkyPage(max: number) {
   const bus = useContext(SkyContext)?.bus;
-  useEffect(() => { if (bus) { bus.max = max; bus.y = 0; bus.on?.room(max); bus.on?.move(0); } }, [bus, max]);
+  // trước khi trình duyệt vẽ: cờ, thuyền và voi ở hai lề đứng đúng chỗ ngay, không nhích khi chuyển mục
+  useLayoutEffect(() => { if (bus) { bus.max = max; bus.y = 0; bus.on?.room(max); bus.on?.move(0); } }, [bus, max]);
   const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => { if (bus) { bus.y = e.nativeEvent.contentOffset.y; bus.on?.move(bus.y); watchScroll(); } }, [bus]);
   return WEB && bus ? { onScroll, scrollEventThrottle: 16 } : null;
 }
@@ -164,20 +168,29 @@ const Picture = ({ id, w, h, most = TOUCH ? 1.5 : 2, paint, style }: { id: strin
 };
 
 /** Đám mây rời: cỡ các vòm, nét vân, nét viền */
-const ISLES = { puff: [[20, 32, 46, 34, 22], 2.4, 2], wisp: [[16, 26, 40, 30, 46, 28, 18], 2.6, 2.4], town: [[34, 50, 70, 58, 82, 64, 88, 62, 72, 48, 32], 3, 3.2], boat: [[28, 44, 62, 50, 74, 56, 66, 42, 28], 3.4, 3.6] } as const;
+const ISLES = { puff: [[20, 32, 46, 34, 22], 2.4, 2], wisp: [[16, 26, 40, 30, 46, 28, 18], 2.6, 2.4], town: [[34, 50, 70, 58, 82, 64, 88, 62, 72, 48, 32], 3, 3.2], boat: [[28, 44, 62, 50, 74, 56, 66, 42, 28], 3.4, 3.6], foot: [[18, 30, 22], 5, 5] } as const;
 type IsleName = keyof typeof ISLES;
-const isleInk = (name: IsleName, level: number): CloudInk => {
+/** `tier`: đám mây thuộc tầng nào thì lấy màu tầng ấy; không ghi thì theo loại mây */
+const isleInk = (name: IsleName, level: number, tier?: number): CloudInk => {
   const t = SKIES[level], white = t.stars ? '#c9d8f2' : '#ffffff';
+  if (tier !== undefined) return inkOf(t, Math.min(4, tier));
   if (name === 'puff') return { fill: white, low: t.tiers[1], line: t.line[0], edge: white };
   if (name === 'wisp') return { fill: t.tiers[4], low: t.tiers[3], line: t.line[2], edge: t.edge[2] };
-  return name === 'town' ? { ...inkOf(t, 2), fill: t.tiers[3], low: t.tiers[2] } : inkOf(t, Math.min(4, 5 - level));
+  return { ...inkOf(t, 2), fill: t.tiers[3], low: t.tiers[2] };
 };
 const isleArt = (name: IsleName) => islandPaths(ISLES[name][0], ISLES[name][2]);
 /** Đám mây rời theo bề ngang cho trước */
-const Isle = ({ name, level, width, style }: { name: IsleName; level: number; width: number; style?: ViewStyle }) => {
+const Isle = ({ name, level, tier, width, style }: { name: IsleName; level: number; tier?: number; width: number; style?: ViewStyle }) => {
   const art = useMemo(() => isleArt(name), [name]), w = Math.round(width), z = w / art.W;
-  return <Picture id={`${name}${level}`} w={w} h={Math.ceil(art.H * z)} style={style} paint={(c) => { c.scale(z, z); paintIsland(c, art, isleInk(name, level), ISLES[name][1], ISLES[name][2]); }} />;
+  return <Picture id={`${name}${level}.${tier}`} w={w} h={Math.ceil(art.H * z)} style={style} paint={(c) => { c.scale(z, z); paintIsland(c, art, isleInk(name, level, tier), ISLES[name][1], ISLES[name][2]); }} />;
 };
+/** Cảnh nhỏ (thuyền rồng, voi chiến, thuyền giặc) đứng trên đám mây của tầng `tier`, chân hình chìm trong mây; `tall` là chiều cao, `base` là bề ngang đám mây, so với bề ngang hình */
+const Scene = ({ art, tall, base = 1.1, width, level, tier }: { art: ImageSourcePropType; tall: number; base?: number; width: number; level: number; tier: number }) => (
+  <>
+    <Image source={art} style={{ position: 'absolute', left: 0, bottom: 0, width, height: width * tall }} resizeMode="contain" accessibilityIgnoresInvertColors />
+    <Isle name="boat" level={level} tier={tier + 1} width={width * base} style={{ left: (width * (1 - base)) / 2, top: -width * base * 0.1 }} />
+  </>
+);
 
 // ---------------------------------------------------------------------- chuyển động
 /** Một nhịp (ms) của năm tầng mây; mây nhỏ đi nhịp 100, thuyền nhịp 200. Mây trôi chậm nên mắt vẫn thấy liền, mà màn hình không phải vẽ lại 60 – 144 lần mỗi giây */
@@ -231,6 +244,30 @@ const Tier = ({ i, level, k, hold }: { i: number; level: number; k: number; hold
   );
 };
 
+/**
+ * Một chặng trên đường lên bậc ở lề trái, như bản đồ màn chơi: cờ của tầng mây `i` (qua rồi thì cờ đỏ ghi năm thắng trận, chưa tới thì nét đứt) và vết chấm lên tầng trên cách `dx`.
+ * Tầng của em có thuyền nên không có cờ, chỉ có vết chấm phía trên thuyền (`hide` là chiều cao thuyền che).
+ */
+const Mark = ({ i, level, k, h, dx, hide, gear }: { i: number; level: number; k: number; h: number; dx: number; hide: number; gear: Gear }) => {
+  const seat = SKIES.length - 1 - level, won = i > seat, shade = SKIES[level].shade, up = Math.round((TIER_TOP[i] - TIER_TOP[i - 1]) * h);
+  const rise = useContext(SkyContext)?.rise, flag = useRef<ViewInstance | null>(null);
+  // em vừa lên bậc: mây mở ra thì lá cờ của phần vừa xong cắm xuống
+  useLayoutEffect(() => {
+    if (rise && gear && i === seat + 1) dom(flag.current)?.animate?.([{ opacity: 0, transform: 'translate3d(0, -70px, 0)' }, { opacity: 1, transform: 'translate3d(0, 6px, 0)', offset: 0.7 }, { opacity: 1, transform: 'none' }], { duration: 560, delay: PASS_MS * 0.8, easing: 'ease-in', fill: 'backwards' });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <Picture id={`vet${level}.${i}.${Math.round(dx)}.${Math.round(hide)}`} w={Math.ceil(96 * k)} h={up} style={{ left: -36 * k, top: -up }} paint={(c) => { c.translate(36 * k, up); c.scale(k, k); paintTrail(c, dx / k, up / k, hide / k, won, shade); }} />
+      {i === seat ? null : (
+        <>
+          <View ref={flag} style={{ position: 'absolute', left: -82 * k, top: -97 * k }}><Picture id={`co${level}.${i}`} w={Math.ceil(90 * k)} h={Math.ceil(98 * k)} paint={(c) => { c.scale(k, k); c.translate(82, 97); paintFlag(c, 4 - i, won, shade); }} /></View>
+          <Isle name="foot" level={level} tier={i + 1} width={84 * k} style={{ left: -42 * k, top: -13 * k }} />
+        </>
+      )}
+    </>
+  );
+};
+
 // ---------------------------------------------------------------------- bầu trời
 interface SkyProps { level: number; inset: number; bus: SkyBus }
 /** Chiều cao cảnh ở màn trước: màn mới dựng đúng ngay, không phải dựng hai lần */
@@ -248,16 +285,20 @@ const CloudSky = memo(function CloudSky({ level, inset, bus, gear }: SkyProps & 
   useLayoutEffect(() => { fit(dom(box.current)?.clientHeight ?? 0); return () => { if (settle.current) clearTimeout(settle.current); }; }, []);
 
   // thuyền và Hoàng thành nằm giữa lề trống hai bên nội dung để không bị thẻ che; lề quá hẹp thì Hoàng thành lên tầng mây xa, cạnh tiêu đề trang, không có thuyền
-  const avail = width - inset - BAR, room = (avail - Math.min(max, avail)) / 2 + PAGE_PAD, roomy = room >= 120;
+  const avail = width - inset - BAR, room = (avail - Math.min(max, avail)) / 2 + PAGE_PAD, roomy = room >= 92;
   const seat = SKIES.length - 1 - level;
-  const boatW = Math.min(300 * k, room - 16) * (0.68 + seat * 0.08);
+  const boatW = Math.max(62, Math.min(300 * k, room - 16) * (0.68 + seat * 0.08));
+  // lề đủ rộng và cửa sổ không quá thấp: bên trái là đường lên bậc, bên phải là voi chiến (1258) và thuyền giặc mắc cọc Bạch Đằng (1288) dưới chân Hoàng thành
+  const rich = roomy && h >= 470, voiW = Math.min(200 * k, room - 12), cocW = Math.min(215 * k, room - 12);
+  const m = Math.min(k, room / 140), node = (i: number): number => inset + room / 2 + (i === 0 ? 0 : i % 2 ? 40 : 14) * m;
+  const spire = phone ? 80 : 112;
   const townW = roomy ? 430 * k : 250, townAt = roomy ? 1 : 0, townX = roomy ? room / 2 : 60 + townW / 2;
   const sun = { cx: phone ? width * 0.88 : width - BAR - townX, cy: h * (roomy ? 0.13 : 0.08), r: (roomy || phone ? 88 : 66) * k };
 
-  // năm tầng mây, rồi Hoàng thành và thuyền đi cùng tầng của mình
+  // năm tầng mây, rồi những thứ đi cùng tầng của mình: Hoàng thành, thuyền, voi, thuyền giặc, tháp, bốn chặng cờ (9 + i)
   const layers = useRef<Array<ViewInstance | null>>([]);
-  useEffect(() => {
-    const move = (y: number): void => layers.current.forEach((v, i) => { const el = dom(v); if (el) el.style.transform = gear === 2 && !TOUCH ? `translate3d(0, ${-liftAt(i === 5 ? townAt : i === 6 ? seat : i, y) * k}px, 0)` : ''; });
+  useLayoutEffect(() => {
+    const move = (y: number): void => layers.current.forEach((v, i) => { const el = dom(v); if (el) el.style.transform = gear === 2 && !TOUCH ? `translate3d(0, ${-liftAt([0, 1, 2, 3, 4, townAt, seat, 3, 4, 0, 1, 2, 3, 4][i], y) * k}px, 0)` : ''; });
     const on = { move, room: setMax };
     bus.on = on;
     setMax(bus.max);
@@ -279,17 +320,31 @@ const CloudSky = memo(function CloudSky({ level, inset, bus, gear }: SkyProps & 
           {gear === 2 ? TIERS.map((_, i) => <Tier key={i} i={i} level={level} k={k} hold={hold(i)} />) : <Picture id={`tang${level}`} w={span(width)} h={h} most={1.5} paint={(c, s) => paintTiers(c, tone, span(width), h, k, s)} />}
           {/* hai đám thấp chỉ dành cho mức 1, khi các tầng mây đứng yên; màn hẹp thì thẻ nội dung che gần hết nên bỏ */}
           {DRIFT.map((d, i) => (d[0] === 'wisp' && (gear !== 1 || phone) ? null : <Drifter key={i} i={i} level={level} h={h} k={k} gear={gear} />))}
+          <View ref={hold(9)} testID="sky-tower" style={[{ position: 'absolute', left: phone ? width - 34 : inset + (width - inset) * 0.54, top: spire + 8, width: spire * 0.29, height: 0 }, follow]}>
+            <Image source={WORKSPACE_BG.thapPhoMinh} style={{ position: 'absolute', left: 0, bottom: 0, width: spire * 0.29, height: spire }} resizeMode="contain" accessibilityIgnoresInvertColors />
+            <Isle name="foot" level={level} tier={1} width={spire * 0.8} style={{ left: -spire * 0.25, top: -spire * 0.1 }} />
+          </View>
+          {rich ? [1, 2, 3, 4].map((i) => (
+            <View key={i} ref={hold(9 + i)} testID={`sky-flag-${i}`} style={[{ position: 'absolute', left: node(i), top: TIER_TOP[i] * h, width: 0, height: 0 }, follow]}>
+              <Mark i={i} level={level} k={m} h={h} dx={node(i - 1) - node(i)} hide={i === seat ? boatW * 0.57 : 0} gear={gear} />
+            </View>
+          )) : null}
+          {rich ? (
+            <>
+              <View ref={hold(7)} testID="sky-elephants" style={[{ position: 'absolute', right: BAR + (room - voiW) / 2, top: TIER_TOP[3] * h - 14 * k, width: voiW, height: 0 }, follow]}><Scene art={WORKSPACE_BG.voiChien} tall={257 / 346} base={1.36} width={voiW} level={level} tier={3} /></View>
+              <View ref={hold(8)} testID="sky-stakes" style={[{ position: 'absolute', right: BAR + (room - cocW) / 2, top: TIER_TOP[4] * h + 30 * k, width: cocW, height: 0 }, follow]}><Scene art={WORKSPACE_BG.thuyenMacCoc} tall={334 / 420} base={1.36} width={cocW} level={level} tier={4} /></View>
+            </>
+          ) : null}
           {width >= 1000 ? (
             <View ref={hold(5)} testID="sky-citadel" style={[{ position: 'absolute', right: townX - townW / 2, top: TIER_TOP[townAt] * h, width: townW, height: 0 }, follow]}>
               <Image source={HALL_ART.citadel} style={{ position: 'absolute', left: 0, bottom: 2, width: townW, height: (townW * 341) / 1024 }} resizeMode="contain" accessibilityIgnoresInvertColors />
               <Isle name="town" level={level} width={townW * 1.22} style={{ left: -townW * 0.11, top: -townW * 0.1 }} />
             </View>
           ) : null}
-          {boatW >= 100 ? (
+          {roomy ? (
             <View ref={hold(6)} testID="sky-boat" style={[{ position: 'absolute', left: inset + (room - boatW) / 2, top: TIER_TOP[seat] * h, width: boatW, height: 0 }, follow]}>
               <View ref={bob} style={[{ width: boatW, height: 0 }, gear ? MOVING : null]}>
-                <Image source={WORKSPACE_BG.thuyenRong} style={{ position: 'absolute', left: 0, bottom: 0, width: boatW, height: (boatW * 216) / 384 }} resizeMode="contain" accessibilityIgnoresInvertColors />
-                <Isle name="boat" level={level} width={boatW * 1.1} style={{ left: -boatW * 0.05, top: -boatW * 0.11 }} />
+                <Scene art={WORKSPACE_BG.thuyenRong} tall={216 / 384} width={boatW} level={level} tier={seat} />
               </View>
             </View>
           ) : null}
@@ -332,15 +387,24 @@ export const SkyStage = ({ level, inset, bus }: SkyProps) => {
 };
 
 // ---------------------------------------------------------------------- viền mây của chân trang
-/** Phần viền mây nằm chờm lên cuối trang; trang cuộn chừa thêm chừng này ở đáy để mây không che nội dung */
-export const cloudEdgeHeight = (width: number): number => (WEB ? Math.round(74 * Math.min(1, scaleOf(width) + 0.1)) : 0);
+const edgeOf = (width: number, tall: number): number => Math.round(tall * Math.min(1, scaleOf(width) + 0.1));
+/** Phần viền mây và thuyền chèo nằm chờm lên cuối trang; trang cuộn chừa thêm chừng này ở đáy để không che nội dung */
+export const cloudEdgeHeight = (width: number): number => (WEB ? edgeOf(width, 96) : 0);
 export const CloudEdge = () => {
   const { width } = useWindowDimensions();
-  const level = useContext(SkyContext)?.level ?? 0, h = cloudEdgeHeight(width), z = (0.36 * h) / 74, w = span(width);
+  const level = useContext(SkyContext)?.level ?? 0, tall = cloudEdgeHeight(width), h = edgeOf(width, 74), z = (0.36 * h) / 74, w = span(width);
+  // thuyền chèo mang cờ sáu chữ của Trần Quốc Toản lướt trên viền mây, từ trái sang phải
+  const gear = useGear(), boat = h * 2, far = width + boat * 1.2, x = width * 0.3;
+  const row = useLoop(gear ? glide(-boat * 1.1, width + boat * 0.1) : null, (far / 14) * 1000, { tick: 100, done: (x + boat * 1.1) / far, late: LATE / 2 });
   if (!WEB) return null;
   return (
-    <View pointerEvents="none" {...HIDDEN} testID="student-footer-clouds" style={{ height: h, marginTop: -h, overflow: 'hidden' }}>
-      <Picture id={`vien${level}`} w={w} h={h} paint={(c, s) => paintStrip(c, TIERS[3], inkOf(SKIES[level], 4), z, s, -300 * z, -12 * z, w)} />
+    <View pointerEvents="none" {...HIDDEN} testID="student-footer-clouds" style={{ height: tall, marginTop: -tall }}>
+      <View style={{ position: 'absolute', left: 0, right: 0, top: -48, bottom: 0, overflow: 'hidden' }}>
+        <Picture id={`vien${level}`} w={w} h={h} style={{ left: 0, bottom: 0 }} paint={(c, s) => paintStrip(c, TIERS[3], inkOf(SKIES[level], 4), z, s, -300 * z, -12 * z, w)} />
+        <View ref={row} testID="sky-rowers" style={[{ position: 'absolute', left: 0, bottom: h * 0.44, width: boat, height: 0, transform: [{ translateX: x }] }, gear ? MOVING : null]}>
+          <Scene art={WORKSPACE_BG.thuyenQuocToan} tall={310 / 440} base={1.2} width={boat} level={level} tier={4} />
+        </View>
+      </View>
     </View>
   );
 };
