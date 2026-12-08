@@ -550,9 +550,9 @@ export class AccountService {
 
   /**
    * Danh sách mật khẩu (yêu cầu 13/11/2026): quản trị trường thấy giáo viên, học sinh, quản trị viên khác của trường mình; quản trị tổng thấy mọi trường
-   * (không gồm tài khoản quản trị tổng). Chưa tự đổi: hiện mật khẩu ban đầu / cấp lại (bản mã hóa của migration 060). Đã tự đổi: từ 18/11/2026 (người dùng
-   * chọn "Lưu để quản trị xem được", migration 074) chỉ quản trị tổng xem được bản mã hóa của mật khẩu tự đặt; mật khẩu đổi trước ngày đó chỉ có băm một
-   * chiều nên không xem được. Tên đăng nhập hiển thị đúng dạng quy ước (GVAnh…, QLY…).
+   * (không gồm tài khoản quản trị tổng). Chưa tự đổi: hiện mật khẩu tạm (ban đầu / cấp lại, bản mã hóa của migration 060). Đã tự đổi: từ 08/12/2026
+   * (migration 106, người dùng: "theo kiểu như bên Facebook") không ai xem được, kể cả quản trị tổng, vì chỉ còn bản băm một chiều.
+   * Tên đăng nhập hiển thị đúng dạng quy ước (GVAnh…, QLY…).
    */
   async passwordList(actor: UserRow, f: { q?: string; name?: string; username?: string; role?: 'teacher' | 'student' | 'school_admin'; school_id?: number; active?: 'true' | 'false'; password_state?: 'initial' | 'changed' | 'unknown'; stt?: number; page?: number; limit?: number }) {
     // lọc STT (18/11/2026): chỉ hiện đúng dòng có số thứ tự đó theo các bộ lọc khác
@@ -575,16 +575,16 @@ export class AccountService {
       const clause = where.join(' AND ');
       const total = (await q<{ n: number }>(`SELECT count(*)::int AS n FROM app_users u WHERE ${clause}`, params))[0].n;
       const rows = await q<{ id: number; user_code: string | null; full_name: string; username: string; role: string; email: string | null; phone: string | null; birth_date: string | null;
-        school_id: number | null; school_name: string | null; must_change_password: number; initial_password_enc: string | null; password_view_enc: string | null; is_active: number }>(
+        school_id: number | null; school_name: string | null; must_change_password: number; initial_password_enc: string | null; is_active: number }>(
         `SELECT u.id, u.user_code, u.full_name, u.username, u.role, u.email, u.phone, u.birth_date::text AS birth_date, u.school_id, s.name AS school_name,
-                u.must_change_password, u.initial_password_enc, u.password_view_enc, u.is_active
+                u.must_change_password, u.initial_password_enc, u.is_active
            FROM app_users u LEFT JOIN app_schools s ON s.id = u.school_id
           WHERE ${clause}
           ORDER BY s.name NULLS LAST, CASE u.role WHEN 'school_admin' THEN 0 WHEN 'teacher' THEN 1 ELSE 2 END, u.full_name, u.id
           LIMIT ${limit} OFFSET ${offset}`, params);
       const items = rows.map((u) => {
-        // chưa đổi: mật khẩu ban đầu / cấp lại; đã tự đổi: chỉ quản trị tổng xem bản mã hóa lưu từ 18/11/2026 (migration 074)
-        const password = u.must_change_password ? openPassword(u.initial_password_enc, config.authSecret) : scope === null ? openPassword(u.password_view_enc, config.authSecret) : null;
+        // chưa đổi: mật khẩu tạm (ban đầu / cấp lại); đã tự đổi: không ai xem được (migration 106)
+        const password = u.must_change_password ? openPassword(u.initial_password_enc, config.authSecret) : null;
         const username = displayAccountUsername(u);
         return {
           id: u.id, user_code: u.user_code, full_name: u.full_name, username, role: u.role, email: u.email, school_id: u.school_id, school_name: u.school_name, is_active: !!u.is_active,

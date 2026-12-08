@@ -107,7 +107,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
           {
             id: 'quen-mat-khau',
             q: 'Quên mật khẩu thì làm thế nào?',
-            a: ['Bấm “Quên mật khẩu?” ở trang đăng nhập, nhập tên đăng nhập hoặc email. Em nhận mã 6 chữ số qua email (dùng trong 5 phút), nhập mã rồi đặt mật khẩu mới. Không mở được email thì nhờ quản trị viên của trường đặt lại mật khẩu.'],
+            a: ['Bấm “Quên mật khẩu?” ở trang đăng nhập, nhập tên đăng nhập hoặc email. Em nhận mã 6 chữ số qua email (dùng trong 5 phút), nhập mã rồi đặt mật khẩu mới. Không mở được email thì nhờ quản trị viên của trường cấp mật khẩu tạm mới. Không ai xem lại được mật khẩu cũ của em, kể cả nhà trường.'],
           },
           {
             id: 'khoa-dang-nhap',
@@ -281,8 +281,8 @@ export const FAQ_GROUPS: FaqGroup[] = [
             id: 'bao-ve-mat-khau',
             q: 'Mật khẩu được bảo vệ ra sao?',
             a: [
-              'Khi đăng nhập, mật khẩu được kiểm tra bằng bản băm một chiều (bcrypt). Lần đầu đăng nhập, người dùng bắt buộc đặt mật khẩu mới.',
-              'Để hỗ trợ khi người dùng quên, hệ thống giữ thêm một bản mật khẩu đã mã hóa, chỉ quản trị tổng xem được. Vì vậy đừng dùng lại mật khẩu của email hay mạng xã hội.',
+              'Giống Facebook, Đông A chỉ lưu mật khẩu dưới dạng băm một chiều (bcrypt): không ai xem được mật khẩu em tự đặt, kể cả thầy cô và quản trị.',
+              'Mật khẩu tạm nhà trường cấp thì quản trị trường xem được để đưa em, cho tới khi em đặt mật khẩu mới ở lần đăng nhập đầu.',
             ],
           },
           {

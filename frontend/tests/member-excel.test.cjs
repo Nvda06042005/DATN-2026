@@ -136,10 +136,10 @@ test('mật khẩu tài khoản: menu ở quản trị trường và quản tr�
  assert.match(school,/tab === 'passwords' \? <PasswordList session=\{session\} \/>/);
  assert.match(rootAdmin,/tab === 'passwords' \? <PasswordList session=\{session\} schools=\{options\} \/>/);
  assert.match(page,/const \[shown, setShown\] = useState\(false\);/); // mặc định ẩn, bấm Hiện mật khẩu mới thấy
- // 18/11/2026: hiện mọi mật khẩu xem được (ban đầu / cấp lại; mật khẩu tự đổi từ 18/11/2026 với quản trị tổng – migration 074)
+ // 08/12/2026 (migration 106, "theo kiểu như bên Facebook"): chỉ hiện mật khẩu tạm khi chưa đổi; mật khẩu người dùng tự đặt không ai xem được
  assert.match(page,/\{u\.password\s*\? <Txt f="bold"[^\n]*\{shown \? u\.password : '••••••••••'\}/);
- assert.match(page,/'Không xem được \(đổi trước 18\/11\/2026\)'/); // 18/11/2026: cột Mật khẩu hẹp hơn (thêm cột Vai trò, Trường) nên ghi ngắn; hướng dẫn Cấp lại ở khung trên
- assert.match(page,/'Đã tự đổi, chỉ quản trị tổng xem được'/);
+ assert.match(page,/'Người dùng tự đặt, không ai xem được'/);
+ assert.ok(!/quản trị tổng xem|Không xem được \(đổi trước/.test(page), 'không còn câu quản trị tổng xem mật khẩu tự đổi');
  assert.match(page,/<AccountActiveSwitch session=\{session\} account=\{u\} onRequest=\{lock\.request\} \/>/);
  assert.match(page,/key: 'stt', filter: f_stt/);
  assert.match(page,/api\.reissuePassword\(token, confirm\.id\)/);

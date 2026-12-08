@@ -218,7 +218,7 @@ test('mọi trang đăng nhập: nền tầng mây, ảnh 3D thay ảnh động,
 test('Điều khoản và Câu hỏi thường gặp: bỏ ô thông báo cũ, không còn chi tiết của bản cũ', () => {
   for (const f of ['info-page.tsx', 'faq-page.tsx', 'terms-page.tsx']) assert.ok(!read('components', f).includes('PublicSiteNotice'), f);
   const text = read('constants', 'faq.ts') + read('constants', 'terms.ts');
-  for (const old of ['giai đoạn sau', 'Điền Trang', 'Doanh Trại', 'Quốc Tử Giám', 'Ấn Tín', 'thùng rác', '45 ngày', '12 giờ', '60 giây', 'PBKDF2', 'không lưu mật khẩu gốc']) assert.ok(!text.includes(old), `còn "${old}"`);
-  for (const now of ['13 chặng', '30 ngày', 'khóa tạm 15 phút', 'mã hóa (AES-256-GCM)']) assert.ok(text.includes(now), `thiếu "${now}"`);
+  for (const old of ['giai đoạn sau', 'Điền Trang', 'Doanh Trại', 'Quốc Tử Giám', 'Ấn Tín', 'thùng rác', '45 ngày', '12 giờ', '60 giây', 'PBKDF2', 'không lưu mật khẩu gốc', 'quản trị tổng xem được mật khẩu', 'gồm cả mật khẩu']) assert.ok(!text.includes(old), `còn "${old}"`);
+  for (const now of ['13 chặng', '30 ngày', 'khóa tạm 15 phút', 'mã hóa (AES-256-GCM)', 'không ai xem được']) assert.ok(text.includes(now), `thiếu "${now}"`);
   assert.match(text, /export const TERMS_UPDATED = '08\/12\/2026';/);
 });

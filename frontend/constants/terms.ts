@@ -165,7 +165,7 @@ export const TERMS_GROUPS: FaqGroup[] = [
                 'Chính em: thấy dữ liệu học tập của mình.',
                 'Giáo viên: thấy tiến độ và mức nắm vững của học sinh trong lớp mình.',
                 'Quản trị viên trường: thấy dữ liệu của trường mình.',
-                'Quản trị tổng: thấy dữ liệu toàn hệ thống để vận hành, gồm cả mật khẩu (xem mục Bảo vệ dữ liệu).',
+                'Quản trị tổng: thấy dữ liệu toàn hệ thống để vận hành, trừ mật khẩu.',
               ],
               'Người dùng của một trường không thấy dữ liệu của trường khác.',
             ],
@@ -181,7 +181,7 @@ export const TERMS_GROUPS: FaqGroup[] = [
             q: 'Dữ liệu được bảo vệ như thế nào?',
             a: [
               [
-                'Mật khẩu được kiểm tra bằng bản băm một chiều (bcrypt). Để hỗ trợ khi người dùng quên, hệ thống giữ thêm một bản mật khẩu đã mã hóa (AES-256-GCM): quản trị tổng xem được mật khẩu đang dùng, quản trị trường chỉ xem được mật khẩu nhà trường cấp mà người dùng chưa đổi.',
+                'Mật khẩu chỉ lưu dạng băm một chiều (bcrypt), không ai xem được, kể cả quản trị. Riêng mật khẩu tạm nhà trường cấp được lưu mã hóa (AES-256-GCM) để quản trị trường đưa cho người dùng, và tự xóa khi người dùng đặt mật khẩu mới ở lần đăng nhập đầu.',
                 'Dữ liệu được tách theo trường bằng phân quyền ngay ở tầng cơ sở dữ liệu (Row-Level Security).',
                 'Nội dung thư thông tin đăng nhập được mã hóa khi chờ gửi và xóa sau khi gửi.',
                 'Phiên đăng nhập kéo dài 30 ngày, và mất hiệu lực ngay khi đăng xuất, đổi mật khẩu hoặc tài khoản bị khóa, bị xóa.',

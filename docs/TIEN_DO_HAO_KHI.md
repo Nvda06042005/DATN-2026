@@ -1772,3 +1772,12 @@ Người dùng gửi ảnh trận Bình Lệ Nguyên: "hiện tại chỉ có m�
 - Đợt 1: trận Bình Lệ Nguyên có 20 nhân vật cử động (3 voi, 8 lính, 5 toán kỵ binh, người cày và trâu, 4 thuyền) theo từng câu thoại, từng đợt giặc và lời kết; cả 12 trận quân địch kéo vào từ cổng cố định (toán quân trong tranh, cửa thành, trại, mép tranh), không hiện ra ngẫu nhiên.
 - Đợt 2 (người dùng: "tiếp tục"): cả 11 bức tranh của 12 trận đã có nhân vật cử động theo lời thoại, theo đợt giặc và theo việc em làm xong trên tranh; kiểm thử bắt buộc trận nào cũng có lớp nhân vật. Mô tả từng trận: `docs/HANH_TRINH_DONG_A.md` mục 16.
 - Đợt 3: lui quân nhanh và câu thoại chờ nhân vật diễn xong ("Đang diễn…"), cảnh Lê Tần giơ ván che tên có nhãn tên và tên cắm vào ván, người ở bến Bình Lệ Nguyên xuống thuyền khi lui quân.
+
+## Mật khẩu theo kiểu Facebook (08/12/2026)
+
+Người dùng: "áp dụng theo kiểu như bên Facebook á quản lý tài khoản mật khẩu người dùng sao, rồi người dùng quên thì làm sao để lấy lại"; đồng ý xóa bản mã hóa và giữ mật khẩu tạm.
+
+- Migration `106_bo_xem_mat_khau_tu_dat.sql` bỏ cột `password_view_enc` (074) cùng trigger của nó. Máy chủ chỉ lưu bản băm một chiều (bcrypt) của mật khẩu người dùng tự đặt; mục Mật khẩu tài khoản ghi "Người dùng tự đặt, không ai xem được" ở cả quản trị trường lẫn quản trị tổng.
+- Mật khẩu tạm do nhà trường cấp (`initial_password_enc`, 060) vẫn xem được cho tới khi người dùng đặt mật khẩu mới ở lần đăng nhập đầu, như Google Workspace cho trường học.
+- Người quên mật khẩu: "Quên mật khẩu?" gửi mã 6 chữ số qua email (5 phút, sai quá 5 lần thì hủy), đặt mật khẩu mới, mọi phiên cũ bị thoát. Không mở được email thì quản trị trường bấm "Cấp lại" để cấp mật khẩu tạm mới, người dùng phải đổi ở lần đăng nhập sau.
+- Câu hỏi thường gặp và Điều khoản sử dụng ghi đúng điều này. Kiểm thử: `backend/test/password_list.spec.ts`, `frontend/tests/member-excel.test.cjs`, `frontend/tests/home-hall.test.cjs`.

@@ -197,7 +197,7 @@ Kiểm tra: `tests/student-nav.test.cjs`; chụp bản web xuất ở 390, 768, 
 Người dùng: "Áp dụng cho trang đăng nhập luôn đi và video này thì xóa luôn đi đổi thành ảnh 3d á cho toàn bộ trang đăng nhập nha".
 
 - **Dùng chung** `components/login-layout.tsx` cho `/portal`, đường dẫn riêng của trường, tài khoản đã lưu, `/admin` và quên mật khẩu của quản lý tổng. Nền là bầu trời của trang chủ (`LoginSky`), thẻ trắng viền vàng.
-- **Ảnh 3D**: Rồng Con, hai bạn học sinh và Trần Hưng Đạo trên thuyền rồng, giữa sóng, cọc gỗ và cổng thành Thăng Long. Cảnh dựng và tô bóng bằng mã, không lấy ảnh có sẵn.
+- **Ảnh 3D**: Rồng Con, hai bạn học sinh và Trần Hưng Đạo trên thuyền rồng, giữa sóng, cọc gỗ và cổng thành Thăng Long. Hình khối dựng bằng mã, ánh sáng và chất liệu vẽ bằng Blender 4.5 (Cycles): da trong mờ, vàng ánh kim, sơn đỏ và mắt bóng. Không lấy ảnh có sẵn.
   - Bản dọc (1000 × 1360, 136 KB) cho máy tính và điện thoại xoay ngang. Lá cờ, thuyền và đầu rồng luôn nằm trọn bên trái đường chéo (`tallArt`); thẻ hẹp thì ảnh thu lại, phần trên nối thêm màu trời.
   - Bản ngang (1728 × 480, 74 KB) cho màn hẹp. Từ 520 px, tấm tên nằm trên ảnh; điện thoại dọc thì tên nằm ngay dưới ảnh, nút về trang chủ là nút tròn.
 - **Tên trường dài** xuống dòng, không cắt.

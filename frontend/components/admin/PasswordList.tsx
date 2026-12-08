@@ -1,8 +1,8 @@
 /**
  * Mật khẩu tài khoản (yêu cầu 13/11/2026) cho quản trị trường (trường mình) và quản trị tổng (mọi trường, không gồm quản trị tổng).
- * Hiện mật khẩu ban đầu / mật khẩu do quản trị cấp lại khi người dùng chưa đổi. Từ 18/11/2026 (người dùng chọn "Lưu để quản trị xem được", migration 074)
- * quản trị tổng xem được cả mật khẩu người dùng tự đổi (bản mã hóa); mật khẩu đổi trước ngày đó chỉ có dạng băm nên không xem được. Quản trị trường không xem
- * được mật khẩu tự đổi. "Cấp lại" luôn đặt lại theo quy ước (DongA…), gửi email, buộc đổi ở lần đăng nhập sau. Cột Trạng thái là nút gạt khóa / mở tài khoản.
+ * Chỉ hiện mật khẩu tạm (ban đầu / do quản trị cấp lại) khi người dùng chưa đổi. Từ 08/12/2026 (migration 106, người dùng: "theo kiểu như bên Facebook")
+ * không ai xem được mật khẩu người dùng tự đặt, kể cả quản trị tổng. "Cấp lại" luôn đặt lại theo quy ước (DongA…), gửi email, buộc đổi ở lần đăng nhập sau.
+ * Cột Trạng thái là nút gạt khóa / mở tài khoản.
  */
 import React, { useState } from 'react';
 import { View } from 'react-native';
@@ -54,9 +54,7 @@ export const PasswordList: React.FC<{ session: Session; schools?: Array<{ value:
     <Page>
       <PageHeader title="Mật khẩu tài khoản" subtitle={root ? 'Mật khẩu ban đầu của tài khoản các trường khi người dùng chưa tự đổi; cấp lại mật khẩu theo quy ước và gửi email.' : 'Mật khẩu ban đầu của giáo viên, học sinh trong trường khi người dùng chưa tự đổi; cấp lại mật khẩu theo quy ước và gửi email.'}
         actions={<Btn title={shown ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} icon={shown ? EyeOff : Eye} tone="giay" size="sm" onPress={() => setShown((x) => !x)} testID="password-toggle" />} />
-      <Inset><Txt size={13} color={c.muc2}>{root
-        ? 'Bấm “Hiện mật khẩu” để xem mật khẩu hiện tại, kể cả mật khẩu người dùng tự đổi từ 18/11/2026. Mật khẩu đổi trước ngày đó chỉ lưu dạng băm nên không xem được: bấm “Cấp lại” để đặt lại theo quy ước (gửi vào email).'
-        : 'Mật khẩu người dùng tự đổi chỉ quản trị tổng xem được. Người dùng quên mật khẩu thì bấm “Cấp lại” để đặt lại theo quy ước (gửi vào email), người dùng phải đổi ở lần đăng nhập sau.'}</Txt></Inset>
+      <Inset><Txt size={13} color={c.muc2}>Chỉ xem được mật khẩu tạm do nhà trường cấp, khi người dùng chưa đổi ở lần đăng nhập đầu. Mật khẩu người dùng tự đặt không ai xem được, kể cả quản trị. Người dùng quên thì bấm “Quên mật khẩu?” ở trang đăng nhập để nhận mã qua email, hoặc bấm “Cấp lại” ở đây để cấp mật khẩu tạm mới (gửi vào email).</Txt></Inset>
       <SearchFilterBar placeholder="Tìm theo tên, tên đăng nhập, mã" value={q} onChange={(v) => { setQ(v); setPage(1); }} searchId="password-search" filters={root ? [f_stt, f_name, f_username, f_role, f_school, f_password, f_active] : [f_stt, f_name, f_username, f_role, f_password, f_active]} />
       <ErrorNote message={error} />
       {loading && !data ? <Spinner label="Đang tải danh sách…" /> : null}
@@ -74,7 +72,7 @@ export const PasswordList: React.FC<{ session: Session; schools?: Array<{ value:
                 <View style={{ gap: 2 }}>
                   {u.password
                     ? <Txt f="bold" size={13} selectable numberOfLines={1} testID={`password-${u.id}`}>{shown ? u.password : '••••••••••'}</Txt>
-                    : <Txt size={13} color={c.muc3} numberOfLines={2}>{u.status === 'changed' ? (root ? 'Không xem được (đổi trước 18/11/2026)' : 'Đã tự đổi, chỉ quản trị tổng xem được') : 'Chưa có bản xem được – bấm Cấp lại'}</Txt>}
+                    : <Txt size={13} color={c.muc3} numberOfLines={2}>{u.status === 'changed' ? 'Người dùng tự đặt, không ai xem được' : 'Chưa có bản xem được – bấm Cấp lại'}</Txt>}
                   <Txt size={12} color={u.status === 'changed' ? c.mocChu : c.vangChu}>{u.status === 'changed' ? 'Đã đổi mật khẩu' : 'Chưa đổi mật khẩu'}</Txt>
                 </View>
               ) },
