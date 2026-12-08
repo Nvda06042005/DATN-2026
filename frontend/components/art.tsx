@@ -565,8 +565,8 @@ export const CloudBank: React.FC<{ color: string; flip?: boolean; height?: numbe
 };
 
 /**
- * Nền cảnh Hoàng thành của khung đầu trang chủ (26/11/2026, lấy cảnh mở đầu của nhánh feat/giao_dien_hs_than_thien): trời xanh, hai dải mây,
- * tán cây hai bên, sân gạch vàng và thảm đỏ viền hoa văn. `floor` là chiều cao sân + thảm tính từ đáy; Hoàng thành, nhân vật đặt chồng lên ở home.tsx.
+ * Cảnh Hoàng thành của khung đầu trang chủ (26/11/2026, lấy cảnh mở đầu của nhánh feat/giao_dien_hs_than_thien): tán cây hai bên, sân gạch vàng và thảm đỏ
+ * viền hoa văn; phần trời để trong suốt vì bầu trời là nền mây của trang (08/12/2026). `floor` là chiều cao sân + thảm tính từ đáy; Hoàng thành, nhân vật đặt chồng lên ở home.tsx.
  */
 export const CourtBackdrop: React.FC<{ width: number; floor: number }> = ({ width, floor }) => {
   const w = Math.max(320, Math.round(width));
@@ -575,10 +575,6 @@ export const CourtBackdrop: React.FC<{ width: number; floor: number }> = ({ widt
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: floor - 1 }}>
         <Svg width="100%" height="100%" viewBox="0 0 1440 500" preserveAspectRatio="xMidYMax slice">
-          <Rect width="1440" height="500" fill="#8fd3ec" />
-          <Rect width="1440" height="200" fill="#7fc8e5" opacity="0.55" />
-          <Path d="M0 155 Q85 90 170 130 Q255 62 355 115 Q445 72 530 128 Q620 76 720 124 Q825 70 935 120 Q1040 66 1150 118 Q1255 70 1355 122 Q1405 96 1440 114 L1440 420 L0 420 Z" fill="#cbeaf7" />
-          <Path d="M0 245 Q95 190 205 225 Q310 170 430 215 Q540 175 660 222 Q780 170 915 218 Q1040 175 1170 220 Q1300 178 1440 218 L1440 500 L0 500 Z" fill="#e6f6fc" />
           <Circle cx="45" cy="400" r="108" fill="#2c6334" />
           <Circle cx="135" cy="435" r="98" fill="#23542b" />
           <Circle cx="215" cy="468" r="82" fill="#35733e" />

@@ -15,15 +15,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Platform, Pressable, StyleSheet, View, useWindowDimensions, type ImageSourcePropType, type ViewInstance, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { useOnScreen } from '@/components/motion';
+import { Bob, Loop, useOnScreen } from '@/components/motion';
 import { HALL_ART, HALL_RANK_ART } from '@/components/portal/HallMedia';
 import { DrumSun } from '@/components/portal/StudentArt';
+import { SkyPlate } from '@/components/section-heading';
 import { Txt } from '@/components/ui';
 import { HERO_PROFILE } from '@/constants/heroes';
 import { RANKS } from '@/lib/scholar-rank';
-import { useBob, useReduceMotion } from '@/hooks/use-motion';
+import { useReduceMotion } from '@/hooks/use-motion';
 import { SKY_COURT as K } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
 
 const WEB = Platform.OS === 'web';
 const NATIVE = !WEB;
@@ -73,18 +73,6 @@ function useEnter(key: string): Animated.Value {
   return v;
 }
 
-/** Vòng lặp 0 → 1 đều đặn (xoay, nhấp nháy, đung đưa), chỉ chạy khi `live` */
-function useCycle(live: boolean, ms: number): Animated.Value {
-  const v = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (!live) { v.stopAnimation(); return undefined; }
-    const a = Animated.loop(Animated.timing(v, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: NATIVE }));
-    a.start();
-    return () => a.stop();
-  }, [live, ms, v]);
-  return v;
-}
-
 // ---------------------------------------------------------------------- 1. Muốn làm Trạng nguyên?
 const FEATURES: ReadonlyArray<{ image: ImageSourcePropType; title: string; text: string }> = [
   { image: HALL_ART.featureGame, title: 'HỌC QUA TRÒ CHƠI', text: 'Vượt các chặng của ba cuộc kháng chiến 1258 · 1285 · 1287–1288, mở hòm báu, tích sao để đi từ Học trò tới Trạng nguyên.' },
@@ -92,15 +80,15 @@ const FEATURES: ReadonlyArray<{ image: ImageSourcePropType; title: string; text:
   { image: HALL_ART.featureAi, title: 'ÔN TẬP & TRỢ LÝ AI', text: 'Chấm điểm tức thì, luyện lại câu hay sai, thi đấu cùng lớp và hỏi đáp sử liệu cùng Trợ lý học tập mọi lúc.' },
 ];
 
+/** Trên nền mây (08/12/2026): cả khối nằm trên một bảng trắng, đáy chừa chỗ cho viền mây trước khung video */
 export const TrangNguyenSection: React.FC<{ wide: boolean }> = ({ wide }) => {
-  const { c } = useTheme();
   const { width } = useWindowDimensions();
   const compact = width < 640;
   const [ref, seen] = useSeen();
   const big = compact ? 25 : 35;
   return (
-    <View ref={ref} testID="home-trang-nguyen" style={{ width: '100%', backgroundColor: c.logoPaper, paddingTop: wide ? 72 : 48, paddingBottom: wide ? 104 : 76, paddingHorizontal: 16 }}>
-      <View style={{ maxWidth: 1120, width: '100%', alignSelf: 'center', alignItems: 'center', gap: 18 }}>
+    <View ref={ref} testID="home-trang-nguyen" style={{ width: '100%', paddingTop: wide ? 40 : 24, paddingBottom: wide ? 150 : 96, paddingHorizontal: 16 }}>
+      <SkyPlate wide={wide} max={1080} style={{ alignItems: 'center', gap: 18, paddingVertical: wide ? 48 : 28 }}>
         <View style={{ alignItems: 'center', gap: 8 }}>
           <Txt f="heavy" size={big} color={K.ink} center accessibilityRole="header" style={{ letterSpacing: 0.8, lineHeight: compact ? 34 : 44 }}>
             MUỐN LÀM <Txt f="heavy" size={big} color={K.red}>{'“ TRẠNG NGUYÊN ”'}</Txt>{' ?'}
@@ -122,7 +110,7 @@ export const TrangNguyenSection: React.FC<{ wide: boolean }> = ({ wide }) => {
             </View>
           ))}
         </View>
-      </View>
+      </SkyPlate>
     </View>
   );
 };
@@ -193,11 +181,13 @@ const Thumb: React.FC<{ label: string; selected: boolean; onPress: () => void; t
 
 /** Nhân vật đứng trong thẻ lớn, nhún nhẹ (đứng yên khi bật giảm chuyển động) */
 const CastFigure: React.FC<{ source: ImageSourcePropType; label: string; w: number; h: number }> = ({ source, label, w, h }) => (
-  <Animated.View style={useBob(true, 5)}>
+  <Bob px={5}>
     <Image source={source} style={{ width: w, height: h, marginBottom: 8 }} resizeMode="contain" accessibilityLabel={`${label} (tranh minh họa)`} />
-  </Animated.View>
+  </Bob>
 );
 
+const TURN: Keyframe[] = [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }];
+const fades = (...o: number[]): Keyframe[] => o.map((opacity) => ({ opacity }));
 /** Đốm sao bốn cánh lấp lánh quanh nhân vật */
 const Sparkle: React.FC<{ size: number; color: string }> = ({ size, color }) => (
   <Svg width={size} height={size} viewBox="0 0 18 18">
@@ -236,8 +226,6 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
     }, 6000);
     return () => clearInterval(t);
   }, [live, paused, mode]);
-  const spin = useCycle(live && mode === 'heroes', 60000);
-  const twinkle = useCycle(live, 2800);
   const enterHero = useEnter(`${mode}-${heroIdx}`);
   const enterRank = useEnter(`${mode}-${rankIdx}`);
 
@@ -315,10 +303,10 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
       <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 34 : 20, alignItems: wide ? 'center' : 'stretch' }}>
         <View testID="home-cast-stage" style={[{ width: wide ? 340 : '100%', maxWidth: 400, alignSelf: 'center', height: cardH, borderRadius: 20, overflow: 'hidden', backgroundColor: hero.backdrop, borderWidth: 3, borderColor: LOGO.gold, alignItems: 'center', justifyContent: 'flex-end' }, shadow]}>
           {/* hoa văn trống đồng xoay chậm, quầng sáng thở nhẹ sau lưng nhân vật */}
-          <Animated.View pointerEvents="none" style={{ position: 'absolute', top: -60, right: -60, transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}>
+          <Loop frames={TURN} ms={60000} pointerEvents="none" style={{ position: 'absolute', top: -60, right: -60 }}>
             <DrumSun size={280} color={LOGO.goldLight} opacity={0.16} />
-          </Animated.View>
-          <Animated.View pointerEvents="none" style={[{ position: 'absolute', alignSelf: 'center', bottom: 24, width: 290, height: 290, borderRadius: 145 }, glow, { opacity: twinkle.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.5, 1, 0.5] }) }]} />
+          </Loop>
+          <Loop frames={fades(0.5, 1, 0.5)} ms={2800} pointerEvents="none" style={[{ position: 'absolute', alignSelf: 'center', bottom: 24, width: 290, height: 290, borderRadius: 145, opacity: 0.5 }, glow]} />
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 64, backgroundColor: 'rgba(0,0,0,0.28)' }} />
           <View style={{ position: 'absolute', top: 14, left: 14, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, backgroundColor: 'rgba(31,74,38,0.88)', borderWidth: 1, borderColor: 'rgba(243,197,82,0.6)' }}>
             <Txt f="bold" size={12} color={LOGO.gold}>{hero.era}</Txt>
@@ -328,9 +316,9 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
             { style: { right: '15%', top: '42%' }, size: 12, range: [1, 0.15, 1] },
             { style: { left: '24%', bottom: '24%' }, size: 10, range: [0.5, 0.9, 0.2] },
           ].map((s, k) => (
-            <Animated.View key={k} pointerEvents="none" style={[{ position: 'absolute' }, s.style as ViewStyle, { opacity: reduce ? 0.6 : twinkle.interpolate({ inputRange: [0, 0.5, 1], outputRange: s.range }) }]}>
+            <Loop key={k} frames={fades(...s.range)} ms={2800} pointerEvents="none" style={[{ position: 'absolute', opacity: reduce ? 0.6 : s.range[0] }, s.style as ViewStyle]}>
               <Sparkle size={s.size} color={LOGO.goldLight} />
-            </Animated.View>
+            </Loop>
           ))}
           {seen ? (
             <Animated.View style={{ opacity: enterHero, transform: [{ translateY: enterHero.interpolate({ inputRange: [0, 1], outputRange: [22, 0] }) }, { scale: enterHero.interpolate({ inputRange: [0, 1], outputRange: [0.88, 1] }) }] }}>
@@ -407,7 +395,6 @@ const shuffleSlots = (prev: number[]): number[] => {
  * Tranh tự trượt đổi chỗ mỗi 3,2 giây; dừng khi rê chuột lên lưới, khi khối ra khỏi màn hình hoặc bật giảm chuyển động. Chỉ để xem, không mở chi tiết.
  */
 export const GallerySection: React.FC<{ wide: boolean }> = ({ wide }) => {
-  const { c } = useTheme();
   const { width } = useWindowDimensions();
   const reduce = useReduceMotion();
   const [ref, seen] = useSeen();
@@ -436,20 +423,20 @@ export const GallerySection: React.FC<{ wide: boolean }> = ({ wide }) => {
   }, []);
 
   const gap = row ? 14 : 10;
-  const usableW = gridW > 0 ? gridW : Math.max(260, Math.min(width - (row ? 278 : 32), 1046));
+  const usableW = gridW > 0 ? gridW : Math.max(260, Math.min(width - (row ? 248 : 32), 872));
   const cardW = (usableW - gap * (cols - 1)) / cols;
   const cardH = Math.round(cardW / 1.62);
   const rows = Math.ceil(PICTURES.length / cols);
   const totalH = rows * cardH + Math.max(0, rows - 1) * gap;
 
   return (
-    <View ref={ref} testID="home-gallery" style={{ width: '100%', backgroundColor: c.logoPaper, paddingTop: row ? 92 : 64, paddingBottom: row ? 92 : 64, paddingHorizontal: row ? 32 : 16 }}>
-      <View ref={screenRef} style={{ maxWidth: 1260, width: '100%', alignSelf: 'center', flexDirection: row ? 'row' : 'column', gap: row ? 24 : 18, alignItems: row ? 'center' : 'stretch' }}>
-        <View style={{ width: row ? 184 : '100%', alignItems: 'center', gap: 8 }}>
+    <View ref={ref} testID="home-gallery" style={{ width: '100%', paddingVertical: row ? 64 : 40, paddingHorizontal: 16 }}>
+      <View ref={screenRef} style={{ maxWidth: 1080, width: '100%', alignSelf: 'center', flexDirection: row ? 'row' : 'column', gap: row ? 24 : 18, alignItems: 'stretch' }}>
+        <SkyPlate wide={wide} max={row ? 184 : 1080} style={{ alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 8 }}>
           <Txt f="heavy" size={wide ? 30 : 25} color={K.ink} center accessibilityRole="header" style={{ letterSpacing: 1 }}>THƯ VIỆN</Txt>
           <Txt size={14} color={K.inkSoft} center>Sống động & sáng tạo</Txt>
           <View style={{ width: 42, height: 3, borderRadius: 2, backgroundColor: K.river, marginVertical: 2 }} />
-        </View>
+        </SkyPlate>
         <View ref={gridRef} testID="home-gallery-grid"
           onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w > 0 && Math.abs(w - gridW) > 1) setGridW(w); }}
           style={{ flex: row ? 1 : undefined, width: row ? undefined : '100%', height: totalH }}>
@@ -464,7 +451,7 @@ export const GallerySection: React.FC<{ wide: boolean }> = ({ wide }) => {
             return (
               <View key={p.key} style={pos}>
                 <View testID={`home-gallery-${p.key}`} accessible accessibilityRole="image" accessibilityLabel={p.title}
-                  style={{ width: '100%', height: '100%', borderRadius: 8, overflow: 'hidden', backgroundColor: p.bg ?? '#1c1815', alignItems: 'center', justifyContent: 'center', padding: p.bg ? 6 : 0, ...(WEB ? { boxShadow: '0 6px 16px rgba(15,23,42,0.12)' } : null) } as ViewStyle}>
+                  style={{ width: '100%', height: '100%', borderRadius: 12, overflow: 'hidden', backgroundColor: p.bg ?? '#1c1815', borderWidth: 3, borderColor: K.cloud, alignItems: 'center', justifyContent: 'center', padding: p.bg ? 6 : 0, ...(WEB ? { boxShadow: '0 6px 16px rgba(28, 93, 122, 0.22)' } : null) } as ViewStyle}>
                   {seen ? <Image source={p.src} style={{ width: '100%', height: '100%' }} resizeMode={p.bg ? 'contain' : 'cover'} /> : null}
                 </View>
               </View>

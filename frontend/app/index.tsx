@@ -1,6 +1,7 @@
 /**
  * Trang chủ công khai theo phong cách Papumba (các khối nằm ở components/home.tsx): khung trang luôn dùng bảng màu sáng (không có nút đổi sáng/tối),
  * thanh điều hướng cố định co hẹp khi cuộn có đánh dấu mục đang xem, nút lên đầu trang, cuộn mượt khi lăn chuột và hiệu ứng theo cuộn (components/motion.tsx).
+ * 08/12/2026: nền là bầu trời tầng mây của trang học sinh (components/portal/CloudSky.tsx, `home`), đứng yên phía sau trang cuộn; người dùng: "áp dụng bên trang chủ luôn".
  * expo-router bắt buộc tên index cho đường dẫn "/".
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -8,11 +9,12 @@ import {
   Animated, Platform, ScrollView, View, useWindowDimensions,
   type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance,
 } from 'react-native';
+import { useIsFocused } from 'expo-router';
 import { useDocumentTitle } from '@/hooks/use-document-title';
-import { BackToTop, Header, HomeSections, NAV } from '@/components/home';
+import { BackToTop, Header, HomeSections, NAV, SKY_W } from '@/components/home';
 import { openShowcaseTab } from '@/components/home-hall';
 import { FxProvider } from '@/components/motion';
-import { PaperBg } from '@/components/ui';
+import { SkyStage, useHomeSky } from '@/components/portal/CloudSky';
 import { HOME_PALETTE } from '@/constants/theme';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { useSmoothScroll } from '@/hooks/use-smooth-scroll';
@@ -45,6 +47,8 @@ function HomePage() {
   const [stuck, setStuck] = useState(false);
   const [showTop, setShowTop] = useState(false);
   const [videoImmersive, setVideoImmersive] = useState(false);
+  const { bus, slide } = useHomeSky(SKY_W);
+  const here = useIsFocused(); // đã sang trang khác thì gỡ nền mây cho nhẹ máy
 
   const landings = useRef<Record<string, number>>({});
   /** landing: độ lệch cần cuộn thêm khi bấm menu, dùng cho cảnh ghim để đáp xuống lúc nội dung đã hiện đủ */
@@ -60,6 +64,7 @@ function HomePage() {
         useNativeDriver: false,
         listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
           const y = e.nativeEvent.contentOffset.y;
+          slide(y);
           setStuck(y > 40);
           setShowTop(y > 560);
           let current = 'home';
@@ -70,7 +75,7 @@ function HomePage() {
           setActive(current);
         },
       }),
-    [scrollY],
+    [scrollY, slide],
   );
 
   const getScrollNode = useCallback(() => (scrollRef.current as unknown as { getScrollableNode?: () => HTMLElement | null } | null)?.getScrollableNode?.() ?? null, []);
@@ -114,7 +119,7 @@ function HomePage() {
 
   return (
     <View style={{ flex: 1 }}>
-      <PaperBg />
+      {here ? <SkyStage home level={0} inset={0} bus={bus} /> : null}
       <FxProvider scrollY={scrollY}>
         <ScrollView ref={scrollRef} onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ flexGrow: 1 }}>
           <HomeSections wide={wide} go={go} onSection={onSection} onVideoImmersiveChange={setVideoImmersive} />

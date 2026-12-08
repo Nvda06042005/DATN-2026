@@ -116,7 +116,7 @@ Người dùng gửi ảnh chụp trang lớp: "footer cho nó tràn luôn chứ
 
   Trang tự đo số khung hình lúc yên và lúc cuộn. Chậm hai lần liền thì hạ một mức và nhớ tới hết ngày; hôm sau thử lại từ đầu.
 - **Hình mây vẽ một lần** thành canvas rồi dùng lại (`Picture`). Trước đó là ảnh nền SVG, máy không có card phải vẽ lại ở mỗi lần chuyển mục.
-- **Hình trang trí lặp mãi** (khung ảnh và danh hiệu phát sáng, hòm báu nảy, vệt sáng) dùng `Loop` trong `components/motion.tsx`: trình duyệt tự chạy, chỉ chạy khi hình đang nằm trong màn hình. Không dùng `Animated.loop` cho việc này, vì trên web nó dựng lại thành phần React ở mỗi khung hình. Đây mới là chỗ làm máy yếu giật nhất: Cửa hàng có khoảng 50 hình như vậy.
+- **Hình trang trí lặp mãi** (khung ảnh và danh hiệu phát sáng, hòm báu nảy, vệt sáng; ở trang chủ: hai nhân vật nhún, đốm sao, trống đồng xoay) dùng `Loop` trong `components/motion.tsx`: trình duyệt tự chạy, chỉ chạy khi hình đang nằm trong màn hình. Không dùng `Animated.loop` cho việc này, vì trên web nó dựng lại thành phần React ở mỗi khung hình. Đây mới là chỗ làm máy yếu giật nhất: Cửa hàng có khoảng 50 hình như vậy.
 - **Chuyển mục không giật** (08/12/2026): mỗi lần chuyển mục là một màn mới, nên thanh đầu (`lastFit`, `tabX`), số trên chuông (`lastUnread`) và cảnh nền (`lastTall`) dùng lại số đo của màn trước. Trước đó máy yếu thấy thanh đầu thành hai hàng rồi về một hàng, điện thoại thấy dải mục nhảy về đầu. Trong trang còn `Spinner` thì phần nội dung cao bằng màn hình (`useHoldFooter`), để chân trang không hiện lên rồi bị đẩy xuống khi có dữ liệu.
 - **Số đo** trên máy giả lập không có card đồ họa, 2 nhân chậm, màn 1366 × 768:
 
@@ -138,16 +138,43 @@ Người dùng: "background đó thêm chi tiết thời nhà Trần đi và m�
 
 | Chỗ | Cảnh | Màn hình |
 |---|---|---|
-| Lề trái | **Đường lên bậc như bản đồ màn chơi** (`Mark`): xong Phần 1, 2, 3 thì tầng mây vừa rời có cờ đỏ ghi 1258, 1285, 1288; đủ sao thì có cờ vàng "Đủ sao". Tầng chưa tới là cờ nét đứt. Vết chấm nối các tầng: vàng là đoạn em đã qua | Lề từ 92 px, cửa sổ cao từ khoảng 560 px |
+| Lề trái | **Đường huy chương như bản đồ màn chơi** (`Step`): bốn mốc 1258, 1285, 1288 và ngôi sao "Đủ sao". Mốc đã xong có băng đỏ và hào quang; mốc em đang học là thuyền rồng với băng vàng; mốc chưa tới có băng trắng và ổ khóa. Chuỗi ngọc nối các mốc: vàng là đoạn em đã đi | Lề từ 92 px, cửa sổ cao từ khoảng 560 px |
 | Lề phải, dưới Hoàng thành | Voi chiến (Bình Lệ Nguyên, 1258); thuyền giặc cháy, mắc cọc gỗ (Bạch Đằng, 1288) | Như trên |
 | Trên cao | Tháp Phổ Minh (Nam Định, dựng năm 1305): 2 tầng đá, 12 tầng gạch, đỉnh búp sen | Mọi màn hình, kể cả điện thoại |
 | Viền mây trên chân trang | Thuyền chèo từ trái sang phải, mang cờ sáu chữ 破強敵報皇恩 "Phá cường địch, báo hoàng ân" của Trần Quốc Toản | Mọi màn hình, kể cả điện thoại |
 
-- **Em vừa lên bậc**: cửa mây mở ra thì lá cờ của phần vừa xong rơi xuống và cắm vào mây.
-- **Hình**: voi, thuyền giặc, thuyền chèo cắt từ tranh các trận của người dùng; tháp, cọc gỗ rời, lá cờ sáu chữ vẽ mới. Bốn tệp webp trong `assets/student-pack/bg/`, tổng cộng 96 KB. Cờ trên đường lên bậc vẽ bằng mã (`paintFlag`, `paintTrail`). Tranh gốc Bình Lệ Nguyên vẽ voi thừa chân (năm, sáu chân), nên cả cảnh trên mây và tấm hình của trận (`assets/battle/binh-le-nguyen-vat.webp`) đã xóa chân thừa, mỗi con còn bốn chân; tấm hình của trận cũng được cắt lại vì trước đó voi bị thủng đùi, mất chân.
+- **Em vừa lên bậc**: trời đổi màu rồi huy chương của phần vừa xong rơi xuống tầng mây.
+- **Cờ nét đứt đã bỏ** cùng ngày: người dùng gửi ảnh chụp tài khoản mới, "Sửa lại chỗ này đi, xấu quá". Khi chưa xong phần nào, lề trái chỉ có cờ rỗng nét đứt và vết chấm mờ. Nay mốc nào cũng có hình đầy đủ ngay từ đầu.
+- **Hình**: voi, thuyền giặc, thuyền chèo cắt từ tranh các trận của người dùng; tháp, cọc gỗ rời, lá cờ sáu chữ vẽ mới. Bốn tệp webp trong `assets/student-pack/bg/`, tổng cộng 96 KB. Huy chương và ngôi sao là bản nhẹ của ba huy hiệu "Chiến thắng" và hình ngôi sao có sẵn (bốn tệp `huy-chuong-*.webp`, `sao-vang.webp`, 65 KB); dải băng, ổ khóa, chuỗi ngọc vẽ bằng mã (`paintRibbon`, `paintLock`, `paintPearls`). Tranh gốc Bình Lệ Nguyên vẽ voi thừa chân (năm, sáu chân), nên cả cảnh trên mây và tấm hình của trận (`assets/battle/binh-le-nguyen-vat.webp`) đã xóa chân thừa, mỗi con còn bốn chân; tấm hình của trận cũng được cắt lại vì trước đó voi bị thủng đùi, mất chân.
 - **Không vẽ ngôi sao vàng lên cờ đỏ**: dễ nhầm với Quốc kỳ ngày nay. Không bịt sắt đầu cọc vì chưa có nguồn chắc chắn.
 - **Nhẹ máy**: chỉ thuyền chèo chuyển động (10 nhịp mỗi giây), các cảnh khác đứng yên. Trên máy giả lập không có card đồ họa, cuộn trang vẫn 60 khung hình mỗi giây; trên máy có card từ khoảng 132 còn khoảng 120.
 - **Bảng điều khiển** hẹp lại còn 1180 px (cửa sổ từ 1330 px) hoặc 1280 px (từ 1500 px), vì trước đó nội dung che gần hết nền ở trang học sinh thấy đầu tiên.
-- Cờ, thuyền và voi đứng đúng chỗ ngay từ khung hình đầu khi chuyển mục (`useLayoutEffect` trong `useSkyPage`).
+- Huy chương, thuyền và voi đứng đúng chỗ ngay từ khung hình đầu khi chuyển mục (`useLayoutEffect` trong `useSkyPage`).
+
+## Nền tầng mây ở trang chủ (08/12/2026)
+
+Người dùng: "Coi áp dụng bên trang chủ luôn đi".
+
+- **Nền**: cùng thành phần với trang học sinh (`SkyStage home` ở `app/index.tsx`), đứng yên sau trang cuộn. Khách chưa có tiến độ nên trang chủ dùng trời trong xanh, thuyền rồng ở tầng dưới cùng, ba huy chương 1258 – 1285 – 1288 đều sáng. Cảnh hai bên hiện dần khi cuộn qua khung đầu trang. Màn hẹp và điện thoại chỉ có mây. Mở trang khác thì nền được gỡ.
+- **Khối sáng trong suốt** (`SkyBand` trong `components/home.tsx`), nội dung rộng tối đa 1080 px để lộ hai lề. Thẻ nằm thẳng trên mây; tiêu đề và chữ rời nằm trên tấm trắng `SkyPlate`. Khối tối (phim, khu trưng bày, lời mời cuối trang) vẫn đục, có viền mây `CloudEdge` phía trên.
+- **Đã bỏ**: năm dải mây ngăn giữa hai khối sáng và dải sóng mảnh dưới khung đầu trang, vì nền giờ liền một mảnh. Chân trang vẫn có dải sóng.
+- Trang Câu hỏi thường gặp, Điều khoản, Thông tin hình ảnh và trang đăng nhập giữ nền cũ.
+- **Nhẹ máy**: thêm nền mây mà trang chủ nhẹ hơn trước, vì ba chỗ tốn máy đã sửa:
+  - Hai nhân vật ở khung đầu và các hình của thẻ "Nhân vật thời Trần" chuyển từ `Animated` sang `Loop`. Trước đó chúng đổi hình 60 lần mỗi giây, kể cả khi đã cuộn qua.
+  - Thanh điều hướng nổi bỏ kính mờ (`backdropFilter`), nền trắng 97 %.
+  - Mép mây quanh các khối tối đứng yên trên máy đã biết là yếu (`weakHome`); máy khỏe vẫn đổi dáng.
+- **Máy không có card đồ họa** (mức 1), cả trang chủ và trang học sinh: mây nhỏ do đồng hồ của trang đặt chỗ 10 lần mỗi giây (`beat` trong `useLoop`). Để trình duyệt tự chạy thì hễ trang có thứ khác chuyển động, như vòng thẻ 3D "Mười ba chặng", mọi đám mây bị vẽ lại 60 lần mỗi giây.
+- Trang chủ và trang học sinh đo tốc độ riêng, nhớ mức riêng (`cap.home`, `cap`).
+- **Số đo** trên máy giả lập không có card đồ họa, 2 nhân chậm, màn 1366 × 650 (hai lượt, cùng lúc với bản cũ đang chạy):
+
+  | Trang chủ | Trước | Sau |
+  |---|---|---|
+  | Cuộn nửa đầu trang | 42–46 khung hình mỗi giây | 50–52 |
+  | Cuộn nửa sau trang | 16–23 | 49–52 |
+  | CPU khi đứng yên ở đầu trang (lượt 2) | 43 % | 26 % |
+
+  Điện thoại giả lập chậm cũng nhanh hơn bản cũ ở mọi lượt đo. Chưa đo trên điện thoại thật.
+
+Kiểm tra: `tests/home-hall.test.cjs`, `tests/student-nav.test.cjs`; chụp cả trang chủ ở 390, 768, 1024, 1280, 1366, 1536, 1920 px, không có lỗi JavaScript.
 
 Kiểm tra: `tests/student-nav.test.cjs`; chụp bản web xuất ở 390, 768, 1280, 1366, 1536, 1920 px, cả năm bầu trời, trong lớp học, bật "Giảm chuyển động", cửa sổ thấp. Chữ ngoài thẻ trắng vẫn đạt từ 4,5 : 1.

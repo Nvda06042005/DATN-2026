@@ -140,8 +140,8 @@ export const StudentProfileScreen: React.FC<{ session: Session; nav: SagaNav; sc
                 <Txt f="semibold" size={14} color={S.muted}>Còn {rank.next.total - rank.next.done} {rank.next.unit} nữa là em lên {RANKS[rank.level + 1].name}.</Txt>
               </View>
             ) : null}
-            {/* màn hẹp không có đường cờ ở lề trái */}
-            <Txt size={14} color={S.muted}>Mỗi bậc có một bầu trời riêng. Bấm vào từng bậc để xem thử.{width >= 1330 ? ' Xong mỗi phần, em cắm thêm một lá cờ trên mây.' : ''}</Txt>
+            {/* màn hẹp không có đường huy chương ở lề trái */}
+            <Txt size={14} color={S.muted}>Mỗi bậc có một bầu trời riêng. Bấm vào từng bậc để xem thử.{width >= 1330 ? ' Xong mỗi phần, em nhận một huy chương trên mây.' : ''}</Txt>
           </BlockCard>
 
           <BlockCard pad={16} style={{ gap: 12 }} testID="profile-badges">

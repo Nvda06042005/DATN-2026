@@ -1,7 +1,16 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { View, type ViewStyle } from 'react-native';
 import { Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+
+/** Tấm trắng đỡ chữ rời trên nền mây của trang chủ (08/12/2026), cùng kiểu `PLATE` của trang học sinh; `max`: bề ngang tối đa */
+export function SkyPlate({ wide, max = 760, style, testID, children }: { wide: boolean; max?: number; style?: ViewStyle; testID?: string; children: React.ReactNode }) {
+  return (
+    <View testID={testID} style={[{ width: '100%', maxWidth: max, alignSelf: 'center', borderRadius: wide ? 32 : 24, paddingVertical: wide ? 30 : 22, paddingHorizontal: wide ? 44 : 16, backgroundColor: 'rgba(255, 255, 255, 0.94)', boxShadow: '0 16px 40px rgba(28, 93, 122, 0.18)' } as ViewStyle, style]}>
+      {children}
+    </View>
+  );
+}
 
 /** Six centered homepage headings: Manrope ink headline and a red Newsreader italic line. */
 export function SectionHeading({ eyebrow, title, accent, description, wide, compact = false, singleLine = false, testID }: {

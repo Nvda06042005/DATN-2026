@@ -1,14 +1,13 @@
 /**
- * Mép mây nối hai khối: ba dáng lượn, hai hướng, trôi nhẹ khi nằm trong màn hình; không phát âm thanh.
- * - Mây màu khối liền kề: các múi tròn nối khối, không có tiếng gió.
- * - Shape Magic (`material="gold"`): morph SVG theo bộ xuất Shape Magic, vàng be nhạt và ánh bóng di chuyển.
- * Chế độ `pair`: một chỗ nối có cả hai lớp chồng nhau, lớp mây màu treo xuống từ khối trên và lớp Shape Magic mọc lên
- * từ khối dưới (màu khối dưới); giữa hai lớp là dải vàng be bóng, nên mép trên là các múi treo xuống còn mép dưới là các múi tròn mọc lên.
+ * Mép mây của các khối nền tối ở trang chủ: ba dáng lượn, hai hướng, các múi đổi dáng nhẹ (morph SVG theo bộ xuất Shape Magic của React Bits) và trôi qua lại khi nằm trong màn hình;
+ * không phát âm thanh. Máy đã biết là yếu thì đứng yên (`weakHome`): đổi dáng là phải tô lại cả dải ở mỗi khung hình, máy không có card đồ họa mất gần hết CPU ngay lúc xem phim.
+ * 08/12/2026: nền trang là bầu trời liền một mảnh nên bỏ các dải mây hai lớp từng ngăn giữa hai khối sáng; thêm `SkyMist`, sương mây dưới khối đục.
  */
 import { useId, type PropsWithChildren } from 'react';
 import { Animated, Platform, View } from 'react-native';
-import Svg, { Defs, G, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
 import { useLoop, useOnScreen } from '@/components/motion';
+import { weakHome } from '@/components/portal/CloudSky';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { cloudMorphTiming } from '@/lib/cloud-morph';
@@ -34,19 +33,15 @@ function MaterialPath({ children, ...props }: PropsWithChildren<{
   stroke?: string;
   strokeOpacity?: number;
   strokeWidth?: number;
-  strokeLinecap?: 'round';
   vectorEffect?: 'non-scaling-stroke';
 }>) {
   return Platform.OS === 'web' ? <path {...props}>{children}</path> : <Path {...props} />;
 }
 
-export function SectionCloud({ color, material, pair, rim = false, wide, variant = 0, direction = 'down' }: {
-  /** Màu tô của dải mây (thường là màu khối liền kề); bỏ qua khi có `material` */
-  color?: string;
-  material?: 'gold';
-  /** Hai lớp chồng nhau ở một chỗ nối (cả hai khối phải có nền một màu); bỏ qua `color`, `material`, `direction` */
-  pair?: { upper: string; lower: string };
-  /** Chỉ cho mây màu (`color`): viền vàng be dày dưới mép mây, dùng khi mây treo lên ảnh phim không có màu phẳng để chồng hai lớp */
+export function SectionCloud({ color, rim = false, wide, variant = 0, direction = 'down' }: {
+  /** Màu tô của dải mây, trùng màu phần mây liền kề */
+  color: string;
+  /** Viền dày dưới mép mây, dùng khi mây treo lên tranh hoặc phim không có màu phẳng */
   rim?: boolean;
   wide: boolean;
   variant?: 0 | 1 | 2;
@@ -56,31 +51,20 @@ export function SectionCloud({ color, material, pair, rim = false, wide, variant
   const reduce = useReduceMotion();
   const id = `section-cloud-${useId().replace(/:/g, '')}`;
   const [ref, visible] = useOnScreen();
-  const motion = useLoop(Platform.OS === 'web' && wide && visible, rim ? 20000 : 12000 + variant * 4000);
-  const base = wide ? [72, 80, 64][variant] : [52, 58, 48][variant];
+  const moving = Platform.OS === 'web' && wide && visible && !weakHome();
+  const motion = useLoop(moving, rim ? 20000 : 12000 + variant * 4000);
   const rimPad = rim ? 8 : 0; // chừa chỗ ở chân mây để viền không bị cắt
-  const height = pair ? Math.round(base * 1.2) : base + rimPad;
+  const height = (wide ? [72, 80, 64] : [52, 58, 48])[variant] + rimPad;
   const tileWidth = [220, 260, 190][variant];
-  const scale = `scale(${tileWidth / 220} ${height / 96})`;
-  const solid = rim ? `translate(0 ${rimPad}) ${scale}` : scale;
+  const solid = `translate(0 ${rimPad}) scale(${tileWidth / 220} ${height / 96})`;
   const crest = CRESTS[variant];
-  const goldMotion = (material === 'gold' || !!pair || rim) && Platform.OS === 'web' && wide && visible && !reduce;
+  const live = rim && moving && !reduce;
   const morphTiming = cloudMorphTiming(1.2, 3.2 + variant * 0.3);
-  const morph = (closed = false, v: 0 | 1 | 2 = variant, end = ' V100 H0 Z') => {
-    if (!goldMotion) return null;
-    const tail = closed ? end : '';
-    const from = `${CRESTS[v]}${tail}`;
-    const to = `${MORPH_TARGETS[v]}${tail}`;
+  const morph = (tail = '') => {
+    if (!live) return null;
+    const from = crest + tail, to = MORPH_TARGETS[variant] + tail;
     return <animate attributeName="d" repeatCount="indefinite" calcMode="spline" {...morphTiming} values={[from, from, to, to, from].join(';')} />;
   };
-  /** Chế độ pair: múi treo xuống (A) dùng dáng của `variant`, múi mọc lên (B) dùng dáng kế tiếp; hai đường cong được nén theo chiều dọc để luôn chừa dải vàng giữa chúng */
-  const vA = variant;
-  const vB = ((variant + 1) % 3) as 0 | 1 | 2;
-  const sx = tileWidth / 220;
-  const kk = 0.0045 * height;
-  const toA = `translate(0 ${(0.4325 * height).toFixed(2)}) scale(${sx.toFixed(4)} ${(-kk).toFixed(4)})`;
-  const toB = `translate(0 ${(0.5675 * height).toFixed(2)}) scale(${sx.toFixed(4)} ${kk.toFixed(4)})`;
-
   return (
     <View
       ref={ref}
@@ -89,77 +73,22 @@ export function SectionCloud({ color, material, pair, rim = false, wide, variant
       aria-hidden
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      id={`cloud-${pair ? 'pair' : material === 'gold' ? 'shape-magic' : 'solid'}-${direction}-${variant}`}
-      testID={pair ? `section-cloud-pair-${variant}` : `section-cloud-${direction}-${variant}`}
-      style={{ width: '100%', height, zIndex: 3, overflow: 'hidden', ...(pair ? { marginTop: -height / 2, marginBottom: -height / 2 } : direction === 'down' ? { marginBottom: -height } : { marginTop: -height }) }}
+      id={`cloud-solid-${direction}-${variant}`}
+      testID={`section-cloud-${direction}-${variant}`}
+      style={{ width: '100%', height, zIndex: 3, overflow: 'hidden', ...(direction === 'down' ? { marginBottom: -height } : { marginTop: -height }) }}
     >
-      <Animated.View testID="section-cloud-motion" style={{ position: 'absolute', top: 0, left: -40, right: -40, height, transform: [{ translateX: motion.interpolate({ inputRange: [0, 1], outputRange: [-14 - variant * 3, 14 + variant * 3] }) }, { scaleY: !pair && direction === 'down' ? -1 : 1 }] }}>
+      <Animated.View testID="section-cloud-motion" style={{ position: 'absolute', top: 0, left: -40, right: -40, height, transform: [{ translateX: motion.interpolate({ inputRange: [0, 1], outputRange: [-14 - variant * 3, 14 + variant * 3] }) }, { scaleY: direction === 'down' ? -1 : 1 }] }}>
         <Svg width="100%" height={height}>
           <Defs>
-            <LinearGradient id={`${id}-g`} x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse">
-              <Stop offset="0" stopColor={c.cloudGoldTip} />
-              <Stop offset="1" stopColor={c.cloudGoldBase} />
-            </LinearGradient>
-            {pair ? (
-              <>
-                <LinearGradient id={`${id}-p`} x1="0" y1="0" x2="0" y2={height} gradientUnits="userSpaceOnUse">
-                  <Stop offset="0" stopColor={c.cloudGoldTip} />
-                  <Stop offset="1" stopColor={c.cloudGoldBase} />
-                </LinearGradient>
-                <LinearGradient id={`${id}-ua`} x1="0" y1="96" x2="0" y2="29" gradientUnits="userSpaceOnUse">
-                  <Stop offset="0" stopColor={pair.upper} stopOpacity="0" />
-                  <Stop offset="1" stopColor={pair.upper} stopOpacity="1" />
-                </LinearGradient>
-                <LinearGradient id={`${id}-lo`} x1="0" y1="96" x2="0" y2="29" gradientUnits="userSpaceOnUse">
-                  <Stop offset="0" stopColor={pair.lower} stopOpacity="0" />
-                  <Stop offset="1" stopColor={pair.lower} stopOpacity="1" />
-                </LinearGradient>
-              </>
-            ) : null}
-            <LinearGradient id={`${id}-shine`} x1="0" y1="0" x2="220" y2="0" gradientUnits="userSpaceOnUse">
-              <Stop offset="0.1" stopColor={c.trang} stopOpacity="0" />
-              <Stop offset="0.48" stopColor={c.trang} stopOpacity="0.38" />
-              <Stop offset="0.7" stopColor={c.trang} stopOpacity="0" />
-              {goldMotion ? <animateTransform attributeName="gradientTransform" type="translate" values="-180 0;180 0;-180 0" dur={`${12 + variant * 2}s`} repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.45 0 0.55 1;0.45 0 0.55 1" /> : <Stop offset="1" stopColor={c.trang} stopOpacity="0" />}
-            </LinearGradient>
             <Pattern id={id} width={tileWidth} height={height} patternUnits="userSpaceOnUse">
-              {pair ? (
+              {rim ? (
                 <>
-                  <Rect width={tileWidth} height={height} fill={`url(#${id}-p)`} />
-                  <Rect width={tileWidth} height={height} fill={`url(#${id}-shine)`} />
-                  <G transform={toA}>
-                    <MaterialPath d={`${CRESTS[vA]} V400 H0 Z`} fill={`url(#${id}-ua)`}>{morph(true, vA, ' V400 H0 Z')}</MaterialPath>
-                    <MaterialPath d={CRESTS[vA]} transform="translate(0 4)" fill="none" stroke={c.cloudGoldShadow} strokeOpacity={0.12} strokeWidth={4} strokeLinecap="round" vectorEffect="non-scaling-stroke">{morph(false, vA)}</MaterialPath>
-                    <MaterialPath d={CRESTS[vA]} transform="translate(0 -6)" fill="none" stroke={c.trang} strokeOpacity={0.6} strokeWidth={2} strokeLinecap="round" vectorEffect="non-scaling-stroke">{morph(false, vA)}</MaterialPath>
-                    <MaterialPath d={CRESTS[vA]} fill="none" stroke={c.cloudGoldEdge} strokeWidth={2} vectorEffect="non-scaling-stroke">{morph(false, vA)}</MaterialPath>
-                  </G>
-                  <G transform={toB}>
-                    <MaterialPath d={`${CRESTS[vB]} V100 H0 Z`} fill={`url(#${id}-lo)`}>{morph(true, vB, ' V100 H0 Z')}</MaterialPath>
-                    <MaterialPath d={CRESTS[vB]} transform="translate(0 4)" fill="none" stroke={c.cloudGoldShadow} strokeOpacity={0.12} strokeWidth={4} strokeLinecap="round" vectorEffect="non-scaling-stroke">{morph(false, vB)}</MaterialPath>
-                    <MaterialPath d={CRESTS[vB]} transform="translate(0 -6)" fill="none" stroke={c.trang} strokeOpacity={0.6} strokeWidth={2} strokeLinecap="round" vectorEffect="non-scaling-stroke">{morph(false, vB)}</MaterialPath>
-                    <MaterialPath d={CRESTS[vB]} fill="none" stroke={c.cloudGoldEdge} strokeWidth={2} vectorEffect="non-scaling-stroke">{morph(false, vB)}</MaterialPath>
-                  </G>
+                  <MaterialPath d={crest} transform={solid} fill="none" stroke={c.cloudGoldShadow} strokeOpacity={0.16} strokeWidth={15} vectorEffect="non-scaling-stroke">{morph()}</MaterialPath>
+                  <MaterialPath d={crest} transform={solid} fill="none" stroke={c.cloudGoldTip} strokeWidth={10} vectorEffect="non-scaling-stroke">{morph()}</MaterialPath>
                 </>
-              ) : material === 'gold' ? (
-                <G transform={scale}>
-                  <MaterialPath d={crest} transform="translate(0 -3)" fill="none" stroke={c.cloudGoldShadow} strokeOpacity={0.14} strokeWidth={6} strokeLinecap="round">{morph()}</MaterialPath>
-                  <MaterialPath d={`${crest} V100 H0 Z`} fill={`url(#${id}-g)`}>{morph(true)}</MaterialPath>
-                  <MaterialPath d={`${crest} V100 H0 Z`} fill={`url(#${id}-shine)`}>{morph(true)}</MaterialPath>
-                  <MaterialPath d={crest} transform="translate(0 6)" fill="none" stroke={c.trang} strokeOpacity={0.6} strokeWidth={2} strokeLinecap="round">{morph()}</MaterialPath>
-                  <MaterialPath d={crest} fill="none" stroke={c.cloudGoldEdge} strokeWidth={1.8}>{morph()}</MaterialPath>
-                </G>
-              ) : (
-                <>
-                  {rim ? (
-                    <>
-                      <MaterialPath d={crest} transform={solid} fill="none" stroke={c.cloudGoldShadow} strokeOpacity={0.16} strokeWidth={15} vectorEffect="non-scaling-stroke">{morph()}</MaterialPath>
-                      <MaterialPath d={crest} transform={solid} fill="none" stroke={c.cloudGoldTip} strokeWidth={10} vectorEffect="non-scaling-stroke">{morph()}</MaterialPath>
-                    </>
-                  ) : null}
-                  <MaterialPath d={`${crest} V100 H0 Z`} transform={solid} fill={color}>{morph(true)}</MaterialPath>
-                  <MaterialPath d={crest} transform={solid} fill="none" stroke={rim ? c.cloudGoldEdge : c.logoGold} strokeOpacity={rim ? 1 : 0.45} strokeWidth={rim ? 1.8 : 1} vectorEffect={rim ? 'non-scaling-stroke' : undefined}>{morph()}</MaterialPath>
-                </>
-              )}
+              ) : null}
+              <MaterialPath d={`${crest} V100 H0 Z`} transform={solid} fill={color}>{morph(' V100 H0 Z')}</MaterialPath>
+              <MaterialPath d={crest} transform={solid} fill="none" stroke={rim ? c.cloudGoldEdge : c.logoGold} strokeOpacity={rim ? 1 : 0.45} strokeWidth={rim ? 1.8 : 1} vectorEffect={rim ? 'non-scaling-stroke' : undefined}>{morph()}</MaterialPath>
             </Pattern>
           </Defs>
           <Rect width="100%" height={height} fill={`url(#${id})`} />
@@ -169,7 +98,8 @@ export function SectionCloud({ color, material, pair, rim = false, wide, variant
   );
 }
 
-/** Chỗ nối hai lớp giữa hai khối nền một màu: `upper` là nền khối trên, `lower` là nền khối dưới */
-export function CloudPair({ upper, lower, wide, variant = 1 }: { upper: string; lower: string; wide: boolean; variant?: 0 | 1 | 2 }) {
-  return <SectionCloud pair={{ upper, lower }} wide={wide} variant={variant} />;
+/** Sương mây dưới một khối đục (sân thành đầu trang, khu trưng bày): trắng ở mép trên rồi tan vào nền mây; nằm sau nội dung của khối kế tiếp */
+export function SkyMist({ wide, color }: { wide: boolean; color: string }) {
+  const height = wide ? 190 : 120;
+  return <View pointerEvents="none" aria-hidden style={[{ width: '100%', height, marginBottom: -height }, Platform.OS === 'web' ? ({ backgroundImage: `linear-gradient(180deg, ${color} 0%, ${color}00 100%)` } as object) : { backgroundColor: color }]} />;
 }

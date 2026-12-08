@@ -7,6 +7,8 @@
  * 06/12/2026 (người dùng gửi ảnh góc phải khung đầu): cả trang theo gam cảnh Hoàng thành – trời xanh, mây trắng, tán cây xanh rừng, gạch vàng,
  * thảm đỏ, mây xoáy xanh sông (`SKY_COURT`, `HOME_PALETTE` ở constants/theme.ts); đã xóa khối "Khám phá Đông A – Nơi học sinh khám phá lịch sử"
  * (mục Tính năng) và sân khấu Bảng vàng; "Chín màn chiến dịch" và "Ba lần kháng chiến" theo 13 chặng và bản đồ của trang học sinh.
+ * 08/12/2026 (người dùng: "áp dụng bên trang chủ luôn"): nền là bầu trời tầng mây của trang học sinh, đứng yên sau trang cuộn (`SkyStage home` ở app/index.tsx). Các khối sáng trong suốt (`SkyBand`):
+ * thẻ nằm thẳng trên mây, chữ rời nằm trên tấm trắng `SkyPlate`; khối tối (phim, khu trưng bày, lời mời cuối trang) vẫn đục. Các dải mây ngăn giữa hai khối sáng đã bỏ vì nền giờ liền một mảnh.
  */
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Animated, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
@@ -23,28 +25,28 @@ import { HomeVideo } from '@/components/home-video';
 import { GallerySection, TranShowcase, TrangNguyenSection } from '@/components/home-hall';
 import { ClosingTitle, HERO_INK, HeroTitle } from '@/components/hero-title';
 import { HALL_ART } from '@/components/portal/HallMedia';
-import { SectionHeading } from '@/components/section-heading';
-import { CloudPair, SectionCloud } from '@/components/section-cloud';
+import { CloudEdge } from '@/components/portal/CloudSky';
+import { SectionHeading, SkyPlate } from '@/components/section-heading';
+import { SectionCloud, SkyMist } from '@/components/section-cloud';
 import { ThreadedWaveBand } from '@/components/threaded-wave-band';
 import { PhaseGallery } from '@/components/phase-gallery';
 import { CAMPAIGNS, SAGA_STAGES, STAGE_KIND_LABEL, STAGE_SPOT } from '@/constants/campaigns';
 import { FAQ_HOME } from '@/constants/faq';
 import { SKY_COURT as K, type Palette } from '@/constants/theme';
-import { Lift, Reveal, useScrollY } from '@/components/motion';
-import { useBob, useReduceMotion } from '@/hooks/use-motion';
+import { Bob, Lift, Reveal, useScrollY } from '@/components/motion';
+import { useReduceMotion } from '@/hooks/use-motion';
 import { useTheme } from '@/hooks/use-theme';
 import type { IconType } from '@/types/game';
 
 export const MAX_W = 1120;
+/** Bề ngang tối đa của nội dung trên nền mây; hai lề còn lại là cảnh thời Trần */
+export const SKY_W = 1080;
 const WEB = Platform.OS === 'web';
 /** Chiều cao thanh điều hướng nổi (64) cộng khoảng cách trên (16); khối đầu trang chừa chỗ này */
 export const HEADER_SPACE = 80;
 
 /** Đích cuộn của liên kết neo chừa chỗ cho thanh điều hướng cố định */
 const ANCHOR = (WEB ? { scrollMarginTop: 88 } : null) as unknown as ViewStyle;
-
-/** Làm mờ phía sau lớp kính (chỉ web) */
-const GLASS = (WEB ? { backdropFilter: 'blur(10px)' } : null) as unknown as ViewStyle;
 
 /**
  * Các phần có neo: label dùng ở chân trang, short là nhãn ngắn trên thanh điều hướng (thứ tự phải trùng thứ tự trên trang để mục đang xem đúng).
@@ -94,6 +96,9 @@ const CAMPAIGN_FACTS: Record<1 | 2 | 3, { time: string; enemy: string; lead: str
 export const INK_SOFT = 'rgba(31, 51, 40, 0.8)';
 export const INK_LINE = 'rgba(31, 51, 40, 0.14)';
 export const PAPER_CARD = { backgroundColor: 'rgba(255, 255, 255, 0.8)', borderColor: INK_LINE, boxShadow: '0 10px 30px rgba(28, 93, 122, 0.10)' } as unknown as ViewStyle;
+
+/** Thẻ trắng trên nền mây: gần như đục để vân mây không lẫn vào chữ */
+const SKY_CARD = { backgroundColor: 'rgba(255, 255, 255, 0.96)', borderColor: K.line, boxShadow: '0 12px 30px rgba(28, 93, 122, 0.16)' } as unknown as ViewStyle;
 
 /** Mô tả ngắn trên thẻ chọn: không ghi số quân Nguyên lần 2 vì sử liệu chép khác nhau (Toàn thư 50 vạn, Nguyên sử 30 vạn kể cả dân phu) */
 const CAMPAIGN_BLURB: Record<1 | 2 | 3, string> = {
@@ -205,6 +210,13 @@ export const Band: React.FC<{
   );
 };
 
+/** Khối trong suốt trên nền mây; `foot`: chừa thêm ở đáy cho viền mây của khối tối kế tiếp */
+const SkyBand: React.FC<{ id: string; wide: boolean; foot?: number; onSection: (id: string, y: number) => void; children: React.ReactNode }> = ({ id, wide, foot = 0, onSection, children }) => (
+  <View id={id} onLayout={(e) => onSection(id, e.nativeEvent.layout.y)} style={[{ width: '100%' }, ANCHOR]}>
+    <View style={{ width: '100%', maxWidth: SKY_W + 32, alignSelf: 'center', paddingHorizontal: 16, gap: wide ? 30 : 22, paddingTop: wide ? 64 : 40, paddingBottom: (wide ? 64 : 40) + foot }}>{children}</View>
+  </View>
+);
+
 // ---------------------------------------------------------------------- thanh điều hướng
 /** Các mục trên thanh điều hướng: "Trang chủ" cuộn về đầu trang, còn lại cuộn tới phần có id tương ứng */
 const NAV_ITEMS = [{ id: 'home', short: 'Trang chủ' }, ...NAV.map((n) => ({ id: n.id, short: n.short }))];
@@ -259,7 +271,8 @@ export const Header: React.FC<{
   const maxWidth = scrollY.interpolate({ inputRange: [0, 120], outputRange: [1400, 1320], ...clamp });
   const height = scrollY.interpolate({ inputRange: [0, 80], outputRange: [64, 56], ...clamp });
   const marginTop = scrollY.interpolate({ inputRange: [0, 80], outputRange: [16, 8], ...clamp });
-  const bg = scrollY.interpolate({ inputRange: [0, 60], outputRange: ['rgba(255,255,255,0)', c.kinhDac], ...clamp });
+  // gần như đục, không dùng kính mờ (backdrop-filter): nền mây trôi phía sau, máy không có card đồ họa phải làm mờ lại ở mỗi nhịp
+  const bg = scrollY.interpolate({ inputRange: [0, 60], outputRange: ['rgba(255,255,255,0)', 'rgba(255, 255, 255, 0.97)'], ...clamp });
   const border = scrollY.interpolate({ inputRange: [0, 60], outputRange: ['rgba(255,255,255,0)', c.bienXanh], ...clamp });
   const navBg = scrollY.interpolate({ inputRange: [0, 60], outputRange: [c.the, c.kinhDac], ...clamp });
   const roundBg = stuck ? 'rgba(255,255,255,0)' : c.the;
@@ -269,10 +282,7 @@ export const Header: React.FC<{
       {menuVisible && <Pressable accessibilityRole="button" accessibilityLabel="Đóng menu điều hướng" onPress={closeMenu} style={StyleSheet.absoluteFill} />}
       <Animated.View
         testID="home-header"
-        style={[
-          { width: '100%', maxWidth, height, marginTop, borderRadius: 999, borderWidth: 1, borderColor: border, backgroundColor: bg, paddingLeft: 10, paddingRight: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-          stuck ? GLASS : null,
-        ]}
+        style={{ width: '100%', maxWidth, height, marginTop, borderRadius: 999, borderWidth: 1, borderColor: border, backgroundColor: bg, paddingLeft: 10, paddingRight: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
       >
         <Pressable onPress={() => navigate('home')} accessibilityRole="link" accessibilityLabel="Về đầu trang" hitSlop={4} style={{ minHeight: 44, justifyContent: 'center' }}>
           <BrandLogo compact={width < 430} light={!stuck && !paper} paper={!stuck && paper} />
@@ -399,17 +409,18 @@ const PlaySign: React.FC<{ large: boolean; onPress: () => void }> = ({ large, on
   );
 };
 
-/** Nhân vật đứng nhún nhẹ (đứng yên khi bật giảm chuyển động); `delay` lệch nhịp hai người */
-const BobbingFigure: React.FC<{ source: ImageSourcePropType; label: string; w: number; h: number; delay?: number; style?: StyleProp<ViewStyle> }> = ({ source, label, w, h, delay = 0, style }) => (
-  <Animated.View style={[style, useBob(true, 6, delay)]}>
+/** Nhân vật đứng nhún nhẹ (đứng yên khi bật giảm chuyển động); `ms` khác nhau để hai người lệch nhịp */
+const BobbingFigure: React.FC<{ source: ImageSourcePropType; label: string; w: number; h: number; ms?: number; style?: StyleProp<ViewStyle> }> = ({ source, label, w, h, ms, style }) => (
+  <Bob ms={ms} style={style}>
     <Image source={source} style={{ width: w, height: h }} resizeMode="contain" accessibilityLabel={label} />
-  </Animated.View>
+  </Bob>
 );
 
 /**
  * Hero (26/11/2026, theo yêu cầu "vô nhánh feat/giao_dien_hs_than_thien, chỉ lấy ảnh 2, nội dung caption để lại"): cảnh mở đầu của nhánh đó –
  * trời xanh, Hoàng thành Thăng Long trên sân gạch vàng, Vua Trần và Trần Hưng Đạo bên trái, biển gỗ VÀO HỌC bên phải, mây xoáy hai góc –
  * thay ảnh bìa điện ảnh; chữ giữ nguyên: tiêu đề Hào Khí Đông A, lời giới thiệu và ba mốc năm bấm được (chữ màu mực vì nền trời sáng).
+ * 08/12/2026: phần trời trong suốt, thấy bầu trời tầng mây của trang phía sau.
  * Màn hẹp: hai nhân vật ở giữa, biển VÀO HỌC bên dưới. Khung cao thêm khi không đủ chỗ, chữ không bao giờ đè lên nhân vật.
  */
 const HeroSection: React.FC<{ wide: boolean; go: (id: string) => void }> = ({ wide, go }) => {
@@ -449,14 +460,14 @@ const HeroSection: React.FC<{ wide: boolean; go: (id: string) => void }> = ({ wi
   const duo = (
     <View style={wide ? { flexDirection: 'row', alignItems: 'flex-end' } : { width: '100%', flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 4 }}>
       <BobbingFigure source={HALL_ART.vuaTran} label="Vua Trần (tranh minh họa)" w={charW} h={charH} style={wide ? { marginRight: -charW * 0.12 } : undefined} />
-      <BobbingFigure source={HALL_ART.tranHungDao} label="Trần Hưng Đạo (tranh minh họa)" w={charW * 1.03} h={charH * 1.03} delay={450} />
+      <BobbingFigure source={HALL_ART.tranHungDao} label="Trần Hưng Đạo (tranh minh họa)" w={charW * 1.03} h={charH * 1.03} ms={2900} />
     </View>
   );
   return (
     <View
       testID="home-hero-section"
       onLayout={(e) => { const h = e.nativeEvent.layout.height; setBox((b) => (b.h === h ? b : { ...b, h })); }}
-      style={{ width: '100%', minHeight: minH, backgroundColor: COURT.sky, overflow: 'hidden' }}
+      style={{ width: '100%', minHeight: minH, backgroundColor: WEB ? undefined : COURT.sky, overflow: 'hidden' }}
     >
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: 0 }, sceneFx]}>
         <CourtBackdrop width={width} floor={floor} />
@@ -562,10 +573,9 @@ const PhaseCampaignGallery: React.FC<{ wide: boolean; onSection: (id: string, y:
     ) };
   });
   return (
-    <View id="chin-man" onLayout={e => onSection('chin-man', e.nativeEvent.layout.y)} style={{ width: '100%', backgroundColor: c.xam, paddingVertical: wide ? 80 : 48, gap: 20, overflow: 'hidden' }}>
-      <PatternOverlay />
+    <View id="chin-man" onLayout={e => onSection('chin-man', e.nativeEvent.layout.y)} style={{ width: '100%', paddingTop: wide ? 84 : 52, paddingBottom: wide ? 40 : 24, gap: 20, overflow: 'hidden' }}>
       <View style={{ paddingHorizontal: 16 }}>
-        <SectionHeading eyebrow="Theo dấu hành trình" title="Mười ba chặng" accent="hành trình" description="Ba phần, mỗi chặng là một trận đánh, kế sách hay hội nghị có thật, từ Bình Lệ Nguyên đến Bạch Đằng." wide={wide} singleLine testID="phases-heading" />
+        <SkyPlate wide={wide}><SectionHeading eyebrow="Theo dấu hành trình" title="Mười ba chặng" accent="hành trình" description="Ba phần, mỗi chặng là một trận đánh, kế sách hay hội nghị có thật, từ Bình Lệ Nguyên đến Bạch Đằng." wide={wide} singleLine testID="phases-heading" /></SkyPlate>
       </View>
       <PhaseGallery items={items} wide={wide} paused={!!selected} onSelect={id => { if (WEB) lastFocus.current = document.activeElement as HTMLElement; setSelected(id); }} />
       <Modal visible={!!selected} transparent animationType={reduce ? 'none' : 'fade'} onRequestClose={close} onShow={() => { if (WEB) closeButton.current?.focus(); }} onDismiss={() => { if (WEB) lastFocus.current?.focus({ preventScroll: true }); }}>
@@ -663,7 +673,7 @@ const CampaignMap: React.FC<{ id: 1 | 2 | 3; name: string; wide: boolean }> = ({
   const fit = Math.min(width - 32, 1280, (height - 150) * ratio);
   const bigW = Math.round(wide ? fit : Math.max(fit, 760));
   return (
-    <Panel pad={0} style={[{ width: wide ? 440 : '100%', overflow: 'hidden' }, PAPER_CARD]}>
+    <Panel pad={0} style={[{ width: wide ? 440 : '100%', overflow: 'hidden' }, SKY_CARD]}>
       <Pressable testID="home-map-open" onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`${label}, bấm để phóng to`} style={({ pressed }) => ({ opacity: pressed ? 0.92 : 1 })}>
         <PinnedMap id={id} w={wide ? 438 : width - 34} />
       </Pressable>
@@ -735,7 +745,7 @@ const CampaignExplorer: React.FC<{ wide: boolean }> = ({ wide }) => {
                 accessibilityState={{ selected: on }}
                 style={({ pressed }) => ({
                   minHeight: 72, padding: 16, borderRadius: 22, borderWidth: 2, flexDirection: 'row', alignItems: 'center', gap: 16,
-                  borderColor: on ? look.main : INK_LINE, backgroundColor: on ? look.soft : 'rgba(255, 255, 255, 0.7)', opacity: pressed ? 0.9 : 1,
+                  borderColor: on ? look.main : K.line, backgroundColor: on ? look.soft : 'rgba(255, 255, 255, 0.96)', opacity: pressed ? 0.9 : 1,
                 })}
               >
                 {wide && (
@@ -761,7 +771,7 @@ const CampaignExplorer: React.FC<{ wide: boolean }> = ({ wide }) => {
             );
           })}
         </View>
-        <Panel pad={24} style={[{ gap: 14 }, PAPER_CARD]}>
+        <Panel pad={24} style={[{ gap: 14 }, SKY_CARD]}>
           <Txt f="heavy" size={22} color={c.logoInk} accessibilityRole="header" style={{ lineHeight: 28, letterSpacing: -0.3 }}>
             {camp.name} · {camp.years}
           </Txt>
@@ -811,20 +821,13 @@ export const GoldRings: React.FC = () => {
 };
 
 const ExplorerSection: React.FC<{ wide: boolean; onSection: (id: string, y: number) => void }> = ({ wide, onSection }) => {
-  const { c } = useTheme();
   return (
-    <Band
-      id="khang-chien"
-      bg={c.logoPaper}
-      wide={wide}
-      onSection={onSection}
-      decor={<GoldRings />}
-    >
-      <SectionHeading eyebrow="Dấu ấn lịch sử" title="Ba lần kháng chiến" accent={`chống Nguyên\u00A0–\u2060\u00A0Mông`} description="Chọn một cuộc kháng chiến để xem bản đồ, diễn biến chính và các chặng." wide={wide} testID="campaigns-heading" />
+    <SkyBand id="khang-chien" wide={wide} onSection={onSection}>
+      <SkyPlate wide={wide}><SectionHeading eyebrow="Dấu ấn lịch sử" title="Ba lần kháng chiến" accent={`chống Nguyên\u00A0–\u2060\u00A0Mông`} description="Chọn một cuộc kháng chiến để xem bản đồ, diễn biến chính và các chặng." wide={wide} testID="campaigns-heading" /></SkyPlate>
       <Reveal>
         <CampaignExplorer wide={wide} />
       </Reveal>
-    </Band>
+    </SkyBand>
   );
 };
 
@@ -836,14 +839,14 @@ const QuotesSection: React.FC<{ wide: boolean; onSection: (id: string, y: number
     { bg: c.logoRed, fg: c.logoPaper },
     { bg: c.logoGold, fg: c.logoInk },
     { bg: K.forest, fg: K.cloud },
-    { bg: 'rgba(255, 255, 255, 0.86)', fg: c.logoInk },
+    { bg: K.cloud, fg: c.logoInk },
   ];
   return (
-    <Band id="loi-ong-cha" bg={c.logoPaper} wide={wide} onSection={onSection} decor={<GoldRings />}>
-      <SectionHeading eyebrow="Hào khí Đông A" title="Lời ông cha" accent="còn vang mãi" description="Những câu nói làm nên hào khí Đông A, có trong các chặng của trò chơi." wide={wide} singleLine testID="quotes-heading" />
+    <SkyBand id="loi-ong-cha" wide={wide} onSection={onSection}>
+      <SkyPlate wide={wide}><SectionHeading eyebrow="Hào khí Đông A" title="Lời ông cha" accent="còn vang mãi" description="Những câu nói làm nên hào khí Đông A, có trong các chặng của trò chơi." wide={wide} singleLine testID="quotes-heading" /></SkyPlate>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 18, justifyContent: 'center' }}>
         {QUOTES.map((q, i) => (
-          <Reveal key={q.who} delay={i * 80} style={{ width: wide ? 258 : '100%' }}>
+          <Reveal key={q.who} delay={i * 80} style={{ width: wide ? 256 : '100%' }}>
           <Lift tilt={wide ? (i % 2 ? 1.5 : -1.5) : 0} style={{ width: '100%' }}>
           <View
             accessible
@@ -867,7 +870,7 @@ const QuotesSection: React.FC<{ wide: boolean; onSection: (id: string, y: number
           </Reveal>
         ))}
       </View>
-    </Band>
+    </SkyBand>
   );
 };
 
@@ -883,13 +886,13 @@ const STEPS: Array<{ icon: IconType; title: string; text: string }> = [
 const HowSection: React.FC<{ wide: boolean; onSection: (id: string, y: number) => void }> = ({ wide, onSection }) => {
   const { c } = useTheme();
   return (
-    <Band id="cach-hoat-dong" bg={c.logoPaper} wide={wide} onSection={onSection} decor={<GoldRings />}>
-      <SectionHeading eyebrow="Hướng dẫn tham gia" title="Cách" accent="hoạt động" description="Từ lúc nhà trường cấp tài khoản đến khi cả lớp cùng ra trận, chỉ bốn bước." wide={wide} singleLine testID="how-heading" />
+    <SkyBand id="cach-hoat-dong" wide={wide} onSection={onSection}>
+      <SkyPlate wide={wide}><SectionHeading eyebrow="Hướng dẫn tham gia" title="Cách" accent="hoạt động" description="Từ lúc nhà trường cấp tài khoản đến khi cả lớp cùng ra trận, chỉ bốn bước." wide={wide} singleLine testID="how-heading" /></SkyPlate>
       <View style={{ flexDirection: wide ? 'row' : 'column', gap: 16, alignItems: 'stretch' }}>
         {STEPS.map((s, i) => (
           <Reveal key={s.title} delay={i * 90} style={{ flex: wide ? 1 : undefined }}>
             <Lift fill={wide} style={{ flex: wide ? 1 : undefined }}>
-              <View style={[{ flex: wide ? 1 : undefined, borderRadius: 28, borderWidth: 1, padding: 22, gap: 12 }, PAPER_CARD]}>
+              <View style={[{ flex: wide ? 1 : undefined, borderRadius: 28, borderWidth: 1, padding: 22, gap: 12 }, SKY_CARD]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                   <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: c.logoRed, alignItems: 'center', justifyContent: 'center' }}>
                     <s.icon size={iconPx(18)} color={c.logoPaper} strokeWidth={1.8} />
@@ -909,7 +912,7 @@ const HowSection: React.FC<{ wide: boolean; onSection: (id: string, y: number) =
           </Reveal>
         ))}
       </View>
-    </Band>
+    </SkyBand>
   );
 };
 
@@ -927,9 +930,9 @@ const FaqSection: React.FC<{ wide: boolean; onSection: (id: string, y: number) =
   const toggle = (i: number) => setOpen((o) => (o.includes(i) ? o.filter((x) => x !== i) : [...o, i]));
   const h = wide ? 42 : 32;
   return (
-    <Band id="cau-hoi" bg={c.logoPaper} wide={wide} onSection={onSection} decor={<GoldRings />}>
-      <View style={{ flexDirection: two ? 'row' : 'column', alignItems: 'flex-start', gap: two ? 56 : 32 }}>
-        <View style={{ width: two ? 420 : '100%', gap: 16 }}>
+    <SkyBand id="cau-hoi" wide={wide} foot={wide ? 110 : 76} onSection={onSection}>
+      <SkyPlate wide={wide} max={SKY_W} style={{ flexDirection: two ? 'row' : 'column', alignItems: 'flex-start', gap: two ? 48 : 28, paddingVertical: wide ? 44 : 26 }}>
+        <View style={{ width: two ? 380 : '100%', gap: 16 }}>
           <Txt f="bold" size={12.5} color={c.logoRed} upper style={{ letterSpacing: 1.6 }}>
             Có thể bạn đang tò mò
           </Txt>
@@ -972,8 +975,8 @@ const FaqSection: React.FC<{ wide: boolean; onSection: (id: string, y: number) =
             );
           })}
         </View>
-      </View>
-    </Band>
+      </SkyPlate>
+    </SkyBand>
   );
 };
 
@@ -1095,13 +1098,11 @@ export const HomeSections: React.FC<{ wide: boolean; go: (id: string) => void; o
   return (
   <>
     <HeroSection wide={wide} go={go} />
-    <View style={{ backgroundColor: c.xam }}>
-      <ThreadedWaveBand testID="hero-wave-band" />
-    </View>
+    <SkyMist wide={wide} color={c.logoPaper} />
     <PhaseCampaignGallery wide={wide} onSection={onSection} />
-    <CloudPair upper={c.xam} lower={c.logoPaper} wide={wide} variant={1} />
     {/* 27/11/2026: "Muốn làm Trạng nguyên?", Bậc danh hiệu và Bảng vàng lấy từ sảnh của nhánh feat/giao_dien_hs_than_thien (components/home-hall.tsx) */}
     <TrangNguyenSection wide={wide} />
+    <CloudEdge home="phim" boat={false} />
     <SectionCloud color={c.logoPaper} rim wide={wide} variant={0} />
     <HomeVideo wide={wide} onImmersiveChange={onVideoImmersiveChange} />
     {/* 06/12/2026: đã xóa khối "Nơi học sinh khám phá lịch sử" (Tính năng) và sân khấu Bảng vàng; mây nền sáng treo xuống đầu khu trưng bày như trước */}
@@ -1111,16 +1112,14 @@ export const HomeSections: React.FC<{ wide: boolean; go: (id: string) => void; o
       <TranShowcase initial="ranks" />
     </View>
     <SectionCloud color={c.logoPaper} rim wide={wide} direction="up" variant={0} />
+    <SkyMist wide={wide} color={c.logoPaper} />
     <ExplorerSection wide={wide} onSection={onSection} />
-    <CloudPair upper={c.logoPaper} lower={c.logoPaper} wide={wide} variant={1} />
     <QuotesSection wide={wide} onSection={onSection} />
     {/* 27/11/2026 (ảnh 15 người dùng gửi lại): thư viện tranh của sảnh nhánh feat/giao_dien_hs_than_thien, ngay sau "Lời ông cha còn vang mãi" */}
-    <CloudPair upper={c.logoPaper} lower={c.logoPaper} wide={wide} variant={1} />
     <GallerySection wide={wide} />
-    <CloudPair upper={c.logoPaper} lower={c.logoPaper} wide={wide} variant={0} />
     <HowSection wide={wide} onSection={onSection} />
-    <CloudPair upper={c.logoPaper} lower={c.logoPaper} wide={wide} variant={2} />
     <FaqSection wide={wide} onSection={onSection} />
+    <CloudEdge home="cuoi" />
     <SectionCloud color={c.logoPaper} rim wide={wide} variant={2} />
     <ClosingSection wide={wide} />
     <FooterSection wide={wide} go={go} />

@@ -1,5 +1,5 @@
 /**
- * Hiệu ứng chuyển động của trang chủ, và `Loop` cho hình trang trí lặp mãi ở trang học sinh.
+ * Hiệu ứng chuyển động của trang chủ, và `Loop`, `Bob` cho hình trang trí lặp mãi ở trang chủ, trang học sinh.
  * - Theo cuộn chuột (chỉ web): `FxProvider` đo vị trí các khối mỗi khung hình khi cuộn; `Reveal` hiện dần khi lướt tới (trồi lên, phóng nhẹ) và mờ dần khi lướt qua,
  *   `useScrollY` cho các hiệu ứng lệch tầng (parallax) ở hero, `CountUp` đếm số khi hiện ra.
  * - Chạy nền: `useLoop` (nhấp nhô qua lại), `useDrift` (trôi liên tục) – chỉ chạy khi cảnh đang nằm trong màn hình (`useOnScreen`) để không tốn máy.
@@ -221,6 +221,8 @@ export const Loop: React.FC<ViewProps & { frames: Keyframe[]; ms: number; tick?:
   }, [key, ms, tick, reduce]);
   return <View ref={ref} {...rest} />;
 };
+/** Nhân vật nhún nhẹ: lên `px` rồi xuống. Hai nhân vật đứng cạnh nhau dùng `ms` khác nhau để không nhún cùng lúc */
+export const Bob: React.FC<ViewProps & { px?: number; ms?: number }> = ({ px = 6, ms = 2600, ...rest }) => <Loop frames={[0, -px, 0].map((y) => ({ transform: `translateY(${y}px)`, easing: 'ease-in-out' }))} ms={ms} {...rest} />;
 
 /** Rê chuột vào thì thẻ nhấc lên, phóng nhẹ và dựng thẳng (`tilt` là góc nghiêng lúc nghỉ, độ). Trên điện thoại không có chuột nên đứng yên ở góc `tilt`. */
 export const Lift: React.FC<{ children: React.ReactNode; style?: StyleProp<ViewStyle>; tilt?: number; fill?: boolean }> = ({ children, style, tilt = 0, fill = false }) => {

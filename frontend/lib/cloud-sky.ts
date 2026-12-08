@@ -149,47 +149,57 @@ export function paintIsland(c: Pen, { H, body, curls }: { H: number; body: strin
   stroke(c, shape, ink.edge, edgeW);
 }
 
-// ---------------------------------------------------------------------- đường lên bậc ở lề trái, như bản đồ màn chơi
-/** Bốn chặng, từ tầng mây thấp nhất: em rời tầng nào thì tầng ấy có lá cờ ghi năm thắng trận của phần vừa học xong; chặng cuối là đủ sao */
+// ---------------------------------------------------------------------- đường huy chương ở lề trái, như bản đồ màn chơi
+/** Bốn mốc, từ tầng mây thấp nhất: ba huy chương mang năm thắng trận của ba phần, rồi ngôi sao khi em đủ sao */
 export const MARKS = ['1258', '1285', '1288', 'Đủ sao'] as const;
-const INK = '#3d1710', RED = '#c8281e', GOLD = '#f7c948';
-/** Lá cờ cao 95, chân cán ở gốc tọa độ, bay sang trái như các lá cờ khác trong cảnh; viền vàng, đuôi nheo theo cờ trong tranh các trận. `won` = false: em chưa tới, chỉ có nét đứt */
-export function paintFlag(c: Pen, mark: number, won: boolean, shade: string): void {
-  const pole = new Path2D('M0 0V-80'), cloth = new Path2D('M0-79C-20-88-40-70-66-78L-78-73L-67-65L-78-58L-67-51L-78-44L-66-36C-40-28-20-46 0-37Z');
-  if (!won) {
-    c.globalAlpha = 0.35;
-    fill(c, cloth, '#ffffff');
-    c.globalAlpha = 0.6;
-    stroke(c, pole, shade, 2.4);
-    c.setLineDash([6, 5]);
-    stroke(c, cloth, shade, 2);
-    return;
-  }
-  const last = mark === MARKS.length - 1, tip = new Path2D('M-5-80L0-94L5-80Z');
-  stroke(c, pole, INK, 7);
-  stroke(c, pole, '#c98a35', 3.6);
-  fill(c, tip, GOLD);
-  stroke(c, tip, INK, 1.8);
-  fill(c, cloth, last ? GOLD : RED);
-  stroke(c, cloth, INK, 2.4);
-  stroke(c, new Path2D('M-6-73C-22-79-41-63-61-70V-44C-41-37-22-53-6-46Z'), last ? RED : GOLD, 2);
-  c.fillStyle = last ? '#8f1712' : '#fff3cf';
-  c.font = `800 ${last ? 14 : 18}px Manrope_800ExtraBold, sans-serif`;
+/** won: đã xong. here: em đang học, thuyền rồng đậu ở đây. next: chưa tới */
+export type StepState = 'won' | 'here' | 'next';
+const BROWN = '#5c3208', GOLD = '#f7c948';
+/** Dải băng: hai đuôi, mặt băng, chỉ vàng, viền, chữ (chữ trên mặt băng đều đạt 4,5:1) */
+const RIBBON: Record<StepState, { tail: string; face: string; rim: string; edge: string; ink: string }> = {
+  won: { tail: '#8f1712', face: '#c8281e', rim: '#f7c948', edge: '#4d0f0a', ink: '#fff3cf' },
+  here: { tail: '#d08f1f', face: '#ffd660', rim: '#fff6d6', edge: '#6b3b0a', ink: '#4a2206' },
+  next: { tail: '#d5e3ec', face: '#ffffff', rim: '#e2b64a', edge: '#a98a3c', ink: '#6d4d12' },
+};
+/** Dải băng cao 23, chính giữa ở gốc tọa độ, rộng theo chữ */
+export function paintRibbon(c: Pen, text: string, state: StepState): void {
+  const t = RIBBON[state];
+  c.font = '800 15px Manrope_800ExtraBold, sans-serif';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.fillText(MARKS[mark], -33.5, -57);
+  const w = Math.max(28, c.measureText(text).width / 2 + 9);
+  for (const s of [-1, 1]) {
+    const tail = new Path2D(`M${s * (w - 7)} -6L${s * (w + 12)} -5L${s * (w + 6)} 4L${s * (w + 12)} 13L${s * (w - 7)} 12Z`);
+    fill(c, tail, t.tail);
+    stroke(c, tail, t.edge, 1.3);
+  }
+  const face = new Path2D(`M${-w} -11.5Q0 -8 ${w} -11.5V11.5Q0 15 ${-w} 11.5Z`);
+  fill(c, face, t.face);
+  stroke(c, new Path2D(`M${3 - w} -7.8Q0 -4.6 ${w - 3} -7.8M${3 - w} 8Q0 11.4 ${w - 3} 8`), t.rim, 1.3);
+  stroke(c, face, t.edge, 1.7);
+  c.fillStyle = t.ink;
+  c.fillText(text, 0, 2.6);
 }
-/** Vết chấm từ chân cờ (gốc tọa độ) vòng sang phải rồi lên tầng trên, cách `dx`, cao `rise`; bỏ những chấm thấp hơn `from` (thuyền che) */
-export function paintTrail(c: Pen, dx: number, rise: number, from: number, walked: boolean, shade: string): void {
-  const n = Math.round(rise / 14);
-  c.globalAlpha = walked ? 1 : 0.4;
-  for (let j = 0; j <= n; j += 1) {
-    const t = j / n, u = 1 - t, dot = new Path2D();
-    const x = u * u * u * 16 + 3 * u * u * t * 54 + 3 * u * t * t * (dx + 50) + t * t * t * dx, y = -(u * u * u * 8 + 3 * u * u * t * rise * 0.22 + 3 * u * t * t * rise * 0.72 + t * t * t * (rise - 22));
-    if (-y < from) continue;
-    dot.ellipse(x, y, 4.4, 3.1, 0, 0, Math.PI * 2);
-    fill(c, dot, walked ? GOLD : shade);
-    if (walked) stroke(c, dot, '#9a5a12', 1.2);
+/** Ổ khóa nhỏ của mốc chưa tới, chính giữa ở gốc tọa độ, cao khoảng 26 */
+export function paintLock(c: Pen): void {
+  const hoop = new Path2D('M-5.5 -2V-7A5.5 5.5 0 0 1 5.5 -7V-2'), box = new Path2D('M-8 -2H8Q10.5 -2 10.5 0.5V10Q10.5 13 7.5 13H-7.5Q-10.5 13 -10.5 10V0.5Q-10.5 -2 -8 -2Z');
+  stroke(c, hoop, BROWN, 6);
+  stroke(c, hoop, '#f2dfae', 3);
+  fill(c, box, GOLD);
+  stroke(c, box, BROWN, 1.8);
+  fill(c, new Path2D('M-2.4 4.6A2.4 2.4 0 1 1 2.4 4.6L1.3 9.4H-1.3Z'), BROWN);
+}
+/** Chuỗi ngọc từ (0, -from) lượn lên tới (dx, -to), các hạt cách đều nhau: ngọc vàng là đoạn em đã đi, ngọc trắng là đoạn chưa tới */
+export function paintPearls(c: Pen, dx: number, from: number, to: number, walked: boolean): void {
+  const N = 48, way = [0], at = (j: number): Point => { const t = j / N; return { x: dx * t * t * (3 - 2 * t), y: -from - (to - from) * t }; };
+  for (let j = 1; j <= N; j += 1) { const a = at(j - 1), b = at(j); way.push(way[j - 1] + Math.hypot(b.x - a.x, b.y - a.y)); }
+  const n = Math.max(1, Math.round(way[N] / 14));
+  for (let p = 0, j = 0; p <= n; p += 1) {
+    while (j < N && way[j] < (way[N] * p) / n) j += 1;
+    const dot = new Path2D(), { x, y } = at(j);
+    dot.arc(x, y, 4.3, 0, Math.PI * 2);
+    fill(c, dot, walked ? GOLD : '#ffffff');
+    stroke(c, dot, walked ? '#9a5a12' : '#cf9f35', 1.4);
   }
 }
 
@@ -218,6 +228,9 @@ export function isSlow(gaps: readonly number[]): boolean {
   return g.length >= 12 && (g[g.length >> 1] > 26 || g.filter((x) => x > 45).length > g.length / 4);
 }
 const today = (): string => new Date().toISOString().slice(0, 10);
+/** Nơi có nền mây. Trang chủ nặng hơn (phim, gallery 3D) nên đo riêng, nhớ riêng: trang chủ chậm không làm mây của học sinh đứng lại */
+export type Place = 'student' | 'home';
+const capKey = (at: Place): string => (at === 'home' ? 'cap.home' : 'cap');
 /** Mức cao nhất cho máy này hôm nay (đo thấy chậm thì hạ); sang ngày khác thử lại từ đầu */
-export const savedCap = (): Gear => { const [v, day] = (recall('cap') ?? '').split('@'); return day === today() && (v === '0' || v === '1') ? (Number(v) as Gear) : 2; };
-export const saveCap = (cap: Gear): void => remember('cap', `${cap}@${today()}`);
+export const savedCap = (at: Place): Gear => { const [v, day] = (recall(capKey(at)) ?? '').split('@'); return day === today() && (v === '0' || v === '1') ? (Number(v) as Gear) : 2; };
+export const saveCap = (at: Place, cap: Gear): void => remember(capKey(at), `${cap}@${today()}`);

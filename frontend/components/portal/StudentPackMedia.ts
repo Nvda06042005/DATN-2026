@@ -247,4 +247,9 @@ export const WORKSPACE_BG = {
   thuyenMacCoc: require('@/assets/student-pack/bg/thuyen-mac-coc.webp') as ImageSourcePropType,
   thuyenQuocToan: require('@/assets/student-pack/bg/thuyen-quoc-toan.webp') as ImageSourcePropType,
   thapPhoMinh: require('@/assets/student-pack/bg/thap-pho-minh.webp') as ImageSourcePropType,
+  /** 08/12/2026: đường huy chương ở lề trái (thay cờ nét đứt). Bản nhẹ của ba huy hiệu thắng trận và ngôi sao đã có trong bộ */
+  huyChuong1258: require('@/assets/student-pack/bg/huy-chuong-1258.webp') as ImageSourcePropType,
+  huyChuong1285: require('@/assets/student-pack/bg/huy-chuong-1285.webp') as ImageSourcePropType,
+  huyChuong1288: require('@/assets/student-pack/bg/huy-chuong-1288.webp') as ImageSourcePropType,
+  saoVang: require('@/assets/student-pack/bg/sao-vang.webp') as ImageSourcePropType,
 } as const;
