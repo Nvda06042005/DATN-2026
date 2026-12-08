@@ -144,7 +144,7 @@ Người dùng: "background đó thêm chi tiết thời nhà Trần đi và m�
 | Viền mây trên chân trang | Thuyền chèo từ trái sang phải, mang cờ sáu chữ 破強敵報皇恩 "Phá cường địch, báo hoàng ân" của Trần Quốc Toản | Mọi màn hình, kể cả điện thoại |
 
 - **Em vừa lên bậc**: cửa mây mở ra thì lá cờ của phần vừa xong rơi xuống và cắm vào mây.
-- **Hình**: voi, thuyền giặc, thuyền chèo cắt từ tranh các trận của người dùng; tháp, cọc gỗ rời, lá cờ sáu chữ vẽ mới. Bốn tệp webp trong `assets/student-pack/bg/`, tổng cộng 96 KB. Cờ trên đường lên bậc vẽ bằng mã (`paintFlag`, `paintTrail`).
+- **Hình**: voi, thuyền giặc, thuyền chèo cắt từ tranh các trận của người dùng; tháp, cọc gỗ rời, lá cờ sáu chữ vẽ mới. Bốn tệp webp trong `assets/student-pack/bg/`, tổng cộng 96 KB. Cờ trên đường lên bậc vẽ bằng mã (`paintFlag`, `paintTrail`). Tranh gốc Bình Lệ Nguyên vẽ voi thừa chân (năm, sáu chân), nên cả cảnh trên mây và tấm hình của trận (`assets/battle/binh-le-nguyen-vat.webp`) đã xóa chân thừa, mỗi con còn bốn chân; tấm hình của trận cũng được cắt lại vì trước đó voi bị thủng đùi, mất chân.
 - **Không vẽ ngôi sao vàng lên cờ đỏ**: dễ nhầm với Quốc kỳ ngày nay. Không bịt sắt đầu cọc vì chưa có nguồn chắc chắn.
 - **Nhẹ máy**: chỉ thuyền chèo chuyển động (10 nhịp mỗi giây), các cảnh khác đứng yên. Trên máy giả lập không có card đồ họa, cuộn trang vẫn 60 khung hình mỗi giây; trên máy có card từ khoảng 132 còn khoảng 120.
 - **Bảng điều khiển** hẹp lại còn 1180 px (cửa sổ từ 1330 px) hoặc 1280 px (từ 1500 px), vì trước đó nội dung che gần hết nền ở trang học sinh thấy đầu tiên.
