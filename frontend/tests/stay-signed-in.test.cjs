@@ -69,7 +69,7 @@ test('phiên hết hạn (401) thì bỏ và hiện form; máy chủ đang khở
 test('/portal hỏi phiên đã lưu trước khi hiện form; "Dùng tài khoản khác" mở form mà không xóa phiên', () => {
   const portal = read('app', 'portal.tsx');
   assert.match(portal, /const saved = useSavedAccounts\(isSchoolRole\(params\.role\) \? \[params\.role\] : SCHOOL_ROLES\);/);
-  assert.match(portal, /if \(!other && saved\.kind !== 'none'\) return <SavedAccounts state=\{saved\} onOther=\{\(\) => setOther\(true\)\} \/>;/);
+  assert.match(portal, /if \(!other && saved\.kind !== 'none'\) return <LoginTone><SavedAccounts state=\{saved\} onOther=\{\(\) => setOther\(true\)\} \/><\/LoginTone>;/);
   const saved = read('components', 'saved-accounts.tsx');
   assert.match(saved, /useEffect\(\(\) => \{ if \(only\) void open\(only\); \}/); // một tài khoản: tự mở
   assert.match(saved, /router\.replace\(await schoolSessionPath\(a\.token, a\.user\)/); // replace: bấm Quay lại không rơi về trang này
@@ -88,7 +88,8 @@ test('cả bốn cổng (PortalApp): lỗi không phải 401 thì chờ máy ch�
   assert.match(auth, /if \(!\(err instanceof ApiError\) \|\| err\.status !== 401\) setOffline\(errorMessage\(err\)\);/);
   assert.match(auth, /const reconnecting = Boolean\(offline\) && \(!token \|\| !user\);/);
   assert.match(auth, /setTimeout\(\(\) => setAttempt\(\(n\) => n \+ 1\), 5000\)/);
-  assert.ok(auth.indexOf('if (reconnecting) {') < auth.indexOf("if (portal === 'root_admin') return <LoginScreen"), 'màn chờ đứng trước form đăng nhập');
+  assert.ok(auth.includes('if (reconnecting) return <LoginWait>'));
+  assert.ok(auth.indexOf('if (reconnecting) return') < auth.indexOf("if (portal === 'root_admin') return <LoginScreen"), 'màn chờ đứng trước form đăng nhập');
   assert.match(auth, /authApi\.getMe\(token, true\)\.catch\(\(err\) => \{ if \(err instanceof ApiError && err\.status === 401\) end\('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại\.'\); \}\);/);
   assert.doesNotMatch(auth, /expired: \(\) => end\(/);
 });

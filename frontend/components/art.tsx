@@ -5,17 +5,15 @@
  * Huy hiệu và linh vật không vẽ chân dung người thật; tranh minh họa danh tướng ở trang chủ nằm riêng trong hero-portrait.tsx.
  */
 import { BrandWordmark } from '@/components/brand-wordmark';
-import { useDrift,useLoop,useOnScreen } from '@/components/motion';
 import { ELEMENTS,ENEMY_TYPES } from '@/constants/game';
 import { FONT,type AnswerShape } from '@/constants/theme';
-import { useBob,useReduceMotion } from '@/hooks/use-motion';
+import { useBob } from '@/hooks/use-motion';
 import { useTheme } from '@/hooks/use-theme';
 import type { BattleBg,EnemyDef,HeroDef } from '@/types/game';
-import { LinearGradient as Gradient } from 'expo-linear-gradient';
 import { Crown } from 'lucide-react-native';
 import React from 'react';
-import { Animated,Easing,Image,Platform,Pressable,StyleSheet,Text,View,type ImageSourcePropType,type StyleProp,type ViewStyle } from 'react-native';
-import Svg,{ Circle,Defs,Ellipse,G,LinearGradient,Path,RadialGradient,Rect,Stop,Text as SvgText } from 'react-native-svg';
+import { Animated,Image,StyleSheet,Text,View,type StyleProp,type ViewStyle } from 'react-native';
+import Svg,{ Circle,Defs,Ellipse,G,LinearGradient,Path,Rect,Stop,Text as SvgText } from 'react-native-svg';
 
 export type MascotMood = 'happy' | 'excited' | 'sad' | 'sleepy' | 'thinking' | 'love';
 export type MascotAccessory = 'none' | 'helmet' | 'conical' | 'crown' | 'scholar';
@@ -272,36 +270,7 @@ export const EnemyBadge: React.FC<{ enemy: EnemyDef; size?: number }> = ({ enemy
   );
 };
 
-/** Số giả ngẫu nhiên cố định để sao và cọc không đổi giữa các lần vẽ */
-const lcg = (seed: number) => () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
-
-const lerp = (v: Animated.Value, a: number, b: number) => v.interpolate({ inputRange: [0, 1], outputRange: [a, b] });
-
-// ---------------------------------------------------------------------- ảnh bìa điện ảnh (ghép từ các khung hình minh họa)
-/** Một cảnh của ảnh bìa: tên hiển thị, ảnh bản ngang (màn rộng) và bản dọc (điện thoại), chuyển động máy quay từ [phóng, dịch ngang, dịch dọc] sang [...] (dịch tính theo tỉ lệ khung) */
-interface FilmScene {
-  name: string;
-  land: ImageSourcePropType;
-  tall: ImageSourcePropType;
-  from: [number, number, number];
-  to: [number, number, number];
-}
-
-/**
- * Tám khung hình điện ảnh tái hiện bối cảnh kháng chiến chống quân Nguyên – Mông thời Trần theo mạch liên hoàn:
- * chuẩn bị → hành quân → xung phong → giáp chiến → khói lửa → thủy chiến → bãi cọc ngầm → chiến thắng.
- */
-const FILM_SCENES: FilmScene[] = [
-  { name: 'Chuẩn bị', land: require('../assets/anh-bia-1-ngang.jpg'), tall: require('../assets/anh-bia-1-doc.jpg'), from: [1.05, 0, 0.01], to: [1.13, 0, -0.01] },
-  { name: 'Hành quân', land: require('../assets/anh-bia-2-ngang.jpg'), tall: require('../assets/anh-bia-2-doc.jpg'), from: [1.12, 0.014, 0], to: [1.05, -0.014, 0] },
-  { name: 'Xung phong', land: require('../assets/anh-bia-3-ngang.jpg'), tall: require('../assets/anh-bia-3-doc.jpg'), from: [1.05, -0.012, 0], to: [1.12, 0.012, 0] },
-  { name: 'Giáp chiến', land: require('../assets/anh-bia-4-ngang.jpg'), tall: require('../assets/anh-bia-4-doc.jpg'), from: [1.06, 0.012, 0], to: [1.13, -0.012, 0] },
-  { name: 'Khói lửa', land: require('../assets/anh-bia-5-ngang.jpg'), tall: require('../assets/anh-bia-5-doc.jpg'), from: [1.12, 0, 0.01], to: [1.05, 0, -0.01] },
-  { name: 'Thủy chiến', land: require('../assets/anh-bia-6-ngang.jpg'), tall: require('../assets/anh-bia-6-doc.jpg'), from: [1.05, -0.014, 0], to: [1.12, 0.014, 0] },
-  { name: 'Bãi cọc ngầm', land: require('../assets/anh-bia-7-ngang.jpg'), tall: require('../assets/anh-bia-7-doc.jpg'), from: [1.11, 0.012, 0], to: [1.05, -0.01, 0] },
-  { name: 'Chiến thắng', land: require('../assets/anh-bia-8-ngang.jpg'), tall: require('../assets/anh-bia-8-doc.jpg'), from: [1.05, 0, 0.012], to: [1.12, 0, -0.012] },
-];
-const GRAIN = require('../assets/anh-bia-hat.png');
+// ---------------------------------------------------------------------- họa tiết nền và cảnh Hoàng thành
 const PATTERN_BG = require('../assets/hoa-tiet-nen.png');
 
 /** Họa tiết trống đồng – võ sĩ thời Trần lặp liền mạch làm nền chìm nhẹ cho các khối ngoài ảnh bìa */
@@ -315,227 +284,6 @@ export const PatternOverlay: React.FC<{ opacity?: number }> = ({ opacity }) => {
         resizeMode="repeat"
         style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', opacity: opacity ?? (dark ? 0.065 : 0.08) }, c.hoaTiet ? { tintColor: c.hoaTiet } : null]}
       />
-    </View>
-  );
-};
-
-const SCENE_MS = 6000;
-const FADE_MS = 1400;
-const GLOW = (Platform.OS === 'web' ? { boxShadow: '0 0 6px 1px rgba(255, 160, 60, 0.65)' } : null) as unknown as ViewStyle;
-
-/** Một lớp ảnh: mờ hiện/ẩn khi chuyển cảnh, máy quay chậm tiến hoặc lùi xuyên suốt cả lúc mờ chồng để dòng video liền mạch không khựng */
-const FilmSlide: React.FC<{ scene: FilmScene; tall: boolean; active: boolean; size: { w: number; h: number } }> = ({ scene, tall, active, size }) => {
-  const reduce = useReduceMotion();
-  const op = React.useRef(new Animated.Value(active ? 1 : 0)).current;
-  const kb = React.useRef(new Animated.Value(0)).current;
-  const kbRun = React.useRef<Animated.CompositeAnimation | null>(null);
-  React.useEffect(() => {
-    Animated.timing(op, { toValue: active ? 1 : 0, duration: reduce ? 1 : FADE_MS, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== 'web' }).start();
-    if (!active) return;
-    kbRun.current?.stop();
-    kb.setValue(0);
-    if (reduce) return;
-    const run = Animated.timing(kb, { toValue: 1, duration: SCENE_MS + FADE_MS, easing: Easing.linear, useNativeDriver: Platform.OS !== 'web' });
-    kbRun.current = run;
-    run.start();
-  }, [active, reduce, op, kb]);
-  React.useEffect(() => () => kbRun.current?.stop(), []);
-  const [s0, x0, y0] = scene.from;
-  const [s1, x1, y1] = scene.to;
-  return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: op }]}>
-      <Animated.Image
-        source={tall ? scene.tall : scene.land}
-        accessible={false}
-        resizeMode="cover"
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            width: '100%',
-            height: '100%',
-            transform: [
-              { translateX: kb.interpolate({ inputRange: [0, 1], outputRange: [x0 * size.w, x1 * size.w] }) },
-              { translateY: kb.interpolate({ inputRange: [0, 1], outputRange: [y0 * size.h, y1 * size.h] }) },
-              { scale: kb.interpolate({ inputRange: [0, 1], outputRange: [s0, s1] }) },
-            ],
-          },
-        ]}
-      />
-    </Animated.View>
-  );
-};
-
-/** Hạt phim rất nhẹ giúp gắn kết các cảnh mà không làm đục hay nhiễu hình */
-const FilmGrain: React.FC<{ live: boolean; size: { w: number; h: number } }> = ({ live, size }) => {
-  const reduce = useReduceMotion();
-  const x = React.useRef(new Animated.Value(0)).current;
-  const y = React.useRef(new Animated.Value(0)).current;
-  React.useEffect(() => {
-    if (!live || reduce) return undefined;
-    const id = setInterval(() => {
-      x.setValue(-Math.floor(Math.random() * 256));
-      y.setValue(-Math.floor(Math.random() * 256));
-    }, 140);
-    return () => clearInterval(id);
-  }, [live, reduce, x, y]);
-  return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden', opacity: 0.035 }]}>
-      <Animated.Image source={GRAIN} accessible={false} resizeMode="repeat" style={{ position: 'absolute', left: 0, top: 0, width: size.w + 256, height: size.h + 256, transform: [{ translateX: x }, { translateY: y }] }} />
-    </View>
-  );
-};
-
-const EMBERS = (() => {
-  const rnd = lcg(77);
-  return Array.from({ length: 6 }, () => ({ x: rnd(), size: 2 + rnd() * 2.2, period: 6400 + rnd() * 5200, delay: rnd() * 6000, rise: 0.3 + rnd() * 0.45, sway: 8 + rnd() * 16 }));
-})();
-
-/** Tàn lửa bay nhẹ từ đáy khung, lắc lư theo gió rồi tắt dần */
-const Ember: React.FC<{ e: (typeof EMBERS)[number]; live: boolean; size: { w: number; h: number } }> = ({ e, live, size }) => {
-  const v = useDrift(live, e.period, e.delay);
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={[
-        { position: 'absolute', left: e.x * size.w, bottom: 0, width: e.size, height: e.size, borderRadius: e.size, backgroundColor: '#ffb347' },
-        GLOW,
-        {
-          opacity: v.interpolate({ inputRange: [0, 0.15, 0.7, 1], outputRange: [0, 0.42, 0.2, 0] }),
-          transform: [
-            { translateY: lerp(v, 0, -e.rise * size.h) },
-            { translateX: v.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [0, e.sway, -e.sway * 0.6, e.sway * 0.8, 0] }) },
-            { scale: lerp(v, 1, 0.4) },
-          ],
-        },
-      ]}
-    />
-  );
-};
-
-/** Lớp sương khói mỏng trôi ngang rất chậm */
-const SmokeBlob: React.FC<{ live: boolean; size: { w: number; h: number }; top: number; width: number; period: number; delay: number; dir: 1 | -1 }> = ({ live, size, top, width, period, delay, dir }) => {
-  const v = useLoop(live, period, delay);
-  const gid = React.useId().replace(/:/g, '');
-  const w = width * size.w;
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={{ position: 'absolute', top: top * size.h, left: dir > 0 ? -w * 0.25 : size.w - w * 0.75, width: w, height: w * 0.6, opacity: lerp(v, 0.02, 0.07), transform: [{ translateX: lerp(v, -50 * dir, 50 * dir) }, { scale: lerp(v, 0.94, 1.08) }] }}
-    >
-      <Svg width="100%" height="100%" viewBox="0 0 100 60" preserveAspectRatio="none">
-        <Defs>
-          <RadialGradient id={`sm-${gid}`} cx="0.5" cy="0.5" r="0.5">
-            <Stop offset="0" stopColor="#2b2a30" stopOpacity="0.9" />
-            <Stop offset="1" stopColor="#2b2a30" stopOpacity="0" />
-          </RadialGradient>
-        </Defs>
-        <Ellipse cx="50" cy="30" rx="50" ry="30" fill={`url(#sm-${gid})`} />
-      </Svg>
-    </Animated.View>
-  );
-};
-
-/** Vạch tiến độ của một cảnh: đầy dần trong suốt thời gian cảnh đang chiếu */
-const FilmSeg: React.FC<{ state: 'done' | 'active' | 'todo'; live: boolean; wide: boolean; label: string; onPress: () => void }> = ({ state, live, wide, label, onPress }) => {
-  const reduce = useReduceMotion();
-  const fill = React.useRef(new Animated.Value(0)).current;
-  React.useEffect(() => {
-    if (state !== 'active') {
-      fill.setValue(state === 'done' ? 1 : 0);
-      return undefined;
-    }
-    if (reduce) {
-      fill.setValue(1);
-      return undefined;
-    }
-    if (!live) return undefined;
-    fill.setValue(0);
-    const run = Animated.timing(fill, { toValue: 1, duration: SCENE_MS, easing: Easing.linear, useNativeDriver: Platform.OS !== 'web' });
-    run.start();
-    return () => run.stop();
-  }, [state, live, reduce, fill]);
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: state === 'active' }} style={{ minHeight: 44, paddingHorizontal: 4, justifyContent: 'center' }}>
-      <View style={{ width: wide ? 30 : 18, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.32)', overflow: 'hidden' }}>
-        <Animated.View style={{ width: '100%', height: 4, backgroundColor: '#ffffff', transform: [{ scaleX: fill }], transformOrigin: 'left center' }} />
-      </View>
-    </Pressable>
-  );
-};
-
-/**
- * Ảnh bìa điện ảnh: tám khung hình lịch sử thời Trần chiếu nối tiếp thành một đoạn phim liền mạch, luôn phủ kín 100% khung ở mọi độ phân giải.
- * Chỉ chạy khi nằm trong màn hình; giảm chuyển động thì đứng ở cảnh đầu và chuyển cảnh bằng tay.
- */
-export const FilmBackdrop: React.FC<{ wide?: boolean; only?: number[]; indicator?: boolean; indicatorBottom?: number; dim?: number; scrim?: boolean }> = ({ wide = true, only, indicator = false, indicatorBottom = 96, dim = 0, scrim = false }) => {
-  const reduce = useReduceMotion();
-  const vid = React.useId().replace(/:/g, '');
-  const [ref, live] = useOnScreen();
-  const order = React.useMemo(() => only ?? FILM_SCENES.map((_, i) => i), [only]);
-  const [pos, setPos] = React.useState(0);
-  const [size, setSize] = React.useState({ w: 0, h: 0 });
-  const flick = useLoop(live, 900);
-  const flick2 = useLoop(live, 1400, 350);
-  const goTo = (n: number) => {
-    setPos(n);
-  };
-  React.useEffect(() => {
-    if (!live || reduce || order.length < 2) return undefined;
-    const t = setTimeout(() => {
-      setPos((pos + 1) % order.length);
-    }, SCENE_MS);
-    return () => clearTimeout(t);
-  }, [live, reduce, pos, order.length]);
-  const tall = size.w > 0 ? size.w < size.h * 1.15 : !wide;
-  const cur = FILM_SCENES[order[pos]];
-  return (
-    <View ref={ref} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#0b0a10', overflow: 'hidden' }]}>
-        {order.map((id, i) => (
-          <FilmSlide key={id} scene={FILM_SCENES[id]} tall={tall} active={i === pos} size={size} />
-        ))}
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(90, 22, 12, 0.04)' }]} />
-        {size.w > 0 && (
-          <>
-            <SmokeBlob live={live} size={size} top={0.28} width={0.9} period={16000} delay={0} dir={1} />
-            <SmokeBlob live={live} size={size} top={0.52} width={0.8} period={22000} delay={2500} dir={-1} />
-            <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255, 140, 60, 1)', opacity: Animated.add(lerp(flick, 0, 0.015), lerp(flick2, 0, 0.015)) }]} />
-            {EMBERS.map((e, i) => (
-              <Ember key={i} e={e} live={live} size={size} />
-            ))}
-          </>
-        )}
-        <Gradient colors={['rgba(8,8,16,0.44)', 'rgba(8,8,16,0.04)', 'rgba(16,6,6,0.72)']} locations={[0, 0.42, 1]} style={StyleSheet.absoluteFill} />
-        {dim > 0 && <View style={[StyleSheet.absoluteFill, { backgroundColor: '#0b0a10', opacity: dim }]} />}
-        <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-          <Defs>
-            <RadialGradient id={`vg-${vid}`} cx="0.5" cy="0.5" r="0.78">
-              <Stop offset="0.65" stopColor="#000000" stopOpacity="0" />
-              <Stop offset="1" stopColor="#000000" stopOpacity="0.34" />
-            </RadialGradient>
-            <RadialGradient id={`sc-${vid}`} cx="0.5" cy="0.5" r="0.5">
-              <Stop offset="0" stopColor="#06060c" stopOpacity="0.46" />
-              <Stop offset="0.65" stopColor="#06060c" stopOpacity="0.22" />
-              <Stop offset="1" stopColor="#06060c" stopOpacity="0" />
-            </RadialGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill={`url(#vg-${vid})`} />
-          {scrim && <Ellipse cx="50%" cy="34%" rx="46%" ry="36%" fill={`url(#sc-${vid})`} />}
-        </Svg>
-        {size.w > 0 && <FilmGrain live={live} size={size} />}
-      </View>
-      {indicator && order.length > 1 && (
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: indicatorBottom, paddingHorizontal: 24, alignItems: wide ? 'flex-end' : 'center' }}>
-          <Text style={{ fontFamily: FONT.bold, fontSize: 13, letterSpacing: 1.2, textTransform: 'uppercase', color: '#ffffff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6 }}>
-            {`Cảnh ${pos + 1}/${order.length} · ${cur.name}`}
-          </Text>
-          <View accessibilityRole="tablist" accessibilityLabel="Chọn cảnh" style={{ flexDirection: 'row', alignItems: 'center' }}>
-            {order.map((id, i) => (
-              <FilmSeg key={id} state={i < pos ? 'done' : i === pos ? 'active' : 'todo'} live={live} wide={wide} label={`Xem cảnh ${i + 1}: ${FILM_SCENES[id].name}`} onPress={() => goTo(i)} />
-            ))}
-          </View>
-        </View>
-      )}
     </View>
   );
 };

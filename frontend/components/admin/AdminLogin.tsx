@@ -3,15 +3,15 @@
  * TM.AUTH.001 đăng nhập bằng tài khoản được cấp (mật khẩu hoặc Google đã gắn với hồ sơ, không đăng ký tự do), TM.AUTH.007 quên mật khẩu
  * (HK.QT.002/HK.AD: gửi mã OTP 6 chữ số hiệu lực 5 phút qua email rồi đặt mật khẩu mới). Đăng xuất là nút ở thanh trên cùng của
  * trang quản trị (AdminWorkspace).
- * Khung nhỏ giữa màn hình, chia đôi bên trong bằng cạnh chéo: ảnh động/logo trắng bên trái, form hoa văn bên phải.
+ * Khung giữa bầu trời tầng mây, chia đôi bằng cạnh chéo: ảnh 3D và logo bên trái, form trắng bên phải (LoginLayout, 08/12/2026).
  * Manrope cho form và phần chính tiêu đề, Newsreader nghiêng đỏ cho chữ nhấn. Giữ logo nhỏ, không có khẩu hiệu lớn.
- * Màn hẹp thu phần nhận diện thành đầu khung; form gồm ô nhập có chữ gợi ý, nút đỏ và liên kết "Quên mật khẩu".
+ * Màn hẹp thu ảnh 3D thành dải ở đầu khung; form gồm ô nhập có chữ gợi ý, nút đỏ và liên kết "Quên mật khẩu".
  * Cổng quản trị độc lập: không có nút hay liên kết về trang chủ hoặc cổng khác.
  */
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Platform, Pressable, View, type TextInputInstance } from 'react-native';
 
-import { ArrowLeft, ArrowRight, CircleCheck, Info, MailCheck, TriangleAlert } from 'lucide-react-native';
+import { ArrowLeft, CircleCheck, Info, MailCheck, TriangleAlert } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
 import { ApiError, errorMessage } from '@/api/client';
 
@@ -58,8 +58,8 @@ const Banner: React.FC<{ tone: 'error' | 'success' | 'info'; text: string }> = (
   );
 };
 
-/** Nút đỏ như trang LMS (đỏ cờ `son`, chữ trắng) */
-const SubmitButton: React.FC<{ title: string; loading?: boolean; onPress: () => void; testID?: string; stretch?: boolean }> = ({ title, loading = false, onPress, testID, stretch = false }) => {
+/** Nút đỏ của các bước sau đăng nhập, cùng cỡ chữ và góc bo với nút Đăng nhập (`LoginActions`) */
+const SubmitButton: React.FC<{ title: string; loading?: boolean; onPress: () => void; testID?: string }> = ({ title, loading = false, onPress, testID }) => {
   const { c } = useTheme();
   return (
     <Pressable
@@ -69,13 +69,12 @@ const SubmitButton: React.FC<{ title: string; loading?: boolean; onPress: () => 
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ disabled: loading, busy: loading }}
-      style={({ pressed }) => ({ minHeight: stretch ? 46 : 54, minWidth: stretch ? 0 : 140, flex: stretch ? 1 : undefined, borderRadius: stretch ? 10 : 4, paddingHorizontal: stretch ? 12 : 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, alignSelf: stretch ? 'stretch' : 'flex-start', backgroundColor: pressed ? c.sonDam : stretch ? c.logoRed : c.son, opacity: loading ? 0.8 : 1 })}
+      style={({ pressed }) => ({ minHeight: 48, minWidth: 140, borderRadius: 12, paddingHorizontal: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, alignSelf: 'flex-start', backgroundColor: pressed ? c.sonDam : c.logoRed, opacity: loading ? 0.8 : 1 })}
     >
       {loading ? <ActivityIndicator size="small" color={c.trang} /> : null}
-      <Txt f="semibold" size={stretch ? 14 : 18} color={c.trang}>
+      <Txt f="bold" size={14} color={c.trang}>
         {title}
       </Txt>
-      {stretch && !loading ? <ArrowRight size={18} color={c.trang} /> : null}
     </Pressable>
   );
 };
@@ -91,23 +90,23 @@ const OutlineButton: React.FC<{ title: string; loading?: boolean; onPress: () =>
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ disabled: loading, busy: loading }}
-      style={({ pressed }) => ({ minHeight: 54, minWidth: 140, borderRadius: 4, paddingHorizontal: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1.5, borderColor: c.logoRed, backgroundColor: pressed ? c.sonNhat : 'transparent', opacity: loading ? 0.7 : 1 })}
+      style={({ pressed }) => ({ minHeight: 48, minWidth: 140, borderRadius: 12, paddingHorizontal: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1.5, borderColor: c.logoRed, backgroundColor: pressed ? c.sonNhat : 'transparent', opacity: loading ? 0.7 : 1 })}
     >
       {loading ? <ActivityIndicator size="small" color={c.logoRed} /> : Icon ? <Icon size={18} color={c.logoRed} strokeWidth={2.2} /> : null}
-      <Txt f="semibold" size={18} color={c.logoRed}>
+      <Txt f="bold" size={14} color={c.logoRed}>
         {title}
       </Txt>
     </Pressable>
   );
 };
 
-/** Liên kết chữ thường, tối màu như "Quên mật khẩu" ở trang LMS */
+/** Liên kết chữ cạnh nút đỏ */
 const TextLink: React.FC<{ title: string; onPress: () => void; icon?: IconType }> = ({ title, onPress, icon: Icon }) => {
   const { c } = useTheme();
   return (
     <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel={title} hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}>
       {Icon ? <Icon size={18} color={c.muc} strokeWidth={2.2} /> : null}
-      <Txt f="medium" size={18} color={c.muc}>
+      <Txt f="semibold" size={14} color={c.muc}>
         {title}
       </Txt>
     </Pressable>

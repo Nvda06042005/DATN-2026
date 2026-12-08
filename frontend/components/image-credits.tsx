@@ -46,6 +46,10 @@ function ImageCredits() {
           <Txt f="heavy" size={wide ? 24 : 20} color={c.logoInk} accessibilityRole="header">Tranh minh họa nhân vật, danh hiệu và Bảng vàng</Txt>
           <Txt color={c.logoInk}>Tranh chibi nhân vật thời Trần, tranh năm danh hiệu, cảnh Hoàng thành, khung Bảng vàng và tranh bàn kế trận Bạch Đằng là bộ minh họa của nhóm Đông A (nhánh giao diện học sinh). Đây là hình cách điệu, không phải chân dung thật: không có chân dung đương thời nào của các nhân vật này còn lại.</Txt>
         </View>
+        <View testID="login-art-credit" style={[{ gap: 8, padding: wide ? 28 : 20, borderWidth: 1, borderRadius: 28 }, SKY_CARD]}>
+          <Txt f="heavy" size={wide ? 24 : 20} color={c.logoInk} accessibilityRole="header">Ảnh 3D ở trang đăng nhập</Txt>
+          <Txt color={c.logoInk}>Cảnh Rồng Con, hai bạn học sinh và Trần Hưng Đạo trên thuyền rồng do Đông A dựng 3D bằng mã. Đây là hình minh họa, không phải chân dung hay hình ảnh khảo chứng.</Txt>
+        </View>
         <View testID="battle-art-credit" style={[{ gap: 8, padding: wide ? 28 : 20, borderWidth: 1, borderRadius: 28 }, SKY_CARD]}>
           <Txt f="heavy" size={wide ? 24 : 20} color={c.logoInk} accessibilityRole="header">Tranh 12 trận đánh</Txt>
           <Txt color={c.logoInk}>Chiến trường của bước Vào trận đánh trong trang học sinh là các tranh minh họa do nhóm Đông A cung cấp. Nhân vật, ngựa, thuyền và cọc gỗ trong trận được cắt từ chính các tranh này. Đây là tranh cách điệu, không phải bản đồ hay hình ảnh thật của trận đánh.</Txt>

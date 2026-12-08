@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { LoginScreen, PORTAL_TITLE, useDocumentTitle } from '@/components/auth';
+import { LoginTone } from '@/components/login-layout';
 import { SavedAccounts, useSavedAccounts } from '@/components/saved-accounts';
 import { isSchoolRole, SCHOOL_ROLES, schoolRoleFromParam } from '@/lib/school-portal';
 import { saveToken } from '@/lib/storage';
@@ -16,7 +17,7 @@ export default function PortalRoute() {
   useDocumentTitle(`${PORTAL_TITLE.app} – Đông A`);
   const [other, setOther] = useState(false);
   const saved = useSavedAccounts(isSchoolRole(params.role) ? [params.role] : SCHOOL_ROLES);
-  if (!other && saved.kind !== 'none') return <SavedAccounts state={saved} onOther={() => setOther(true)} />;
+  if (!other && saved.kind !== 'none') return <LoginTone><SavedAccounts state={saved} onOther={() => setOther(true)} /></LoginTone>;
   return (
     <LoginScreen
       portal={schoolRoleFromParam(params.role)}

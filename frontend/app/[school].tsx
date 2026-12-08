@@ -1,6 +1,5 @@
 /** /donga_<mã trường>_<tên>_<khu vực> – cổng đăng nhập riêng của một trường (ví dụ /donga_79765507_phumy_binhthanh). Chỉ tài khoản của trường đó vào được. */
 import { useCallback, useEffect, useState } from 'react';
-import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as authApi from '@/api/authApi';
 import { ApiError, errorMessage } from '@/api/client';
@@ -9,8 +8,9 @@ import { SchoolAdmin } from '@/components/admin/SchoolAdmin';
 import { StudentApp } from '@/components/portal/StudentApp';
 import { TeacherApp } from '@/components/portal/TeacherApp';
 import { ErrorPage } from '@/components/error-page';
+import { LoginWait } from '@/components/login-layout';
 import { SessionWaiting } from '@/components/saved-accounts';
-import { PaperBg, Spinner } from '@/components/ui';
+import { Spinner } from '@/components/ui';
 import { readTokenNow } from '@/lib/storage';
 import { deepLinkParams } from '@/lib/school-session';
 import { isSchoolRole, schoolRoleFromParam } from '@/lib/school-portal';
@@ -64,15 +64,10 @@ function SchoolLinkLogin({ slug }: { slug: string }) {
   if (!school) {
     if (status === 'missing') return <ErrorPage kind="not-found" />;
     if (waiting) {
-      return (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <PaperBg />
-          <SessionWaiting message={message ?? ''} onRetry={load} signedIn={Boolean(readTokenNow(role, slug.split('_')[1]))} />
-        </View>
-      );
+      return <LoginWait><SessionWaiting message={message ?? ''} onRetry={load} signedIn={Boolean(readTokenNow(role, slug.split('_')[1]))} /></LoginWait>;
     }
     if (status === 'failed') return <ErrorPage kind="crash" onRetry={load} detail={message} />;
-    return <Spinner label="Đang mở trang của trường…" />;
+    return <LoginWait late><Spinner label="Đang mở trang của trường…" /></LoginWait>;
   }
   return (
     <PortalApp key={`${school.school_code}:${role}`} portal={role} school={school}

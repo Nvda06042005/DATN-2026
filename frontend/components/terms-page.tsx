@@ -11,7 +11,7 @@ import { useRouter } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { Cta, INK_LINE, INK_SOFT, SKY_W } from '@/components/home';
-import { InfoBand, InfoShell, PublicSiteNotice, QaRow } from '@/components/info-page';
+import { InfoBand, InfoShell, QaRow } from '@/components/info-page';
 import { SectionHeading, SkyPlate } from '@/components/section-heading';
 import { Txt } from '@/components/ui';
 import { TERMS_CATEGORIES, TERMS_GROUPS, TERMS_UPDATED } from '@/constants/terms';
@@ -75,7 +75,6 @@ function TermsBody({ scroll }: { scroll: React.RefObject<ScrollViewInstance | nu
     <InfoBand>
       <SkyPlate wide={wide} max={SKY_W} style={{ gap: 20 }}>
         <SectionHeading eyebrow="Thông tin cần biết" title="Điều khoản" accent="sử dụng" description="Quy tắc dùng Đông A và cách ứng dụng bảo vệ thông tin của bạn." wide={wide} singleLine testID="terms-heading" />
-        <PublicSiteNotice />
       </SkyPlate>
       <View onLayout={(e) => { y.current.layout = e.nativeEvent.layout.y; }} style={{ flexDirection: side ? 'row' : 'column', alignItems: 'flex-start', gap: wide ? 24 : 20 }}>
         <View role="navigation" aria-label="Danh mục điều khoản" style={{ width: side ? 360 : '100%' }}>

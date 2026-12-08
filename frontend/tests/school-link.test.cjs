@@ -131,8 +131,8 @@ test('đăng nhập qua đường dẫn gửi mã trường (mật khẩu và Go
   const login = read('components', 'school-login.tsx');
   assert.match(login, /authApi\.loginWithPassword\(username\.trim\(\), password, role, school\?\.school_code\)/);
   assert.match(login, /authApi\.loginWithGoogle\(idToken, role, school\?\.school_code\)/);
-  assert.match(login, /brand=\{school \? <SchoolBadge school=\{school\} light \/> : undefined\}/);
-  assert.match(read('components', 'login-layout.tsx'), /\{brand \?\? <BrandLogo light subtitle=\{subtitle\} \/>\}/);
+  assert.match(login, /brand=\{school \? <SchoolBadge school=\{school\} small=\{!wide\} \/> : undefined\}/);
+  assert.match(read('components', 'login-layout.tsx'), /const logo = brand \?\? <BrandLogo subtitle=\{subtitle\} \/>;/);
 });
 
 test('đường dẫn máy chủ khớp với hàm gọi API', () => {

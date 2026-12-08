@@ -10,6 +10,7 @@ import { AlertTriangle, Eye, EyeOff, KeyRound, LogOut, User } from 'lucide-react
 import * as authApi from '@/api/authApi';
 import { ApiError, errorMessage } from '@/api/client';
 import { AdminLogin } from '@/components/admin/AdminLogin';
+import { LoginSky, LoginTone, LoginWait } from '@/components/login-layout';
 import { SessionWaiting } from '@/components/saved-accounts';
 import { SchoolLogin } from '@/components/school-login';
 import { SchoolBadge, type SchoolBrandInfo } from '@/components/school-brand';
@@ -19,8 +20,7 @@ import { BrandLogo, Mascot } from '@/components/art';
 import { ProfileSheet } from '@/components/profile';
 import { Avatar, Btn, Card, Field, Inset, PaperBg, Sheet, Spinner, Txt, useToast } from '@/components/ui';
 import { useSystemBrand } from '@/hooks/use-system-brand';
-import { HOME_PALETTE } from '@/constants/theme';
-import { ThemeContext, useTheme } from '@/hooks/use-theme';
+import { useTheme } from '@/hooks/use-theme';
 import { readToken, readTokenNow, saveToken } from '@/lib/storage';
 import { forgetVerifiedUser, peekVerifiedUser, rememberVerifiedUser } from '@/lib/verified-session';
 import { deepLinkParams, schoolSessionPath } from '@/lib/school-session';
@@ -39,11 +39,6 @@ export const ROLE_LABEL: Record<AuthRole, string> = { root_admin: 'Quản trị 
 
 /** Cổng quản trị: không hiện nút, liên kết về trang chủ hay trang khác */
 export const isAdminPortal = (p: Portal | 'app'): p is 'root_admin' | 'school_admin' => p === 'root_admin' || p === 'school_admin';
-
-/** Màn chờ phiên của học sinh dùng gam trời xanh như trang học sinh (06/12/2026); giáo viên vẫn nền giấy */
-const STUDENT_WAIT_THEME = { c: HOME_PALETTE, dark: false };
-const StudentTone: React.FC<{ on: boolean; children: React.ReactNode }> = ({ on, children }) =>
-  on ? <ThemeContext.Provider value={STUDENT_WAIT_THEME}>{children}</ThemeContext.Provider> : <>{children}</>;
 
 /** Tiêu đề tab trình duyệt (web) */
 export const useDocumentTitle = (title: string) => {
@@ -67,7 +62,6 @@ export interface Session {
 /** Bọc một trang: khôi phục phiên đã lưu, đăng nhập, đổi mật khẩu bắt buộc, rồi mới vẽ nội dung */
 export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRoleChange?: (role: SchoolRole) => void; children: (session: Session) => React.ReactNode }> = ({ portal, school, onRoleChange, children }) => {
   const toast = useToast();
-  const { c } = useTheme();
   const [restored] = useState(() => {
     const saved = readTokenNow(portal, school?.school_code) ?? (school ? readTokenNow(portal) : null);
     const known = saved ? peekVerifiedUser(saved) : null;
@@ -206,35 +200,8 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
     authApi.getMe(token, true).catch((err) => { if (err instanceof ApiError && err.status === 401) end('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.'); });
   }, [token, end]);
 
-  if (reconnecting) {
-    return (
-      <StudentTone on={portal === 'student'}>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: isAdminPortal(portal) ? c.the : undefined }}>
-          {isAdminPortal(portal) ? null : <PaperBg />}
-          <SessionWaiting message={offline!} onRetry={() => setAttempt((n) => n + 1)} />
-        </View>
-      </StudentTone>
-    );
-  }
-  if (checking && (!token || !user)) {
-    // Cổng quản trị: chỉ một vòng chờ trên nền trắng, cùng nền với trang đăng nhập sắp hiện
-    if (isAdminPortal(portal)) {
-      return (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.the }}>
-          <Spinner label="Đang kiểm tra phiên đăng nhập…" />
-        </View>
-      );
-    }
-    return (
-      <StudentTone on={portal === 'student'}>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-          <PaperBg />
-          <Mascot size={120} mood="happy" bob />
-          <Spinner label="Đang kiểm tra phiên đăng nhập…" />
-        </View>
-      </StudentTone>
-    );
-  }
+  if (reconnecting) return <LoginWait><SessionWaiting message={offline!} onRetry={() => setAttempt((n) => n + 1)} /></LoginWait>;
+  if (checking && (!token || !user)) return <LoginWait late>{isAdminPortal(portal) ? null : <Mascot size={110} mood="happy" bob />}<Spinner label="Đang kiểm tra phiên đăng nhập…" /></LoginWait>;
   if (!user || !token) {
     if (portal === 'root_admin') return <LoginScreen portal={portal} onLogin={start} notice={notice} />;
     if (school) return <LoginScreen portal={portal} school={school} onRoleChange={onRoleChange} onLogin={start} notice={notice ?? (school.is_active ? null : 'Trường đang tạm ngưng hoạt động. Hãy liên hệ quản trị tổng.')} />;
@@ -250,32 +217,29 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
   if (user.must_change_password) {
     // Màn hình chính bị khóa: chỉ có cửa sổ đặt mật khẩu mới (không đóng được), đổi xong mới vào trang
     return (
-      <StudentTone on={portal === 'student'}>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24 }}>
-          <PaperBg />
+      <>
+        <LoginWait>
           {school ? <SchoolBadge school={school} /> : null}
           <Mascot size={110} mood="sleepy" accessory={isAdminPortal(portal) ? 'crown' : 'scholar'} />
-          <Txt f="display" size={18} color={c.muc2} center>
-            Trang đang khóa – hãy đặt mật khẩu mới để tiếp tục
-          </Txt>
+          <Txt f="display" size={18} center>Trang đang khóa – hãy đặt mật khẩu mới để tiếp tục</Txt>
+        </LoginWait>
+        <LoginTone>
           <Sheet open persistent onClose={() => undefined} title="Đặt mật khẩu mới" subtitle={`${school ? `${school.name} · ` : ''}Bắt buộc ở lần đăng nhập đầu tiên`}>
             <ChangePasswordForm user={user} token={token} forced onDone={saved} onCancel={() => { void logout(); }} />
           </Sheet>
-        </View>
-      </StudentTone>
+        </LoginTone>
+      </>
     );
   }
   if (user.role === 'student' && !user.profile_confirmed_at) {
     return (
-      <StudentTone on>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-          <PaperBg />
-          <ConfirmProfileSheet session={{ token, updateUser }} onLogout={() => { void logout(); }} />
-        </View>
-      </StudentTone>
+      <LoginTone>
+        <View style={{ flex: 1 }}><LoginSky /></View>
+        <ConfirmProfileSheet session={{ token, updateUser }} onLogout={() => { void logout(); }} />
+      </LoginTone>
     );
   }
-  if (changing) return <StudentTone on={portal === 'student'}><ChangePasswordScreen user={user} token={token} forced={false} onDone={saved} onCancel={() => setChanging(false)} /></StudentTone>;
+  if (changing) return <LoginTone on={portal === 'student'}><ChangePasswordScreen user={user} token={token} forced={false} onDone={saved} onCancel={() => setChanging(false)} /></LoginTone>;
   return (
     <>
       {children({
@@ -302,7 +266,7 @@ function SchoolSessionRedirect({ token, user }: { token: string; user: AuthUser 
     schoolSessionPath(token, user).then(path => { if (live) router.replace(`${path}${extra ? `&${extra}` : ''}` as '/portal'); }).catch(e => { if (live) setError(errorMessage(e)); });
     return () => { live = false; };
   }, [token, user, extra, router, retry]);
-  return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}><PaperBg />{error ? <><Txt>{error}</Txt><Btn title="Thử lại" onPress={() => { setError(null); setRetry(n => n + 1); }} /></> : <Spinner label="Đang mở đường dẫn riêng của trường…" />}</View>;
+  return <LoginWait>{error ? <><Txt>{error}</Txt><Btn title="Thử lại" onPress={() => { setError(null); setRetry(n => n + 1); }} /></> : <Spinner label="Đang mở đường dẫn riêng của trường…" />}</LoginWait>;
 }
 
 // ---------------------------------------------------------------------- đăng nhập chung
@@ -310,7 +274,7 @@ type LoginProps = { portal: Portal | 'app'; onLogin: (token: string, user: AuthU
 
 /** Quản trị tổng vẫn dùng cổng riêng; ba vai trò của nhà trường dùng cùng một biểu mẫu. */
 export const LoginScreen: React.FC<LoginProps> = ({ portal, ...rest }) =>
-  portal === 'root_admin' ? <AdminLogin portal={portal} {...rest} /> : <SchoolLoginWithRecovery initialRole={portal === 'app' ? 'student' : portal} {...rest} />;
+  <LoginTone>{portal === 'root_admin' ? <AdminLogin portal={portal} {...rest} /> : <SchoolLoginWithRecovery initialRole={portal === 'app' ? 'student' : portal} {...rest} />}</LoginTone>;
 
 const SchoolLoginWithRecovery: React.FC<Omit<LoginProps, 'portal'> & { initialRole: SchoolRole }> = ({ initialRole, onLogin, notice, school, onRoleChange }) => {
   // cổng nào thì tiến độ quên mật khẩu của cổng đó; tab bị tải lại giữa chừng thì hộp mở lại đúng bước (lib/forgot-progress.ts)
@@ -403,8 +367,8 @@ const ForgotPasswordSheet: React.FC<{ scope: string; onClose: () => void; onDone
           {step === 'code' && <Btn title="Gửi lại mã" tone="giay" onPress={restart} />}
           {step === 'password' && dead && <Btn title="Yêu cầu mã mới" tone="giay" onPress={restart} testID="forgot-restart" />}
           {step === 'code'
-            ? <Btn title="Xác nhận mã" tone="ngoc" loading={loading} onPress={verify} testID="forgot-verify" />
-            : <Btn title={step === 'ask' ? 'Gửi mã xác thực' : 'Lưu mật khẩu'} tone="ngoc" loading={loading} onPress={step === 'ask' ? ask : submit} testID="forgot-submit" />}
+            ? <Btn title="Xác nhận mã" loading={loading} onPress={verify} testID="forgot-verify" />
+            : <Btn title={step === 'ask' ? 'Gửi mã xác thực' : 'Lưu mật khẩu'} loading={loading} onPress={step === 'ask' ? ask : submit} testID="forgot-submit" />}
         </View>
       }
     >
@@ -556,7 +520,7 @@ const ChangePasswordForm: React.FC<ChangePasswordProps> = ({ user, token, forced
       )}
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Btn title={forced ? 'Đăng xuất' : 'Hủy'} tone="giay" onPress={onCancel} />
-        <Btn title="Lưu mật khẩu" tone="ngoc" onPress={submit} loading={loading} style={{ flex: 1 }} full testID="cp-submit" />
+        <Btn title="Lưu mật khẩu" tone={forced ? 'son' : 'ngoc'} onPress={submit} loading={loading} style={{ flex: 1 }} full testID="cp-submit" />
       </View>
     </>
   );

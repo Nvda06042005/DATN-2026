@@ -61,7 +61,7 @@ Kiểm tra: `npm run typecheck`, `npm test` (thêm bài "Sắc Việt" trong `te
 
 Người dùng gửi 7 ảnh: "Những gam màu này chỉnh lại cho hết toàn bộ trang chủ và trang học sinh luôn đi" (ảnh 1 là mép phải tranh Hoàng thành ở đầu trang chủ), chỉnh thanh đầu cho đều và bỏ chữ Trang chủ, đổi tên mục, xóa thẻ giải đấu, Cửa hàng "ngang hàng nhau".
 
-- **Bảng màu** `SKY_COURT` (`constants/theme.ts`) lấy từ tranh: trời xanh, mây trắng, xanh lá cây, vàng gạch, đỏ thảm viền vàng, xanh sông. Trang học sinh dùng qua `STUDENT` / `STUDENT_PALETTE` (`StudentDesign.tsx`): nền trời nhạt, thẻ trắng, nút chính đỏ thảm, phần thưởng vàng, tiến độ xanh lá, nút phụ xanh sông; Phần 1 / 2 / 3 là xanh lá / xanh sông / đỏ (`TONE` trong `SagaKit.tsx`, giống trang chủ). Cột mục học tập trong lớp là dải xanh lá cây; dưới thanh đầu có dải thảm đỏ viền vàng. Màn chờ phiên, nối lại, đổi mật khẩu, xác nhận hồ sơ của học sinh (`StudentTone` trong `components/auth.tsx`) cùng gam này. Tranh vẽ (nhân vật, rương, huy chương, bản đồ, trận đánh) giữ màu gốc. Giáo viên và quản trị **không đổi** (`PALETTES.light`). Thay phần "nền giấy dó, đỏ son, xanh tre" của mục "Sắc Việt" ở trên.
+- **Bảng màu** `SKY_COURT` (`constants/theme.ts`) lấy từ tranh: trời xanh, mây trắng, xanh lá cây, vàng gạch, đỏ thảm viền vàng, xanh sông. Trang học sinh dùng qua `STUDENT` / `STUDENT_PALETTE` (`StudentDesign.tsx`): nền trời nhạt, thẻ trắng, nút chính đỏ thảm, phần thưởng vàng, tiến độ xanh lá, nút phụ xanh sông; Phần 1 / 2 / 3 là xanh lá / xanh sông / đỏ (`TONE` trong `SagaKit.tsx`, giống trang chủ). Cột mục học tập trong lớp là dải xanh lá cây; dưới thanh đầu có dải thảm đỏ viền vàng. Màn chờ phiên, nối lại, đổi mật khẩu, xác nhận hồ sơ của học sinh cùng gam này (`LoginTone` trong `components/login-layout.tsx`). Tranh vẽ (nhân vật, rương, huy chương, bản đồ, trận đánh) giữ màu gốc. Giáo viên và quản trị **không đổi** (`PALETTES.light`). Thay phần "nền giấy dó, đỏ son, xanh tre" của mục "Sắc Việt" ở trên.
 - **Thanh đầu**: 7 mục Bảng điều khiển, Khóa học, Thách đấu, Cửa hàng, Trợ lý học tập, Hồ sơ, Trợ giúp; **không còn mục Trang chủ** (logo vẫn mở trang chủ chung `/`). Các mục chia đều (`space-evenly`); đủ chỗ thì nằm cùng hàng với logo (đo bề ngang thật; dưới 1440 px và từ 1500 đến 1599 px mục gọn hơn một chút để laptop 1366 và 1536 px vẫn một hàng), thiếu chỗ (khoảng dưới 1366 px) thì xuống hàng riêng, vẫn chia đều; điện thoại vuốt ngang. Thay câu "tám mục, nhãn ngắn dưới 1640 px" của mục 04/12.
 - **Tên mục**: Khóa học của tôi → **Khóa học**, Hồ sơ của em → **Hồ sơ**, Hỏi Tiểu Tướng → **Trợ lý học tập** (đường dẫn `tab=hoi` giữ nguyên; trợ lý bên trong vẫn tên Tiểu Tướng). Trang chủ cũng gọi là Trợ lý học tập; ngày 07/12/2026 (người dùng: "Sửa") trang Câu hỏi thường gặp, Điều khoản sử dụng (`constants/faq.ts`, `constants/terms.ts`) và mục Hướng dẫn của học sinh (`hk_faq`, migration 103) cũng đổi "Quân Sư AI" / "Hỏi Tiểu Tướng" / "Khóa học của tôi" sang tên mới. Bảng xếp hạng tuần ở Nhiệm vụ giữ nguyên (người dùng: "để").
 - **Bỏ thẻ Giải đấu tuần** ở cột Góc thành tích (cùng bảng "Xem bảng", vùng lên / xuống hạng); bảng xếp hạng tuần của lớp ở Nhiệm vụ giữ nguyên.
@@ -159,7 +159,7 @@ Người dùng: "Coi áp dụng bên trang chủ luôn đi", rồi "áp dụng t
 - **Mọi khối trong suốt** (`SkyBand` trong `components/home.tsx`), nội dung rộng tối đa 1080 px để lộ hai lề. Thẻ nằm thẳng trên mây; tiêu đề và chữ rời nằm trên tấm trắng `SkyPlate`. Khu trưng bày và lời mời cuối trang là khung viền vàng `SkyFrame` nổi trên mây.
 - **Khung phim** nằm thẳng trên mây, phóng to dần khi cuộn. Hết phim, viền mây `CloudEdge home="phim"` che mép dưới rồi tan vào nền. Tranh bàn kế trận Bạch Đằng không còn làm nền khung phim, vẫn có trong THƯ VIỆN.
 - **Chân trang**: viền mây `CloudEdge home="chan-trang"`, rồi dải đỏ viền vàng giống chân trang học sinh. Dùng chung cho trang chủ và các trang công khai.
-- **Điều khoản, Câu hỏi thường gặp, Thông tin hình ảnh** (`InfoShell`, `InfoBand`): cùng nền mây, cảnh hai bên hiện ngay. Nội dung nằm trên tấm trắng, mỗi nhóm câu hỏi một tấm. Trang đăng nhập giữ nền cũ.
+- **Điều khoản, Câu hỏi thường gặp, Thông tin hình ảnh** (`InfoShell`, `InfoBand`): cùng nền mây, cảnh hai bên hiện ngay. Nội dung nằm trên tấm trắng, mỗi nhóm câu hỏi một tấm. Ô thông báo "sẽ quay lại ở các giai đoạn sau" đã bỏ, vì trò chơi và AI đã chạy; các câu trả lời viết lại theo trang web hiện nay.
 - **Một hình mây, nhiều màn**: các màn đã qua vẫn nằm bên dưới màn đang xem, mà mỗi hình mây chỉ có một tấm canvas. Vì vậy `CloudEdge` chỉ vẽ ở màn đang xem (`useIsFocused`).
 - **Đã bỏ**: mọi dải mây và dải sóng ngăn giữa các khối (`section-cloud.tsx`, `threaded-wave-band.tsx`, `lib/cloud-morph.ts`), vì nền giờ liền một mảnh.
 - **Máy tính bảng dọc** (768–999 px), hai lỗi có từ trước đã sửa:
@@ -191,3 +191,15 @@ Người dùng: "Coi áp dụng bên trang chủ luôn đi", rồi "áp dụng t
 Kiểm tra: `tests/home-hall.test.cjs`, `tests/student-nav.test.cjs`; chụp trang chủ ở 320, 390, 768, 1024, 1280, 1366, 1536, 1920 px và ba trang công khai ở 390, 768, 1366 px, đi qua lại giữa các trang rồi bấm Quay lại, không có lỗi JavaScript.
 
 Kiểm tra: `tests/student-nav.test.cjs`; chụp bản web xuất ở 390, 768, 1280, 1366, 1536, 1920 px, cả năm bầu trời, trong lớp học, bật "Giảm chuyển động", cửa sổ thấp. Chữ ngoài thẻ trắng vẫn đạt từ 4,5 : 1.
+
+## Trang đăng nhập: nền tầng mây và ảnh 3D (08/12/2026)
+
+Người dùng: "Áp dụng cho trang đăng nhập luôn đi và video này thì xóa luôn đi đổi thành ảnh 3d á cho toàn bộ trang đăng nhập nha".
+
+- **Dùng chung** `components/login-layout.tsx` cho `/portal`, đường dẫn riêng của trường, tài khoản đã lưu, `/admin` và quên mật khẩu của quản lý tổng. Nền là bầu trời của trang chủ (`LoginSky`), thẻ trắng viền vàng.
+- **Ảnh 3D**: Rồng Con, hai bạn học sinh và Trần Hưng Đạo trên thuyền rồng, giữa sóng, cọc gỗ và cổng thành Thăng Long. Cảnh dựng và tô bóng bằng mã, không lấy ảnh có sẵn.
+  - Bản dọc (1000 × 1360, 136 KB) cho máy tính và điện thoại xoay ngang. Lá cờ, thuyền và đầu rồng luôn nằm trọn bên trái đường chéo (`tallArt`); thẻ hẹp thì ảnh thu lại, phần trên nối thêm màu trời.
+  - Bản ngang (1728 × 480, 74 KB) cho màn hẹp. Từ 520 px, tấm tên nằm trên ảnh; điện thoại dọc thì tên nằm ngay dưới ảnh, nút về trang chủ là nút tròn.
+- **Tên trường dài** xuống dòng, không cắt.
+- **Màn ngay trước khi vào tài khoản** (kiểm tra phiên, nối lại, đặt mật khẩu lần đầu, xác nhận hồ sơ): nội dung trên tấm trắng giữa bầu trời (`LoginWait`). Lần chờ ngắn chỉ vẽ mây sau 0,6 giây; trên máy chậm 4 lần, vào trang nhanh hơn khoảng 0,4 giây so với vẽ ngay.
+- **Đã xóa**: ảnh bìa động (`FilmBackdrop`, 17 tệp `anh-bia-*`), `HeritageBackdrop`, `FlowingWaves`, `dang-nhap-thanh-luy.webp`.

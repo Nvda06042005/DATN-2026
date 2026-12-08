@@ -2,7 +2,7 @@
  * Hiệu ứng chuyển động của trang chủ, và `Loop`, `Bob` cho hình trang trí lặp mãi ở trang chủ, trang học sinh.
  * - Theo cuộn chuột (chỉ web): `FxProvider` đo vị trí các khối mỗi khung hình khi cuộn; `Reveal` hiện dần khi lướt tới (trồi lên, phóng nhẹ) và mờ dần khi lướt qua,
  *   `useScrollY` cho các hiệu ứng lệch tầng (parallax) ở hero, `CountUp` đếm số khi hiện ra.
- * - Chạy nền: `useLoop` (nhấp nhô qua lại), `useDrift` (trôi liên tục) – chỉ chạy khi cảnh đang nằm trong màn hình (`useOnScreen`) để không tốn máy.
+ * - `useOnScreen`: cảnh chạy nền chỉ chạy khi đang nằm trong màn hình để không tốn máy.
  * - Rê chuột: `Lift` nhấc thẻ lên và dựng thẳng khi trỏ vào.
  * Tắt hết khi người dùng bật "Giảm chuyển động"; trên điện thoại (không có chuột) khối hiện sẵn, không mờ.
  */
@@ -158,47 +158,6 @@ export function useOnScreen(): [React.RefObject<ViewInstance | null>, boolean] {
     return fx.register({ el: () => ref.current as unknown as HTMLElement | null, visible: setOn });
   }, [fx]);
   return [ref, on];
-}
-
-/**
- * Vòng lặp qua lại êm (giá trị 0 → 1 → 0, nhịp sin). Dùng `value.interpolate({ inputRange: [0, 1], outputRange: [-a, a] })` để có dao động quanh 0.
- * Không chạy (giữ ở giữa = 0,5) khi `live` sai hoặc bật giảm chuyển động.
- */
-export function useLoop(live: boolean, period: number, delay = 0): Animated.Value {
-  const reduce = useReduceMotion();
-  const v = useRef(new Animated.Value(0.5)).current;
-  useEffect(() => {
-    if (!live || reduce) {
-      v.setValue(0.5);
-      return undefined;
-    }
-    v.setValue(0);
-    const step = (toValue: number) => Animated.timing(v, { toValue, duration: period / 2, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE });
-    const loop = Animated.loop(Animated.sequence([step(1), step(0)]));
-    const timer = setTimeout(() => loop.start(), delay);
-    return () => {
-      clearTimeout(timer);
-      loop.stop();
-    };
-  }, [live, reduce, period, delay, v]);
-  return v;
-}
-
-/** Trôi liên tục 0 → 1 rồi quay lại 0 (chim bay ngang, khói bốc lên) */
-export function useDrift(live: boolean, period: number, delay = 0): Animated.Value {
-  const reduce = useReduceMotion();
-  const v = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    v.setValue(0);
-    if (!live || reduce) return undefined;
-    const loop = Animated.loop(Animated.timing(v, { toValue: 1, duration: period, easing: Easing.linear, useNativeDriver: NATIVE }));
-    const timer = setTimeout(() => loop.start(), delay);
-    return () => {
-      clearTimeout(timer);
-      loop.stop();
-    };
-  }, [live, reduce, period, delay, v]);
-  return v;
 }
 
 /**

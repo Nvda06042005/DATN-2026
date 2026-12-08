@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { AlertTriangle, ArrowLeft, GraduationCap, KeyRound, MailCheck, Presentation, School } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
 import { errorMessage } from '@/api/client';
-import { LoginLayout, LoginHeading, LoginInput, LoginActions, LoginPasswordToggle, useLoginDensity } from '@/components/login-layout';
+import { LoginLayout, LoginHeading, LoginInput, LoginActions, LoginPasswordToggle, useLoginDensity, useLoginWide } from '@/components/login-layout';
 import { GoogleSignIn } from '@/components/google-sign-in';
 import { SchoolBadge, type SchoolBrandInfo } from '@/components/school-brand';
 import { Btn, Inset, Txt } from '@/components/ui';
@@ -16,7 +16,7 @@ import type { AuthSession, AuthUser } from '@/types/api';
 import type { TwoFactorChallenge } from '@/types/platform';
 
 const ROLE_COPY = {
-  student: { label: 'Học sinh', Icon: GraduationCap, hint: 'Tên đăng nhập, email hoặc mã học sinh', account: 'Dùng tài khoản học sinh do nhà trường cấp để bắt đầu học.' },
+  student: { label: 'Học sinh', Icon: GraduationCap, hint: 'Tên đăng nhập, email hoặc mã', account: 'Dùng tài khoản học sinh do nhà trường cấp để bắt đầu học.' },
   teacher: { label: 'Giáo viên', Icon: Presentation, hint: 'Tên đăng nhập hoặc email', account: 'Dùng tài khoản giáo viên do nhà trường cấp để vào các lớp được phân công.' },
   school_admin: { label: 'Quản trị trường', Icon: School, hint: 'Tên đăng nhập hoặc email', account: 'Dùng tài khoản được cấp để quản lý trường học của bạn.' },
 } as const;
@@ -36,6 +36,7 @@ export function SchoolLogin({ initialRole, onLogin, notice, onForgotPassword, sc
   const router = useRouter();
   const { c } = useTheme();
   const dense = useLoginDensity();
+  const wide = useLoginWide();
   const [role, setRole] = useState<SchoolRole>(initialRole);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -131,13 +132,13 @@ export function SchoolLogin({ initialRole, onLogin, notice, onForgotPassword, sc
   };
 
   return (
-    <LoginLayout kind="school" subtitle="Cổng học tập" onHome={() => router.replace('/')} brand={school ? <SchoolBadge school={school} light /> : undefined}>
+    <LoginLayout kind="school" subtitle="Cổng học tập" onHome={() => router.replace('/')} brand={school ? <SchoolBadge school={school} small={!wide} /> : undefined}>
       <LoginHeading title="Đăng nhập" text={school ? `${copy.account} Cổng riêng của ${school.name}.` : copy.account} testIDPrefix="school-auth" />
       <View accessibilityRole="radiogroup" accessibilityLabel="Chọn vai trò đăng nhập" style={{ flexDirection: 'row', gap: dense ? 6 : 10 }}>
         {SCHOOL_ROLES.map(item => {
           const selected = item === role;
           const { Icon, label } = ROLE_COPY[item];
-          return <Pressable key={item} testID={`login-role-${item}`} accessibilityRole="radio" aria-checked={selected} accessibilityLabel={label} accessibilityState={{ checked: selected, disabled: loading }} disabled={loading} onPress={() => chooseRole(item)} style={{ flex: 1, minHeight: dense ? 48 : 64, borderRadius: 12, borderWidth: selected ? 2 : 1, borderColor: selected ? c.logoRed : c.bienXanh, backgroundColor: selected ? '#fff0e2' : 'rgba(255,255,255,0.7)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, paddingVertical: dense ? 4 : 8, gap: dense ? 2 : 4 }}>
+          return <Pressable key={item} testID={`login-role-${item}`} accessibilityRole="radio" aria-checked={selected} accessibilityLabel={label} accessibilityState={{ checked: selected, disabled: loading }} disabled={loading} onPress={() => chooseRole(item)} style={{ flex: 1, minHeight: dense ? 48 : 64, borderRadius: 12, borderWidth: selected ? 2 : 1, borderColor: selected ? c.logoRed : c.bienXanh, backgroundColor: selected ? c.sonNhat : c.the, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, paddingVertical: dense ? 4 : 8, gap: dense ? 2 : 4 }}>
             <Icon size={dense ? 18 : 22} color={selected ? c.logoRed : c.xanhMuc2} strokeWidth={1.8} />
             <Txt f="bold" size={dense ? 11 : 12} color={selected ? c.logoRed : c.logoInk} center>{label}</Txt>
           </Pressable>;

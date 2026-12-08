@@ -36,17 +36,19 @@ export const SchoolEmblem: React.FC<{ name: string; code: string; logoUrl?: stri
 
 export interface SchoolBrandInfo { school_code: string; name: string; region: string | null; city: string | null; logo_url: string | null }
 
-/** Tên trường ở góc trang đăng nhập riêng: huy hiệu + tên + khu vực */
-export const SchoolBadge: React.FC<{ school: SchoolBrandInfo; light?: boolean }> = ({ school, light }) => {
+/** Tên trường ở góc trang đăng nhập riêng: huy hiệu + tên + khu vực; tên dài xuống dòng, không cắt. `small`: cỡ nhỏ cho màn hẹp */
+export const SchoolBadge: React.FC<{ school: SchoolBrandInfo; small?: boolean }> = ({ school, small = false }) => {
   const { c } = useTheme();
   // chỉ phường / xã mới và tỉnh / thành; quận / huyện cũ (bỏ từ 01/07/2025) không hiện là khu vực
   const place = placeText(school.region, school.city);
+  // chữ nhỏ: một dòng, hết chỗ thì xuống dòng sau dấu phẩy; chữ lớn: phường / xã và tỉnh / thành mỗi nơi một dòng
+  const parts = place ? place.split(' · ').map((s) => s.replace(/ /g, '\u00a0')) : [];
   return (
-    <View accessible accessibilityRole="header" accessibilityLabel={`${school.name}${place ? `, ${place}` : ''}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, maxWidth: 360 }}>
-      <SchoolEmblem name={school.name} code={school.school_code} logoUrl={school.logo_url} size={52} />
+    <View accessible accessibilityRole="header" accessibilityLabel={`${school.name}${place ? `, ${place}` : ''}`} style={{ flexDirection: 'row', alignItems: 'center', gap: small ? 8 : 10, maxWidth: 360 }}>
+      <SchoolEmblem name={school.name} code={school.school_code} logoUrl={school.logo_url} size={small ? 40 : 52} />
       <View style={{ flexShrink: 1 }}>
-        <Txt f="bold" size={18} color={light ? c.trang : c.logoInk} numberOfLines={2}>{school.name}</Txt>
-        {place ? <Txt f="semibold" size={11} color={light ? 'rgba(255,255,255,0.85)' : c.muc2} numberOfLines={2}>{place}</Txt> : null}
+        <Txt f="bold" size={small ? 15 : 17} color={c.logoInk} style={{ lineHeight: small ? 19 : 22 }}>{school.name}</Txt>
+        {(small && parts.length ? [parts.join(', ')] : parts).map((line) => <Txt key={line} f="semibold" size={small ? 11.5 : 12} color={c.muc2} style={{ lineHeight: 16 }}>{line}</Txt>)}
       </View>
     </View>
   );

@@ -63,11 +63,12 @@ test('trang chủ và trang công khai theo gam cảnh Hoàng thành (06/12/2026
   for (const old of ["'#23382f'", "'#dfb66f'", "'#faf4e7'", '#24292f', '#1890ff', '#3b2d1f']) assert.ok(!hall.includes(old), `bỏ màu cũ ${old}`);
   assert.match(hall, /const live = seen && onScreen && !reduce;/);
   assert.match(hall, /testID="home-cast-stage"/);
-  // màn chờ phiên, nối lại, đổi mật khẩu, xác nhận hồ sơ của học sinh cùng gam trời; vai trò khác vẫn PALETTES.light
+  // đăng nhập, màn chờ phiên, nối lại, đặt mật khẩu lần đầu, xác nhận hồ sơ cùng gam trời (mọi vai trò, 08/12/2026); tự đổi mật khẩu thì giáo viên, quản trị vẫn PALETTES.light
   const auth = read('components', 'auth.tsx');
-  assert.match(auth, /const STUDENT_WAIT_THEME = \{ c: HOME_PALETTE, dark: false \};/);
-  assert.ok((auth.match(/<StudentTone on=\{portal === 'student'\}>/g) || []).length >= 4, 'màn chờ, nối lại, đổi mật khẩu của học sinh');
-  assert.match(auth, /<StudentTone on>\s*<View[^>]*>\s*<PaperBg \/>\s*<ConfirmProfileSheet/);
+  assert.match(read('components', 'login-layout.tsx'), /const LOGIN_THEME = \{ c: HOME_PALETTE, dark: false \};/);
+  assert.match(auth, /if \(reconnecting\) return <LoginWait>/);
+  assert.match(auth, /<LoginTone>\s*<View[^>]*><LoginSky \/><\/View>\s*<ConfirmProfileSheet/);
+  assert.match(auth, /if \(changing\) return <LoginTone on=\{portal === 'student'\}><ChangePasswordScreen /);
   // trang chủ gọi trợ lý AI bằng tên mục của trang học sinh ("Trợ lý học tập")
   for (const f of ['home.tsx', 'home-hall.tsx']) assert.ok(!code(read('components', f)).includes('Tiểu Tướng'), `${f} dùng tên Trợ lý học tập`);
   assert.match(hall, /cùng Trợ lý học tập mọi lúc/);
@@ -192,4 +193,32 @@ test('máy tính bảng dọc: chân trang xếp hai cột dưới phần giới
   assert.match(home, /const two = width >= 1000, tablet = wide && !two;/);
   assert.match(home, /testID="home-campaign-picks" style=\{\{ gap: 10, flexDirection: tablet \? 'row' : 'column' \}\}/);
   assert.match(home, /\{two \? null : picks\}/);
+});
+
+// 08/12/2026 (người dùng: "Áp dụng cho trang đăng nhập luôn đi và video này thì xóa luôn đi đổi thành ảnh 3d á cho toàn bộ trang đăng nhập")
+test('mọi trang đăng nhập: nền tầng mây, ảnh 3D thay ảnh động, không còn nền thành lũy và sóng', () => {
+  const layout = read('components', 'login-layout.tsx');
+  for (const f of ['dang-nhap-3d-doc.webp', 'dang-nhap-3d-ngang.webp']) {
+    assert.ok(layout.includes(`require('../assets/${f}')`), f);
+    assert.ok(fs.statSync(path.join(root, 'assets', f)).size < 200_000, `${f} nhẹ`);
+  }
+  assert.match(layout, /return useIsFocused\(\) \? <SkyStage home level=\{0\} inset=\{0\} bus=\{bus\} \/> : null;/);
+  // cả bốn cổng, trang riêng của trường, tài khoản đã lưu và quên mật khẩu của quản lý tổng dùng chung khung này
+  for (const f of [['school-login.tsx'], ['saved-accounts.tsx'], ['admin', 'AdminLogin.tsx']]) assert.match(read('components', ...f), /<LoginLayout kind=/, f.join('/'));
+  // cổng quản lý tổng độc lập: không có nút về trang chủ
+  assert.match(read('components', 'admin', 'AdminLogin.tsx'), /<LoginLayout kind="admin" subtitle=\{COPY\[portal\]\.label\}>/);
+  assert.match(layout, /const home = onHome \? \{ onPress: onHome, accessibilityRole: 'link', accessibilityLabel: 'Về trang chủ' \} as const : null;/);
+  // lần chờ ngắn (kiểm tra phiên, mở trang của trường) không vẽ mây ngay để máy yếu vào trang nhanh
+  assert.match(read('components', 'auth.tsx'), /if \(checking && \(!token \|\| !user\)\) return <LoginWait late>/);
+  for (const f of [['components', 'flowing-waves.tsx'], ['components', 'flowing-waves.web.tsx'], ['components', 'admin', 'HeritageBackdrop.tsx'], ['lib', 'flowing-waves.ts'], ['assets', 'dang-nhap-thanh-luy.webp'], ['assets', 'anh-bia-1-doc.jpg'], ['assets', 'anh-bia-hat.png']]) assert.ok(!exists(...f), `${f.join('/')} đã xóa`);
+  assert.ok(!/FilmBackdrop|HeritageBackdrop|FlowingWaves|PaperBg/.test(code(layout) + code(read('components', 'art.tsx')).replace(/export const PaperBg[\s\S]*?\n\};/, '')));
+});
+
+// 08/12/2026 (người dùng: "Bỏ đi"): trò chơi và AI đã chạy nên ô "sẽ quay lại ở các giai đoạn sau" không còn đúng; các câu trả lời theo trang web hiện nay
+test('Điều khoản và Câu hỏi thường gặp: bỏ ô thông báo cũ, không còn chi tiết của bản cũ', () => {
+  for (const f of ['info-page.tsx', 'faq-page.tsx', 'terms-page.tsx']) assert.ok(!read('components', f).includes('PublicSiteNotice'), f);
+  const text = read('constants', 'faq.ts') + read('constants', 'terms.ts');
+  for (const old of ['giai đoạn sau', 'Điền Trang', 'Doanh Trại', 'Quốc Tử Giám', 'Ấn Tín', 'thùng rác', '45 ngày', '12 giờ', '60 giây', 'PBKDF2', 'không lưu mật khẩu gốc']) assert.ok(!text.includes(old), `còn "${old}"`);
+  for (const now of ['13 chặng', '30 ngày', 'khóa tạm 15 phút', 'mã hóa (AES-256-GCM)']) assert.ok(text.includes(now), `thiếu "${now}"`);
+  assert.match(text, /export const TERMS_UPDATED = '08\/12\/2026';/);
 });

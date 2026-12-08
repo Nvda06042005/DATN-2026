@@ -9,7 +9,7 @@ import { View, useWindowDimensions, type ScrollViewInstance } from 'react-native
 import { useRouter } from 'expo-router';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { Cta, INK_LINE, INK_SOFT, SKY_W } from '@/components/home';
-import { InfoBand, InfoShell, PublicSiteNotice, QaRow } from '@/components/info-page';
+import { InfoBand, InfoShell, QaRow } from '@/components/info-page';
 import { SkyPlate } from '@/components/section-heading';
 import { Txt } from '@/components/ui';
 import { FAQ_GROUPS } from '@/constants/faq';
@@ -42,7 +42,6 @@ function FaqBody() {
             Mọi điều cần biết về Đông A, dành cho học sinh, giáo viên và nhà trường. Cần thêm hỗ trợ? Hãy hỏi thầy cô hoặc quản trị viên của trường, hoặc đọc điều khoản sử dụng.
           </Txt>
           <Cta title="Xem điều khoản sử dụng" tone="logo" arrow onPress={() => router.push('/dieu-khoan-su-dung')} testID="faq-terms" />
-          <PublicSiteNotice />
         </SkyPlate>
         <View style={{ flex: two ? 1 : undefined, width: two ? undefined : '100%', gap: wide ? 24 : 20 }}>
           {FAQ_GROUPS.map((g) => (
