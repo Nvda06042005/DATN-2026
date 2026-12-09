@@ -658,6 +658,14 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026): R�
   for (const id of ['saga-timeline', 'tl-line', 'tl-tray', 'tl-check', 'tl-result', 'tl-retry']) assert.ok(line.includes(`testID="${id}"`), id);
   assert.match(line, /saga\.act<TimelineSession, TimelineOutcome, TimelineFinished>\(session\.token, run\.session_id, run\.seq, \{ type: 'check', placement: place \}\)/);
   assert.match(line, /PanResponder\.create/);
+  // 09/12/2026 (người dùng: "sửa này trên điện thoại"): ngón tay vuốt là cuộn trang, giữ yên HOLD_MS mới kéo thẻ (chặn cuộn từ lúc đó), kéo gần mép thì trang tự cuộn
+  assert.match(line, /const HOLD_MS = 220;/);
+  assert.match(line, /el\.addEventListener\('touchmove', onMove, \{ passive: false \}\);/);
+  assert.match(line, /if \(t\.armed\) \{ if \(e\.cancelable\) e\.preventDefault\(\); return; \}/);
+  assert.match(line, /onMoveShouldSetPanResponder: \(_e, g\) => !disabled && \(touch\.current\.on \? touch\.current\.armed : Math\.abs\(g\.dx\) \+ Math\.abs\(g\.dy\) > 6\),/);
+  assert.match(line, /onPanResponderTerminationRequest: \(\) => false,/);
+  assert.match(line, /onPanResponderGrant: \(_e, g\) => \{ setDragging\(true\); play\('tap'\); startAuto\(g\.moveY \|\| g\.y0\); \},/);
+  assert.match(line, /\{TOUCH \? 'Giữ một thẻ rồi kéo vào ô' : 'Kéo từng sự kiện vào một ô'\}/);
   assert.match(api, /export const startTimeline = \(token: string, id: number, restart = false\) => apiRequest<TimelineSession>\(`\/api\/saga\/stages\/\$\{id\}\/timeline`/);
   // xem kết quả (04/12/2026, "quá chi tiết rồi"): chỉ còn tên trận, điểm của từng phần và phần thưởng
   for (const id of ['summary-banner', 'summary-points', 'summary-rewards', 'summary-map']) assert.ok(learn.includes(`testID="${id}"`), id);

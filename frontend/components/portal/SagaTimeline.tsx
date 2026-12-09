@@ -25,39 +25,140 @@ type Rect = { x: number; y: number; w: number; h: number };
 /** Ô của dòng thời gian đo được vị trí trên màn hình (để biết thẻ kéo được thả vào ô nào) */
 type Measurable = { measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void };
 
-/** Thẻ sự kiện trong khay: kéo đi được, hoặc bấm để chọn rồi bấm vào ô */
+const WEB = Platform.OS === 'web';
+/** Màn cảm ứng (điện thoại, máy tính bảng): lời hướng dẫn nói "giữ thẻ rồi kéo" */
+const TOUCH = WEB && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+/** Ngón tay giữ yên trên thẻ bao lâu (ms) thì kéo được thẻ; vuốt trước lúc đó là cuộn trang như thường (09/12/2026) */
+const HOLD_MS = 220;
+/** Kéo thẻ tới cách mép trên / dưới khung cuộn bao nhiêu px thì trang tự cuộn theo */
+const EDGE = 76;
+
+/** Khung cuộn gần nhất chứa thẻ (trang học sinh cuộn trong ScrollView; không có thì cuộn cả trang) */
+const scrollerOf = (el: HTMLElement | null): HTMLElement | null => {
+  for (let p = el?.parentElement ?? null; p; p = p.parentElement) {
+    const oy = getComputedStyle(p).overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight + 1) return p;
+  }
+  return (document.scrollingElement as HTMLElement | null) ?? null;
+};
+
+/**
+ * Thẻ sự kiện trong khay: kéo đi được, hoặc bấm để chọn rồi bấm vào ô.
+ * Chuột kéo ngay. Ngón tay (09/12/2026, người dùng: "sửa này trên điện thoại"): vuốt là cuộn trang, giữ yên một chút thì thẻ nhấc lên
+ * và đi theo ngón tay – trình duyệt không cuộn nữa; kéo gần mép màn hình thì trang tự cuộn để tới được ô đang khuất.
+ */
 const EventCard: React.FC<{ ev: Choice; selected: boolean; shake: string | null; disabled: boolean; onTap: () => void; onDrop: (x: number, y: number) => void; still: boolean }> = ({ ev, selected, shake, disabled, onTap, onDrop, still }) => {
   const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const [dragging, setDragging] = useState(false);
+  const [held, setHeld] = useState(false);
   const wiggle = useShake(shake);
   const drop = useRef(onDrop);
   drop.current = onDrop;
+  /** nút DOM của thẻ (web) để nghe sự kiện chạm */
+  const node = useRef<HTMLElement | null>(null);
+  const touch = useRef({ on: false, armed: false, timer: null as ReturnType<typeof setTimeout> | null, x: 0, y: 0 });
+  const auto = useRef({ box: null as HTMLElement | null, start: 0, raf: 0, dx: 0, dy: 0, y: 0 });
+
+  // ngón tay trên web: đợi giữ đủ lâu mới cho kéo, từ lúc đó chặn trình duyệt cuộn trang
+  useEffect(() => {
+    const el = node.current;
+    if (!WEB || !el || disabled) return undefined;
+    const t = touch.current;
+    const clear = (): void => { if (t.timer) clearTimeout(t.timer); t.timer = null; };
+    const onStart = (e: TouchEvent): void => {
+      if (e.touches.length !== 1) { clear(); t.armed = false; return; }
+      t.on = true; t.armed = false; t.x = e.touches[0].clientX; t.y = e.touches[0].clientY;
+      clear();
+      t.timer = setTimeout(() => {
+        t.armed = true; setHeld(true);
+        try { navigator.vibrate?.(12); } catch { /* máy không rung được */ }
+      }, HOLD_MS);
+    };
+    const onMove = (e: TouchEvent): void => {
+      if (t.armed) { if (e.cancelable) e.preventDefault(); return; }
+      const p = e.touches[0];
+      if (p && Math.abs(p.clientX - t.x) + Math.abs(p.clientY - t.y) > 8) clear(); // vuốt trước khi giữ đủ lâu: để trang cuộn
+    };
+    const onEnd = (): void => { clear(); t.on = false; t.armed = false; setHeld(false); };
+    const noMenu = (e: Event): void => { if (t.on) e.preventDefault(); }; // giữ lâu không bật trình đơn chép chữ
+    el.addEventListener('touchstart', onStart, { passive: true });
+    el.addEventListener('touchmove', onMove, { passive: false });
+    el.addEventListener('touchend', onEnd);
+    el.addEventListener('touchcancel', onEnd);
+    el.addEventListener('contextmenu', noMenu);
+    return () => {
+      clear();
+      el.removeEventListener('touchstart', onStart);
+      el.removeEventListener('touchmove', onMove);
+      el.removeEventListener('touchend', onEnd);
+      el.removeEventListener('touchcancel', onEnd);
+      el.removeEventListener('contextmenu', noMenu);
+    };
+  }, [disabled]);
+
+  const stopAuto = (): void => { if (auto.current.raf) cancelAnimationFrame(auto.current.raf); auto.current.raf = 0; };
+  // kéo gần mép trên / dưới của khung cuộn: trang tự cuộn, thẻ vẫn nằm dưới ngón tay
+  const startAuto = (y: number): void => {
+    if (!WEB || typeof requestAnimationFrame !== 'function') return;
+    const a = auto.current;
+    a.box = scrollerOf(node.current);
+    a.start = a.box ? a.box.scrollTop : 0;
+    a.dx = 0; a.dy = 0; a.y = y;
+    const tick = (): void => {
+      const box = a.box;
+      if (box) {
+        const r = box === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : box.getBoundingClientRect();
+        const top = Math.max(0, r.top) + EDGE, bottom = Math.min(window.innerHeight, r.bottom) - EDGE;
+        const v = a.y < top ? -Math.ceil((top - a.y) / 5) : a.y > bottom ? Math.ceil((a.y - bottom) / 5) : 0;
+        if (v) {
+          const before = box.scrollTop;
+          box.scrollTop = before + v;
+          if (box.scrollTop !== before) pan.setValue({ x: a.dx, y: a.dy + box.scrollTop - a.start });
+        }
+      }
+      a.raf = requestAnimationFrame(tick);
+    };
+    a.raf = requestAnimationFrame(tick);
+  };
+  useEffect(() => stopAuto, []);
+
   const responder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponder: (_e, g) => !disabled && Math.abs(g.dx) + Math.abs(g.dy) > 6,
-    onPanResponderGrant: () => { setDragging(true); play('tap'); },
-    onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
+    onMoveShouldSetPanResponder: (_e, g) => !disabled && (touch.current.on ? touch.current.armed : Math.abs(g.dx) + Math.abs(g.dy) > 6),
+    onPanResponderGrant: (_e, g) => { setDragging(true); play('tap'); startAuto(g.moveY || g.y0); },
+    onPanResponderMove: (_e, g) => {
+      const a = auto.current;
+      a.dx = g.dx; a.dy = g.dy; a.y = g.moveY;
+      pan.setValue({ x: g.dx, y: g.dy + (a.box ? a.box.scrollTop - a.start : 0) });
+    },
+    // đang kéo thì khung cuộn không được giành lấy thao tác (trang tự cuộn khi kéo gần mép)
+    onPanResponderTerminationRequest: () => false,
     onPanResponderRelease: (_e, g) => {
-      setDragging(false);
+      stopAuto();
+      setDragging(false); setHeld(false); touch.current.armed = false;
       drop.current(g.moveX, g.moveY);
       if (still) pan.setValue({ x: 0, y: 0 }); else Animated.spring(pan, { toValue: { x: 0, y: 0 }, friction: 7, useNativeDriver: false }).start();
     },
-    onPanResponderTerminate: () => { setDragging(false); pan.setValue({ x: 0, y: 0 }); },
+    onPanResponderTerminate: () => { stopAuto(); setDragging(false); setHeld(false); pan.setValue({ x: 0, y: 0 }); },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [disabled, pan, still]);
+  const lifted = dragging || held;
   return (
-    <Animated.View style={[wiggle, { zIndex: dragging ? 50 : 1 }]}>
-    <Animated.View style={{ transform: [{ translateX: pan.x }, { translateY: pan.y }] }} {...responder.panHandlers}>
+    <Animated.View style={[wiggle, { zIndex: lifted ? 50 : 1 }]}>
+    <Animated.View style={{ transform: [{ translateX: pan.x }, { translateY: pan.y }, { scale: lifted && !still ? 1.03 : 1 }] }} {...responder.panHandlers}>
+      <View ref={(v) => { node.current = v as unknown as HTMLElement | null; }} collapsable={false}>
       <Pressable onPress={onTap} disabled={disabled} accessibilityRole="button" accessibilityState={{ selected, disabled }} testID={`tl-card-${ev.id}`}
-        accessibilityLabel={`Sự kiện: ${ev.text}. ${selected ? 'Đang chọn – bấm vào một ô trống trên dòng thời gian để đặt' : 'Bấm để chọn, hoặc kéo vào ô'}`}
+        accessibilityLabel={`Sự kiện: ${ev.text}. ${selected ? 'Đang chọn – bấm vào một ô trống trên dòng thời gian để đặt' : TOUCH ? 'Bấm để chọn, hoặc giữ rồi kéo vào ô' : 'Bấm để chọn, hoặc kéo vào ô'}`}
         style={({ pressed }) => ({
           minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14,
-          borderWidth: selected ? 3 : 2, borderBottomWidth: selected || pressed ? 3 : 5, borderColor: selected ? S.red : S.line2,
-          backgroundColor: dragging ? '#fff7e0' : selected ? S.mint : S.white,
-          ...(Platform.OS === 'web' ? { cursor: disabled ? 'default' : 'grab', boxShadow: dragging ? '0 10px 24px rgba(24, 14, 6, 0.32)' : 'none', userSelect: 'none' } as object : {}),
+          borderWidth: selected || lifted ? 3 : 2, borderBottomWidth: selected || pressed || lifted ? 3 : 5, borderColor: lifted ? S.goldDeep : selected ? S.red : S.line2,
+          backgroundColor: lifted ? '#fff7e0' : selected ? S.mint : S.white,
+          ...(WEB ? { cursor: disabled ? 'default' : 'grab', boxShadow: lifted ? '0 10px 24px rgba(24, 14, 6, 0.32)' : 'none', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } as object : {}),
         })}>
-        <GripVertical size={18} color={S.muted} />
+        <GripVertical size={18} color={lifted ? S.goldInk : S.muted} />
         <Txt f="bold" size={15} color={S.ink} style={{ flex: 1, lineHeight: 21 }}>{ev.text}</Txt>
       </Pressable>
+      </View>
     </Animated.View>
     </Animated.View>
   );
@@ -270,9 +371,10 @@ export const TimelineScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
             <Image source={AVATAR_ART['rong-con-hoc-gia']} style={{ width: 72, height: 72 }} resizeMode="contain" accessibilityLabel="Rồng Con" />
             <View style={{ flex: 1, minWidth: 220, gap: 4 }}>
               <Txt f="displayHeavy" size={20} color={S.ink} accessibilityRole="header">Thắp lửa hiệu theo dòng thời gian</Txt>
-              <Txt size={14.5} color={S.muted} style={{ lineHeight: 21 }}>Kéo từng sự kiện vào một ô, từ sớm nhất (ô 1) đến muộn nhất (ô {n}). Cũng có thể bấm thẻ rồi bấm ô. Đặt đủ thì bấm Kiểm tra.</Txt>
+              <Txt size={14.5} color={S.muted} style={{ lineHeight: 21 }} testID="tl-howto">{TOUCH ? 'Giữ một thẻ rồi kéo vào ô' : 'Kéo từng sự kiện vào một ô'}, từ sớm nhất (ô 1) đến muộn nhất (ô {n}). Cũng có thể bấm thẻ rồi bấm ô. Đặt đủ thì bấm Kiểm tra.</Txt>
             </View>
-            <View style={{ alignItems: 'flex-end', gap: 4 }}>
+            {/* điện thoại: hai số đếm nằm cùng một hàng dưới lời hướng dẫn, không lệch phải */}
+            <View style={width < 600 ? { flexDirection: 'row', alignItems: 'center', gap: 16, width: '100%' } : { alignItems: 'flex-end', gap: 4 }}>
               <Txt f="heavy" size={14} color={S.ink} testID="tl-lit">Lửa hiệu: {lit}/{n}</Txt>
               <Txt f="bold" size={13} color={run.mistakes ? S.red : S.muted} testID="tl-mistakes">Sai: {run.mistakes} lần</Txt>
             </View>
