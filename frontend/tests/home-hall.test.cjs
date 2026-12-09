@@ -222,3 +222,21 @@ test('Điều khoản và Câu hỏi thường gặp: bỏ ô thông báo cũ, k
   for (const now of ['13 chặng', '30 ngày', 'khóa tạm 15 phút', 'mã hóa (AES-256-GCM)', 'không ai xem được']) assert.ok(text.includes(now), `thiếu "${now}"`);
   assert.match(text, /export const TERMS_UPDATED = '08\/12\/2026';/);
 });
+
+// 09/12/2026 tối (người dùng: "sửa này trên điện thoại đi"): Safari trên iPhone không cho trang đổi âm lượng nên vòng giảm âm lượng cũ chờ mãi và nhạc
+// không tắt được; ngón tay chỉ được tính là thao tác lúc nhấc lên nên nhạc đã bật lần trước không bao giờ phát lại trên điện thoại
+test('nút nhạc nền trên điện thoại: tắt được trên iPhone, nhạc đã bật lần trước phát lại từ lần chạm đầu tiên, tệp nhạc nén sẵn ở mức nhỏ', () => {
+  const home = code(read('components', 'home.tsx'));
+  assert.match(home, /const MUSIC_VOLUME = 1;/);
+  // giảm âm lượng đếm đúng 20 nhịp rồi tạm dừng, không chờ volume về 0
+  assert.match(home, /try \{ a\.volume = Math\.min\(1, Math\.max\(0, from \+ \(\(to - from\) \* k\) \/ 20\)\); \} catch \{/);
+  assert.match(home, /if \(k < 20\) return;[\s\S]{0,120}if \(to === 0\) a\.pause\(\);/);
+  assert.doesNotMatch(home, /Math\.abs\(to - a\.volume\)/);
+  // lắng nghe cả lúc nhấc ngón tay; chỉ thôi lắng nghe khi nhạc phát được thật
+  assert.match(home, /const KINDS = \['pointerdown', 'pointerup', 'touchend', 'keydown'\] as const;/);
+  assert.match(home, /if \(e\.type === 'pointerdown' && \(e as PointerEvent\)\.pointerType !== 'mouse'\) return;/);
+  assert.match(home, /void start\(\)\.then\(\(ok\) => \{ if \(ok\) off\(\); \}\);/);
+  assert.match(home, /return a\.play\(\)\.then\(\(\) => \{ setOn\(true\); ramp\(MUSIC_VOLUME\); return true; \}\)\.catch\(\(\) => \{ setOn\(false\); return false; \}\);/);
+  const size = fs.statSync(path.join(root, 'assets', 'nhac', 'hao-khi-dong-a.m4a')).size;
+  assert.ok(size > 600_000 && size < 1_600_000, `tệp nhạc ${size} byte`);
+});

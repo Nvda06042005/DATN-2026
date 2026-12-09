@@ -611,11 +611,18 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026): R�
   assert.match(home, /const perch = Math\.round\(nodeSize \/ 2\) - 4;/);
   assert.match(home, /zIndex: 9, width: kidW, height: kidH, alignItems: 'center', justifyContent: 'flex-end', transform: \[\{ translateX: kidXY\.x \}, \{ translateY: Animated\.add\(kidXY\.y, hop\) \}\]/);
   assert.match(home, /testID="path-current-tip" style=\{\{ position: 'absolute', bottom: kidHere \? Math\.round\(nodeSize \/ 2 \+ kidH \+ perch - 4\) : nodeSize \+ 22,/);
+  // 09/12/2026 tối (sửa trên điện thoại): chạm vào bóng "HỌC TIẾP" / "BẤM Ô CHẶNG ĐỂ VÀO" cũng như chạm ô chặng; phần trống quanh bóng không chặn bản đồ
+  assert.match(home, /<View pointerEvents="box-none" testID="path-current-tip"/);
+  assert.match(home, /<Pressable onPress=\{\(\) => tapNode\(st\)\} focusable=\{false\} aria-hidden/);
+  assert.match(home, /<Pressable onPress=\{\(\) => tapNode\(atStage\.st\)\} focusable=\{false\} aria-hidden/);
+  assert.match(home, /<Animated\.View pointerEvents="box-none" testID="suu-nhi"/);
+  assert.match(home, /<Animated\.View pointerEvents="none" style=\{\{ transform: \[\{ translateY: bob\.interpolate/); // ảnh Rồng Con không che ô chặng bên dưới
+  assert.match(home, /\{TOUCH \? 'Bấm "Chặng sau" là Rồng Con tự đi tới; tới nơi bấm ô chặng để vào' : 'Bấm phím → hoặc phím cách:/);
   // 09/12/2026: chặng sát mép trên (chặng 1 trên điện thoại) thì bóng nhắc lật xuống dưới nhãn chặng, không bị khung bản đồ cắt
   assert.match(home, /const tipFits = \(y: number, kidOnIt: boolean\): boolean => y - \(kidOnIt \? kidH \+ perch - 4 \+ 53 : nodeSize \/ 2 \+ 22 \+ 39\) >= 2;/);
   assert.match(home, /\{current && tipUp \? \(/);
   assert.match(home, /const tipBelow = current \? !tipUp : kidHere && !kidTipFits\(it\.y\);/);
-  assert.match(home, /\{tipBelow \? \(\s*<View testID=\{current \? 'path-current-tip' : 'suu-tip'\}/);
+  assert.match(home, /\{tipBelow \? \(\s*<Pressable testID=\{current \? 'path-current-tip' : 'suu-tip'\} onPress=\{\(\) => tapNode\(st\)\}/);
   assert.match(home, /if \(st\.id === atId && !moving\) \{ onPick\(st\); return; \}/);
   assert.match(home, /if \(i >= 0\) walkTo\(route\.stageS\[i\] \?\? 0\);/); // bấm một ô đã mở: Rồng Con tự đi tới
   assert.match(home, /onPress=\{\(\) => tapNode\(st\)\}/);
@@ -635,6 +642,10 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026): R�
   for (const [f, n] of [['SagaOrder.tsx', 1], ['SagaSeal.tsx', 2], ['SagaLearn.tsx', 2], ['SagaTimeline.tsx', 3], ['SagaPlay.tsx', 4], ['SagaLearn.tsx', 5]]) assert.match(read('components', 'portal', f), new RegExp(`<StageSteps session=\\{session\\} nav=\\{nav\\} stageId=\\{stageId\\} campaignNo=\\{campaignNo\\} at=\\{${n}\\}`), `${f} bước ${n}`);
   for (const id of ['stage-steps', 'steps-locked-hint']) assert.ok(steps.includes(`testID="${id}"`), id);
   assert.match(steps, /const nextOpen = next !== null && looks\[next - 1\] !== 'locked' && looks\[next - 1\] !== 'none';/);
+  // react-native-web bỏ qua hitSlop: chấm bước trên điện thoại tự có vùng chạm 34 × 44 px (26 px trên màn dưới 360 px)
+  assert.match(steps, /const dotW = width < 360 \? 26 : 34;/);
+  assert.match(steps, /style=\{\{ width: x\.n === at \? dotW \+ 6 : dotW, height: 44, alignItems: 'center', justifyContent: 'center' \}\}/);
+  assert.match(learn, /testID=\{`spot-\$\{p\.letter\}`\}\s*style=\{\{ position: 'absolute', left: `\$\{pos\.x \* 100\}%`, top: `\$\{pos\.y \* 100\}%`, marginLeft: -22, marginTop: -22, width: 44, height: 44,/);
   assert.match(read('components', 'portal', 'TopDownGameScreen.tsx'), /testID="topdown-step"/);
   // nghe kể chuyện: video / bản đọc có câu hỏi, xem xong có sao, rồi nhận lệnh và câu cá; kết quả lượt câu do máy chủ chọn
   assert.match(app, /route\.v === 'lenh' \? <QuanLenhScreen /);
@@ -642,6 +653,17 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026): R�
   assert.match(order, /saga\.fish\(session\.token, stageId,/);
   assert.match(order, /saga\.storyCheck\(session\.token, stageId, check\.id, choice\)/);
   assert.match(order, /saga\.storyDone\(session\.token, stageId, mode\)/);
+  // điện thoại: sang trang đọc mới thì cuộn lên đầu trang; câu hỏi / lời giải vừa hiện thì cuộn cho thấy trọn; màn cảm ứng không nhắc phím
+  assert.match(order, /const t = setTimeout\(\(\) => reveal\('order-story', 'top', still\), 60\);/);
+  assert.match(order, /\}, \[phase, page, still\]\);/);
+  assert.match(order, /\{TOUCH \? null : <Txt size=\{12\} color=\{S\.muted\}>Phím Enter hoặc phím cách: thả câu và giật cần\.<\/Txt>\}/);
+  const video = read('components', 'portal', 'SagaStoryVideo.tsx');
+  assert.match(video, /reveal\(`story-check-\$\{check\.id\}`, 'near', still\)/);
+  assert.match(video, /reveal\('story-check-feedback', 'near', still\)/);
+  assert.match(video, /style=\{\{ flex: c\.ms, height: 44, justifyContent: 'center' \}\}/);
+  const kit = read('components', 'portal', 'SagaKit.tsx');
+  assert.match(kit, /export const TOUCH = Platform\.OS !== 'web' \|\| \(typeof matchMedia === 'function' && matchMedia\('\(pointer: coarse\)'\)\.matches\);/);
+  assert.match(kit, /export function reveal\(testID: string, how: 'top' \| 'near' = 'near', still = false\): boolean \{/);
   assert.match(api, /export const fish = \(token: string, id: number, fresh = false\) => apiRequest<FishResult>\(`\/api\/saga\/stages\/\$\{id\}\/fish`/);
   // học thẻ: chưa nhận lệnh thì quay về bước 1; học xong thẻ thì sang quiz tổng
   const seal = read('components', 'portal', 'SagaSeal.tsx');
@@ -652,6 +674,9 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026): R�
   assert.match(learn, /void send\(\{ type: 'timeout' \}\)/);
   assert.match(learn, /<StudyAidBar item=\{item\} boosters=\{boosters\.data\} bag=\{run\.bag\}/);
   assert.match(learn, /\{ code: 'dong-bang-gio', label: '\+1 phút', qty: qtyOf\('dong-bang-gio'\) \}/);
+  // nút Trợ giúp chạm được 44 px; bấm "Câu tiếp" ở lời giải cuối trang thì cuộn lên cho thấy đồng hồ và câu mới
+  assert.equal((learn.match(/flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44,/g) || []).length, 2);
+  assert.match(learn, /if \(!reveal\('quiz-clock', 'top', still\)\) reveal\(`practice-item-\$\{shownKey\.split\(':'\)\[1\]\}`, 'top', still\);/);
   assert.doesNotMatch(learn, /practice-lore|LoreSheet/);
   // xếp diễn biến: kéo thả hoặc bấm thẻ rồi bấm ô; máy chủ chấm, ô đúng khóa lại và thắp lửa hiệu
   assert.match(app, /route\.v === 'dien-bien' \? <TimelineScreen /);

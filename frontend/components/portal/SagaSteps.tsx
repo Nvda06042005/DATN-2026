@@ -87,6 +87,7 @@ export const StageSteps: React.FC<{
   const d = detail ?? own.data;
   if (!d) return null;
   const compact = width < 720;
+  const dotW = width < 360 ? 26 : 34; // màn 320 px vẫn vừa giữa hai nút mũi tên
   const looks = STAGE_STEPS.map((x) => stageStepState(d, x.n));
   const open = (n: StageStepNo): void => { if (n !== at || stageStepView(d, n) !== nav.route.v) nav.go('chien-dich', { c: campaignNo, s: stageId, v: stageStepView(d, n) }, 'replace'); };
   const prev = at > 1 ? ((at - 1) as StageStepNo) : null;
@@ -101,10 +102,13 @@ export const StageSteps: React.FC<{
         {compact ? (
           <View style={{ flex: 1, alignItems: 'center', gap: 5 }}>
             <Txt f="heavy" size={14} color={S.ink} center numberOfLines={2}>Bước {at}/5 · {cur.title}</Txt>
-            <View style={{ flexDirection: 'row', gap: 6 }}>
+            {/* vùng chạm mỗi chấm 34 × 44 px (react-native-web bỏ qua hitSlop), chấm nhìn thấy vẫn nhỏ ở giữa; lề âm giữ thanh không cao thêm */}
+            <View style={{ flexDirection: 'row', marginVertical: -12 }}>
               {STAGE_STEPS.map((x, i) => (
-                <Pressable key={x.n} onPress={() => open(x.n)} disabled={looks[i] === 'locked'} accessibilityRole="button" accessibilityLabel={`Bước ${x.n}, ${x.title}: ${x.n === at ? 'em đang ở đây' : WORD[looks[i]]}`} testID={`steps-dot-${x.n}`} hitSlop={6}
-                  style={{ width: x.n === at ? 22 : 12, height: 12, borderRadius: 6, backgroundColor: x.n === at ? S.red : looks[i] === 'done' ? S.green : looks[i] === 'locked' ? '#cddbe2' : '#f3b6ae' }} />
+                <Pressable key={x.n} onPress={() => open(x.n)} disabled={looks[i] === 'locked'} accessibilityRole="button" accessibilityLabel={`Bước ${x.n}, ${x.title}: ${x.n === at ? 'em đang ở đây' : WORD[looks[i]]}`} testID={`steps-dot-${x.n}`}
+                  style={{ width: x.n === at ? dotW + 6 : dotW, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                  <View style={{ width: x.n === at ? 22 : 12, height: 12, borderRadius: 6, backgroundColor: x.n === at ? S.red : looks[i] === 'done' ? S.green : looks[i] === 'locked' ? '#cddbe2' : '#f3b6ae' }} />
+                </Pressable>
               ))}
             </View>
           </View>

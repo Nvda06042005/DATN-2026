@@ -14,7 +14,7 @@ import * as authApi from '@/api/authApi';
 import type { Session } from '@/components/auth';
 import { Loop } from '@/components/motion';
 import {
-  BlockTitle, KIND_TEXT, LoadState, Portrait, RARITY, STATE, SagaHeader, SagaPage, StarRow, TONE, stageIcon, useLoad, type SagaNav, type SagaStep,
+  BlockTitle, KIND_TEXT, LoadState, Portrait, RARITY, STATE, SagaHeader, SagaPage, StarRow, TONE, TOUCH, stageIcon, useLoad, type SagaNav, type SagaStep,
 } from '@/components/portal/SagaKit';
 import { ChestArt, SagaRail } from '@/components/portal/SagaRail';
 import { STAGE_STEPS, stageStepState, stageStepView, type StageStepNo } from '@/components/portal/SagaSteps';
@@ -418,18 +418,19 @@ const PathPart: React.FC<{
         );
       })}
       {route.pts.length ? (
-        <Animated.View pointerEvents="none" testID="suu-nhi" accessibilityLabel={atStage ? `Rồng Con đang đứng trên ô chặng ${atStage.st.title}` : 'Rồng Con trên vạch đường'}
+        <Animated.View pointerEvents="box-none" testID="suu-nhi" accessibilityLabel={atStage ? `Rồng Con đang đứng trên ô chặng ${atStage.st.title}` : 'Rồng Con trên vạch đường'}
           style={{ position: 'absolute', left: 0, top: 0, zIndex: 9, width: kidW, height: kidH, alignItems: 'center', justifyContent: 'flex-end', transform: [{ translateX: kidXY.x }, { translateY: Animated.add(kidXY.y, hop) }] }}>
           {/* đứng ở chặng học tiếp thì lời nhắc nằm chung bóng "HỌC TIẾP / BẮT ĐẦU" của ô chặng, không hiện hai bóng chồng nhau (06/12/2026) */}
           {atStage && !moving && atStage.st.id !== currentId && kidTipFits(atStage.y) ? (
-            <View testID="suu-tip" style={{ position: 'absolute', top: -34, left: -60, right: -60, alignItems: 'center' }}>
-              <View style={{ backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 2, borderColor: tone.main, paddingHorizontal: 9, paddingVertical: 3, ...(Platform.OS === 'web' ? { boxShadow: '0 4px 12px rgba(24,14,6,0.35)' } as object : {}) }}>
+            <View pointerEvents="box-none" testID="suu-tip" style={{ position: 'absolute', top: -34, left: -60, right: -60, alignItems: 'center' }}>
+              <Pressable onPress={() => tapNode(atStage.st)} focusable={false} aria-hidden
+                style={{ backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 2, borderColor: tone.main, paddingHorizontal: 9, paddingVertical: 3, ...(Platform.OS === 'web' ? { boxShadow: '0 4px 12px rgba(24,14,6,0.35)', cursor: 'pointer' } as object : {}) }}>
                 <Txt f="heavy" size={11.5} color={tone.text}>BẤM Ô CHẶNG ĐỂ VÀO</Txt>
-              </View>
+              </Pressable>
             </View>
           ) : null}
-          <View style={{ position: 'absolute', bottom: 2, width: kidW * 0.74, height: 12, borderRadius: 999, backgroundColor: 'rgba(26,16,6,0.38)' }} />
-          <Animated.View style={{ transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -6] }) }, { scaleX: facing }] }}>
+          <View pointerEvents="none" style={{ position: 'absolute', bottom: 2, width: kidW * 0.74, height: 12, borderRadius: 999, backgroundColor: 'rgba(26,16,6,0.38)' }} />
+          <Animated.View pointerEvents="none" style={{ transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -6] }) }, { scaleX: facing }] }}>
             <Image source={WALKER_ART} style={{ width: kidW, height: kidH }} resizeMode="contain" accessibilityLabel="Rồng Con" />
           </Animated.View>
         </Animated.View>
@@ -460,13 +461,15 @@ const PathPart: React.FC<{
               <View pointerEvents="none" style={{ position: 'absolute', top: -8, left: -8, width: nodeSize + 16, height: nodeSize + 21, borderRadius: (nodeSize + 16) / 2, borderWidth: 4, borderColor: picked ? '#f6c445' : '#ffffff', backgroundColor: 'rgba(255,255,255,0.2)' }} />
             ) : null}
             {current && tipUp ? (
-              <View pointerEvents="none" testID="path-current-tip" style={{ position: 'absolute', bottom: kidHere ? Math.round(nodeSize / 2 + kidH + perch - 4) : nodeSize + 22, left: -50, right: -50, alignItems: 'center', zIndex: 10 }}>
-                <Bounce>
-                  <View style={{ alignItems: 'center' }}>
-                    {tipBox}
-                    <View style={{ width: 10, height: 10, backgroundColor: '#ffffff', borderRightWidth: 2, borderBottomWidth: 2, borderColor: tone.main, transform: [{ rotate: '45deg' }], marginTop: -6 }} />
-                  </View>
-                </Bounce>
+              <View pointerEvents="box-none" testID="path-current-tip" style={{ position: 'absolute', bottom: kidHere ? Math.round(nodeSize / 2 + kidH + perch - 4) : nodeSize + 22, left: -50, right: -50, alignItems: 'center', zIndex: 10 }}>
+                <Pressable onPress={() => tapNode(st)} focusable={false} aria-hidden style={Platform.OS === 'web' ? { cursor: 'pointer' } as object : undefined}>
+                  <Bounce>
+                    <View style={{ alignItems: 'center' }}>
+                      {tipBox}
+                      <View style={{ width: 10, height: 10, backgroundColor: '#ffffff', borderRightWidth: 2, borderBottomWidth: 2, borderColor: tone.main, transform: [{ rotate: '45deg' }], marginTop: -6 }} />
+                    </View>
+                  </Bounce>
+                </Pressable>
               </View>
             ) : null}
             <Pressable testID={`path-node-${st.code}`} accessibilityRole="button" onPress={() => tapNode(st)}
@@ -481,20 +484,21 @@ const PathPart: React.FC<{
                 </>
               )}
             </Pressable>
-            <View pointerEvents="none" style={{ position: 'absolute', top: nodeSize + 7, left: lblLeft - 24, width: labelW + 48, alignItems: 'center', zIndex: tipBelow ? 10 : undefined }}>
-              <View style={{ width: labelW, backgroundColor: 'rgba(255,252,244,0.96)', borderRadius: 11, borderWidth: 2, borderColor: current ? tone.main : '#4d6155', paddingHorizontal: 8, paddingVertical: 3, alignItems: 'center', ...(Platform.OS === 'web' ? { boxShadow: '0 3px 10px rgba(28,16,6,0.34)' } as object : {}) }}>
+            <View pointerEvents="box-none" style={{ position: 'absolute', top: nodeSize + 7, left: lblLeft - 24, width: labelW + 48, alignItems: 'center', zIndex: tipBelow ? 10 : undefined }}>
+              <View pointerEvents="none" style={{ width: labelW, backgroundColor: 'rgba(255,252,244,0.96)', borderRadius: 11, borderWidth: 2, borderColor: current ? tone.main : '#4d6155', paddingHorizontal: 8, paddingVertical: 3, alignItems: 'center', ...(Platform.OS === 'web' ? { boxShadow: '0 3px 10px rgba(28,16,6,0.34)' } as object : {}) }}>
                 <Txt f="heavy" size={12} color={st.state === 'locked' ? '#4d6155' : S.ink} numberOfLines={2} center style={{ lineHeight: 15 }}>{st.order}. {st.title}</Txt>
                 {st.stars > 0 ? <StarRow n={st.stars} size={12} /> : <Txt size={10} color={S.muted} numberOfLines={1}>{st.date_label}</Txt>}
               </View>
               {tipBelow ? (
-                <View testID={current ? 'path-current-tip' : 'suu-tip'} style={{ marginTop: 9, alignItems: 'center' }}>
+                <Pressable testID={current ? 'path-current-tip' : 'suu-tip'} onPress={() => tapNode(st)} focusable={false} aria-hidden
+                  style={{ marginTop: 9, alignItems: 'center', ...(Platform.OS === 'web' ? { cursor: 'pointer' } as object : {}) }}>
                   <Bounce>
                     <View style={{ alignItems: 'center' }}>
                       <View style={{ width: 10, height: 10, backgroundColor: '#ffffff', borderLeftWidth: 2, borderTopWidth: 2, borderColor: tone.main, transform: [{ rotate: '45deg' }], marginBottom: -6, zIndex: 2 }} />
                       {tipBox}
                     </View>
                   </Bounce>
-                </View>
+                </Pressable>
               ) : null}
             </View>
           </View>
@@ -539,7 +543,7 @@ const PathPart: React.FC<{
               </View>
               <View style={{ flex: 1, minWidth: 150, gap: 2 }} accessibilityLiveRegion="polite">
                 <Txt f="bold" size={13} color={S.ink} numberOfLines={2}>{moving ? 'Rồng Con đang đi…' : atStage ? `Đang ở: ${atStage.st.order}. ${atStage.st.title}` : 'Rồng Con đang đứng trên vạch trắng'}</Txt>
-                <Txt size={11.5} color={S.muted}>{Platform.OS === 'web' ? 'Bấm phím → hoặc phím cách: tới chặng sau · ←: chặng trước · Enter: vào chặng' : 'Bấm "Chặng sau" là Rồng Con tự đi tới; tới nơi bấm ô để vào'}</Txt>
+                <Txt size={11.5} color={S.muted}>{TOUCH ? 'Bấm "Chặng sau" là Rồng Con tự đi tới; tới nơi bấm ô chặng để vào' : 'Bấm phím → hoặc phím cách: tới chặng sau · ←: chặng trước · Enter: vào chặng'}</Txt>
               </View>
               <GameButton title="Vào chặng" icon={Play} size="sm" disabled={!atStage} onPress={openHere} testID={`suu-enter-${no}`} />
             </View>

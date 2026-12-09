@@ -18,7 +18,7 @@ import { Check, ChevronLeft, ChevronRight, Fish, Play, RotateCcw, ScrollText, Sp
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
-import { Flash, LoadState, PLATE, SagaHeader, SagaPage, useFlash, useKeys, useLoad, type SagaNav } from '@/components/portal/SagaKit';
+import { Flash, LoadState, PLATE, SagaHeader, SagaPage, TOUCH, reveal, useFlash, useKeys, useLoad, type SagaNav } from '@/components/portal/SagaKit';
 import { StageSteps } from '@/components/portal/SagaSteps';
 import { BlockCard, GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { HALL_ART } from '@/components/portal/HallMedia';
@@ -226,6 +226,12 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
     const t = setInterval(() => setWait((w) => { if (w <= 1) { clearInterval(t); return 0; } return w - 1; }), 1000);
     return () => clearInterval(t);
   }, [phase, page, readTo, watched, pages]);
+  // sang trang đọc mới (hay vừa chuyển từ video sang bản đọc): điện thoại đang đứng ở nút Trang sau cuối trang cũ thì cuộn lên cho thấy tranh và đầu trang mới
+  useEffect(() => {
+    if (phase !== 'story') return undefined;
+    const t = setTimeout(() => reveal('order-story', 'top', still), 60);
+    return () => clearTimeout(t);
+  }, [phase, page, still]);
   const turnPage = (): void => {
     if (wait > 0) return;
     const q = askAfter(page);
@@ -302,7 +308,7 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
 
   return (
     <SagaPage testID="saga-order" max={860}>
-      <SagaHeader title={d ? d.title : 'Nghe kể chuyện'} subtitle={d ? `Bước 1/5 · Nghe kể chuyện · ${d.place} · ${d.date_label}` : 'Bước 1/5 · Nghe kể chuyện'}
+      <SagaHeader title={d ? d.title : 'Nghe kể chuyện'} subtitle={d ? `Bước 1/5 · Nghe kể chuyện · ${d.place.trim() === d.title.trim() ? '' : `${d.place} · `}${d.date_label}` : 'Bước 1/5 · Nghe kể chuyện'}
         back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.back('chien-dich', { c: campaignNo, s: stageId, v: null }) }} />
       <StageSteps session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={1} reload={stepsTick} />
       {!d || !story ? <LoadState loading={data.loading} error={data.error ?? (d && !story ? 'Chặng này chưa có câu chuyện. Em tải lại trang nhé.' : null)} onRetry={data.reload} /> : (
@@ -439,7 +445,7 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
                   <GameButton title={cast ? 'Đang chờ cá…' : `Thả câu (lượt ${casts.length + 1}/${total})`} icon={Fish} size="lg" disabled={cast || busy} onPress={throwLine} style={{ flexGrow: 1 }} testID="fish-cast" />
                 )}
               </View>
-              <Txt size={12} color={S.muted}>Phím Enter hoặc phím cách: thả câu và giật cần.</Txt>
+              {TOUCH ? null : <Txt size={12} color={S.muted}>Phím Enter hoặc phím cách: thả câu và giật cần.</Txt>}
             </BlockCard>
           ) : null}
 

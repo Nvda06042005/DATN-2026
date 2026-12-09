@@ -349,7 +349,8 @@ export const BackToTop: React.FC<{ scrollY: Animated.Value; visible: boolean; on
  */
 const MUSIC = require('../assets/nhac/hao-khi-dong-a.m4a');
 const MUSIC_KEY = 'donga_home_music';
-const MUSIC_VOLUME = 0.32;
+/** Tệp nhạc đã nén sẵn ở mức nhỏ (0,32 bản gốc, 09/12/2026) nên phát ở âm lượng đầy: iPhone không cho trang chỉnh `volume`, nhờ vậy vẫn nghe nhỏ như máy khác */
+const MUSIC_VOLUME = 1;
 const SPIN: Keyframe[] = [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }];
 const BARS: Keyframe[][] = [0.35, 0.9, 0.55].map((lo, i) => [{ transform: `scaleY(${lo})` }, { transform: `scaleY(${i === 1 ? 0.3 : 1})` }, { transform: `scaleY(${lo})` }]);
 
@@ -373,46 +374,58 @@ export const MusicButton: React.FC<{ hold?: boolean }> = ({ hold = false }) => {
     }
     return audio.current;
   }, []);
-  /** tăng / giảm âm lượng dần trong ~0,6 giây cho êm tai; giảm về 0 thì tạm dừng */
+  /**
+   * Tăng / giảm âm lượng dần trong ~0,6 giây cho êm tai; giảm về 0 thì tạm dừng. Đếm đúng 20 nhịp rồi dừng hẳn: Safari trên iPhone / iPad
+   * không cho trang đổi `volume` (luôn đọc ra 1), nếu chờ âm lượng về 0 thì không bao giờ tới và nhạc không tắt được (09/12/2026, sửa trên điện thoại).
+   */
   const ramp = useCallback((to: number): void => {
     const a = audio.current;
     if (!a) return;
     if (fade.current) clearInterval(fade.current);
+    const from = a.volume;
+    let k = 0;
     fade.current = setInterval(() => {
-      const next = a.volume + Math.sign(to - a.volume) * 0.04;
-      if (Math.abs(to - a.volume) <= 0.04) { a.volume = to; if (fade.current) clearInterval(fade.current); if (to === 0) a.pause(); return; }
-      a.volume = Math.min(1, Math.max(0, next));
+      k += 1;
+      try { a.volume = Math.min(1, Math.max(0, from + ((to - from) * k) / 20)); } catch { /* iPhone: âm lượng chỉ đọc */ }
+      if (k < 20) return;
+      if (fade.current) clearInterval(fade.current);
+      fade.current = null;
+      if (to === 0) a.pause();
     }, 30);
   }, []);
-  const start = useCallback((): void => {
+  /** phát nhạc; trả về false khi trình duyệt chặn (chưa có thao tác thật của người dùng) */
+  const start = useCallback((): Promise<boolean> => {
     const a = ensure();
-    if (!a) return;
-    a.play().then(() => { setOn(true); ramp(MUSIC_VOLUME); }).catch(() => setOn(false));
+    if (!a) return Promise.resolve(false);
+    return a.play().then(() => { setOn(true); ramp(MUSIC_VOLUME); return true; }).catch(() => { setOn(false); return false; });
   }, [ensure, ramp]);
   const stop = useCallback((): void => { setOn(false); ramp(0); }, [ramp]);
   const toggle = (): void => {
     setHint(false);
     want.current = !on;
     try { window.localStorage.setItem(MUSIC_KEY, want.current ? '1' : '0'); } catch { /* chế độ riêng tư */ }
-    if (on) stop(); else start();
+    if (on) stop(); else void start();
   };
-  // lần trước em bật nhạc: phát từ lần chạm / bấm phím đầu tiên trên trang (trình duyệt không cho tự phát khi chưa có thao tác)
+  // lần trước em bật nhạc: phát từ lần chạm / bấm phím đầu tiên trên trang (trình duyệt không cho tự phát khi chưa có thao tác).
+  // Chuột được tính lúc nhấn xuống, còn ngón tay chỉ được tính lúc nhấc lên (pointerup / touchend) – lần thử lúc ngón tay vừa chạm bị chặn,
+  // nên giữ lắng nghe tới khi nhạc phát được thật (09/12/2026: trước đây điện thoại thử một lần lúc chạm xuống rồi bỏ, nhạc không bao giờ phát lại).
   useEffect(() => {
     if (!WEB || typeof window === 'undefined') return undefined;
     let saved = false;
     try { saved = window.localStorage.getItem(MUSIC_KEY) === '1'; } catch { /* chế độ riêng tư */ }
     want.current = saved;
     if (!saved) return undefined;
-    const first = (e: Event): void => {
+    const KINDS = ['pointerdown', 'pointerup', 'touchend', 'keydown'] as const;
+    const off = (): void => { for (const k of KINDS) window.removeEventListener(k, first, true); };
+    function first(e: Event): void {
       const t = e.target as HTMLElement | null;
       if (t?.closest?.('[data-testid="home-music"]')) return; // bấm thẳng vào nút nhạc thì để nút xử lý
-      window.removeEventListener('pointerdown', first, true);
-      window.removeEventListener('keydown', first, true);
-      if (want.current && !audio.current?.played.length) start();
-    };
-    window.addEventListener('pointerdown', first, true);
-    window.addEventListener('keydown', first, true);
-    return () => { window.removeEventListener('pointerdown', first, true); window.removeEventListener('keydown', first, true); };
+      if (!want.current || audio.current?.played.length) { off(); return; } // em đã tắt, hoặc nhạc đã phát
+      if (e.type === 'pointerdown' && (e as PointerEvent).pointerType !== 'mouse') return; // ngón tay: chờ lúc nhấc lên
+      void start().then((ok) => { if (ok) off(); });
+    }
+    for (const k of KINDS) window.addEventListener(k, first, true);
+    return off;
   }, [start]);
   // rời tab: tạm dừng; quay lại: phát tiếp nếu em đang bật
   useEffect(() => {

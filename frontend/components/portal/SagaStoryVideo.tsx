@@ -21,7 +21,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, Platform, Pressable, View, type ImageSourcePropType } from 'react-native';
 import Svg, { Defs, Ellipse, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { BookOpen, Captions, CaptionsOff, Check, CircleHelp, Pause, Play, RotateCcw, SkipBack, SkipForward, Star, Volume2, VolumeX, X } from 'lucide-react-native';
-import { useKeys } from '@/components/portal/SagaKit';
+import { reveal, useKeys } from '@/components/portal/SagaKit';
 import { GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
 import { Txt } from '@/components/ui';
@@ -75,6 +75,18 @@ function writeReach(code: string, n: number): void {
 
 /** Ô câu hỏi xen giữa video / bài đọc: chọn một phương án, máy chủ chấm, hiện đúng / sai và lời giải thích rồi em bấm Xem tiếp */
 export const StoryQuestion: React.FC<{ check: StoryCheck; no: number; total: number; answer: StoryAnswer | null; busy: boolean; onPick: (choice: string) => void; onNext: () => void; nextLabel: string }> = ({ check, no, total, answer, busy, onPick, onNext, nextLabel }) => {
+  const still = useReduceMotion();
+  // câu hỏi vừa hiện, rồi lời giải vừa hiện: điện thoại màn thấp thì cuộn ít nhất để thấy trọn, em không phải tự kéo xuống tìm (màn đủ cao thì đứng yên)
+  useEffect(() => {
+    const t = setTimeout(() => reveal(`story-check-${check.id}`, 'near', still), 80);
+    return () => clearTimeout(t);
+  }, [check.id, still]);
+  const answered = Boolean(answer);
+  useEffect(() => {
+    if (!answered) return undefined;
+    const t = setTimeout(() => reveal('story-check-feedback', 'near', still), 80);
+    return () => clearTimeout(t);
+  }, [answered, still]);
   useKeys((k) => {
     if (answer) { if (k === 'Enter') onNext(); return; }
     const o = check.options[Number(k) - 1];
@@ -620,7 +632,8 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
             nextLabel={chap + 1 < chapters.length ? 'Xem tiếp' : 'Xem phần kết'} />
         ) : (
           <>
-            <View style={{ flexDirection: 'row', gap: 3, alignItems: 'center' }} testID="video-progress" accessibilityLabel={`Đã xem ${clock(elapsed)} trên ${clock(total)}`}>
+            {/* mỗi đoạn chạm được cao 44 px; lề âm giữ khung không cao thêm */}
+            <View style={{ flexDirection: 'row', gap: 3, alignItems: 'center', marginVertical: -9 }} testID="video-progress" accessibilityLabel={`Đã xem ${clock(elapsed)} trên ${clock(total)}`}>
               {chapters.map((c, i) => {
                 const fill = i < chap ? 1 : i === chap ? clamp(tick / c.ms, 0, 1) : 0;
                 const ok = canGo(i);
@@ -628,11 +641,11 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
                 return (
                   <Pressable key={i} onPress={() => jump(i)} disabled={!ok} accessibilityRole="button" accessibilityState={{ disabled: !ok }}
                     accessibilityLabel={ok ? `Chuyển tới ${chapterName(c)}` : `${chapterName(c)} (chưa xem tới)`} testID={`video-seg-${i}`}
-                    hitSlop={{ top: 8, bottom: 8 }} style={{ flex: c.ms, height: 26, justifyContent: 'center' }}>
+                    style={{ flex: c.ms, height: 44, justifyContent: 'center' }}>
                     <View style={{ height: i === chap ? 10 : 7, borderRadius: 99, backgroundColor: ok ? S.line : '#e6eef2', overflow: 'hidden' }}>
                       <View style={{ width: `${Math.round(fill * 1000) / 10}%`, height: '100%', backgroundColor: S.red }} />
                     </View>
-                    {mark ? <View pointerEvents="none" style={{ position: 'absolute', right: -3, top: 7, width: 12, height: 12, borderRadius: 6, backgroundColor: checks.some((x) => x.page === c.page + 1 && answers[x.id]) ? S.green : S.gold, borderWidth: 2, borderColor: '#ffffff' }} /> : null}
+                    {mark ? <View pointerEvents="none" style={{ position: 'absolute', right: -3, top: 16, width: 12, height: 12, borderRadius: 6, backgroundColor: checks.some((x) => x.page === c.page + 1 && answers[x.id]) ? S.green : S.gold, borderWidth: 2, borderColor: '#ffffff' }} /> : null}
                   </Pressable>
                 );
               })}

@@ -16,7 +16,7 @@ import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
 import {
-  Board, Flash, LoadState, Medal, OptionButton, Portrait, RARITY, SagaHeader, SagaPage, SourceLine, StarRow, mapSize, mapSource, mapSpotPos, num, useFlash, useKeys, useLoad, type OptionMark, type SagaNav,
+  Board, Flash, LoadState, Medal, OptionButton, Portrait, RARITY, SagaHeader, SagaPage, SourceLine, StarRow, mapSize, mapSource, mapSpotPos, num, reveal, useFlash, useKeys, useLoad, type OptionMark, type SagaNav,
 } from '@/components/portal/SagaKit';
 import { HEART } from '@/components/portal/StudentDesign';
 import { SHOP_ITEM_ART } from '@/components/portal/StudentPackMedia';
@@ -250,9 +250,12 @@ const LocateBody: React.FC<BodyProps> = ({ session, item, outcome, busy, onAnswe
             const alignLeft = pos.x < 0.22;
             return (
               <React.Fragment key={p.id}>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Điểm ${p.letter}${placeName ? `: ${placeName}` : ''}${crossed ? ' (đã loại)' : ''}`} disabled={Boolean(outcome) || busy || crossed} onPress={() => pick(p.id)} testID={`spot-${p.letter}`} hitSlop={6}
-                  style={{ position: 'absolute', left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, marginLeft: -20, marginTop: -20, width: 40, height: 40, borderRadius: 20, backgroundColor: fill(m), opacity: crossed ? 0.35 : 1, borderWidth: 2.5, borderColor: '#ffffff', alignItems: 'center', justifyContent: 'center' }}>
-                  <Txt f="bold" size={16} color="#ffffff">{p.letter}</Txt>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Điểm ${p.letter}${placeName ? `: ${placeName}` : ''}${crossed ? ' (đã loại)' : ''}`} disabled={Boolean(outcome) || busy || crossed} onPress={() => pick(p.id)} testID={`spot-${p.letter}`}
+                  style={{ position: 'absolute', left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, marginLeft: -22, marginTop: -22, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                  {/* vùng chạm 44 px (react-native-web bỏ qua hitSlop), điểm nhìn thấy vẫn 40 px */}
+                  <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: fill(m), opacity: crossed ? 0.35 : 1, borderWidth: 2.5, borderColor: '#ffffff', alignItems: 'center', justifyContent: 'center' }}>
+                    <Txt f="bold" size={16} color="#ffffff">{p.letter}</Txt>
+                  </View>
                 </Pressable>
                 {showCallout ? (
                   <View
@@ -340,7 +343,7 @@ const StudyAidBar: React.FC<{
             accessibilityRole="button"
             testID="aid-activate-xp"
             style={({ pressed }) => ({
-              flexDirection: 'row', alignItems: 'center', gap: 6,
+              flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44,
               paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999,
               borderWidth: 1.5, borderColor: '#d97706', backgroundColor: '#fffbeb',
               opacity: pressed ? 0.82 : 1,
@@ -361,7 +364,7 @@ const StudyAidBar: React.FC<{
               accessibilityLabel={`${a.label}, còn ${a.qty}`}
               testID={`aid-${a.code}`}
               style={({ pressed }) => ({
-                flexDirection: 'row', alignItems: 'center', gap: 6,
+                flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44,
                 paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999,
                 borderWidth: 1.5,
                 borderColor: a.active ? '#15803d' : a.qty > 0 ? c.dong : c.adminLine,
@@ -699,6 +702,7 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
   }, [until, finished]);
   const leftMs = until ? Math.max(0, until - now) : null;
   const scroller = useShowFeedback(outcome);
+  const still = useReduceMotion();
 
   const send = async (action: Record<string, unknown>): Promise<ActResult<QuizSession, QuizOutcome, QuizFinished> | null> => {
     if (!run || lock.current) return null;
@@ -767,6 +771,13 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
   const total = run?.total ?? detail.data?.quiz?.total ?? 10;
   const pass = run?.pass ?? detail.data?.quiz?.pass ?? 6;
   const current = shown ?? item;
+  // bấm "Câu tiếp" ở lời giải cuối trang: điện thoại đang đứng dưới thấp, câu mới khuất phía trên – cuộn lên cho thấy đồng hồ và câu hỏi
+  const shownKey = current && !outcome ? `${current.id}:${current.kind}` : null;
+  useEffect(() => {
+    if (!shownKey) return undefined;
+    const t = setTimeout(() => { if (!reveal('quiz-clock', 'top', still)) reveal(`practice-item-${shownKey.split(':')[1]}`, 'top', still); }, 60);
+    return () => clearTimeout(t);
+  }, [shownKey, still]);
   return (
     <SagaPage testID="saga-practice" max={920} scrollRef={scroller}>
       <SagaHeader title={run?.stage ? run.stage.title : 'Bài quiz tổng'} subtitle={`Bước 2/5 · Quiz tổng · ${total} câu · ${Math.round((detail.data?.quiz?.limit_s ?? 900) / 60)} phút · đúng từ ${pass} câu là qua`} back={backToStage(nav, campaignNo, stageId)} />
