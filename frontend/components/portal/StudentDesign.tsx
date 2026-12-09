@@ -154,6 +154,8 @@ export function LearnerStats({ home, compact = false, bare = false, onHearts }: 
       {stats.map(({ icon: Icon, value, label, short, color, ink, bg, fill, onPress }) => (
         <Pressable key={label} disabled={!onPress} onPress={onPress} hitSlop={onPress ? 8 : 0} accessible accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={onPress ? `${value} ${label}, mở Cửa hàng` : `${value} ${label}`} testID={`stat-${label === 'tim' ? 'hearts' : short}`}
           style={{ flexDirection: 'row', alignItems: 'center', gap: tight ? 3 : 6, borderRadius: 14, minHeight: tight ? 22 : bare ? 40 : 44, paddingHorizontal: tight ? 2 : bare ? 8 : compact ? 11 : 14,
+            // tim trên thanh đầu điện thoại cao 22 px: vùng chạm 44 px nhờ đệm 11 px trên dưới và lề âm (react-native-web bỏ qua hitSlop), thanh không cao thêm
+            ...(tight && onPress ? { paddingVertical: 11, marginVertical: -11 } : null),
             backgroundColor: bare ? 'transparent' : bg, borderWidth: bare ? 0 : 2, borderBottomWidth: bare ? 0 : 4, borderColor: bare ? 'transparent' : `${color}55` }}>
           <Icon size={tight ? 14 : bare ? 22 : compact ? 18 : 21} color={color} fill={fill ? color : 'transparent'} strokeWidth={2.2} />
           <Txt f="heavy" size={tight ? 12 : bare ? 16 : compact ? 14 : 16} color={bare ? color : ink}>{value}</Txt>

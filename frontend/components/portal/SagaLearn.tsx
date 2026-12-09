@@ -568,6 +568,14 @@ export type TimedRun = Pick<ReturnType<typeof useTimedRun<TimedSession, unknown>
 export const TimedQuestion: React.FC<{ session: Session; q: TimedRun; aid?: React.ReactNode; note?: React.ReactNode }> = ({ session, q, aid, note }) => {
   const { c } = useTheme();
   const { shown, item, outcome, clock, busy } = q;
+  const still = useReduceMotion();
+  // Thách đấu trên điện thoại (09/12/2026 tối): bấm "Câu tiếp" ở lời giải cuối trang thì câu mới nằm khuất dưới thanh đầu – cuộn lên cho thấy "Câu n/5", câu hỏi và vạch "Đọc câu hỏi trước"
+  const shownKey = shown && !outcome ? `${shown.id}:${shown.kind}` : null;
+  useEffect(() => {
+    if (!shownKey) return undefined;
+    const t = setTimeout(() => { if (!reveal('duel-progress', 'top', still)) reveal(`practice-item-${shownKey.split(':')[1]}`, 'top', still); }, 60);
+    return () => clearTimeout(t);
+  }, [shownKey, still]);
   if (!shown) return <LoadState loading error={null} onRetry={() => undefined} />;
   return (
     <>

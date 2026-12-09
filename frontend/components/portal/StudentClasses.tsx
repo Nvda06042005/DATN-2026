@@ -194,7 +194,7 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
               placeholder="Tìm tên lớp hoặc giáo viên..."
               placeholderTextColor={K.inkSoft}
               accessibilityLabel="Tìm lớp hoặc giáo viên"
-              style={{ flex: 1, fontSize: 15, color: K.ink, paddingVertical: 8, outlineStyle: 'none' } as object}
+              style={{ flex: 1, alignSelf: 'stretch', fontSize: 15, color: K.ink, paddingVertical: 8, outlineStyle: 'none' } as object}
             />
             <Search size={19} color={K.inkSoft} />
           </View>
@@ -205,7 +205,7 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
               return (
                 <Pressable key={filter.title} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setOnlyMine(filter.value)} testID={filter.value ? 'catalog-filter-mine' : 'catalog-filter-all'}
                   style={({ pressed }) => ({
-                    minHeight: 38, borderRadius: 999, paddingHorizontal: 18, justifyContent: 'center',
+                    minHeight: 44, borderRadius: 999, paddingHorizontal: 18, justifyContent: 'center',
                     backgroundColor: on ? K.forest : pressed ? K.skySoft : '#ffffff',
                     borderWidth: 2, borderColor: on ? K.forestDeep : K.line2,
                   })}>
@@ -216,7 +216,7 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
             {onInbox ? (
               <Pressable accessibilityRole="button" accessibilityLabel="Mở hộp thư tin nhắn để lấy mã lớp" onPress={onInbox} testID="catalog-open-inbox"
                 style={({ pressed }) => ({
-                  minHeight: 38, borderRadius: 999, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6,
+                  minHeight: 44, borderRadius: 999, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6,
                   backgroundColor: pressed ? K.skySoft : '#ffffff',
                   borderWidth: 2, borderColor: unreadInbox ? K.gold : K.line2,
                 })}>

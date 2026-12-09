@@ -14,6 +14,8 @@ import {
 import { clipUri } from '@/lib/story-voice';
 
 const FONT = 'Manrope_700Bold, Manrope, system-ui, sans-serif';
+/** màn cảm ứng (điện thoại, máy tính bảng): nhãn đọc màn hình của nút Đánh / nút chính không nhắc phím J, Space (09/12/2026) */
+const KEY_HINT = !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 const INK = '#2b1a0c';
 const GOLD = '#ffd54a';
 
@@ -793,7 +795,7 @@ export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff
       {on && ui ? (
         <View pointerEvents="box-none" style={{ position: 'absolute', right: 14, bottom: 14, flexDirection: 'row', alignItems: 'flex-end', gap: 12 }}>
           {ui.canStrike ? (
-            <Pressable onPress={() => battleRef.current?.strike()} accessibilityRole="button" accessibilityLabel="Đánh (phím J)" testID="topdown-attack-btn"
+            <Pressable onPress={() => battleRef.current?.strike()} accessibilityRole="button" accessibilityLabel={KEY_HINT ? 'Đánh (phím J)' : 'Đánh'} testID="topdown-attack-btn"
               style={({ pressed }) => ({
                 width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: '#ffe9b0',
                 transform: [{ scale: pressed ? 0.93 : 1 }], ...(MEDAL_RED as object),
@@ -805,7 +807,7 @@ export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff
             <View pointerEvents="none" style={{ backgroundColor: '#fbf3df', borderRadius: 9, borderWidth: 2, borderColor: '#b48a3e', paddingHorizontal: 11, paddingVertical: 3 }}>
               <Txt f="heavy" size={12.5} color="#3b2410" numberOfLines={1}>{ui.label}</Txt>
             </View>
-            <Pressable onPress={() => battleRef.current?.act()} disabled={!ui.ready} accessibilityRole="button" accessibilityLabel={`${ui.label} (phím Space)`} testID="topdown-skill-btn"
+            <Pressable onPress={() => battleRef.current?.act()} disabled={!ui.ready} accessibilityRole="button" accessibilityLabel={`${ui.label}${KEY_HINT ? ' (phím Space)' : ''}`} testID="topdown-skill-btn"
               style={({ pressed }) => {
                 // đang hồi chiêu: vòng vàng chạy quanh nút cho tới khi dùng lại được
                 const sweep = Math.round((1 - Math.min(1, ui.cooldown / Math.max(0.1, ui.cooldownMax))) * 360);

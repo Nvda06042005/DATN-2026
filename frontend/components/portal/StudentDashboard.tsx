@@ -179,7 +179,7 @@ const DragonStreakCard: React.FC<{
           accessibilityLabel={chest.ready ? 'Mở rương Rồng Sử Nhi 7 ngày' : `Rương chuỗi 7 ngày (${chest.days}/7)`}
           onPress={handleChestPress}
           style={({ pressed }) => ({
-            padding: 2,
+            padding: 2, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', margin: -2,
             transform: [{ scale: pressed ? 0.92 : chest.ready ? 1.08 : 1 }],
           })}>
           <ChestArt size={38} state={chestState} />
@@ -319,7 +319,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               <View style={{ gap: 2 }}>
                 <Txt f="heavy" size={18} color={S.ink}>Tiến độ ba cuộc kháng chiến</Txt>
               </View>
-              <Pressable accessibilityRole="button" onPress={onOpenCourses} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: S.mint }}>
+              <Pressable accessibilityRole="button" onPress={onOpenCourses} testID="dashboard-open-courses" style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: S.mint }}>
                 <Txt f="heavy" size={12.5} color={S.deep}>Xem lớp học →</Txt>
               </Pressable>
             </View>

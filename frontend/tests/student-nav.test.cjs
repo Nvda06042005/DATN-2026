@@ -164,7 +164,7 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   const rankRows = [...home.slice(home.indexOf('const RANK_ON_MAP:'), home.indexOf('\n]', home.indexOf('const RANK_ON_MAP:'))).matchAll(/\n {2}\[(\d), HALL_ART\.(chibi\w+),/g)].map((m) => [Number(m[1]), m[2]]);
   assert.deepEqual(rankRows, [[1, 'chibiHocTroNam'], [1, 'chibiThaiHocNu'], [2, 'chibiThamHoaNu'], [3, 'chibiBangNhanNam'], [3, 'chibiTrangNguyenNu']]);
   assert.match(home, /key: RANKS\[level\]\.key, name: RANKS\[level\]\.name/); // tên lấy từ thang danh hiệu chung (lib/scholar-rank.ts)
-  assert.match(home, /const ranksHere = RANK_ON_MAP\.filter\(\(r\) => r\.part === no\);/);
+  assert.match(home, /const ranksHere = useMemo\(\(\) => RANK_ON_MAP\.filter\(\(r\) => r\.part === no\), \[no\]\);/);
   assert.match(home, /const got = r\.level <= rankLevel, next = r\.level === rankLevel \+ 1;/);
   assert.match(home, /\{next \? <Bounce>\{figure\}<\/Bounce> : figure\}/);
   assert.match(home, /\{got \? 'Đã nhận' : next \? `Sắp nhận · \$\{r\.short\}` : r\.short\}/);
@@ -609,8 +609,19 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026): R�
   assert.match(home, /if \(!stepStage\(1\) && atRef\.current !== null && !walkRef\.current\) openHere\(\);/);
   assert.doesNotMatch(home, /startMove|onPressIn=/); // không còn giữ phím / giữ nút mới đi
   assert.match(home, /const perch = Math\.round\(nodeSize \/ 2\) - 4;/);
-  assert.match(home, /zIndex: 9, width: kidW, height: kidH, alignItems: 'center', justifyContent: 'flex-end', transform: \[\{ translateX: kidXY\.x \}, \{ translateY: Animated\.add\(kidXY\.y, hop\) \}\]/);
-  assert.match(home, /testID="path-current-tip" style=\{\{ position: 'absolute', bottom: kidHere \? Math\.round\(nodeSize \/ 2 \+ kidH \+ perch - 4\) : nodeSize \+ 22,/);
+  assert.match(home, /zIndex: 9, width: kidW, height: kidH, alignItems: 'center', justifyContent: 'flex-end', transform: \[\{ translateX: Animated\.add\(kidXY\.x, hop\.x\) \}, \{ translateY: Animated\.add\(kidXY\.y, hop\.y\) \}\]/);
+  assert.match(home, /testID="path-current-tip" style=\{\{ position: 'absolute', bottom: kidOn \? Math\.round\(nodeSize \/ 2 \+ kidH \+ perch - 4\) : nodeSize \+ 22,/);
+  // 09/12/2026 tối: ô chặng sát dải tên phần vẽ sẵn của bản đồ (Bình Lệ Nguyên, Bình Than) thì Rồng Con đứng cạnh ô, không che chữ "KHÁNG CHIẾN LẦN …"
+  assert.match(home, /const BANNER_BOTTOM: Record<number, number> = \{ 1: 0\.095, 2: 0\.065, 3: 0\.09 \};/);
+  assert.match(home, /const safeTop = Math\.round\(\(BANNER_BOTTOM\[no\] \?\? 0\.1\) \* mapH\) \+ 2;/);
+  assert.match(home, /if \(y - kidH \+ 10 - perch >= safeTop\) return null;/);
+  assert.match(home, /const to = !up \? \{ x: 0, y: 0 \} : \(at \? besideAt\(at\.x, at\.y\) : null\) \?\? \{ x: 0, y: -perch \};/);
+  assert.match(home, /const kidOn = kidHere && !besideAt\(it\.x, it\.y\);/);
+  // bên đứng cạnh ô: bên còn trống (ít đè hòm báu, ô / nhãn chặng, nhân vật danh hiệu); ô có bóng nhắc lật xuống vẽ trên các ô khác, không bị nhãn chặng bên cạnh che
+  assert.match(home, /return \{ x: cost\(d\) < cost\(-d\) \? d : -d, y: top - \(y - kidH \+ 10\) \};/);
+  assert.match(home, /const ranksHere = useMemo\(\(\) => RANK_ON_MAP\.filter\(\(r\) => r\.part === no\), \[no\]\);/);
+  assert.match(home, /zIndex: tipBelow \? 8 : current \|\| picked \? 7 : 5 \}\}>/);
+  assert.match(home, /const kidTipFits = \(y: number\): boolean => y - \(kidH - 10 \+ perch \+ 34\) >= safeTop;/);
   // 09/12/2026 tối (sửa trên điện thoại): chạm vào bóng "HỌC TIẾP" / "BẤM Ô CHẶNG ĐỂ VÀO" cũng như chạm ô chặng; phần trống quanh bóng không chặn bản đồ
   assert.match(home, /<View pointerEvents="box-none" testID="path-current-tip"/);
   assert.match(home, /<Pressable onPress=\{\(\) => tapNode\(st\)\} focusable=\{false\} aria-hidden/);
@@ -619,7 +630,7 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026): R�
   assert.match(home, /<Animated\.View pointerEvents="none" style=\{\{ transform: \[\{ translateY: bob\.interpolate/); // ảnh Rồng Con không che ô chặng bên dưới
   assert.match(home, /\{TOUCH \? 'Bấm "Chặng sau" là Rồng Con tự đi tới; tới nơi bấm ô chặng để vào' : 'Bấm phím → hoặc phím cách:/);
   // 09/12/2026: chặng sát mép trên (chặng 1 trên điện thoại) thì bóng nhắc lật xuống dưới nhãn chặng, không bị khung bản đồ cắt
-  assert.match(home, /const tipFits = \(y: number, kidOnIt: boolean\): boolean => y - \(kidOnIt \? kidH \+ perch - 4 \+ 53 : nodeSize \/ 2 \+ 22 \+ 39\) >= 2;/);
+  assert.match(home, /const tipFits = \(y: number, kidOnIt: boolean\): boolean => y - \(kidOnIt \? kidH \+ perch - 4 \+ 53 : nodeSize \/ 2 \+ 22 \+ 39\) >= safeTop;/);
   assert.match(home, /\{current && tipUp \? \(/);
   assert.match(home, /const tipBelow = current \? !tipUp : kidHere && !kidTipFits\(it\.y\);/);
   assert.match(home, /\{tipBelow \? \(\s*<Pressable testID=\{current \? 'path-current-tip' : 'suu-tip'\} onPress=\{\(\) => tapNode\(st\)\}/);
@@ -1124,4 +1135,33 @@ test('Chữ nằm ngoài thẻ trắng luôn có tấm nền trắng phía sau, 
   for (const f of ['StudentHall.tsx', 'SagaRail.tsx', 'SagaExtras.tsx', 'SagaOrder.tsx', 'StudentClasses.tsx']) assert.match(read('components', 'portal', f), /\bPLATE\b[\s\S]*\bPLATE\b/, f);
   // màn có nhiều dòng chữ rời nằm trên một bảng trắng
   for (const f of ['SagaLearn.tsx', 'SagaExtras.tsx', 'SagaLive.tsx', 'StudentApp.tsx']) assert.match(read('components', 'portal', f), /<Board>/, f);
+});
+
+// 09/12/2026 tối (người dùng: "tiếp tục" sau lượt sửa trên điện thoại): rà các màn còn lại trên điện thoại bằng thao tác chạm thật (wt9_tmp/v65/s153, s154)
+test('thanh đầu, Bảng điều khiển và trận đánh trên điện thoại: vùng chạm 44 px, nút không nhắc phím trên màn cảm ứng', () => {
+  // react-native-web bỏ qua hitSlop: tim trên thanh đầu điện thoại cao 22 px có vùng chạm 44 px nhờ đệm + lề âm, thanh không cao thêm
+  assert.match(read('components', 'portal', 'StudentDesign.tsx'), /\.\.\.\(tight && onPress \? \{ paddingVertical: 11, marginVertical: -11 \} : null\),/);
+  assert.match(read('components', 'portal', 'StudentWorkspace.tsx'), /onPress=\{\(\) => setProfile\(true\)\} style=\{\{ minHeight: 44, minWidth: 44, marginVertical: -3, marginHorizontal: -4, justifyContent: 'center',/);
+  const dash = read('components', 'portal', 'StudentDashboard.tsx');
+  assert.match(dash, /padding: 2, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', margin: -2,/);
+  assert.match(dash, /testID="dashboard-open-courses" style=\{\{ minHeight: 44, justifyContent: 'center',/);
+  const canvas = read('components', 'portal', 'TopDownCanvas.web.tsx');
+  assert.match(canvas, /const KEY_HINT = !\(typeof matchMedia === 'function' && matchMedia\('\(pointer: coarse\)'\)\.matches\);/);
+  assert.match(canvas, /accessibilityLabel=\{KEY_HINT \? 'Đánh \(phím J\)' : 'Đánh'\} testID="topdown-attack-btn"/);
+  assert.match(canvas, /accessibilityLabel=\{`\$\{ui\.label\}\$\{KEY_HINT \? ' \(phím Space\)' : ''\}`\} testID="topdown-skill-btn"/);
+  // mục Khóa học: ô tìm lớp phủ hết khung trắng 46 px, nút lọc và nút Tin nhắn cao 44 px
+  const classes = read('components', 'portal', 'StudentClasses.tsx');
+  assert.match(classes, /style=\{\{ flex: 1, alignSelf: 'stretch', fontSize: 15, color: K\.ink, paddingVertical: 8, outlineStyle: 'none' \} as object\}/);
+  assert.equal((classes.match(/minHeight: 44, borderRadius: 999, paddingHorizontal: 1[68],/g) || []).length, 2);
+  // Thách đấu: câu mới sau "Câu tiếp" không nằm khuất dưới thanh đầu
+  assert.match(read('components', 'portal', 'SagaLearn.tsx'), /if \(!reveal\('duel-progress', 'top', still\)\) reveal\(`practice-item-\$\{shownKey\.split\(':'\)\[1\]\}`, 'top', still\);/);
+  // Khắc ấn Binh thư: "Thẻ tiếp theo" ở cuối trang → cuộn lên đầu thẻ mới; úp thẻ để đố → Rồng Con và câu điền; xong lượt → màn hoàn thành
+  const seal = read('components', 'portal', 'SagaSeal.tsx');
+  assert.match(seal, /const shownKey = !view \? null : !card \? 'done' : `\$\{card\.id\}:\$\{slip \? 'slip' : step === 'read' \? 'read' : 'try'\}`;/);
+  assert.match(seal, /const target = shownKey === 'done' \? 'lesson-done' : shownKey\.endsWith\(':read'\) \? 'seal-card' : shownKey\.endsWith\(':slip'\) \? 'slip-story' : 'seal-panel';/);
+  assert.match(seal, /setTimeout\(\(\) => \{ reveal\(target, 'top', still\); \}, 60\);[\s\S]{0,80}\}, \[shownKey, still\]\);/);
+  // Thi cùng lớp: câu mới / bảng kết quả của thầy cô hiện ra thì cuộn lên cho thấy đầu
+  const liveRoom = read('components', 'portal', 'SagaLive.tsx');
+  assert.match(liveRoom, /v\.room\.state === 'question' \? `live-question:\$\{v\.room\.q_index\}` : v\.room\.state === 'results' \? `live-result:\$\{v\.room\.q_index\}`/);
+  assert.match(liveRoom, /reveal\(shown\.split\(':'\)\[0\], 'top', still\);/);
 });

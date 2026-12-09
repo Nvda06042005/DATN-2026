@@ -218,3 +218,8 @@ Người dùng: "Áp dụng cho trang đăng nhập luôn đi và video này th�
   - Màn cảm ứng không hiện lời nhắc phím (bản đồ, câu cá); `TOUCH` trong `SagaKit.tsx`.
   - Bản đọc: bấm Trang sau khi đang ở cuối trang thì trang mới hiện từ đầu; câu hỏi và lời giải của video cuộn vừa đủ thấy; quiz tổng: bấm Câu tiếp ở lời giải cuối trang thì đồng hồ và câu mới hiện ở đầu màn (`reveal`).
   - Nút nhạc: iPhone tắt được (giảm âm lượng đếm 20 nhịp rồi dừng, không chờ âm lượng về 0); nhạc đã bật lần trước phát lại từ lần chạm đầu tiên (ngón tay tính lúc nhấc lên).
+- Sửa trên điện thoại, đợt 2 (khuya 09/12/2026, người dùng: "tiếp tục"), kiểm bằng thao tác chạm thật ở 390 × 844 và 360 × 640:
+  - Bản đồ: Rồng Con không còn che băng chữ vẽ sẵn ở mép trên bản đồ ("KHÁNG CHIẾN LẦN 1 · 1258"). `BANNER_BOTTOM` trong `SagaHome.tsx` ghi chỗ băng kết thúc (phần 1 0,095, phần 2 0,065, phần 3 0,09 chiều cao bản đồ); ô chặng sát băng thì Rồng Con đứng cạnh ô, bên ít đè hòm báu, ô / nhãn chặng khác và tượng cấp bậc hơn. Bóng "BẤM Ô CHẶNG ĐỂ VÀO" không bị nhãn chặng bên cạnh che.
+  - Thanh đầu: tim có vùng chạm 41 × 44, ảnh đại diện 44 × 44. Bảng điều khiển: hòm chuỗi ngày 44 × 44, "Xem lớp học →" cao 44. Khóa học: ô tìm lớp phủ hết khung trắng, nút lọc và nút Tin nhắn cao 44.
+  - Trận đánh: nút Đánh / Tuyệt kỹ không nhắc phím J / phím cách trên màn cảm ứng (`KEY_HINT`).
+  - Nút "tiếp" ở cuối trang thì phần mới hiện từ đầu, ngay dưới thanh đầu: Thách đấu (Câu tiếp), Khắc ấn Binh thư (Thẻ tiếp theo; úp thẻ để đố thì thấy Rồng Con và câu điền; màn hoàn thành), Thi cùng lớp (câu mới và bảng kết quả thầy cô chuyển tới).

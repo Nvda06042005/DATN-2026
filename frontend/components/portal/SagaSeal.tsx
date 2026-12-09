@@ -14,7 +14,7 @@ import { ArrowRight, Check, ExternalLink, Heart, ListOrdered, RotateCcw, ScrollT
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
-import { Flash, LoadState, SagaHeader, SagaPage, useFlash, useKeys, useLoad, type SagaNav } from '@/components/portal/SagaKit';
+import { Flash, LoadState, SagaHeader, SagaPage, reveal, useFlash, useKeys, useLoad, type SagaNav } from '@/components/portal/SagaKit';
 import { storyArt } from '@/components/portal/SagaOrder';
 import { StageSteps } from '@/components/portal/SagaSteps';
 import { BlockCard, GameButton, HEART, STUDENT as S } from '@/components/portal/StudentDesign';
@@ -174,6 +174,16 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
   const ordered = detail.data ? (detail.data.steps.order ?? 'done') === 'done' : true;
   /** Máy tính: thẻ mở lại khi chọn sai hoặc đã đóng dấu. Điện thoại: thẻ ở trên khung câu hỏi nên giữ gấp, chữ cần đọc lại hiện ngay trong khung câu hỏi */
   const folded = step !== 'read' && (!wide || (step === 'try' && !wrong.length));
+  // điện thoại (09/12/2026): nút "Thẻ tiếp theo" nằm cuối trang nên thẻ mới hiện ra khi trang còn cuộn ở dưới, đầu thẻ khuất sau thanh đầu.
+  // Sang thẻ mới thì cuộn lên cho thấy đầu thẻ; úp thẻ để đố (thẻ ngắn lại) thì cho thấy Rồng Con và câu điền; xong lượt thì cho thấy màn hoàn thành.
+  // reveal chỉ cuộn khi đầu phần đó đang khuất phía trên: màn đủ cao thì không cuộn.
+  const shownKey = !view ? null : !card ? 'done' : `${card.id}:${slip ? 'slip' : step === 'read' ? 'read' : 'try'}`;
+  useEffect(() => {
+    if (!shownKey) return undefined;
+    const target = shownKey === 'done' ? 'lesson-done' : shownKey.endsWith(':read') ? 'seal-card' : shownKey.endsWith(':slip') ? 'slip-story' : 'seal-panel';
+    const t = setTimeout(() => { reveal(target, 'top', still); }, 60);
+    return () => clearTimeout(t);
+  }, [shownKey, still]);
 
   const send = async (answer?: string): Promise<void> => {
     if (!card || busy) return;

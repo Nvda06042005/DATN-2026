@@ -71,6 +71,11 @@ const PATH_MAP: Record<number, { src: ImageSourcePropType; w: number; h: number 
   2: { src: HALL_ART.map2, w: 691, h: 1024 },
   3: { src: HALL_ART.map3, w: 1024, h: 766 },
 };
+/**
+ * Mép dưới dải tên phần vẽ sẵn ở đầu mỗi bản đồ ("KHÁNG CHIẾN LẦN 1 · 1258" …), tỉ lệ theo chiều cao ảnh (đo từ ảnh ngày 09/12/2026, đã cộng viền vàng):
+ * Rồng Con và bóng nhắc không vẽ lên trên đường này, để không che chữ của dải.
+ */
+const BANNER_BOTTOM: Record<number, number> = { 1: 0.095, 2: 0.065, 3: 0.09 };
 /** Tọa độ hòm báu (sau chặng k và hòm cuối phần) trên 3 bản đồ chiến dịch */
 const CHEST_SPOT: Record<number, Record<number, [number, number]>> = {
   1: { 1: [0.45, 0.54], 2: [0.56, 0.88], 3: [0.88, 0.56] },
@@ -181,7 +186,7 @@ const PathPart: React.FC<{
 
   const curIdx = stages.findIndex((it) => it.st.id === currentId);
   // nhân vật danh hiệu của phần này: đã nhận thì đủ màu, chưa nhận thì mờ xám có khóa (vẫn hiện để em thấy phần thưởng phía trước)
-  const ranksHere = RANK_ON_MAP.filter((r) => r.part === no);
+  const ranksHere = useMemo(() => RANK_ON_MAP.filter((r) => r.part === no), [no]);
 
 
   // ---------------------------------------------------------------- Rồng Con đi theo vạch trắng (30/11/2026, người dùng chọn "tự điều khiển";
@@ -208,8 +213,39 @@ const PathPart: React.FC<{
   const kidH = Math.round(chibiH * 0.66), kidW = kidH;
   /** đứng ở ô chặng: chân Rồng Con đặt lên mép trên của ô (nhấc khỏi vạch bằng nửa ô) */
   const perch = Math.round(nodeSize / 2) - 4;
+  /** đường an toàn ngay dưới dải tên phần của bản đồ */
+  const safeTop = Math.round((BANNER_BOTTOM[no] ?? 0.1) * mapH) + 2;
+  const chibiBox = useCallback((pt: { x: number; y: number }, wBox: number, hBox: number): { left: number; top: number } => ({
+    left: Math.max(4, Math.min(mapW - wBox - 4, pt.x - wBox / 2)),
+    top: Math.max(24, Math.min(mapH - hBox - 6, pt.y - hBox / 2)),
+  }), [mapW, mapH]);
+  /**
+   * Ô chặng sát dải tên phần (Bình Lệ Nguyên, Bình Than): đứng lên ô thì đầu Rồng Con che chữ của dải, nên Rồng Con đứng cạnh ô (09/12/2026 tối) –
+   * chân ngang đáy ô, không cao hơn đường an toàn, ở bên còn trống (ít đè hòm báu, ô chặng, nhãn chặng, nhân vật danh hiệu nhất; không tràn khỏi bản đồ).
+   * Trả về độ dời so với lúc đứng trên vạch; null = đứng lên ô như mọi chặng khác.
+   */
+  const besideAt = useCallback((x: number, y: number): { x: number; y: number } | null => {
+    if (y - kidH + 10 - perch >= safeTop) return null;
+    const d = nodeSize / 2 + kidW / 2 - 8;
+    const top = Math.max(y + nodeSize / 2 - 2 - kidH, safeTop);
+    const cost = (dx: number): number => {
+      const l = x + dx - kidW / 2, r = l + kidW, t = top, b = top + kidH;
+      if (l < 4 || r > mapW - 4) return Number.POSITIVE_INFINITY;
+      const hit = (L: number, T: number, R: number, B: number): number => Math.max(0, Math.min(r, R) - Math.max(l, L)) * Math.max(0, Math.min(b, B) - Math.max(t, T));
+      let c = 0;
+      chests.forEach((it) => { const z = it.box.kind === 'part' ? 62 : 54; c += hit(it.x - z / 2, it.y - z / 2, it.x + z / 2, it.y + z / 2); });
+      stages.forEach((it) => {
+        if (it.x === x && it.y === y) return;
+        c += hit(it.x - nodeSize / 2, it.y - nodeSize / 2, it.x + nodeSize / 2, it.y + nodeSize / 2);
+        c += hit(it.x - labelW / 2, it.y + nodeSize / 2 + 7, it.x + labelW / 2, it.y + nodeSize / 2 + 47);
+      });
+      ranksHere.forEach((rk) => { const q = chibiBox({ x: rk.at[0] * mapW, y: rk.at[1] * mapH }, chibiW, chibiH); c += hit(q.left, q.top, q.left + chibiW, q.top + chibiH); });
+      return c;
+    };
+    return { x: cost(d) < cost(-d) ? d : -d, y: top - (y - kidH + 10) };
+  }, [kidH, kidW, nodeSize, perch, safeTop, mapW, mapH, chests, stages, labelW, ranksHere, chibiBox, chibiW, chibiH]);
   const kidXY = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
-  const hop = useRef(new Animated.Value(0)).current;
+  const hop = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const posRef = useRef<number | null>(null);
   const facingRef = useRef<1 | -1>(1);
   const [facing, setFacing] = useState<1 | -1>(1);
@@ -233,13 +269,15 @@ const PathPart: React.FC<{
       else if (x > scrollX.current + boxW - 70) scrollRef.current.scrollTo({ x: Math.max(0, x - boxW + 120), animated: false });
     }
   }, [maxS, total, pointAt, kidXY, kidW, kidH, stages, route, scrolls, boxW, no]);
-  /** tới ô chặng thì nhảy lên đứng trên ô; rời ô thì hạ xuống vạch */
+  /** tới ô chặng thì nhảy lên đứng trên ô (ô sát dải tên phần thì đứng cạnh ô); rời ô thì hạ xuống vạch */
   const perchUp = useCallback((up: boolean, animate: boolean): void => {
     hop.stopAnimation();
-    if (!animate || still) { hop.setValue(up ? -perch : 0); return; }
-    if (up) Animated.spring(hop, { toValue: -perch, friction: 5, tension: 140, useNativeDriver: false }).start();
-    else Animated.timing(hop, { toValue: 0, duration: 120, useNativeDriver: false }).start();
-  }, [hop, perch, still]);
+    const at = up ? stages.find((it) => it.st.id === atRef.current) : undefined;
+    const to = !up ? { x: 0, y: 0 } : (at ? besideAt(at.x, at.y) : null) ?? { x: 0, y: -perch };
+    if (!animate || still) { hop.setValue(to); return; }
+    if (up) Animated.spring(hop, { toValue: to, friction: 5, tension: 140, useNativeDriver: false }).start();
+    else Animated.timing(hop, { toValue: to, duration: 120, useNativeDriver: false }).start();
+  }, [hop, perch, still, stages, besideAt]);
   // giá trị mới nhất cho vòng lặp chuyển động và phím: hàm đi cố định, không đăng ký lại phím mỗi lần trang vẽ lại
   const live = useRef({ place, pointAt, mapW, onActivate, onPick, stages, stageS: route.stageS, maxS, perchUp });
   live.current = { place, pointAt, mapW, onActivate, onPick, stages, stageS: route.stageS, maxS, perchUp };
@@ -348,14 +386,10 @@ const PathPart: React.FC<{
 
   /**
    * Bản đồ cắt phần tràn ra ngoài khung, nên bóng nhắc của ô chặng sát mép trên (chặng 1 trên điện thoại, nơi học sinh mới bắt đầu)
-   * được lật xuống dưới nhãn chặng (09/12/2026). Chiều cao bóng tính cả mũi nhọn và nhịp nảy.
+   * được lật xuống dưới nhãn chặng (09/12/2026). Chiều cao bóng tính cả mũi nhọn và nhịp nảy. Từ tối 09/12/2026 bóng cũng không đè lên dải tên phần (`safeTop`).
    */
-  const tipFits = (y: number, kidOnIt: boolean): boolean => y - (kidOnIt ? kidH + perch - 4 + 53 : nodeSize / 2 + 22 + 39) >= 2;
-  const kidTipFits = (y: number): boolean => y - (kidH - 10 + perch + 34) >= 2;
-  const chibiBox = (pt: { x: number; y: number }, wBox: number, hBox: number): { left: number; top: number } => ({
-    left: Math.max(4, Math.min(mapW - wBox - 4, pt.x - wBox / 2)),
-    top: Math.max(24, Math.min(mapH - hBox - 6, pt.y - hBox / 2)),
-  });
+  const tipFits = (y: number, kidOnIt: boolean): boolean => y - (kidOnIt ? kidH + perch - 4 + 53 : nodeSize / 2 + 22 + 39) >= safeTop;
+  const kidTipFits = (y: number): boolean => y - (kidH - 10 + perch + 34) >= safeTop;
 
   const mapCanvas = (
     <View style={{ width: mapW, height: mapH, position: 'relative', overflow: 'hidden' }}>
@@ -419,7 +453,7 @@ const PathPart: React.FC<{
       })}
       {route.pts.length ? (
         <Animated.View pointerEvents="box-none" testID="suu-nhi" accessibilityLabel={atStage ? `Rồng Con đang đứng trên ô chặng ${atStage.st.title}` : 'Rồng Con trên vạch đường'}
-          style={{ position: 'absolute', left: 0, top: 0, zIndex: 9, width: kidW, height: kidH, alignItems: 'center', justifyContent: 'flex-end', transform: [{ translateX: kidXY.x }, { translateY: Animated.add(kidXY.y, hop) }] }}>
+          style={{ position: 'absolute', left: 0, top: 0, zIndex: 9, width: kidW, height: kidH, alignItems: 'center', justifyContent: 'flex-end', transform: [{ translateX: Animated.add(kidXY.x, hop.x) }, { translateY: Animated.add(kidXY.y, hop.y) }] }}>
           {/* đứng ở chặng học tiếp thì lời nhắc nằm chung bóng "HỌC TIẾP / BẮT ĐẦU" của ô chặng, không hiện hai bóng chồng nhau (06/12/2026) */}
           {atStage && !moving && atStage.st.id !== currentId && kidTipFits(atStage.y) ? (
             <View pointerEvents="box-none" testID="suu-tip" style={{ position: 'absolute', top: -34, left: -60, right: -60, alignItems: 'center' }}>
@@ -442,7 +476,9 @@ const PathPart: React.FC<{
         const Icon = look.icon;
         const lblLeft = Math.max(8, Math.min(mapW - labelW - 8, it.x - labelW / 2)) - (it.x - nodeSize / 2);
         const kidHere = st.id === atId && !moving;
-        const tipUp = tipFits(it.y, kidHere);
+        // Rồng Con đứng trên ô (không phải đứng cạnh ô sát dải tên phần): bóng nhắc đặt cao hơn đầu Rồng Con
+        const kidOn = kidHere && !besideAt(it.x, it.y);
+        const tipUp = tipFits(it.y, kidOn);
         // bóng nhắc lật xuống dưới nhãn: của ô đang học, hoặc lời "Bấm ô chặng để vào" của Rồng Con khi đứng ở chặng khác sát mép trên
         const tipBelow = current ? !tipUp : kidHere && !kidTipFits(it.y);
         const tipBox = (
@@ -456,12 +492,12 @@ const PathPart: React.FC<{
           </View>
         );
         return (
-          <View key={st.id} pointerEvents="box-none" style={{ position: 'absolute', left: it.x - nodeSize / 2, top: it.y - nodeSize / 2, width: nodeSize, height: nodeSize, alignItems: 'center', zIndex: current || picked ? 7 : 5 }}>
+          <View key={st.id} pointerEvents="box-none" style={{ position: 'absolute', left: it.x - nodeSize / 2, top: it.y - nodeSize / 2, width: nodeSize, height: nodeSize, alignItems: 'center', zIndex: tipBelow ? 8 : current || picked ? 7 : 5 }}>
             {current || picked ? (
               <View pointerEvents="none" style={{ position: 'absolute', top: -8, left: -8, width: nodeSize + 16, height: nodeSize + 21, borderRadius: (nodeSize + 16) / 2, borderWidth: 4, borderColor: picked ? '#f6c445' : '#ffffff', backgroundColor: 'rgba(255,255,255,0.2)' }} />
             ) : null}
             {current && tipUp ? (
-              <View pointerEvents="box-none" testID="path-current-tip" style={{ position: 'absolute', bottom: kidHere ? Math.round(nodeSize / 2 + kidH + perch - 4) : nodeSize + 22, left: -50, right: -50, alignItems: 'center', zIndex: 10 }}>
+              <View pointerEvents="box-none" testID="path-current-tip" style={{ position: 'absolute', bottom: kidOn ? Math.round(nodeSize / 2 + kidH + perch - 4) : nodeSize + 22, left: -50, right: -50, alignItems: 'center', zIndex: 10 }}>
                 <Pressable onPress={() => tapNode(st)} focusable={false} aria-hidden style={Platform.OS === 'web' ? { cursor: 'pointer' } as object : undefined}>
                   <Bounce>
                     <View style={{ alignItems: 'center' }}>

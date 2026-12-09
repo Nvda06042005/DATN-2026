@@ -17,10 +17,11 @@ import type { Session } from '@/components/auth';
 import { BossPanel, LiveAvatar, LiveAvatarPicker, LiveBoard, LiveChoice, LiveCountdown, LivePodium, LiveShapeButton } from '@/components/portal/LiveKit';
 import { MediaView } from '@/components/portal/Media';
 import { QuestionInput, buildAnswer, initialDraft, keyLines, ready, type Draft } from '@/components/portal/QuizPlayer';
-import { Board, LoadState, SagaHeader, SagaPage, num, useLoad } from '@/components/portal/SagaKit';
+import { Board, LoadState, SagaHeader, SagaPage, num, reveal, useLoad } from '@/components/portal/SagaKit';
 import { BlockCard, GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { Btn, Chip, Field, InfoNote, Spinner, Txt } from '@/components/ui';
 import { FONT } from '@/constants/theme';
+import { useReduceMotion } from '@/hooks/use-motion';
 import { liveDeviceId, useLiveRoom, useRemaining } from '@/hooks/use-live-room';
 import type { PlayQuestion } from '@/types/learning';
 import { LIVE_AVATARS, LIVE_MODE_TEXT, type LiveLookup, type LiveOptionView, type LiveView } from '@/types/live';
@@ -335,6 +336,15 @@ export const LiveRoom: React.FC<{ session: Session; roomId: number; onExit: () =
     document.addEventListener('visibilitychange', onHide);
     return () => document.removeEventListener('visibilitychange', onHide);
   }, [asking, blur]);
+  // điện thoại (09/12/2026): em kéo xuống để chọn đáp án; thầy cô chuyển câu mới hay bảng kết quả thì cuộn lên cho thấy đầu (Câu n/N, đồng hồ).
+  // reveal chỉ cuộn khi đầu phần đó đang khuất phía trên.
+  const still = useReduceMotion();
+  const shown = !v ? null : v.room.state === 'question' ? `live-question:${v.room.q_index}` : v.room.state === 'results' ? `live-result:${v.room.q_index}` : v.room.state === 'ended' ? 'live-final:' : null;
+  useEffect(() => {
+    if (!shown) return undefined;
+    const t = setTimeout(() => { reveal(shown.split(':')[0], 'top', still); }, 60);
+    return () => clearTimeout(t);
+  }, [shown, still]);
   return (
     <SagaPage testID="live-room" max={920}>
       <SagaHeader title={v?.room.title ?? 'Thi cùng lớp'} subtitle={v ? [v.room.class_name, v.room.host_name].filter(Boolean).join(' · ') : undefined}

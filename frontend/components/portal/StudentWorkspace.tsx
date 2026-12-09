@@ -279,7 +279,7 @@ export function StudentWorkspace<T extends string>({
             style={{ flexShrink: 0, alignItems: 'flex-end', gap: 2 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>{extra}</View>
-              <Pressable testID="student-profile-open" accessibilityRole="button" accessibilityLabel="Hồ sơ cá nhân (đổi mật khẩu trong hồ sơ)" onPress={() => setProfile(true)} style={{ minHeight: 38, minWidth: 36, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Pressable testID="student-profile-open" accessibilityRole="button" accessibilityLabel="Hồ sơ cá nhân (đổi mật khẩu trong hồ sơ)" onPress={() => setProfile(true)} style={{ minHeight: 44, minWidth: 44, marginVertical: -3, marginHorizontal: -4, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 {avatar ?? <Avatar name={session.user.full_name} uri={session.user.avatar_url} size={34} />}
                 {width >= 1500 ? <View style={{ maxWidth: 184 }}><Txt f="bold" size={13} numberOfLines={1}>{session.user.full_name}</Txt>{roleLine ?? <Txt size={11} color={S.muted}>Nhà khám phá</Txt>}</View> : null}
               </Pressable>
