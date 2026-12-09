@@ -8,14 +8,19 @@
  *   Mỗi trang một chương: thẻ tiêu đề "Trang n/N" (Rồng Con bay ngang) → tranh của trang chuyển động chậm (tranh cảnh lia dọc / ngang, chân dung
  *   đứng cạnh Rồng Con như cảnh trò chuyện, bản đồ phóng chậm) – Rồng Con đọc đủ nguyên văn trang đó, phụ đề chạy theo từng câu.
  *   Kết: Rồng Con chào, nút Nhận nhiệm vụ / Xem lại.
- * Giọng Rồng Con: tệp MP3 tạo sẵn (`lib/story-voice.ts`). Nút "Bỏ qua" luôn ở góc khung; có tạm dừng, chương trước / sau, bấm thanh tiến độ để nhảy
- * chương, tắt tiếng, tắt phụ đề, đọc từng trang. Phím: Space / K tạm dừng – phát, ← → chương trước / sau, M tắt tiếng, C phụ đề.
+ * Giọng Rồng Con: tệp MP3 tạo sẵn (`lib/story-voice.ts`). Có tạm dừng, chương trước / sau, bấm thanh tiến độ để nhảy chương, tắt tiếng, tắt phụ đề,
+ * đọc từng trang. Phím: Space / K tạm dừng – phát, ← → chương trước / sau, M tắt tiếng, C phụ đề, S đổi tốc độ.
  * Bật giảm chuyển động: tranh đứng yên, Rồng Con không bay, vẫn có giọng và phụ đề.
+ *
+ * 09/12/2026 (người dùng: "cho 3-5 câu hỏi để tương tác ... đến cuối video thì có ngôi sao là biết đã xem xong. Video đó có thể tua x1, x2, và giờ video
+ * đó không thể bỏ qua được như hồi trước"): bỏ nút Bỏ qua; chưa xem xong thì chỉ quay lại hoặc nhảy tới chương đã xem, không vượt lên trước; hết trang có
+ * câu hỏi thì video dừng, em trả lời (máy chủ chấm, giải thích ngay) rồi mới xem tiếp; nút tốc độ x1 – x1,5 – x2 (giọng vẫn giữ cao độ).
+ * Hết video thì màn cha báo máy chủ đã xem xong và hiện ngôi sao; đã có sao thì tua tự do.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, View, type ImageSourcePropType } from 'react-native';
 import Svg, { Defs, Ellipse, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { BookOpen, Captions, CaptionsOff, FastForward, Pause, Play, RotateCcw, ScrollText, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react-native';
+import { BookOpen, Captions, CaptionsOff, Check, CircleHelp, Pause, Play, RotateCcw, SkipBack, SkipForward, Star, Volume2, VolumeX, X } from 'lucide-react-native';
 import { useKeys } from '@/components/portal/SagaKit';
 import { GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
@@ -23,31 +28,101 @@ import { Txt } from '@/components/ui';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { buildChapters, clipUri, clock, cueAt, type Chapter } from '@/lib/story-voice';
 import type { IconType } from '@/types/game';
-import type { StageStory, StoryPage } from '@/types/saga';
+import type { StageStory, StoryAnswer, StoryCheck, StoryPage } from '@/types/saga';
 
 /** Tranh của một trang: `scene` tranh cảnh (lấp khung, lia chậm), `portrait` chân dung nền trong suốt, `map` bản đồ (hiện trọn) */
 export type StoryArt = { src: ImageSourcePropType; fit: 'scene' | 'portrait' | 'map'; aspect: number };
 type Props = {
   code: string; story: StageStory; stageTitle: string; place: string; dateLabel: string; order: number; campaignNo: number;
   artOf: (page: StoryPage) => StoryArt;
-  /** nhận nhiệm vụ: hết video hoặc bấm Bỏ qua */
-  onDone: () => void;
+  /** câu hỏi xen giữa (không có đáp án) và câu em đã trả lời */
+  checks: StoryCheck[]; answers: Record<string, StoryAnswer>;
+  /** gửi câu trả lời cho máy chủ chấm; null khi lỗi mạng (đã báo lỗi ở màn cha) */
+  onAnswer: (check: StoryCheck, choice: string) => Promise<StoryAnswer | null>;
+  /** em đã xem / đọc xong câu chuyện này (có sao): tua tự do */
+  watched: boolean;
+  /** hết video (mọi câu hỏi đã trả lời) */
+  onEnded: () => void;
   /** chuyển sang đọc từng trang */
   onRead: () => void;
 };
-type Status = 'poster' | 'playing' | 'paused' | 'ended';
+type Status = 'poster' | 'playing' | 'paused' | 'quiz' | 'ended';
 type AV = Animated.Value;
+/** Tốc độ phát: x1, x1,5, x2 */
+export const RATES = [1, 1.5, 2] as const;
+export type Rate = (typeof RATES)[number];
+export const rateText = (r: number): string => `x${String(r).replace('.', ',')}`;
 
 const PREF_KEY = 'donga_story_video';
-function readPref(): { muted: boolean; cc: boolean } {
+function readPref(): { muted: boolean; cc: boolean; rate: Rate } {
   try {
-    const v = typeof window !== 'undefined' ? JSON.parse(window.localStorage.getItem(PREF_KEY) ?? '{}') as { muted?: boolean; cc?: boolean } : {};
-    return { muted: v.muted === true, cc: v.cc !== false };
-  } catch { return { muted: false, cc: true }; }
+    const v = typeof window !== 'undefined' ? JSON.parse(window.localStorage.getItem(PREF_KEY) ?? '{}') as { muted?: boolean; cc?: boolean; rate?: number } : {};
+    const r = Number(v.rate ?? 1);
+    return { muted: v.muted === true, cc: v.cc !== false, rate: (RATES as readonly number[]).includes(r) ? (r as Rate) : 1 };
+  } catch { return { muted: false, cc: true, rate: 1 }; }
 }
-function writePref(p: { muted: boolean; cc: boolean }): void {
+function writePref(p: { muted: boolean; cc: boolean; rate: Rate }): void {
   try { if (typeof window !== 'undefined') window.localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* chế độ riêng tư: bỏ qua việc ghi nhớ */ }
 }
+/** Chương xa nhất em đã xem tới của một chặng (giữ trên máy, để tải lại trang vẫn quay lại được những đoạn đã xem) */
+const reachKey = (code: string): string => `donga_story_reach_${code}`;
+function readReach(code: string): number {
+  try { return Math.max(0, Number(typeof window !== 'undefined' ? window.localStorage.getItem(reachKey(code)) ?? 0 : 0) || 0); } catch { return 0; }
+}
+function writeReach(code: string, n: number): void {
+  try { if (typeof window !== 'undefined') window.localStorage.setItem(reachKey(code), String(n)); } catch { /* chế độ riêng tư */ }
+}
+
+/** Ô câu hỏi xen giữa video / bài đọc: chọn một phương án, máy chủ chấm, hiện đúng / sai và lời giải thích rồi em bấm Xem tiếp */
+export const StoryQuestion: React.FC<{ check: StoryCheck; no: number; total: number; answer: StoryAnswer | null; busy: boolean; onPick: (choice: string) => void; onNext: () => void; nextLabel: string }> = ({ check, no, total, answer, busy, onPick, onNext, nextLabel }) => {
+  useKeys((k) => {
+    if (answer) { if (k === 'Enter') onNext(); return; }
+    const o = check.options[Number(k) - 1];
+    if (o && !busy) onPick(o.id);
+  });
+  return (
+    <View style={{ gap: 10 }} testID={`story-check-${check.id}`} accessibilityLiveRegion="polite">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={{ backgroundColor: S.red, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <CircleHelp size={14} color="#ffffff" />
+          <Txt f="heavy" size={12} color="#ffffff" style={{ letterSpacing: 0.6 }}>CÂU HỎI {no}/{total}</Txt>
+        </View>
+        <Txt size={12.5} color={S.muted}>Trả lời rồi xem tiếp nhé</Txt>
+      </View>
+      <Txt f="displayHeavy" size={18.5} color={S.ink} accessibilityRole="header" style={{ lineHeight: 26 }}>{check.prompt}</Txt>
+      {check.options.map((o, i) => {
+        const chosen = answer?.chosen === o.id, right = answer?.correct_id === o.id;
+        const tone = !answer ? { line: S.line2, bg: S.white } : right ? { line: S.greenDeep, bg: S.greenSoft } : chosen ? { line: S.red, bg: S.mint } : { line: S.line, bg: '#f4f8fa' };
+        return (
+          <Pressable key={o.id} onPress={() => onPick(o.id)} disabled={Boolean(answer) || busy} accessibilityRole="button" testID={`story-option-${o.id}`}
+            accessibilityLabel={`${i + 1}. ${o.text}${answer ? (right ? ', đáp án đúng' : chosen ? ', em đã chọn, chưa đúng' : '') : ''}`}
+            style={({ pressed }) => ({ minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, borderWidth: 2,
+              borderBottomWidth: answer || pressed ? 2 : 4, borderColor: tone.line, backgroundColor: tone.bg, opacity: busy && !answer ? 0.7 : 1 })}>
+            <Txt f="heavy" size={15} color={S.muted} style={{ width: 12 }}>{i + 1}</Txt>
+            <Txt f="bold" size={16} color={S.ink} style={{ flex: 1 }}>{o.text}</Txt>
+            {answer && right ? <Check size={20} color={S.greenDeep} strokeWidth={3} /> : answer && chosen ? <X size={20} color={S.red} strokeWidth={3} /> : null}
+          </Pressable>
+        );
+      })}
+      {answer ? (
+        <View style={{ gap: 10, borderRadius: 14, padding: 12, backgroundColor: answer.ok ? S.greenSoft : S.goldSoft, borderWidth: 2, borderColor: answer.ok ? S.greenDeep : S.goldDeep }} testID="story-check-feedback">
+          <Txt f="heavy" size={16} color={answer.ok ? S.greenInk : S.goldInk}>{answer.ok ? 'Chính xác!' : 'Chưa đúng rồi.'}</Txt>
+          <Txt size={15} color={S.ink} style={{ lineHeight: 22 }}>{answer.explain}</Txt>
+          <GameButton title={nextLabel} icon={Play} size="md" onPress={onNext} testID="story-check-next" style={{ alignSelf: 'flex-start' }} />
+        </View>
+      ) : null}
+    </View>
+  );
+};
+
+/** Nút tốc độ phát: x1 → x1,5 → x2 */
+const SpeedBtn: React.FC<{ rate: Rate; onPress: () => void }> = ({ rate, onPress }) => (
+  <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Tốc độ ${rateText(rate)}, bấm để đổi`} testID="video-speed" hitSlop={4}
+    style={({ pressed }) => ({ minWidth: 56, height: 44, borderRadius: 99, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10,
+      backgroundColor: rate === 1 ? S.white : S.goldSoft, borderWidth: 2, borderColor: rate === 1 ? S.line2 : S.goldDeep, opacity: pressed ? 0.75 : 1 })}>
+    <Txt f="heavy" size={15} color={S.ink} style={{ fontVariant: ['tabular-nums'] }}>{rateText(rate)}</Txt>
+  </Pressable>
+);
 
 const DRAGON = {
   vui: AVATAR_ART['rong-con-vui'], raTran: AVATAR_ART['rong-con-ra-tran'], hocGia: AVATAR_ART['rong-con-hoc-gia'], dangYeu: AVATAR_ART['rong-con-dang-yeu'],
@@ -130,16 +205,16 @@ const Subtitle: React.FC<{ text: string; w: number; left: number; right: number 
   );
 };
 
-const IconBtn: React.FC<{ icon: IconType; label: string; onPress: () => void; testID: string; primary?: boolean; active?: boolean }> = ({ icon: Icon, label, onPress, testID, primary = false, active = false }) => (
-  <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} testID={testID} hitSlop={4}
+const IconBtn: React.FC<{ icon: IconType; label: string; onPress: () => void; testID: string; primary?: boolean; active?: boolean; disabled?: boolean }> = ({ icon: Icon, label, onPress, testID, primary = false, active = false, disabled = false }) => (
+  <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} testID={testID} hitSlop={4}
     style={({ pressed }) => ({ width: primary ? 52 : 44, height: primary ? 52 : 44, borderRadius: 99, alignItems: 'center', justifyContent: 'center',
-      backgroundColor: primary ? S.red : active ? S.goldSoft : S.white, borderWidth: primary ? 0 : 2, borderColor: active ? S.goldDeep : S.line2, opacity: pressed ? 0.75 : 1 })}>
+      backgroundColor: primary ? S.red : active ? S.goldSoft : S.white, borderWidth: primary ? 0 : 2, borderColor: active ? S.goldDeep : S.line2, opacity: disabled ? 0.4 : pressed ? 0.75 : 1 })}>
     <Icon size={primary ? 24 : 20} color={primary ? '#ffffff' : S.ink} strokeWidth={2.4} />
   </Pressable>
 );
 
 // ---------------------------------------------------------------------- khung video
-export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, dateLabel, order, campaignNo, artOf, onDone, onRead }) => {
+export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, dateLabel, order, campaignNo, artOf, checks, answers, onAnswer, watched, onEnded, onRead }) => {
   const still = useReduceMotion();
   const chapters = useMemo(() => buildChapters(code, story), [code, story]);
   const starts = useMemo(() => { let s = 0; return chapters.map((c) => { const at = s; s += c.ms; return at; }); }, [chapters]);
@@ -155,14 +230,33 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
   const pref = useMemo(readPref, []);
   const [muted, setMuted] = useState(pref.muted);
   const [cc, setCc] = useState(pref.cc);
+  const [rate, setRate] = useState<Rate>(pref.rate);
+  /** chương xa nhất đã xem: chưa có sao thì không nhảy vượt qua chương này */
+  const [reach, setReach] = useState(() => Math.min(readReach(code), Math.max(0, chapters.length - 1)));
+  /** câu hỏi đang hiện (video dừng ở cuối trang có câu hỏi) */
+  const [quiz, setQuiz] = useState<StoryCheck | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const t = useRef(new Animated.Value(0)).current;
   const bob = useRef(new Animated.Value(0)).current;
   const pos = useRef(0);
   const cueRef = useRef(0);
   const mutedRef = useRef(muted);
+  const rateRef = useRef<Rate>(rate);
+  const answersRef = useRef(answers);
+  answersRef.current = answers;
   const audio = useRef<HTMLAudioElement | null>(null);
   const preload = useRef<HTMLAudioElement | null>(null);
+  const free = watched; // đã có sao: tua tự do
+  const canGo = (n: number): boolean => free || n <= reach;
+  const reached = useCallback((n: number): void => {
+    setReach((r) => { if (n <= r) return r; writeReach(code, n); return n; });
+  }, [code]);
+  /** câu hỏi chưa trả lời ngay sau chương trang `n` */
+  const gateAfter = useCallback((n: number): StoryCheck | null => {
+    const c = chapters[n];
+    return c && c.kind === 'page' ? checks.find((x) => x.page === c.page + 1 && !answersRef.current[x.id]) ?? null : null;
+  }, [chapters, checks]);
 
   const ensureAudio = useCallback((): HTMLAudioElement | null => {
     if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof window.Audio !== 'function') return null;
@@ -177,6 +271,7 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
     if (!el || !uri || !clip || ms >= clip.ms) return;
     if (el.getAttribute('data-src') !== uri) { el.src = uri; el.setAttribute('data-src', uri); }
     el.muted = mutedRef.current;
+    el.defaultPlaybackRate = rateRef.current; el.playbackRate = rateRef.current;
     try { el.currentTime = ms / 1000; } catch { /* chưa nạp xong: chương chạy sẽ đặt lại */ }
     el.play().catch(() => undefined);
   }, [chapters, ensureAudio]);
@@ -202,6 +297,8 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
     if (mode === 'audio' && el && uri) {
       if (el.getAttribute('data-src') !== uri) { el.src = uri; el.setAttribute('data-src', uri); }
       el.muted = mutedRef.current;
+      // đặt tốc độ sau khi đổi nguồn: nạp tệp mới thì trình duyệt trả tốc độ về defaultPlaybackRate
+      el.defaultPlaybackRate = rate; el.playbackRate = rate;
       try { if (Math.abs(el.currentTime * 1000 - pos.current) > 250) el.currentTime = pos.current / 1000; } catch { /* đặt lại khi nạp xong */ }
       el.onended = () => { endedAt = Date.now(); };
       el.onerror = () => { if (alive) toClock(); };
@@ -218,17 +315,21 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
       const now = Date.now();
       let ms: number;
       if (mode === 'audio' && el) {
-        if (endedAt) ms = (ch.clip?.ms ?? 0) + (now - endedAt);
+        if (endedAt) ms = (ch.clip?.ms ?? 0) + (now - endedAt) * rate;
         else if (!el.paused && el.readyState >= 2) { ms = el.currentTime * 1000; waitingSince = now; }
         else { ms = pos.current; if (now - waitingSince > 8000) toClock(); } // mạng chậm quá lâu: chạy tiếp bằng đồng hồ
-      } else ms = base.ms + (now - base.at);
+      } else ms = base.ms + (now - base.at) * rate;
       pos.current = ms;
       t.setValue(ms);
       const ci = cueAt(ch, ms);
       if (ci !== cueRef.current) { cueRef.current = ci; setCue(ci); }
       if (now - lastUi > 200) { lastUi = now; setTick(ms); }
       if (ms >= ch.ms) {
+        // hết một trang có câu hỏi chưa trả lời: dừng video, hiện câu hỏi
+        const gate = gateAfter(chap);
+        if (gate) { pos.current = ch.ms; setTick(ch.ms); setQuiz(gate); setStatus('quiz'); return; }
         if (chap + 1 < chapters.length) {
+          reached(chap + 1);
           pos.current = 0; t.setValue(0); cueRef.current = 0; setCue(0); setTick(0); setChap(chap + 1);
         } else { setTick(ch.ms); setStatus('ended'); }
         return;
@@ -237,13 +338,18 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
     };
     raf = requestAnimationFrame(frame);
     return () => { alive = false; cancelAnimationFrame(raf); if (el) { el.onended = null; el.onerror = null; el.pause(); } };
-  }, [status, chap, nonce, chapters, ensureAudio, t]);
+  }, [status, chap, nonce, chapters, ensureAudio, t, rate, gateAfter, reached]);
 
   useEffect(() => {
     mutedRef.current = muted;
-    if (audio.current) audio.current.muted = muted;
-    writePref({ muted, cc });
-  }, [muted, cc]);
+    rateRef.current = rate;
+    if (audio.current) { audio.current.muted = muted; audio.current.defaultPlaybackRate = rate; audio.current.playbackRate = rate; }
+    writePref({ muted, cc, rate });
+  }, [muted, cc, rate]);
+  // hết video: màn cha báo máy chủ đã xem xong và trao sao
+  const endedRef = useRef(onEnded);
+  endedRef.current = onEnded;
+  useEffect(() => { if (status === 'ended') endedRef.current(); }, [status]);
   useEffect(() => () => {
     if (audio.current) { audio.current.pause(); audio.current.removeAttribute('src'); audio.current.load(); }
     preload.current = null;
@@ -260,25 +366,44 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
   }, [bob, still, status]);
 
   const play = (): void => {
+    if (status === 'quiz') return;
     if (status === 'playing') { setStatus('paused'); return; }
     if (status === 'ended' || status === 'poster') { seek(0); prime(0, 0); setStatus('playing'); return; }
     prime(chap, pos.current); setStatus('playing');
   };
   const jump = (n: number): void => {
     const k = clamp(n, 0, chapters.length - 1);
+    if (!canGo(k) || status === 'quiz') return; // chưa xem xong thì không vượt lên đoạn chưa xem
     if (status === 'playing') prime(k, 0);
     seek(k);
     if (status === 'ended' || status === 'poster') { prime(k, 0); setStatus('playing'); }
   };
   const prev = (): void => jump(pos.current > 3000 ? chap : chap - 1);
   const next = (): void => { if (chap + 1 < chapters.length) jump(chap + 1); };
+  const speed = (): void => setRate((r) => RATES[(RATES.indexOf(r) + 1) % RATES.length]);
+  /** trả lời câu hỏi đang hiện */
+  const pick = async (choice: string): Promise<void> => {
+    if (!quiz || asking || answers[quiz.id]) return;
+    setAsking(true);
+    try { await onAnswer(quiz, choice); } finally { setAsking(false); }
+  };
+  /** xem tiếp sau câu hỏi: sang chương sau (hoặc hết video) */
+  const resume = (): void => {
+    if (!quiz || !answersRef.current[quiz.id]) return;
+    setQuiz(null);
+    const more = gateAfter(chap);
+    if (more) { setQuiz(more); return; } // trang có hai câu hỏi (phòng xa)
+    if (chap + 1 < chapters.length) { reached(chap + 1); prime(chap + 1, 0); seek(chap + 1); setStatus('playing'); } else setStatus('ended');
+  };
   useKeys((k) => {
+    if (status === 'quiz') return; // câu hỏi tự nhận phím 1 – 3 và Enter
     if (k === ' ' || k === 'k' || k === 'K') play();
     else if (status === 'poster') return;
     else if (k === 'ArrowRight') next();
     else if (k === 'ArrowLeft') prev();
     else if (k === 'm' || k === 'M') setMuted((v) => !v);
     else if (k === 'c' || k === 'C') setCc((v) => !v);
+    else if (k === 's' || k === 'S') speed();
   });
 
   const ch: Chapter = chapters[chap];
@@ -418,7 +543,8 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
   };
 
   const cueText = ch.cues[cue]?.text ?? '';
-  const showSub = cc && status !== 'poster' && status !== 'ended' && W > 0 && cueText && !(ch.kind === 'page' && tick < ch.bodyAt - 150);
+  const showSub = cc && status !== 'poster' && status !== 'ended' && status !== 'quiz' && W > 0 && cueText && !(ch.kind === 'page' && tick < ch.bodyAt - 150);
+  const quizNo = quiz ? checks.findIndex((x) => x.id === quiz.id) + 1 : 0;
   const subInset = ch.kind === 'page' ? (() => {
     const fit = artOf(story.pages[ch.page]).fit;
     const d = fit === 'scene' ? Math.round(H * 0.36) : fit === 'map' ? Math.round(H * 0.32) : 0;
@@ -429,7 +555,7 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
     <View testID="story-video">
       <View onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); setSize({ w, h: Math.round(w * 9 / 16) }); }}
         style={{ width: '100%', aspectRatio: 16 / 9, overflow: 'hidden', backgroundColor: '#cde9f5' }}>
-        <Pressable onPress={status === 'poster' ? play : status === 'ended' ? undefined : play} accessibilityRole="button" testID="video-frame"
+        <Pressable onPress={status === 'poster' ? play : status === 'ended' || status === 'quiz' ? undefined : play} accessibilityRole="button" testID="video-frame"
           accessibilityLabel={status === 'playing' ? 'Tạm dừng video' : status === 'ended' ? 'Video đã hết' : 'Phát video Rồng Con kể chuyện'}
           style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}>
           {scene()}
@@ -456,18 +582,24 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
             <Play size={24} color="#ffffff" fill="#ffffff" />
           </Pressable>
         ) : null}
+        {status === 'quiz' ? (
+          <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: 'rgba(20, 34, 44, 0.55)', alignItems: 'center', justifyContent: 'center', padding: 12 }} testID="video-quiz-dim">
+            <View style={{ backgroundColor: S.white, borderRadius: 16, borderWidth: 3, borderColor: S.red, paddingHorizontal: 16, paddingVertical: 10, alignItems: 'center', gap: 2 }}>
+              <Txt f="heavy" size={clamp(Math.round(W * 0.03), 14, 20)} color={S.red}>CÂU HỎI {quizNo}/{checks.length}</Txt>
+              <Txt f="bold" size={13} color={S.ink} center>Trả lời ở bên dưới để xem tiếp</Txt>
+            </View>
+          </View>
+        ) : null}
         {status === 'ended' ? (
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 14, flexDirection: 'row', justifyContent: 'center', gap: 10, flexWrap: 'wrap', paddingHorizontal: 10 }}>
             <GameButton title="Xem lại" icon={RotateCcw} tone="paper" size="sm" onPress={play} testID="video-replay" />
           </View>
         ) : null}
-        {status === 'playing' || status === 'paused' ? (
-          <Pressable onPress={onDone} accessibilityRole="button" accessibilityLabel="Bỏ qua video, sang nhận nhiệm vụ" testID="video-skip"
-            style={({ pressed }) => ({ position: 'absolute', right: 10, top: 8, minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14,
-              borderRadius: 99, backgroundColor: pressed ? 'rgba(43,29,18,0.95)' : 'rgba(43,29,18,0.78)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.55)' })}>
-            <Txt f="heavy" size={13.5} color="#ffffff">Bỏ qua</Txt>
-            <FastForward size={16} color="#ffffff" />
-          </Pressable>
+        {watched ? (
+          <View pointerEvents="none" style={{ position: 'absolute', right: 10, top: 8, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(43,29,18,0.78)', borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 }} testID="video-star">
+            <Star size={15} color={S.gold} fill={S.gold} />
+            <Txt f="heavy" size={12.5} color="#ffffff">Đã xem xong</Txt>
+          </View>
         ) : null}
       </View>
 
@@ -476,25 +608,31 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
           <>
             <Txt f="displayHeavy" size={20} color={S.ink} accessibilityRole="header">Rồng Con kể chuyện</Txt>
             <Txt size={14.5} color={S.muted} style={{ lineHeight: 21 }}>
-              Rồng Con đọc đủ {pages} trang câu chuyện của chặng, có tranh và phụ đề. Em có thể tạm dừng, chuyển trang hoặc bỏ qua bất cứ lúc nào.
+              Rồng Con đọc đủ {pages} trang câu chuyện của chặng, có tranh và phụ đề.{checks.length ? ` Xen giữa có ${checks.length} câu hỏi nhỏ.` : ''} Xem hết video, em được một ngôi sao. Em chỉnh được tốc độ x1 – x2.
             </Txt>
             <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
               <GameButton title="Xem Rồng Con kể chuyện" icon={Play} size="lg" onPress={play} testID="video-play" style={{ flexGrow: 1 }} />
               <GameButton title="Đọc từng trang" icon={BookOpen} tone="paper" size="lg" onPress={onRead} testID="video-read" />
-              <GameButton title="Bỏ qua, nhận nhiệm vụ" icon={FastForward} tone="paper" size="lg" onPress={onDone} testID="video-skip-start" />
             </View>
           </>
+        ) : status === 'quiz' && quiz ? (
+          <StoryQuestion check={quiz} no={quizNo} total={checks.length} answer={answers[quiz.id] ?? null} busy={asking} onPick={(c) => { void pick(c); }} onNext={resume}
+            nextLabel={chap + 1 < chapters.length ? 'Xem tiếp' : 'Xem phần kết'} />
         ) : (
           <>
             <View style={{ flexDirection: 'row', gap: 3, alignItems: 'center' }} testID="video-progress" accessibilityLabel={`Đã xem ${clock(elapsed)} trên ${clock(total)}`}>
               {chapters.map((c, i) => {
                 const fill = i < chap ? 1 : i === chap ? clamp(tick / c.ms, 0, 1) : 0;
+                const ok = canGo(i);
+                const mark = c.kind === 'page' && checks.some((x) => x.page === c.page + 1);
                 return (
-                  <Pressable key={i} onPress={() => jump(i)} accessibilityRole="button" accessibilityLabel={`Chuyển tới ${chapterName(c)}`} testID={`video-seg-${i}`}
+                  <Pressable key={i} onPress={() => jump(i)} disabled={!ok} accessibilityRole="button" accessibilityState={{ disabled: !ok }}
+                    accessibilityLabel={ok ? `Chuyển tới ${chapterName(c)}` : `${chapterName(c)} (chưa xem tới)`} testID={`video-seg-${i}`}
                     hitSlop={{ top: 8, bottom: 8 }} style={{ flex: c.ms, height: 26, justifyContent: 'center' }}>
-                    <View style={{ height: i === chap ? 10 : 7, borderRadius: 99, backgroundColor: S.line, overflow: 'hidden' }}>
+                    <View style={{ height: i === chap ? 10 : 7, borderRadius: 99, backgroundColor: ok ? S.line : '#e6eef2', overflow: 'hidden' }}>
                       <View style={{ width: `${Math.round(fill * 1000) / 10}%`, height: '100%', backgroundColor: S.red }} />
                     </View>
+                    {mark ? <View pointerEvents="none" style={{ position: 'absolute', right: -3, top: 7, width: 12, height: 12, borderRadius: 6, backgroundColor: checks.some((x) => x.page === c.page + 1 && answers[x.id]) ? S.green : S.gold, borderWidth: 2, borderColor: '#ffffff' }} /> : null}
                   </Pressable>
                 );
               })}
@@ -504,17 +642,18 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <IconBtn icon={SkipBack} label="Chương trước" onPress={prev} testID="video-prev" />
                 <IconBtn icon={status === 'playing' ? Pause : Play} label={status === 'playing' ? 'Tạm dừng' : status === 'ended' ? 'Xem lại' : 'Phát tiếp'} onPress={play} testID="video-toggle" primary />
-                <IconBtn icon={SkipForward} label="Chương sau" onPress={next} testID="video-next" />
+                <IconBtn icon={SkipForward} label={canGo(chap + 1) ? 'Chương sau' : 'Chương sau (xem hết chương này trước)'} onPress={next} testID="video-next" disabled={!canGo(chap + 1) || chap + 1 >= chapters.length} />
                 <Txt f="bold" size={13} color={S.muted} style={{ fontVariant: ['tabular-nums'] }}>{clock(elapsed)} / {clock(total)}</Txt>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <SpeedBtn rate={rate} onPress={speed} />
                 <IconBtn icon={muted ? VolumeX : Volume2} label={muted ? 'Bật tiếng Rồng Con' : 'Tắt tiếng'} onPress={() => setMuted((v) => !v)} testID="video-mute" active={muted} />
                 <IconBtn icon={cc ? Captions : CaptionsOff} label={cc ? 'Ẩn phụ đề' : 'Hiện phụ đề'} onPress={() => setCc((v) => !v)} testID="video-cc" active={!cc} />
                 <IconBtn icon={BookOpen} label="Đọc từng trang" onPress={onRead} testID="video-read" />
               </View>
             </View>
-            {status === 'ended' ? (
-              <GameButton title="Nhận nhiệm vụ" icon={ScrollText} size="lg" onPress={onDone} testID="video-done" style={{ alignSelf: 'stretch' }} />
+            {!free && checks.length ? (
+              <Txt size={12.5} color={S.muted}>Chấm vàng trên thanh là chỗ có câu hỏi. Em xem lại được đoạn đã xem, chưa tua vượt lên trước được.</Txt>
             ) : null}
           </>
         )}

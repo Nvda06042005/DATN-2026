@@ -880,4 +880,28 @@ describe('file migration', () => {
     ]);
     expect(await sql(url, "SELECT code, bonus_stage FROM hk_saga_cards ORDER BY sort_order DESC LIMIT 2")).toEqual([{ code: 'ngo-quyen', bonus_stage: 'bach-dang' }, { code: 'tran-hung-dao', bonus_stage: null }]);
   });
+
+  test('107 vòng chặng mới: câu hỏi trong video và sự kiện Xếp diễn biến cho 13 chặng, cột tiến độ bước 3, loại phiên timeline, mục Hướng dẫn theo các bước mới; câu quản trị đã tự sửa giữ nguyên', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('107_'))!;
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 107)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    await sql(url, `INSERT INTO app_users(id,username,full_name,role,password_hash,is_active,created_at) VALUES (91070,'faq.editor7','Người sửa hướng dẫn','student','fixture-hash',1,'2026-01-01'), (91071,'saga.old','Học sinh đã học','student','fixture-hash',1,'2026-01-01');
+      INSERT INTO hk_faq(audience,category,question,answer,updated_by) VALUES('student','Bắt đầu','Đồng hồ 10 giây chạy từ lúc nào?','Câu trường tự soạn.',91070);
+      INSERT INTO hk_saga_progress(user_id, stage_id, lesson_done_at, practice_best, practice_tries, practice_passed_at) SELECT 91071, id, now(), 80, 2, now() FROM hk_saga_stages WHERE code = 'binh-le-nguyen'`);
+    await expect(sql(url, `INSERT INTO hk_saga_sessions(user_id, stage_id, kind, state) SELECT 91071, id, 'timeline', '{}' FROM hk_saga_stages WHERE code = 'binh-le-nguyen'`)).rejects.toThrow(/check/);
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    // tiến độ cũ giữ nguyên, bước 3 chưa làm
+    expect(await sql(url, "SELECT practice_best, practice_tries, practice_passed_at IS NOT NULL AS passed, timeline_best, timeline_tries, timeline_passed_at FROM hk_saga_progress WHERE user_id = 91071")).toEqual([{ practice_best: 80, practice_tries: 2, passed: true, timeline_best: 0, timeline_tries: 0, timeline_passed_at: null }]);
+    await sql(url, `INSERT INTO hk_saga_sessions(user_id, stage_id, kind, state) SELECT 91071, id, 'timeline', '{}' FROM hk_saga_stages WHERE code = 'binh-le-nguyen'`);
+    await expect(sql(url, "UPDATE hk_saga_progress SET timeline_best = 101 WHERE user_id = 91071")).rejects.toThrow(/check/);
+    expect(await sql(url, `SELECT count(*)::int AS n FROM hk_saga_stages WHERE status = 'published' AND jsonb_array_length(content->'checks') BETWEEN 3 AND 5 AND jsonb_array_length(content->'timeline') = 6`)).toEqual([{ n: 13 }]);
+    const faq = await sql<{ question: string; answer: string; own: boolean }>(url, "SELECT question, answer, updated_by IS NOT NULL AS own FROM hk_faq WHERE audience = 'student' AND category = 'Bắt đầu' ORDER BY own, question");
+    expect(faq.map((r) => [r.question, r.own])).toEqual([['Bài quiz tổng làm thế nào?', false], ['Bắt đầu học từ đâu?', false], ['Trả lời sai thì sao? Tim là gì?', false], ['Đồng hồ 10 giây chạy từ lúc nào?', true]]);
+    expect(faq[0].answer).toMatch(/15 phút.*3 gợi ý câu cá.*Đúng từ 6 câu/);
+    expect(faq[1].answer).toContain('Nghe kể chuyện, Học thẻ kiến thức và làm quiz tổng, Xếp diễn biến, Vào trận đánh, Xem kết quả');
+    expect(faq[2].answer).toContain('Ở bài quiz tổng, mỗi câu sai mất 1 tim');
+    expect(faq[3].answer).toBe('Câu trường tự soạn.');
+    expect((await sql<{ answer: string }>(url, "SELECT answer FROM hk_faq WHERE audience = 'student' AND question = 'Hai chuỗi ngày tính thế nào?' AND updated_by IS NULL"))[0].answer).toContain('xem xong câu chuyện, học thẻ, làm quiz, xếp diễn biến hoặc đánh trận');
+  });
 });

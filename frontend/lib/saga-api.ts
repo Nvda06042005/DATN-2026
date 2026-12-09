@@ -3,8 +3,8 @@
  * thư mục đó đã đủ 12 tệp nên thêm tệp thứ 13 làm bước triển khai thất bại (16/11/2026) dù bản dựng vẫn xong. */
 import { apiRequest } from '@/api/client';
 import type {
-  ActResult, BattleSession, BoosterBuyResult, CampaignView, CardAlbum, ChestOpen, CosmeticBuyResult, DuelSession, DuelsView, FishResult, LessonView, LoreCollect, PracticeSession, SagaHome, StageDetail, StageSummary, StudyBoosterCode, StudyBoostersView,
-  TopDownCompleteResult, TopDownProgress, Wardrobe,
+  ActResult, BattleSession, BoosterBuyResult, CampaignView, CardAlbum, ChestOpen, CosmeticBuyResult, DuelSession, DuelsView, FishResult, LessonView, LoreCollect, QuizSession, SagaHome, StageDetail, StageSummary,
+  StoryCheckResult, StoryDoneResult, StudyBoosterCode, StudyBoostersView, TimelineSession, TopDownCompleteResult, TopDownProgress, Wardrobe,
 } from '@/types/saga';
 
 // ---------------------------------------------------------------------- học sinh
@@ -26,10 +26,15 @@ export const lesson = (token: string, id: number) => apiRequest<LessonView>(`/ap
 export const collectLore = (token: string, id: number, card: string, pick: { answer?: string; line?: number } = {}) => apiRequest<LoreCollect>(`/api/saga/stages/${id}/lore/${encodeURIComponent(card)}`, { token, body: pick });
 /** Bước 1: câu cá một lượt (máy chủ chọn gợi ý); `fresh` = lượt đầu của một lần nghe kể chuyện mới */
 export const fish = (token: string, id: number, fresh = false) => apiRequest<FishResult>(`/api/saga/stages/${id}/fish`, { token, body: { fresh } });
-export const startPractice = (token: string, id: number, restart = false) => apiRequest<PracticeSession>(`/api/saga/stages/${id}/practice`, { token, body: { restart } });
+/** Bước 1 (09/12/2026): trả lời một câu hỏi trong video / bài đọc; báo đã xem xong câu chuyện */
+export const storyCheck = (token: string, id: number, check: string, choice: string) => apiRequest<StoryCheckResult>(`/api/saga/stages/${id}/story/check`, { token, body: { check, choice } });
+export const storyDone = (token: string, id: number, mode: 'video' | 'read') => apiRequest<StoryDoneResult>(`/api/saga/stages/${id}/story/done`, { token, body: { mode } });
+/** Bước 2: quiz tổng 15 phút; bước 3: Xếp diễn biến */
+export const startPractice = (token: string, id: number, restart = false) => apiRequest<QuizSession>(`/api/saga/stages/${id}/practice`, { token, body: { restart } });
+export const startTimeline = (token: string, id: number, restart = false) => apiRequest<TimelineSession>(`/api/saga/stages/${id}/timeline`, { token, body: { restart } });
 export const startBattle = (token: string, id: number, restart = false) => apiRequest<BattleSession>(`/api/saga/stages/${id}/battle`, { token, body: { restart } });
 export const summary = (token: string, id: number) => apiRequest<StageSummary>(`/api/saga/stages/${id}/summary`, { token });
-export const session = <V = PracticeSession | BattleSession>(token: string, id: number) => apiRequest<V>(`/api/saga/sessions/${id}`, { token });
+export const session = <V = QuizSession | TimelineSession | BattleSession>(token: string, id: number) => apiRequest<V>(`/api/saga/sessions/${id}`, { token });
 
 /** Mã riêng của mỗi lệnh: gửi lặp (bấm hai lần, mạng chập chờn) thì máy chủ trả lại kết quả cũ, không xử lý lần hai */
 export const newActionId = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 6)}`;

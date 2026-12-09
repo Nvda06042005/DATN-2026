@@ -2,6 +2,7 @@
  * Trang chủ công khai theo phong cách Papumba (các khối nằm ở components/home.tsx): khung trang luôn dùng bảng màu sáng (không có nút đổi sáng/tối),
  * thanh điều hướng cố định co hẹp khi cuộn có đánh dấu mục đang xem, nút lên đầu trang, cuộn mượt khi lăn chuột và hiệu ứng theo cuộn (components/motion.tsx).
  * 08/12/2026: nền là bầu trời tầng mây của trang học sinh (components/portal/CloudSky.tsx, `home`), đứng yên phía sau trang cuộn; người dùng: "áp dụng bên trang chủ luôn".
+ * 09/12/2026: nút nhạc nền "Hào khí Đông A" ở góc dưới bên trái (MusicButton trong components/home.tsx).
  * expo-router bắt buộc tên index cho đường dẫn "/".
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -11,7 +12,7 @@ import {
 } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { useDocumentTitle } from '@/hooks/use-document-title';
-import { BackToTop, Header, HomeSections, NAV, SKY_W } from '@/components/home';
+import { BackToTop, Header, HomeSections, MusicButton, NAV, SKY_W } from '@/components/home';
 import { openShowcaseTab } from '@/components/home-hall';
 import { FxProvider } from '@/components/motion';
 import { SkyStage, useHomeSky } from '@/components/portal/CloudSky';
@@ -127,6 +128,8 @@ function HomePage() {
       </FxProvider>
       {!videoImmersive && <Header width={width} scrollY={scrollY} stuck={stuck} active={active} go={go} revealOnScroll paper />}
       {!videoImmersive && <BackToTop scrollY={scrollY} visible={showTop} onPress={() => go('home')} />}
+      {/* nút nhạc nền (09/12/2026): giữ nguyên khi video mở toàn màn hình để nhạc chỉ tạm dừng, không mất trạng thái */}
+      <MusicButton hold={videoImmersive} />
     </View>
   );
 }

@@ -31,11 +31,25 @@ export type BattleScenario = TacticsScenario | BdScenario;
  */
 export interface StoryPage { title: string; text: string; art: string | null }
 export interface StageStory { greeting: string; pages: StoryPage[]; source: string; fiction: string }
+/**
+ * Câu hỏi trong video / bài đọc của bước 1 (09/12/2026, người dùng: "video đó có sự tương tác là cho 3-5 câu hỏi ... kiểu dạng như trắc nghiệm"):
+ * hiện ngay sau trang `page` (đếm từ 1) của câu chuyện; đáp án lấy từ chính trang đó. `correct` và `explain` chỉ ở máy chủ.
+ */
+export interface StoryCheck { id: string; page: number; prompt: string; options: Array<{ id: string; text: string }>; correct: string; explain: string }
+/**
+ * Một sự kiện của trò "Xếp diễn biến" (bước 3, 09/12/2026, người dùng chọn thay phần trả lời trắc nghiệm): danh sách theo đúng thứ tự thời gian,
+ * thứ tự chỉ ở máy chủ; `when` (mốc thời gian, có thể trống) chỉ gửi về khi em đã đặt đúng sự kiện.
+ */
+export interface TimelineEvent { id: string; text: string; when: string | null }
 export interface StageContent {
   objectives: StageObjective[]; cards: StageCard[]; sources: StageSource[];
   battle: BattleScenario | null; debrief: StageDebrief;
   /** Câu chuyện "nguồn gốc" của bước 1 (30/11/2026); chặng chưa có thì dùng tóm tắt của chặng (storyView) */
   story?: StageStory;
+  /** 3 – 5 câu hỏi trong video Rồng Con kể chuyện / bài đọc từng trang (09/12/2026) */
+  checks?: StoryCheck[];
+  /** Các sự kiện của trò Xếp diễn biến ở bước 3 (09/12/2026) */
+  timeline?: TimelineEvent[];
 }
 
 const bad = (m: string): never => { throw new BadRequestException(m); };
@@ -107,7 +121,38 @@ export function normalizeStage(raw: unknown): StageContent {
       source: text(s.source, 'Câu chuyện: nguồn', 300), fiction: text(s.fiction, 'Câu chuyện: ghi chú phần sáng tạo', 300),
     };
   }
-  return { objectives, cards, sources, battle, debrief, ...(story ? { story } : {}) };
+  let checks: StoryCheck[] | null = null;
+  if (raw.checks !== undefined && raw.checks !== null) {
+    const pages = story?.pages.length ?? 1;
+    checks = list(raw.checks, 'Câu hỏi trong video', 3, 5).map((c, i) => {
+      const label = `Câu hỏi trong video ${i + 1}`;
+      const options = list(c?.options, `${label}: lựa chọn`, 3, 4).map((o, k) => ({ id: KEY.test(String(o?.id)) ? String(o.id) : bad(`${label}: mã lựa chọn ${k + 1} không hợp lệ`), text: text(o?.text, `${label}: lựa chọn ${k + 1}`, 90) }));
+      unique(options.map((o) => o.id), `${label}: lựa chọn`);
+      const page = Number(c?.page);
+      return {
+        id: KEY.test(String(c?.id)) ? String(c.id) : bad(`${label}: mã không hợp lệ`),
+        page: Number.isInteger(page) && page >= 1 && page <= pages ? page : bad(`${label}: trang phải từ 1 đến ${pages}`),
+        prompt: text(c?.prompt, `${label}: câu hỏi`, 200), options,
+        correct: options.some((o) => o.id === c?.correct) ? String(c.correct) : bad(`${label}: đáp án không nằm trong lựa chọn`),
+        explain: text(c?.explain, `${label}: lời giải thích`, 300),
+      };
+    });
+    unique(checks.map((c) => c.id), 'Câu hỏi trong video');
+  }
+  let timeline: TimelineEvent[] | null = null;
+  if (raw.timeline !== undefined && raw.timeline !== null) {
+    timeline = list(raw.timeline, 'Xếp diễn biến', 4, 8).map((e, i) => ({
+      id: KEY.test(String(e?.id)) ? String(e.id) : bad(`Sự kiện ${i + 1}: mã không hợp lệ`),
+      text: text(e?.text, `Sự kiện ${i + 1}`, 110), when: e?.when ? text(e.when, `Sự kiện ${i + 1}: mốc thời gian`, 40) : null,
+    }));
+    unique(timeline.map((e) => e.id), 'Xếp diễn biến');
+  }
+  return { objectives, cards, sources, battle, debrief, ...(story ? { story } : {}), ...(checks ? { checks } : {}), ...(timeline ? { timeline } : {}) };
+}
+
+/** Câu hỏi trong video gửi cho học sinh: không có đáp án, không có lời giải thích (máy chủ gửi khi em đã trả lời) */
+export function checksView(c: StageContent): Array<Pick<StoryCheck, 'id' | 'page' | 'prompt' | 'options'>> {
+  return (Array.isArray(c.checks) ? c.checks : []).map((x) => ({ id: x.id, page: x.page, prompt: x.prompt, options: x.options.map((o) => ({ id: o.id, text: o.text })) }));
 }
 
 /** Câu chuyện gửi cho bước 1: chặng có `story` thì dùng nguyên văn, chưa có thì Rồng Con kể tóm tắt của chặng */
@@ -134,8 +179,8 @@ export function lessonView(c: StageContent): Record<string, unknown> {
 }
 
 /**
- * Sao của phần trả lời câu hỏi (30/11/2026: phải trả lời đúng đủ 6 câu, sai thì bổ sung câu mới, không còn ngưỡng 70%):
- * tính theo độ chính xác = số câu đúng / số câu đã trả lời. Không sai câu nào: 3 sao; sai 1–2 câu (≥ 75%): 2 sao; còn lại 1 sao.
+ * Sao kiến thức của chặng, tính theo độ chính xác của bài quiz tổng ở bước 2 (09/12/2026; trước đó là phần trả lời câu hỏi 10 giây mỗi câu):
+ * từ 95% trở lên: 3 sao; từ 75%: 2 sao; còn lại 1 sao.
  */
 export function councilStars(accuracy: number): number {
   if (accuracy <= 0) return 0;

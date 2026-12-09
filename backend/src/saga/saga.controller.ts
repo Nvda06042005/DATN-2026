@@ -8,6 +8,13 @@ import { SagaService } from './saga.service';
 class StartDto { @IsOptional() @IsBoolean() restart?: boolean; }
 /** Câu cá ở bước 1: `fresh` = lượt câu đầu của một lần nghe kể chuyện mới */
 class FishDto { @IsOptional() @IsBoolean() fresh?: boolean; }
+/** Câu hỏi trong video / bài đọc của bước 1 (09/12/2026): mã câu và mã lựa chọn em bấm */
+class StoryCheckDto {
+  @IsString() @Matches(/^[a-z0-9-]{1,30}$/) check: string;
+  @IsString() @Matches(/^[a-z0-9-]{1,30}$/) choice: string;
+}
+/** Xem xong câu chuyện bằng video hay đọc từng trang */
+class StoryDoneDto { @IsIn(['video', 'read']) mode: 'video' | 'read'; }
 /** Học thẻ kiến thức: mã lựa chọn em điền vào chỗ trống */
 class SealDto {
   @IsOptional() @Matches(/^[a-z0-9-]{1,30}$/) answer?: string;
@@ -52,7 +59,7 @@ class TopDownCompleteDto {
 }
 
 /**
- * /api/saga – Hành trình Đông A của trang học sinh: bản đồ ba cuộc kháng chiến, 13 chặng (nghe kể chuyện, học thẻ, trả lời câu hỏi, trận đánh), thách đấu
+ * /api/saga – Hành trình Đông A của trang học sinh: bản đồ ba cuộc kháng chiến, 13 chặng (nghe kể chuyện có câu hỏi, học thẻ và quiz tổng, xếp diễn biến, trận đánh), thách đấu
  * giữa các bạn cùng lớp và thẻ nhân vật. Chỉ dành cho học sinh: mục Hành trình Đông A của quản trị tổng và giáo viên đã xóa theo yêu cầu ngày 16/11/2026;
  * phần khám phá 3D, Câu hỏi ôn tập và Tư liệu đã xóa theo yêu cầu ngày 04/12/2026.
  * Đường dẫn tĩnh khai báo trước đường dẫn có :id.
@@ -70,7 +77,7 @@ export class SagaController {
   @Get('cosmetics') @Roles('student') cosmetics(@CurrentUser() user: UserRow) { return this.saga.cosmetics(user); }
   @Post('cosmetics/equip') @Roles('student') @HttpCode(200) equip(@CurrentUser() user: UserRow, @Body() body: EquipDto) { return this.saga.equip(user, body); }
   @Post('cosmetics/buy') @Roles('student') @HttpCode(200) buyCosmetic(@CurrentUser() user: UserRow, @Body() body: BuyCosmeticDto) { return this.saga.buyCosmetic(user, body.kind, body.code); }
-  /** Sách lược hỗ trợ học tập (Khiên cơ hội thứ hai, Đồng hồ cát +10 giây, x2 KN 15 phút, Cuộn sử gợi mở) */
+  /** Sách lược hỗ trợ học tập (Khiên cơ hội thứ hai, Đồng hồ cát +1 phút ở quiz tổng, x2 KN 15 phút, Cuộn sử gợi mở) */
   @Get('boosters') @Roles('student') boosters(@CurrentUser() user: UserRow) { return this.saga.boosters(user); }
   @Post('boosters/buy') @Roles('student') @HttpCode(200) buyBooster(@CurrentUser() user: UserRow, @Body() body: BoosterCodeDto) { return this.saga.buyBooster(user, body.code); }
   @Post('boosters/activate') @Roles('student') @HttpCode(200) activateBooster(@CurrentUser() user: UserRow, @Body() body: BoosterCodeDto) { return this.saga.activateBooster(user, body.code); }
@@ -85,11 +92,20 @@ export class SagaController {
     return this.saga.collectLore(user, id, card, body.answer, body.line);
   }
   @Post('stages/:id/lesson/complete') @Roles('student') @HttpCode(200) lessonDone(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.saga.completeLesson(user, id); }
-  /** Bước 1: câu cá 3 lượt, mỗi lượt máy chủ trao một gợi ý khác nhau dùng khi trả lời câu hỏi của chặng (30/11/2026) */
+  /** Bước 1: câu cá 3 lượt, mỗi lượt máy chủ trao một gợi ý khác nhau dùng khi làm quiz tổng của chặng (30/11/2026) */
   @Post('stages/:id/fish') @Roles('student') @HttpCode(200)
   fish(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Body() body: FishDto) { return this.saga.fish(user, id, Boolean(body.fresh)); }
+  /** Bước 1 (09/12/2026): câu hỏi xen giữa video / bài đọc và sao "đã xem xong" */
+  @Post('stages/:id/story/check') @Roles('student') @HttpCode(200)
+  storyCheck(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Body() body: StoryCheckDto) { return this.saga.storyCheck(user, id, body.check, body.choice); }
+  @Post('stages/:id/story/done') @Roles('student') @HttpCode(200)
+  storyDone(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Body() body: StoryDoneDto) { return this.saga.storyDone(user, id, body.mode); }
+  /** Bước 2: quiz tổng 15 phút sau khi học thẻ (09/12/2026) */
   @Post('stages/:id/practice') @Roles('student') @HttpCode(200)
   practice(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Body() body: StartDto) { return this.saga.start(user, id, 'practice', Boolean(body.restart)); }
+  /** Bước 3: Xếp diễn biến (09/12/2026) */
+  @Post('stages/:id/timeline') @Roles('student') @HttpCode(200)
+  timeline(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Body() body: StartDto) { return this.saga.start(user, id, 'timeline', Boolean(body.restart)); }
   @Post('stages/:id/battle') @Roles('student') @HttpCode(200)
   battle(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Body() body: StartDto) { return this.saga.start(user, id, 'battle', Boolean(body.restart)); }
   @Get('stages/:id/summary') @Roles('student') summary(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.saga.summary(user, id); }

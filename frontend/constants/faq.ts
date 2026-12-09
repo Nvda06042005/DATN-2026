@@ -140,9 +140,9 @@ export const FAQ_GROUPS: FaqGroup[] = [
             a: [
               'Mỗi chặng có năm bước:',
               [
-                'Nghe kể chuyện: Rồng Con kể lại trận đánh bằng tranh, có giọng đọc.',
-                'Học thẻ kiến thức: đọc thẻ rồi điền chỗ trống.',
-                'Trả lời câu hỏi: trả lời sai thì mất tim.',
+                'Nghe kể chuyện: Rồng Con kể lại trận đánh bằng tranh, có giọng đọc và vài câu hỏi xen giữa; xem hoặc đọc xong được một ngôi sao.',
+                'Học thẻ kiến thức: đọc thẻ rồi điền chỗ trống, sau đó làm bài quiz tổng 15 phút (trả lời sai thì mất tim).',
+                'Xếp diễn biến: kéo các sự kiện vào đúng thứ tự trên dòng thời gian.',
                 'Vào trận đánh: đánh trận ngay trên tranh của trận đó.',
                 'Xem kết quả: nhận sao, điểm và vàng.',
               ],

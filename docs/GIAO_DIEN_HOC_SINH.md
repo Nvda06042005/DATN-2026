@@ -203,3 +203,12 @@ Người dùng: "Áp dụng cho trang đăng nhập luôn đi và video này th�
 - **Tên trường dài** xuống dòng, không cắt.
 - **Màn ngay trước khi vào tài khoản** (kiểm tra phiên, nối lại, đặt mật khẩu lần đầu, xác nhận hồ sơ): nội dung trên tấm trắng giữa bầu trời (`LoginWait`). Lần chờ ngắn chỉ vẽ mây sau 0,6 giây; trên máy chậm 4 lần, vào trang nhanh hơn khoảng 0,4 giây so với vẽ ngay.
 - **Đã xóa**: ảnh bìa động (`FilmBackdrop`, 17 tệp `anh-bia-*`), `HeritageBackdrop`, `FlowingWaves`, `dang-nhap-thanh-luy.webp`.
+
+## Vòng chặng, bản đồ, trang đăng nhập và nhạc nền (09/12/2026)
+
+- Thanh "em đang ở bước nào" ở năm bước của chặng (`components/portal/SagaSteps.tsx`): vòng đỏ = bước đang làm, xanh có tích = đã xong, xám có khóa = chưa mở, nét đứt = tự chọn (chặng không có trận). Màn hẹp dưới 720 px: một dòng "Bước n/5 · tên bước", năm chấm, hai nút mũi tên.
+- Video Rồng Con kể chuyện: câu hỏi hiện ở khung dưới video (khung video tối đi, có nhãn "CÂU HỎI n/N"), phím 1 – 3 chọn, Enter xem tiếp; chấm vàng trên thanh tiến độ là chỗ có câu hỏi (xanh khi đã trả lời); nút tốc độ x1 / x1,5 / x2 (phím S). Xem xong: ngôi sao bật lên.
+- Bài quiz tổng: đồng hồ mm:ss của cả bài (đỏ khi còn dưới 1 phút), hàng chấm kết quả từng câu, chip tim / đúng / điểm. Xếp diễn biến: dòng thời gian bên trái, khay sự kiện bên phải (màn hẹp: khay ở dưới), lửa hiệu thắp khi ô đúng.
+- Bản đồ: Rồng Con tự đi tới chặng kế khi bấm một lần, đứng trên ô chặng; nút dưới bản đồ là "Chặng trước" / "Chặng sau". Ô chặng sát mép trên bản đồ (chặng 1 trên điện thoại) thì bóng "HỌC TIẾP · Bấm ô chặng để vào" và "BẤM Ô CHẶNG ĐỂ VÀO" hiện ngay dưới nhãn chặng, vì khung bản đồ cắt phần tràn ra ngoài (`tipFits`, `kidTipFits` trong `SagaHome.tsx`).
+- Trang đăng nhập: thuyền rồng kiểu đất nặn do người dùng gửi ghép vào nền 3D Blender có kinh thành Thăng Long (`wt9_tmp/r1210/ghep_thuyen.py`, nền và lớp sóng trước vẽ từ `wt9_tmp/r1209/canh.cjs` với `CHI=song,coc,may,nui,thanh` và `TRUOC=1`).
+- Trang chủ: nút nhạc nền tròn đỏ góc dưới bên trái (`MusicButton`), bản "Hào khí Đông A" tự soạn (`wt9_tmp/r1210/nhac/soan_nhac.py`, nén AAC bằng ffmpeg).

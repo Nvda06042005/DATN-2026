@@ -8,7 +8,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, Platform, Pressable, ScrollView, View, useWindowDimensions, type ImageSourcePropType, type ScrollViewInstance } from 'react-native';
 import Svg, { Path as SvgPath } from 'react-native-svg';
-import { Award, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleQuestionMark, GalleryHorizontalEnd, Lock, Play, Swords, Target, Trophy } from 'lucide-react-native';
+import { Award, BookOpen, Check, ChevronLeft, ChevronRight, GalleryHorizontalEnd, Lock, Play, Swords, Target } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import * as authApi from '@/api/authApi';
 import type { Session } from '@/components/auth';
@@ -17,6 +17,7 @@ import {
   BlockTitle, KIND_TEXT, LoadState, Portrait, RARITY, STATE, SagaHeader, SagaPage, StarRow, TONE, stageIcon, useLoad, type SagaNav, type SagaStep,
 } from '@/components/portal/SagaKit';
 import { ChestArt, SagaRail } from '@/components/portal/SagaRail';
+import { STAGE_STEPS, stageStepState, stageStepView, type StageStepNo } from '@/components/portal/SagaSteps';
 import { ChestOpening } from '@/components/portal/SagaChest';
 import { BlockCard, GameButton, LearnerStats, STUDENT as S } from '@/components/portal/StudentDesign';
 import { DrumSun } from '@/components/portal/StudentArt';
@@ -30,7 +31,7 @@ import { useReduceMotion } from '@/hooks/use-motion';
 import { Btn, Chip, Inset, Segmented, Sheet, Txt, useToast } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import type { IconType } from '@/types/game';
-import type { CampaignView, SagaCampaign, SagaChest, StageBrief, StageDetail, StepState } from '@/types/saga';
+import type { CampaignView, SagaCampaign, SagaChest, StageBrief, StageDetail } from '@/types/saga';
 
 const StateChip: React.FC<{ state: StageBrief['state'] }> = ({ state }) => {
   const st = STATE[state];
@@ -185,8 +186,9 @@ const PathPart: React.FC<{
 
   // ---------------------------------------------------------------- Rồng Con đi theo vạch trắng (30/11/2026, người dùng chọn "tự điều khiển";
   // tối cùng ngày đổi nhân vật từ cậu bé Sửu Nhi sang Rồng Con theo yêu cầu "con rồng di chuyển chứ không phải bé này" – 01/12/2026 người kể chuyện ở bước 1 cũng là Rồng Con)
-  // phím mũi tên (máy tính) hoặc 4 nút dưới bản đồ: đi dọc vạch theo hướng gần với hướng bấm nhất; không đi quá chặng cuối đã mở;
-  // chỉ khi đứng đúng ô chặng mới bấm vào ô (hoặc Enter) để mở bảng chặng
+  // 09/12/2026 (người dùng: "khi nhấn 1 phím thì nó đi theo lộ trình luôn ... nhấn 1 cái là tới luôn và dùng được space luôn nha. Và khi tới là sẽ nằm trên lộ trình"):
+  // bấm một lần (phím → ↓ hoặc phím cách, hay nút "Chặng sau") là Rồng Con tự đi dọc vạch trắng tới chặng kế tiếp đã mở; ← ↑ hoặc nút "Chặng trước" về chặng trước;
+  // tới nơi Rồng Con nhảy lên đứng trên ô chặng, vẽ trên cùng (không bị ô chặng che). Đứng ở chặng xa nhất đã mở thì phím cách / Enter mở bảng chặng.
   const total = route.cum.length ? route.cum[route.cum.length - 1] : 0;
   const lastOpen = (() => { let k = -1; stages.forEach((it, i) => { if (it.st.state !== 'locked') k = i; }); return k; })();
   const maxS = lastOpen >= 0 ? route.stageS[lastOpen] ?? 0 : 0;
@@ -204,15 +206,17 @@ const PathPart: React.FC<{
   }, [route]);
   // ảnh Rồng Con vuông (256 × 256, nền trong suốt)
   const kidH = Math.round(chibiH * 0.66), kidW = kidH;
+  /** đứng ở ô chặng: chân Rồng Con đặt lên mép trên của ô (nhấc khỏi vạch bằng nửa ô) */
+  const perch = Math.round(nodeSize / 2) - 4;
   const kidXY = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const hop = useRef(new Animated.Value(0)).current;
   const posRef = useRef<number | null>(null);
   const facingRef = useRef<1 | -1>(1);
   const [facing, setFacing] = useState<1 | -1>(1);
   const [moving, setMoving] = useState(false);
   const [atId, setAtId] = useState<number | null>(null);
   const atRef = useRef<number | null>(null);
-  const dirRef = useRef<[number, number] | null>(null);
-  const rafRef = useRef<number | null>(null);
+  const walkRef = useRef<{ target: number; raf: number | null } | null>(null);
   const scrollRef = useRef<ScrollViewInstance | null>(null);
   const scrollX = useRef(0);
   const place = useCallback((d: number): void => {
@@ -229,75 +233,99 @@ const PathPart: React.FC<{
       else if (x > scrollX.current + boxW - 70) scrollRef.current.scrollTo({ x: Math.max(0, x - boxW + 120), animated: false });
     }
   }, [maxS, total, pointAt, kidXY, kidW, kidH, stages, route, scrolls, boxW, no]);
-  // giá trị mới nhất cho vòng lặp chuyển động và phím: hàm bắt đầu / dừng đi cố định, không đăng ký lại phím mỗi lần trang vẽ lại
-  const live = useRef({ place, pointAt, mapW, onActivate, onPick, stages });
-  live.current = { place, pointAt, mapW, onActivate, onPick, stages };
+  /** tới ô chặng thì nhảy lên đứng trên ô; rời ô thì hạ xuống vạch */
+  const perchUp = useCallback((up: boolean, animate: boolean): void => {
+    hop.stopAnimation();
+    if (!animate || still) { hop.setValue(up ? -perch : 0); return; }
+    if (up) Animated.spring(hop, { toValue: -perch, friction: 5, tension: 140, useNativeDriver: false }).start();
+    else Animated.timing(hop, { toValue: 0, duration: 120, useNativeDriver: false }).start();
+  }, [hop, perch, still]);
+  // giá trị mới nhất cho vòng lặp chuyển động và phím: hàm đi cố định, không đăng ký lại phím mỗi lần trang vẽ lại
+  const live = useRef({ place, pointAt, mapW, onActivate, onPick, stages, stageS: route.stageS, maxS, perchUp });
+  live.current = { place, pointAt, mapW, onActivate, onPick, stages, stageS: route.stageS, maxS, perchUp };
   // vị trí ban đầu: chặng đang mở bảng / vị trí cũ trong phiên / chặng đang học
   const startIdx = stages.findIndex((it) => it.st.id === (selectedId ?? -1));
   useEffect(() => {
     if (!route.pts.length) return;
-    if (startIdx >= 0) { place(route.stageS[startIdx] ?? 0); return; }
-    if (posRef.current === null && SUU_POS[no] !== undefined) { place(SUU_POS[no] * total); return; }
-    // chưa có vị trí: đứng ở chặng đang học của phần này (chặng máy chủ gợi ý, hoặc chặng đầu tiên chưa xong), không có thì chặng cuối đã mở
-    const todo = curIdx >= 0 ? curIdx : stages.findIndex((it) => it.st.state === 'ready' || it.st.state === 'learning');
-    place(posRef.current ?? (todo >= 0 ? route.stageS[todo] ?? 0 : (lastOpen >= 0 ? route.stageS[lastOpen] ?? 0 : 0)));
-  }, [route, place, startIdx, curIdx, lastOpen, total, no, stages]);
-  const stopMove = useCallback((): void => {
-    dirRef.current = null;
-    if (rafRef.current !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafRef.current);
-    rafRef.current = null;
+    if (startIdx >= 0) place(route.stageS[startIdx] ?? 0);
+    else if (posRef.current === null && SUU_POS[no] !== undefined) place(SUU_POS[no] * total);
+    else {
+      // chưa có vị trí: đứng ở chặng đang học của phần này (chặng máy chủ gợi ý, hoặc chặng đầu tiên chưa xong), không có thì chặng cuối đã mở
+      const todo = curIdx >= 0 ? curIdx : stages.findIndex((it) => it.st.state === 'ready' || it.st.state === 'learning');
+      place(posRef.current ?? (todo >= 0 ? route.stageS[todo] ?? 0 : (lastOpen >= 0 ? route.stageS[lastOpen] ?? 0 : 0)));
+    }
+    if (!walkRef.current) perchUp(atRef.current !== null, false);
+  }, [route, place, startIdx, curIdx, lastOpen, total, no, stages, perchUp]);
+  const stopWalk = useCallback((): void => {
+    if (walkRef.current?.raf != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(walkRef.current.raf);
+    walkRef.current = null;
     setMoving(false);
   }, []);
-  const startMove = useCallback((dir: [number, number]): void => {
-    live.current.onActivate?.();
-    dirRef.current = dir;
-    if (rafRef.current !== null || typeof requestAnimationFrame !== 'function') return;
+  /** Rồng Con tự đi dọc vạch tới vị trí `goal` (độ dài trên vạch), tới nơi thì đứng lên ô chặng */
+  const walkTo = useCallback((goal: number): void => {
+    const L = live.current;
+    L.onActivate?.();
+    if (posRef.current === null) return;
+    const target = Math.max(0, Math.min(L.maxS, goal));
+    if (walkRef.current?.raf != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(walkRef.current.raf);
+    if (still || typeof requestAnimationFrame !== 'function') { L.place(target); walkRef.current = null; L.perchUp(atRef.current !== null, false); return; }
+    L.perchUp(false, true);
     setMoving(true);
     let last = 0;
     const tick = (ts: number): void => {
-      const d = dirRef.current;
-      if (!d || posRef.current === null) { rafRef.current = null; return; }
-      const { place: placeNow, pointAt: at, mapW: mw } = live.current;
-      const speed = Math.max(120, mw * 0.22);
+      const now = live.current;
+      const cur = posRef.current ?? target;
+      const speed = Math.max(170, now.mapW * 0.34);
       const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0.016;
       last = ts;
-      const cur = posRef.current;
-      const a = at(cur - 5), b = at(cur + 5);
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      const tx = (b[0] - a[0]) / len, ty = (b[1] - a[1]) / len;
-      const dot = tx * d[0] + ty * d[1];
-      if (Math.abs(dot) > 0.2) {
-        const sign = dot > 0 ? 1 : -1;
-        placeNow(cur + sign * speed * dt);
-        const fx = tx * sign;
-        if (Math.abs(fx) > 0.15) { const f: 1 | -1 = fx < 0 ? -1 : 1; if (f !== facingRef.current) { facingRef.current = f; setFacing(f); } }
-      }
-      rafRef.current = requestAnimationFrame(tick);
+      const dir = Math.sign(target - cur) || 1;
+      const nextPos = Math.abs(target - cur) <= speed * dt ? target : cur + dir * speed * dt;
+      now.place(nextPos);
+      const a = now.pointAt(nextPos - 5), b = now.pointAt(nextPos + 5);
+      const fx = (b[0] - a[0]) * dir;
+      if (Math.abs(fx) > 1.5) { const f: 1 | -1 = fx < 0 ? -1 : 1; if (f !== facingRef.current) { facingRef.current = f; setFacing(f); } }
+      if (nextPos === target) { walkRef.current = null; setMoving(false); now.perchUp(atRef.current !== null, true); return; }
+      walkRef.current = { target, raf: requestAnimationFrame(tick) };
     };
-    rafRef.current = requestAnimationFrame(tick);
-  }, []);
-  useEffect(() => () => stopMove(), [stopMove]);
+    walkRef.current = { target, raf: requestAnimationFrame(tick) };
+  }, [still]);
+  useEffect(() => () => stopWalk(), [stopWalk]);
+  /** đi tới chặng đã mở kế tiếp (`1`) hoặc trước đó (`-1`); đang đi thì tính từ chỗ đang tới. Trả false khi không còn chặng nào theo hướng đó */
+  const stepStage = useCallback((sign: 1 | -1): boolean => {
+    const L = live.current;
+    const from = walkRef.current?.target ?? posRef.current;
+    if (from === null) return false;
+    const open = L.stages.map((it, i) => ({ s: L.stageS[i] ?? 0, open: it.st.state !== 'locked' })).filter((x) => x.open);
+    const hit = sign > 0 ? open.find((x) => x.s > from + 2) : [...open].reverse().find((x) => x.s < from - 2);
+    if (!hit) return false;
+    walkTo(hit.s);
+    return true;
+  }, [walkTo]);
   const openHere = useCallback((): void => {
     const it = live.current.stages.find((x) => x.st.id === atRef.current);
     if (it) live.current.onPick(it.st);
   }, []);
-  // phím mũi tên / Enter của phần bản đồ đang điều khiển (trang có ba phần: chỉ phần em vừa bấm nhận phím)
+  // phím của phần bản đồ đang điều khiển (trang có ba phần: chỉ phần em vừa bấm nhận phím)
   useEffect(() => {
     if (!active || Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
-    const DIRS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const typing = (e: KeyboardEvent): boolean => { const t = e.target as HTMLElement | null; return Boolean(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)); };
+    const onButton = (e: KeyboardEvent): boolean => { const t = e.target as HTMLElement | null; return Boolean(t && (t.tagName === 'BUTTON' || t.getAttribute('role') === 'button')); };
     const down = (e: KeyboardEvent): void => {
-      if (typing(e)) return;
-      const d = DIRS[e.key];
-      if (d) { e.preventDefault(); if (!e.repeat || !dirRef.current) startMove(d); return; }
-      if (e.key === 'Enter' && atRef.current !== null) { e.preventDefault(); openHere(); }
+      if (typing(e) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); stepStage(1); return; }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); stepStage(-1); return; }
+      if (e.key === ' ' && !onButton(e)) {
+        e.preventDefault();
+        // phím cách: đi tới chặng sau; đã ở chặng xa nhất đã mở thì mở bảng chặng
+        if (!stepStage(1) && atRef.current !== null && !walkRef.current) openHere();
+        return;
+      }
+      if (e.key === 'Enter' && atRef.current !== null && !walkRef.current && !onButton(e)) { e.preventDefault(); openHere(); }
     };
-    const up = (e: KeyboardEvent): void => { if (DIRS[e.key] && dirRef.current && DIRS[e.key][0] === dirRef.current[0] && DIRS[e.key][1] === dirRef.current[1]) stopMove(); };
     document.addEventListener('keydown', down);
-    document.addEventListener('keyup', up);
-    window.addEventListener('blur', stopMove);
-    return () => { document.removeEventListener('keydown', down); document.removeEventListener('keyup', up); window.removeEventListener('blur', stopMove); stopMove(); };
-  }, [active, startMove, stopMove, openHere]);
+    window.addEventListener('blur', stopWalk);
+    return () => { document.removeEventListener('keydown', down); window.removeEventListener('blur', stopWalk); };
+  }, [active, stepStage, stopWalk, openHere]);
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!moving || still) { bob.setValue(0); return undefined; }
@@ -311,11 +339,19 @@ const PathPart: React.FC<{
   const atStage = stages.find((it) => it.st.id === atId) ?? null;
   const tapNode = (st: StageBrief): void => {
     onActivate?.();
-    if (st.id === atId) { onPick(st); return; }
+    if (st.id === atId && !moving) { onPick(st); return; }
     if (st.state === 'locked') { toast(st.lock_reason ?? 'Chặng này còn khóa.'); return; }
-    toast(`Điều khiển Rồng Con đi theo vạch trắng tới “${st.title}” rồi bấm vào ô chặng nhé (phím mũi tên hoặc nút bên dưới bản đồ).`);
+    // bấm một ô chặng đã mở: Rồng Con tự đi tới đó; tới nơi bấm ô lần nữa để vào
+    const i = stages.findIndex((x) => x.st.id === st.id);
+    if (i >= 0) walkTo(route.stageS[i] ?? 0);
   };
 
+  /**
+   * Bản đồ cắt phần tràn ra ngoài khung, nên bóng nhắc của ô chặng sát mép trên (chặng 1 trên điện thoại, nơi học sinh mới bắt đầu)
+   * được lật xuống dưới nhãn chặng (09/12/2026). Chiều cao bóng tính cả mũi nhọn và nhịp nảy.
+   */
+  const tipFits = (y: number, kidOnIt: boolean): boolean => y - (kidOnIt ? kidH + perch - 4 + 53 : nodeSize / 2 + 22 + 39) >= 2;
+  const kidTipFits = (y: number): boolean => y - (kidH - 10 + perch + 34) >= 2;
   const chibiBox = (pt: { x: number; y: number }, wBox: number, hBox: number): { left: number; top: number } => ({
     left: Math.max(4, Math.min(mapW - wBox - 4, pt.x - wBox / 2)),
     top: Math.max(24, Math.min(mapH - hBox - 6, pt.y - hBox / 2)),
@@ -382,11 +418,11 @@ const PathPart: React.FC<{
         );
       })}
       {route.pts.length ? (
-        <Animated.View pointerEvents="none" testID="suu-nhi" accessibilityLabel={atStage ? `Rồng Con đang đứng ở chặng ${atStage.st.title}` : 'Rồng Con trên vạch đường'}
-          style={{ position: 'absolute', left: 0, top: 0, zIndex: 6, width: kidW, height: kidH, alignItems: 'center', justifyContent: 'flex-end', transform: [{ translateX: kidXY.x }, { translateY: kidXY.y }] }}>
+        <Animated.View pointerEvents="none" testID="suu-nhi" accessibilityLabel={atStage ? `Rồng Con đang đứng trên ô chặng ${atStage.st.title}` : 'Rồng Con trên vạch đường'}
+          style={{ position: 'absolute', left: 0, top: 0, zIndex: 9, width: kidW, height: kidH, alignItems: 'center', justifyContent: 'flex-end', transform: [{ translateX: kidXY.x }, { translateY: Animated.add(kidXY.y, hop) }] }}>
           {/* đứng ở chặng học tiếp thì lời nhắc nằm chung bóng "HỌC TIẾP / BẮT ĐẦU" của ô chặng, không hiện hai bóng chồng nhau (06/12/2026) */}
-          {atStage && !moving && atStage.st.id !== currentId ? (
-            <View style={{ position: 'absolute', top: -34, left: -60, right: -60, alignItems: 'center' }}>
+          {atStage && !moving && atStage.st.id !== currentId && kidTipFits(atStage.y) ? (
+            <View testID="suu-tip" style={{ position: 'absolute', top: -34, left: -60, right: -60, alignItems: 'center' }}>
               <View style={{ backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 2, borderColor: tone.main, paddingHorizontal: 9, paddingVertical: 3, ...(Platform.OS === 'web' ? { boxShadow: '0 4px 12px rgba(24,14,6,0.35)' } as object : {}) }}>
                 <Txt f="heavy" size={11.5} color={tone.text}>BẤM Ô CHẶNG ĐỂ VÀO</Txt>
               </View>
@@ -404,19 +440,30 @@ const PathPart: React.FC<{
         const current = st.id === currentId, picked = st.id === selectedId;
         const Icon = look.icon;
         const lblLeft = Math.max(8, Math.min(mapW - labelW - 8, it.x - labelW / 2)) - (it.x - nodeSize / 2);
+        const kidHere = st.id === atId && !moving;
+        const tipUp = tipFits(it.y, kidHere);
+        // bóng nhắc lật xuống dưới nhãn: của ô đang học, hoặc lời "Bấm ô chặng để vào" của Rồng Con khi đứng ở chặng khác sát mép trên
+        const tipBelow = current ? !tipUp : kidHere && !kidTipFits(it.y);
+        const tipBox = (
+          <View style={{ backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 2, borderColor: tone.main, paddingHorizontal: 11, paddingVertical: 3, alignItems: 'center', ...(Platform.OS === 'web' ? { boxShadow: '0 4px 12px rgba(24,14,6,0.35)' } as object : {}) }}>
+            {current ? (
+              <>
+                <Txt f="heavy" size={12} color={tone.text} style={{ letterSpacing: 0.9 }}>{st.state === 'learning' ? 'HỌC TIẾP' : 'BẮT ĐẦU'}</Txt>
+                {kidHere ? <Txt f="bold" size={10.5} color={S.muted} numberOfLines={1}>Bấm ô chặng để vào</Txt> : null}
+              </>
+            ) : <Txt f="heavy" size={11.5} color={tone.text} numberOfLines={1}>BẤM Ô CHẶNG ĐỂ VÀO</Txt>}
+          </View>
+        );
         return (
           <View key={st.id} pointerEvents="box-none" style={{ position: 'absolute', left: it.x - nodeSize / 2, top: it.y - nodeSize / 2, width: nodeSize, height: nodeSize, alignItems: 'center', zIndex: current || picked ? 7 : 5 }}>
             {current || picked ? (
               <View pointerEvents="none" style={{ position: 'absolute', top: -8, left: -8, width: nodeSize + 16, height: nodeSize + 21, borderRadius: (nodeSize + 16) / 2, borderWidth: 4, borderColor: picked ? '#f6c445' : '#ffffff', backgroundColor: 'rgba(255,255,255,0.2)' }} />
             ) : null}
-            {current ? (
-              <View pointerEvents="none" testID="path-current-tip" style={{ position: 'absolute', bottom: nodeSize + 22, left: -50, right: -50, alignItems: 'center' }}>
+            {current && tipUp ? (
+              <View pointerEvents="none" testID="path-current-tip" style={{ position: 'absolute', bottom: kidHere ? Math.round(nodeSize / 2 + kidH + perch - 4) : nodeSize + 22, left: -50, right: -50, alignItems: 'center', zIndex: 10 }}>
                 <Bounce>
                   <View style={{ alignItems: 'center' }}>
-                    <View style={{ backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 2, borderColor: tone.main, paddingHorizontal: 11, paddingVertical: 3, alignItems: 'center', ...(Platform.OS === 'web' ? { boxShadow: '0 4px 12px rgba(24,14,6,0.35)' } as object : {}) }}>
-                      <Txt f="heavy" size={12} color={tone.text} style={{ letterSpacing: 0.9 }}>{st.state === 'learning' ? 'HỌC TIẾP' : 'BẮT ĐẦU'}</Txt>
-                      {st.id === atId && !moving ? <Txt f="bold" size={10.5} color={S.muted} numberOfLines={1}>Bấm ô chặng để vào</Txt> : null}
-                    </View>
+                    {tipBox}
                     <View style={{ width: 10, height: 10, backgroundColor: '#ffffff', borderRightWidth: 2, borderBottomWidth: 2, borderColor: tone.main, transform: [{ rotate: '45deg' }], marginTop: -6 }} />
                   </View>
                 </Bounce>
@@ -434,9 +481,21 @@ const PathPart: React.FC<{
                 </>
               )}
             </Pressable>
-            <View pointerEvents="none" style={{ position: 'absolute', top: nodeSize + 7, left: lblLeft, width: labelW, backgroundColor: 'rgba(255,252,244,0.96)', borderRadius: 11, borderWidth: 2, borderColor: current ? tone.main : '#4d6155', paddingHorizontal: 8, paddingVertical: 3, alignItems: 'center', ...(Platform.OS === 'web' ? { boxShadow: '0 3px 10px rgba(28,16,6,0.34)' } as object : {}) }}>
-              <Txt f="heavy" size={12} color={st.state === 'locked' ? '#4d6155' : S.ink} numberOfLines={2} center style={{ lineHeight: 15 }}>{st.order}. {st.title}</Txt>
-              {st.stars > 0 ? <StarRow n={st.stars} size={12} /> : <Txt size={10} color={S.muted} numberOfLines={1}>{st.date_label}</Txt>}
+            <View pointerEvents="none" style={{ position: 'absolute', top: nodeSize + 7, left: lblLeft - 24, width: labelW + 48, alignItems: 'center', zIndex: tipBelow ? 10 : undefined }}>
+              <View style={{ width: labelW, backgroundColor: 'rgba(255,252,244,0.96)', borderRadius: 11, borderWidth: 2, borderColor: current ? tone.main : '#4d6155', paddingHorizontal: 8, paddingVertical: 3, alignItems: 'center', ...(Platform.OS === 'web' ? { boxShadow: '0 3px 10px rgba(28,16,6,0.34)' } as object : {}) }}>
+                <Txt f="heavy" size={12} color={st.state === 'locked' ? '#4d6155' : S.ink} numberOfLines={2} center style={{ lineHeight: 15 }}>{st.order}. {st.title}</Txt>
+                {st.stars > 0 ? <StarRow n={st.stars} size={12} /> : <Txt size={10} color={S.muted} numberOfLines={1}>{st.date_label}</Txt>}
+              </View>
+              {tipBelow ? (
+                <View testID={current ? 'path-current-tip' : 'suu-tip'} style={{ marginTop: 9, alignItems: 'center' }}>
+                  <Bounce>
+                    <View style={{ alignItems: 'center' }}>
+                      <View style={{ width: 10, height: 10, backgroundColor: '#ffffff', borderLeftWidth: 2, borderTopWidth: 2, borderColor: tone.main, transform: [{ rotate: '45deg' }], marginBottom: -6, zIndex: 2 }} />
+                      {tipBox}
+                    </View>
+                  </Bounce>
+                </View>
+              ) : null}
             </View>
           </View>
         );
@@ -465,17 +524,22 @@ const PathPart: React.FC<{
             <View testID={`suu-pad-${no}`} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: 10, backgroundColor: '#d9f0fa', borderTopWidth: 2, borderTopColor: '#a9cfe0' }}>
               <Image source={WALKER_ART} style={{ width: 44, height: 44 }} resizeMode="contain" accessibilityLabel="Rồng Con" />
               <View style={{ flexDirection: 'row', gap: 6 }}>
-                {([['left', [-1, 0], ChevronLeft, 'Rồng Con đi sang trái'], ['up', [0, -1], ChevronUp, 'Rồng Con đi lên'], ['down', [0, 1], ChevronDown, 'Rồng Con đi xuống'], ['right', [1, 0], ChevronRight, 'Rồng Con đi sang phải']] as const).map(([key, dir, Icon, label]) => (
-                  <Pressable key={key} testID={`suu-${key}-${no}`} accessibilityRole="button" accessibilityLabel={label}
-                    onPressIn={() => startMove([dir[0], dir[1]])} onPressOut={stopMove}
-                    style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? tone.main : '#ffffff', borderWidth: 2, borderBottomWidth: 4, borderColor: pressed ? PART_EDGE[no] : '#a9cfe0' })}>
-                    {({ pressed }) => <Icon size={24} color={pressed ? '#ffffff' : '#4d6155'} strokeWidth={2.8} />}
+                {([['prev', -1, ChevronLeft, 'Chặng trước', 'Rồng Con đi về chặng trước'], ['next', 1, ChevronRight, 'Chặng sau', 'Rồng Con đi tới chặng sau']] as const).map(([key, sign, Icon, title, label]) => (
+                  <Pressable key={key} testID={`suu-${key}-${no}`} accessibilityRole="button" accessibilityLabel={label} onPress={() => { if (!stepStage(sign)) toast(sign > 0 ? 'Chặng sau còn khóa. Học xong chặng này để mở nhé!' : 'Đây là chặng đầu của phần này.'); }}
+                    style={({ pressed }) => ({ minHeight: 46, flexDirection: 'row', gap: 4, paddingHorizontal: 12, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? tone.main : '#ffffff', borderWidth: 2, borderBottomWidth: pressed ? 2 : 4, borderColor: pressed ? PART_EDGE[no] : '#a9cfe0' })}>
+                    {({ pressed }) => (
+                      <>
+                        {sign < 0 ? <Icon size={22} color={pressed ? '#ffffff' : '#4d6155'} strokeWidth={2.8} /> : null}
+                        <Txt f="heavy" size={13.5} color={pressed ? '#ffffff' : S.ink}>{title}</Txt>
+                        {sign > 0 ? <Icon size={22} color={pressed ? '#ffffff' : '#4d6155'} strokeWidth={2.8} /> : null}
+                      </>
+                    )}
                   </Pressable>
                 ))}
               </View>
               <View style={{ flex: 1, minWidth: 150, gap: 2 }} accessibilityLiveRegion="polite">
-                <Txt f="bold" size={13} color={S.ink} numberOfLines={2}>{atStage ? `Đang ở: ${atStage.st.order}. ${atStage.st.title}` : 'Rồng Con đang đi trên vạch trắng'}</Txt>
-                <Txt size={11.5} color={S.muted}>{Platform.OS === 'web' ? 'Giữ phím mũi tên hoặc nút để đi; tới ô chặng thì bấm ô (Enter)' : 'Giữ nút để đi; tới ô chặng thì bấm ô để vào'}</Txt>
+                <Txt f="bold" size={13} color={S.ink} numberOfLines={2}>{moving ? 'Rồng Con đang đi…' : atStage ? `Đang ở: ${atStage.st.order}. ${atStage.st.title}` : 'Rồng Con đang đứng trên vạch trắng'}</Txt>
+                <Txt size={11.5} color={S.muted}>{Platform.OS === 'web' ? 'Bấm phím → hoặc phím cách: tới chặng sau · ←: chặng trước · Enter: vào chặng' : 'Bấm "Chặng sau" là Rồng Con tự đi tới; tới nơi bấm ô để vào'}</Txt>
               </View>
               <GameButton title="Vào chặng" icon={Play} size="sm" disabled={!atStage} onPress={openHere} testID={`suu-enter-${no}`} />
             </View>
@@ -638,14 +702,8 @@ export const CampaignScreen: React.FC<{ session: Session; nav: SagaNav; no: numb
 };
 
 // ---------------------------------------------------------------------- 3. bảng thông tin chặng
-/** Năm bước của một chặng; tên bước đổi ngày 04/12/2026 cho học sinh THCS dễ hiểu */
-const STAGE_STEPS: ReadonlyArray<{ key: 'order' | 'lesson' | 'practice' | 'battle' | 'summary'; n: number; title: string; icon: IconType; v: SagaStep | null }> = [
-  { key: 'order', n: 1, title: 'Nghe kể chuyện', icon: BookOpen, v: 'lenh' },
-  { key: 'lesson', n: 2, title: 'Học thẻ kiến thức', icon: GalleryHorizontalEnd, v: 'hoc' },
-  { key: 'practice', n: 3, title: 'Trả lời câu hỏi', icon: CircleQuestionMark, v: 'luyen' },
-  { key: 'battle', n: 4, title: 'Vào trận đánh', icon: Swords, v: 'tran' },
-  { key: 'summary', n: 5, title: 'Xem kết quả', icon: Trophy, v: 'tong-ket' },
-];
+/** Bước đang chờ em (theo máy chủ) → số bước: bước 2 gồm học thẻ và quiz tổng (09/12/2026) */
+const NEXT_STEP: Record<string, StageStepNo> = { order: 1, lesson: 2, practice: 2, timeline: 3, battle: 4, summary: 5, replay: 5 };
 
 const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; campaignNo: number; onClose?: () => void }> = ({ session, nav, stageId, campaignNo, onClose }) => {
   const { c } = useTheme();
@@ -660,20 +718,16 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
 
   const topDownChapter = d ? chapterForStageCode(d.code, campaignNo) : null;
 
-  const stepState = (k: (typeof STAGE_STEPS)[number]['key']): StepState => {
-    if (!d) return 'locked';
-    // chặng không có trận bắt buộc vẫn chơi được trận đánh tự chọn
-    if (k === 'battle' && d.steps.battle === 'none') return locked ? 'locked' : 'ready';
-    return d.steps[k];
-  };
-
-  const stepNote = (k: (typeof STAGE_STEPS)[number]['key']): string => {
+  const stepNote = (n: StageStepNo): string => {
     if (!d) return '';
-    switch (k) {
-      case 'order': return `Nghe Rồng Con kể rồi câu ${d.quan_lenh?.total ?? 3} gợi ý`;
-      case 'lesson': return `Đã học ${loreHave}/${loreTotal} thẻ`;
-      case 'practice': return `Đúng ${d.council?.target ?? 6} câu là qua${d.practice.tries ? ` · cao nhất ${d.practice.best}%` : ''}`;
-      case 'battle': return `${topDownChapter?.shortTitle ?? d.battle?.title ?? ''}${d.battle?.won ? ` · ${d.battle.stars} sao` : d.battle ? '' : ' · không bắt buộc'}`;
+    switch (n) {
+      case 1: {
+        const w = d.quan_lenh?.watch;
+        return `Xem chuyện${w?.total ? ` (${w.total} câu hỏi xen giữa)` : ''}${w?.done ? ' · đã có sao' : ''}, rồi câu ${d.quan_lenh?.total ?? 3} gợi ý`;
+      }
+      case 2: return `Đã học ${loreHave}/${loreTotal} thẻ · quiz tổng ${d.quiz?.total ?? 10} câu trong ${Math.round((d.quiz?.limit_s ?? 900) / 60)} phút${d.practice.passed ? ` · cao nhất ${d.practice.best}%` : ''}`;
+      case 3: return `Xếp ${d.timeline?.events ?? 6} sự kiện theo thứ tự thời gian${d.timeline?.passed ? ` · cao nhất ${d.timeline.best}%` : ''}`;
+      case 4: return `${topDownChapter?.shortTitle ?? d.battle?.title ?? ''}${d.battle?.won ? ` · ${d.battle.stars} sao` : d.battle ? '' : ' · không bắt buộc'}`;
       default: return 'Sao, điểm và phần thưởng';
     }
   };
@@ -681,7 +735,8 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
   const ctaInfo: { title: string; v: SagaStep } | null = !d || locked ? null
     : next === 'order' ? { title: 'Nghe kể chuyện', v: 'lenh' }
     : next === 'lesson' ? { title: 'Học thẻ kiến thức', v: 'hoc' }
-    : next === 'practice' ? { title: 'Trả lời câu hỏi', v: 'luyen' }
+    : next === 'practice' ? { title: 'Làm bài quiz tổng', v: 'luyen' }
+    : next === 'timeline' ? { title: 'Xếp diễn biến', v: 'dien-bien' }
     : next === 'battle' ? { title: 'Vào trận đánh', v: 'tran' }
     : { title: 'Xem kết quả', v: 'tong-ket' };
 
@@ -715,33 +770,33 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
           <View testID="order-steps" style={{ backgroundColor: '#ffffff', borderRadius: 16, borderWidth: 1, borderColor: '#cfe5ef', padding: 14, gap: 10 }}>
             <Txt f="bold" size={15} color={c.logoInk}>Năm bước của chặng</Txt>
             {STAGE_STEPS.map((r) => {
-              const s = stepState(r.key);
-              if (s === 'none') return null;
-              const isNow = !locked && ((next === 'order' && r.key === 'order') || (next === 'lesson' && r.key === 'lesson') || (next === 'practice' && r.key === 'practice') || (next === 'battle' && r.key === 'battle') || ((next === 'summary' || next === 'replay') && r.key === 'summary'));
-              const can = !locked && s !== 'locked' && r.v !== null && (r.key !== 'summary' || s === 'done');
+              const s0 = d ? stageStepState(d, r.n) : 'locked';
+              const isNow = !locked && next !== null && NEXT_STEP[next] === r.n;
+              const can = !locked && s0 !== 'locked' && s0 !== 'none' && (r.n !== 5 || s0 === 'done');
               const Icon = r.icon;
+              const word = s0 === 'done' ? 'đã xong' : s0 === 'locked' ? 'chưa mở' : s0 === 'optional' ? 'tự chọn' : 'sẵn sàng';
               return (
-                <Pressable key={r.key} disabled={!can} onPress={() => { if (r.v) open(r.v); }} accessibilityRole="button" testID={`step-${r.key}`}
-                  accessibilityLabel={`Bước ${r.n}, ${r.title}: ${s === 'done' ? 'đã xong' : s === 'ready' ? 'sẵn sàng' : 'chưa mở'}. ${stepNote(r.key)}`}
+                <Pressable key={r.n} disabled={!can} onPress={() => { if (d) open(stageStepView(d, r.n)); }} accessibilityRole="button" testID={`step-${r.n}`}
+                  accessibilityLabel={`Bước ${r.n}, ${r.title}: ${word}. ${stepNote(r.n)}`}
                   style={({ pressed }) => ({
                     flexDirection: 'row', alignItems: 'center', gap: 12, padding: 11, borderRadius: 12,
                     borderWidth: isNow ? 2 : 1, borderColor: isNow ? c.son : '#cfe5ef',
-                    backgroundColor: s === 'locked' ? '#eef8fc' : '#ffffff',
+                    backgroundColor: s0 === 'locked' ? '#eef8fc' : '#ffffff',
                     opacity: pressed && can ? 0.86 : 1,
                   })}>
                   <View style={{
                     width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
-                    backgroundColor: s === 'done' ? '#e1f2e6' : isNow ? c.son : '#dceef5',
+                    backgroundColor: s0 === 'done' ? '#e1f2e6' : isNow ? c.son : '#dceef5',
                   }}>
-                    {s === 'done'
+                    {s0 === 'done'
                       ? <Check size={18} color="#1f7a3e" strokeWidth={3} />
-                      : s === 'locked'
+                      : s0 === 'locked'
                         ? <Lock size={16} color="#5c7064" />
                         : <Icon size={18} color={isNow ? '#ffffff' : c.muc2} />}
                   </View>
                   <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-                    <Txt f="bold" size={14.5} color={s === 'locked' ? '#5c7064' : c.logoInk}>{r.n}. {r.title}</Txt>
-                    <Txt size={12.5} color={c.muc2}>{stepNote(r.key)}</Txt>
+                    <Txt f="bold" size={14.5} color={s0 === 'locked' ? '#5c7064' : c.logoInk}>{r.n}. {r.title}</Txt>
+                    <Txt size={12.5} color={c.muc2}>{stepNote(r.n)}</Txt>
                   </View>
                   {can ? <ChevronRight size={17} color={c.muc2} /> : null}
                 </Pressable>

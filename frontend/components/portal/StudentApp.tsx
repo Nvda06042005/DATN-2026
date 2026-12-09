@@ -35,7 +35,8 @@ import { NoticeBell, SettingsButton } from '@/components/portal/NoticeCenter';
 import { CollectionScreen, DuelScreen } from '@/components/portal/SagaExtras';
 import { CampaignScreen, HomeScreen } from '@/components/portal/SagaHome';
 import { Board, PageFooterContext, SagaHeader, SagaPage, type SagaNav, type SagaRoute, type SagaStep, type SagaTab } from '@/components/portal/SagaKit';
-import { PracticeScreen, SummaryScreen } from '@/components/portal/SagaLearn';
+import { QuizScreen, SummaryScreen } from '@/components/portal/SagaLearn';
+import { TimelineScreen } from '@/components/portal/SagaTimeline';
 import { LessonScreen } from '@/components/portal/SagaSeal';
 import { BattleScreen } from '@/components/portal/SagaPlay';
 import { QuanLenhScreen } from '@/components/portal/SagaOrder';
@@ -64,7 +65,7 @@ const isHeaderTab = (t: SagaTab): t is (typeof HEADER_TABS)[number] => (HEADER_T
 const BEFORE_CLASS: readonly SagaTab[] = ['bang-dieu-khien', 'ho-so', 'hoi', 'chien-dich', 'tin-nhan', 'tro-giup'];
 /** Đường dẫn cũ → mục hiện nay */
 const OLD_TABS: Record<string, SagaTab> = { ai: 'hoi', 'trang-chu': 'bang-dieu-khien', 'cau-hoi': 'thach-dau', 'ky-thi': 'thach-dau', 'tu-lieu': 'thach-dau' };
-const STEPS: readonly SagaStep[] = ['lenh', 'hoc', 'luyen', 'tran', 'tong-ket'];
+const STEPS: readonly SagaStep[] = ['lenh', 'hoc', 'luyen', 'dien-bien', 'tran', 'tong-ket'];
 /** Cột mục học tập bên trong Khóa học */
 const NAV: ReadonlyArray<NavLeaf<SagaTab>> = [
   { id: 'chien-dich', label: 'Học', icon: BookOpen },
@@ -324,7 +325,8 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
     ? gated ? catalog
       : stage && route.v === 'lenh' ? <QuanLenhScreen key={`lenh${stage.stageId}`} {...stage} />
       : stage && route.v === 'hoc' ? <LessonScreen key={`hoc${stage.stageId}`} {...stage} />
-      : stage && route.v === 'luyen' ? <PracticeScreen key={`luyen${stage.stageId}`} {...stage} />
+      : stage && route.v === 'luyen' ? <QuizScreen key={`luyen${stage.stageId}`} {...stage} />
+      : stage && route.v === 'dien-bien' ? <TimelineScreen key={`db${stage.stageId}`} {...stage} />
       : stage && route.v === 'tran' ? <BattleScreen key={`tran${stage.stageId}`} {...stage} />
       : stage && route.v === 'tong-ket' ? <SummaryScreen key={`tk${stage.stageId}`} {...stage} />
       : route.c !== null ? <CampaignScreen key="campaign" session={session} nav={nav} no={route.c} />

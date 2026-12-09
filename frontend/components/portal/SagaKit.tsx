@@ -369,7 +369,8 @@ export const num = (n: number): string => Math.round(n).toLocaleString('vi-VN');
 // ---------------------------------------------------------------------- điều hướng trong trang học sinh
 export type SagaTab = 'bang-dieu-khien' | 'chien-dich' | 'thach-dau' | 'cua-hang' | 'nhiem-vu' | 'bo-the' | 'ho-so' | 'hoi' | 'lop-hoc' | 'tin-nhan' | 'tro-giup';
 /** Bước đang mở của một chặng: nghe kể chuyện, học thẻ kiến thức, trả lời câu hỏi, vào trận đánh, xem kết quả */
-export type SagaStep = 'lenh' | 'hoc' | 'luyen' | 'tran' | 'tong-ket';
+/** Màn của một chặng: lenh = bước 1, hoc = bước 2 học thẻ, luyen = bước 2 quiz tổng, dien-bien = bước 3 Xếp diễn biến (09/12/2026), tran = bước 4, tong-ket = bước 5 */
+export type SagaStep = 'lenh' | 'hoc' | 'luyen' | 'dien-bien' | 'tran' | 'tong-ket';
 export interface SagaRoute { tab: SagaTab; c: number | null; s: number | null; v: SagaStep | null }
 export type SagaTarget = { c?: number | null; s?: number | null; v?: SagaStep | null };
 /** `push`: thêm một bước vào lịch sử trình duyệt; `replace`: thay bước hiện tại (một bước chơi vừa kết thúc); `params`: đổi ngay trên màn đang mở (mở / đóng bảng chặng, đổi bản đồ) */

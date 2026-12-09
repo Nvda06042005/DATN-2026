@@ -1781,3 +1781,16 @@ Người dùng: "áp dụng theo kiểu như bên Facebook á quản lý tài kh
 - Mật khẩu tạm do nhà trường cấp (`initial_password_enc`, 060) vẫn xem được cho tới khi người dùng đặt mật khẩu mới ở lần đăng nhập đầu, như Google Workspace cho trường học.
 - Người quên mật khẩu: "Quên mật khẩu?" gửi mã 6 chữ số qua email (5 phút, sai quá 5 lần thì hủy), đặt mật khẩu mới, mọi phiên cũ bị thoát. Không mở được email thì quản trị trường bấm "Cấp lại" để cấp mật khẩu tạm mới, người dùng phải đổi ở lần đăng nhập sau.
 - Câu hỏi thường gặp và Điều khoản sử dụng ghi đúng điều này. Kiểm thử: `backend/test/password_list.spec.ts`, `frontend/tests/member-excel.test.cjs`, `frontend/tests/home-hall.test.cjs`.
+
+## Vòng chặng mới, ảnh đăng nhập ghép Thăng Long, nhạc nền trang chủ (09/12/2026)
+
+Người dùng gửi 6 ảnh và 6 việc; chọn qua câu hỏi "quiz ở bước 2, bước 3 là Xếp diễn biến".
+
+1. Trang đăng nhập: ảnh thuyền rồng người dùng gửi ghép vào nền 3D Blender có kinh thành Thăng Long (hai bản dọc / ngang, cùng tên tệp).
+2. Trang chủ: nút nhạc nền và bản nhạc "Hào khí Đông A" tự soạn (trống trận, chiêng, sáo, đàn tranh, kèn; ngũ cung Rê; 74 giây, lặp). Không dùng bài hát có bản quyền.
+3. Bước 1: video / bản đọc có 3 – 5 câu hỏi xen giữa, tua x1 – x2, không bỏ qua được, xem xong có ngôi sao.
+4. Bản đồ: bấm một lần (phím mũi tên, phím cách) là Rồng Con tự đi tới chặng kế, đứng trên ô chặng.
+5. Thanh bước có Bước trước / Bước sau ở cả 5 bước.
+6. Bước 2 thêm bài quiz tổng 15 phút dùng 3 gợi ý câu cá; bước 3 thành Xếp diễn biến (kéo thả sự kiện vào dòng thời gian).
+
+Migration 107. Kiểm thử: backend `saga.spec.ts` 27/27 (thêm ca câu hỏi trong video, quiz tổng, Xếp diễn biến, nội dung 107), frontend 250/250. Nội dung mới (51 câu hỏi, 78 sự kiện) cần giáo viên Lịch sử rà lại.

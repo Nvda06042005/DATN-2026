@@ -48,7 +48,7 @@ function ImageCredits() {
         </View>
         <View testID="login-art-credit" style={[{ gap: 8, padding: wide ? 28 : 20, borderWidth: 1, borderRadius: 28 }, SKY_CARD]}>
           <Txt f="heavy" size={wide ? 24 : 20} color={c.logoInk} accessibilityRole="header">Ảnh 3D ở trang đăng nhập</Txt>
-          <Txt color={c.logoInk}>Cảnh Rồng Con, hai bạn học sinh và Trần Hưng Đạo trên thuyền rồng do Đông A dựng 3D bằng mã và vẽ bằng Blender. Đây là hình minh họa, không phải chân dung hay hình ảnh khảo chứng.</Txt>
+          <Txt color={c.logoInk}>Thuyền rồng chở Rồng Con, hai bạn học sinh và Trần Hưng Đạo là ảnh nhóm dự án Đông A cung cấp; trời, mây, kinh thành Thăng Long, sóng và cọc do Đông A dựng 3D bằng mã và vẽ bằng Blender rồi ghép lại. Đây là hình minh họa, không phải chân dung hay hình ảnh khảo chứng.</Txt>
         </View>
         <View testID="battle-art-credit" style={[{ gap: 8, padding: wide ? 28 : 20, borderWidth: 1, borderRadius: 28 }, SKY_CARD]}>
           <Txt f="heavy" size={wide ? 24 : 20} color={c.logoInk} accessibilityRole="header">Tranh 12 trận đánh</Txt>

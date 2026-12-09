@@ -1,15 +1,16 @@
 /**
  * Hành trình Đông A – các bước học chính trong mỗi chặng (tên bước đổi ngày 04/12/2026 cho học sinh THCS dễ hiểu):
- *   - Bước 2/5 · Học thẻ kiến thức: SagaSeal.tsx.
- *   - Bước 3/5 · Trả lời câu hỏi (PracticeScreen): em đọc đề trước, bấm "Bắt đầu" thì 10 giây mới chạy (máy chủ giữ giờ); sai / hết giờ thì có thêm câu mới,
- *     đúng đủ 6 câu là xong; dùng túi gợi ý câu được ở bước 1 trước, rồi tới vật phẩm trong kho. Thách đấu (SagaExtras.tsx) dùng chung useTimedRun và TimedQuestion.
- *     Tim (07/12/2026): sai một câu mất một tim; hết tim vẫn làm xong lượt đang chơi nhưng muốn chơi lượt mới thì học lại thẻ (mỗi thẻ đúng được 1 tim) hoặc mua "Hồi đầy tim".
+ *   - Bước 2/5 · Học thẻ kiến thức: SagaSeal.tsx, rồi bài quiz tổng (QuizScreen, 09/12/2026, người dùng: "khi xem video xong sẽ làm 1 bài quiz tổng ... thời hạn 15p
+ *     ... dùng được quyền gợi ý khi câu cá"): mọi câu của chặng (trắc nghiệm, ghép cặp, xếp thứ tự, chọn trên bản đồ, chiến thuật) xen câu điền của thẻ, một đồng hồ
+ *     15 phút cho cả bài (máy chủ giữ giờ), mỗi câu trả lời một lần, đúng từ 6 câu là qua; dùng túi gợi ý câu được ở bước 1 trước, rồi tới vật phẩm trong kho
+ *     (Đồng Hồ Cát +1 phút). Tim (07/12/2026): sai một câu mất một tim; hết tim vẫn làm xong bài đang làm, muốn làm bài mới thì học lại thẻ hoặc mua "Hồi đầy tim".
+ *   - Bước 3/5 · Xếp diễn biến: SagaTimeline.tsx. (Phần "Trả lời câu hỏi" 10 giây mỗi câu đã bỏ; Thách đấu – SagaExtras.tsx – vẫn dùng useTimedRun và TimedQuestion.)
  *   - Bước 5/5 · Xem kết quả (SummaryScreen): sao, tổng điểm, điểm từng bước và phần thưởng. Người dùng yêu cầu bỏ mọi phần giải thích dài.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Pressable, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import {
-  ArrowDown, ArrowUp, BookOpen, Check, ChevronRight, Coins, Heart, Lightbulb, Map as MapIcon, Play, RotateCcw, Sparkles, Swords, Target, Trophy, X,
+  ArrowDown, ArrowUp, BookOpen, Check, ChevronRight, Coins, Heart, Lightbulb, ListOrdered, Map as MapIcon, Play, RotateCcw, Sparkles, Swords, Target, Timer, Trophy, X,
 } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
@@ -20,45 +21,17 @@ import {
 import { HEART } from '@/components/portal/StudentDesign';
 import { SHOP_ITEM_ART } from '@/components/portal/StudentPackMedia';
 import { openSupport } from '@/components/portal/StudentQuestsShop';
+import { StageSteps } from '@/components/portal/SagaSteps';
 import { Btn, Card, Chip, InfoNote, Inset, Sheet, Txt } from '@/components/ui';
 import { useReduceMotion, useShake } from '@/hooks/use-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { play } from '@/lib/saga-sound';
 import type {
-  ActResult, AnswerOutcome, Choice, Completion, FishCode, LessonCard, LessonView, PracticeFinished, PracticeItem, PracticeSession, SagaHome, SagaMapInfo, StageDetail, StageSummary, StudyBoosterCode, StudyBoostersView, TimedSession,
+  ActResult, AnswerOutcome, Choice, Completion, FishCode, PracticeItem, QuizFinished, QuizSession, SagaHome, SagaMapInfo, StageDetail, StageSummary, StudyBoosterCode, StudyBoostersView, TimedSession,
 } from '@/types/saga';
 
 type StageProps = { session: Session; nav: SagaNav; stageId: number; campaignNo: number };
 const backToStage = (nav: SagaNav, campaignNo: number, stageId: number) => ({ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.back('chien-dich', { c: campaignNo, s: stageId, v: null }) });
-
-// ---------------------------------------------------------------------- xem lại thẻ kiến thức khi trả lời câu hỏi
-const LORE_TAG_FALLBACK: Record<LessonCard['kind'], string> = { who: 'Nhân vật', where: 'Địa thế', when: 'Thời cơ', why: 'Thế trận', how: 'Kế sách' };
-/** Hộp chi tiết một thẻ kiến thức: nội dung, dữ kiện, mục tiêu, nguồn */
-const LoreSheet: React.FC<{ card: LessonCard; onClose: () => void }> = ({ card, onClose }) => {
-  const { c } = useTheme();
-  const tag = card.tag ?? LORE_TAG_FALLBACK[card.kind] ?? card.kind_label;
-  return (
-    <Sheet open onClose={onClose} title={card.title} subtitle={`${tag} · ${card.kind_label}`} footer={<Btn title="Đóng" tone="giay" full onPress={onClose} />}>
-      <View style={{ gap: 12 }} testID="lore-sheet">
-        <Txt size={15.5} style={{ lineHeight: 24 }}>{card.body}</Txt>
-        {card.facts.length ? (
-          <View style={{ borderRadius: 12, borderWidth: 1, borderColor: c.adminLine, overflow: 'hidden' }}>
-            {card.facts.map((f, idx) => (
-              <View key={`${f.label}${idx}`} style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: idx ? 1 : 0, borderTopColor: c.adminLine, backgroundColor: idx % 2 ? c.the : '#f4fafd' }}>
-                <Txt f="bold" size={13} color={c.muc2} style={{ width: 112 }}>{f.label}</Txt>
-                <Txt f="semibold" size={13.5} style={{ flex: 1 }}>{f.value}</Txt>
-              </View>
-            ))}
-          </View>
-        ) : null}
-        {card.objective_text ? (
-          <View style={{ flexDirection: 'row', gap: 8 }}><Target size={15} color={c.son} style={{ marginTop: 3 }} /><Txt size={13.5} color={c.muc2} style={{ flex: 1 }}>Mục tiêu: {card.objective_text}</Txt></View>
-        ) : null}
-        {card.source ? <Inset><SourceLine source={card.source} /></Inset> : null}
-      </View>
-    </Sheet>
-  );
-};
 
 // ---------------------------------------------------------------------- các mẫu minigame
 interface BodyProps { session: Session; item: PracticeItem; outcome: AnswerOutcome | null; step: AnswerOutcome | null; busy: boolean; onAnswer: (answer: Record<string, unknown>) => void }
@@ -327,7 +300,7 @@ const LocateBody: React.FC<BodyProps> = ({ session, item, outcome, busy, onAnswe
 const ItemBody: React.FC<BodyProps> = (p) =>
   p.item.kind === 'sequence' ? <SequenceBody {...p} /> : p.item.kind === 'pairs' ? <PairsBody {...p} /> : p.item.kind === 'locate' ? <LocateBody {...p} /> : <ChoiceBody {...p} />;
 
-/** Thanh trợ giúp dùng ngay trong lúc trả lời câu hỏi của chặng */
+/** Thanh trợ giúp dùng ngay trong lúc làm bài quiz tổng của chặng */
 const StudyAidBar: React.FC<{
   item: PracticeItem;
   boosters: StudyBoostersView | null;
@@ -351,7 +324,7 @@ const StudyAidBar: React.FC<{
       { code: 'luot-thu-lai' as const, label: item.second_chance ? 'Khiên đang bật' : 'Cơ hội thứ 2', qty: qtyOf('luot-thu-lai'), active: Boolean(item.second_chance) },
     ] : []),
     { code: 'cuon-su-goi-mo', label: item.cue ? 'Đã mở gợi ý' : 'Gợi ý đọc lại', qty: qtyOf('cuon-su-goi-mo'), done: Boolean(item.cue) },
-    { code: 'dong-bang-gio', label: '+10 giây', qty: qtyOf('dong-bang-gio') },
+    { code: 'dong-bang-gio', label: '+1 phút', qty: qtyOf('dong-bang-gio') },
   ];
 
   return (
@@ -653,106 +626,209 @@ const NoHearts: React.FC<{ hearts: SagaHome['hud']['hearts']; onLearn: () => voi
 };
 
 const AID_DONE: Record<'goi-y-50-50' | StudyBoosterCode, string> = {
-  'goi-y-50-50': 'Đã gạch bớt phương án sai!', 'luot-thu-lai': 'Đã bật khiên: em được sai một lần ở câu này.', 'dong-bang-gio': 'Thêm 10 giây!', 'cuon-su-goi-mo': 'Đã mở gợi ý.', 'nhan-doi-kn': 'Nhân đôi điểm kinh nghiệm trong 15 phút!',
+  'goi-y-50-50': 'Đã gạch bớt phương án sai!', 'luot-thu-lai': 'Đã bật khiên: em được sai một lần ở câu này.', 'dong-bang-gio': 'Thêm 1 phút cho bài!', 'cuon-su-goi-mo': 'Đã mở gợi ý.', 'nhan-doi-kn': 'Nhân đôi điểm kinh nghiệm trong 15 phút!',
 };
 
-export const PracticeScreen: React.FC<StageProps> = ({ session, nav, stageId, campaignNo }) => {
+/** Đồng hồ của cả bài quiz (máy chủ giữ giờ; trình duyệt chỉ đếm lùi và báo khi hết giờ) */
+const QuizClock: React.FC<{ leftMs: number; limitS: number }> = ({ leftMs, limitS }) => {
+  const { c } = useTheme();
+  const sec = Math.max(0, Math.ceil(leftMs / 1000));
+  const low = sec <= 60;
+  const mm = Math.floor(sec / 60), ss = sec % 60;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} accessible accessibilityLabel={`Còn ${mm} phút ${ss} giây`} testID="quiz-clock">
+      <View style={{ minWidth: 82, height: 44, borderRadius: 22, paddingHorizontal: 10, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: low ? c.son : '#1f3328', borderWidth: 3, borderColor: low ? '#ffd2c8' : '#f2c66d' }}>
+        <Timer size={16} color="#ffffff" />
+        <Txt f="heavy" size={17} color="#ffffff" style={{ fontVariant: ['tabular-nums'] }}>{mm}:{String(ss).padStart(2, '0')}</Txt>
+      </View>
+      <View style={{ flex: 1, height: 10, borderRadius: 99, backgroundColor: '#dceef5', overflow: 'hidden' }}>
+        <View style={{ width: `${Math.max(0, Math.min(100, (leftMs / (limitS * 1000)) * 100))}%`, height: '100%', backgroundColor: low ? c.son : '#1f8a4c' }} />
+      </View>
+    </View>
+  );
+};
+
+type QuizOutcome = AnswerOutcome & { timer?: { limit_s: number; left_ms: number } | null; added_s?: number };
+
+/**
+ * Bước 2/5 · bài quiz tổng (09/12/2026). Máy chủ giữ đồng hồ 15 phút của cả bài và chấm từng câu; trình duyệt chỉ hiện câu đang làm,
+ * lời giải sau khi trả lời và báo hết giờ khi đồng hồ về 0 (máy chủ tự kết thúc bài nếu quá giờ, kể cả khi trang đã đóng).
+ */
+export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campaignNo }) => {
   const { c } = useTheme();
   const detail = useLoad<StageDetail>(session, (t) => saga.stage(t, stageId), [stageId]);
-  const loreData = useLoad<LessonView>(session, (t) => saga.lesson(t, stageId), [stageId]);
   const boosters = useLoad<StudyBoostersView>(session, (t) => saga.boosters(t), [stageId]);
+  const [round, setRound] = useState({ n: 0, restart: false });
+  const [run, setRun] = useState<QuizSession | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<AnswerOutcome | null>(null);
+  const [step, setStep] = useState<AnswerOutcome | null>(null);
+  const [shown, setShown] = useState<PracticeItem | null>(null);
+  const [finished, setFinished] = useState<QuizFinished | null>(null);
+  const [over, setOver] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [flash, setFlash] = useFlash();
+  const [until, setUntil] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const [completed, setCompleted] = useState(false);
-  const [peekCard, setPeekCard] = useState<LessonCard | null>(null);
-  const q = useTimedRun<PracticeSession, PracticeFinished>(session, (restart) => saga.startPractice(session.token, stageId, restart), stageId, (res) => {
-    if (res.finished?.xp) nav.refresh();
-    if (res.completion) setCompleted(true);
-    if (res.completion?.first) nav.setReward({ stageId, completion: res.completion });
-  });
-  const { run, item, finished, over } = q;
+  const [stepsTick, setStepsTick] = useState(0);
+  const lock = useRef(false);
+  const expired = useRef(session.expired);
+  expired.current = session.expired;
   const { patchHud } = nav;
-  const hearts = run?.hearts ?? nav.home?.hud.hearts;
+
+  useEffect(() => {
+    let live = true;
+    setRun(null); setError(null); setOutcome(null); setStep(null); setShown(null); setFinished(null); setOver(false); setUntil(null);
+    saga.startPractice(session.token, stageId, round.restart).then((v) => {
+      if (!live) return;
+      setRun(v);
+      if (v.timer) setUntil(Date.now() + v.timer.left_ms);
+    }).catch((e) => {
+      if (!live) return;
+      if ((e as { status?: number }).status === 401) expired.current();
+      setError(errorMessage(e));
+    });
+    return () => { live = false; };
+  }, [session.token, stageId, round]);
   useEffect(() => { if (run?.hearts) patchHud({ hearts: run.hearts }); }, [run?.hearts, patchHud]); // tim trên thanh đầu đổi theo ngay
-  const toLesson = (): void => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'hoc' }, 'replace');
-  const scroller = useShowFeedback(q.outcome);
-  useEffect(() => { if (over && finished) play(finished.passed ? 'win' : 'lose'); }, [over, finished]);
+  useEffect(() => {
+    if (!until || finished) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [until, finished]);
+  const leftMs = until ? Math.max(0, until - now) : null;
+  const scroller = useShowFeedback(outcome);
+
+  const send = async (action: Record<string, unknown>): Promise<ActResult<QuizSession, QuizOutcome, QuizFinished> | null> => {
+    if (!run || lock.current) return null;
+    lock.current = true;
+    setBusy(true);
+    try {
+      const res = await saga.act<QuizSession, QuizOutcome, QuizFinished>(session.token, run.session_id, run.seq, action);
+      setRun(res.view);
+      if (res.view.timer) setUntil(Date.now() + res.view.timer.left_ms);
+      if (res.finished) {
+        setFinished(res.finished);
+        if (res.finished.xp) nav.refresh();
+        setStepsTick((n) => n + 1);
+        detail.reload();
+      }
+      if (res.completion) { setCompleted(true); if (res.completion.first) nav.setReward({ stageId, completion: res.completion }); }
+      return res;
+    } catch (e) {
+      const status = (e as { status?: number }).status;
+      if (status === 401) expired.current();
+      else if (status === 409) setRound((r) => ({ n: r.n + 1, restart: false })); // bài đã đổi ở thẻ khác: tải lại trạng thái chuẩn
+      setFlash(errorMessage(e));
+      return null;
+    } finally { lock.current = false; setBusy(false); }
+  };
+
+  const item = run && run.index < run.items.length ? run.items[run.index] : null;
+  const answer = async (a: Record<string, unknown>): Promise<void> => {
+    if (!item || outcome) return;
+    const res = await send({ type: 'answer', item_id: item.id, answer: a });
+    if (!res) return;
+    const o = res.outcome;
+    if (o.detail?.shield_saved) { play('step'); setFlash('Khiên đã đỡ giúp em một lần sai, em chọn lại nhé!'); return; }
+    if (!o.done && o.detail?.left) { setStep(o); return; } // ghép cặp: mới lật xong một cặp
+    if (!o.item_id) { setOver(true); return; } // hết giờ ngay lúc gửi: máy chủ đã kết thúc bài
+    setShown(item); setOutcome(o); setStep(null);
+    if (item.kind !== 'pairs') play(o.correct ? 'right' : 'wrong');
+  };
+  const next = (): void => {
+    setOutcome(null); setShown(null);
+    if (finished) { setOver(true); play(finished.passed ? 'win' : 'lose'); }
+  };
+  // hết giờ: báo máy chủ; máy chủ chấm phần còn lại là chưa làm
+  useEffect(() => {
+    if (leftMs !== 0 || !run || finished || busy || outcome) return;
+    void send({ type: 'timeout' }).then((res) => { if (res?.finished) { setOver(true); play('lose'); } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leftMs === 0, run?.session_id, finished, busy, outcome]);
 
   const useAid = async (code: 'goi-y-50-50' | StudyBoosterCode): Promise<void> => {
-    if (!run || !item || q.outcome) return;
+    if (!run || !item || outcome) return;
     const have = ((run.bag as Record<string, number | undefined>)[code] ?? 0) + (code === 'goi-y-50-50' ? (boosters.data?.hints_50_50 ?? 0) : (boosters.data?.items.find((x) => x.code === code)?.qty ?? 0));
-    if (have <= 0) { q.setFlash('Em chưa có món này. Câu thêm ở bước 1 hoặc mua ở Cửa hàng nhé!'); return; }
-    const res = await q.send({ type: 'booster', item_id: item.id, booster: code });
+    if (have <= 0) { setFlash('Em chưa có món này. Câu thêm ở bước 1 hoặc mua ở Cửa hàng nhé!'); return; }
+    const res = await send({ type: 'booster', item_id: item.id, booster: code });
     if (!res) return;
     boosters.reload();
     play('step');
-    const added = (res.outcome as unknown as { added_s?: number }).added_s;
-    if (added) q.addSeconds(added);
-    q.setFlash(AID_DONE[code]);
+    setFlash(AID_DONE[code]);
   };
   const activateXp = async (): Promise<void> => {
-    try { boosters.set(await saga.activateBooster(session.token, 'nhan-doi-kn')); play('reward'); q.setFlash(AID_DONE['nhan-doi-kn']); } catch (e) { q.setFlash(errorMessage(e)); }
+    try { boosters.set(await saga.activateBooster(session.token, 'nhan-doi-kn')); play('reward'); setFlash(AID_DONE['nhan-doi-kn']); } catch (e) { setFlash(errorMessage(e)); }
   };
-  const target = run?.target ?? detail.data?.council?.target ?? 6;
-  const right = run?.right ?? 0;
-  const ownedLore = (loreData.data?.cards ?? []).filter((x) => loreData.data!.done || (loreData.data!.lore ?? []).includes(x.id));
+  const hearts = run?.hearts ?? nav.home?.hud.hearts;
+  const toLesson = (): void => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'hoc' }, 'replace');
+  const toTimeline = (): void => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'dien-bien' }, 'replace');
+  const total = run?.total ?? detail.data?.quiz?.total ?? 10;
+  const pass = run?.pass ?? detail.data?.quiz?.pass ?? 6;
+  const current = shown ?? item;
   return (
     <SagaPage testID="saga-practice" max={920} scrollRef={scroller}>
-      <SagaHeader title={run?.stage ? run.stage.title : 'Trả lời câu hỏi'} subtitle={`Bước 3/5 · Trả lời câu hỏi · đúng ${target} câu là qua`} back={backToStage(nav, campaignNo, stageId)} />
-      {!run ? (q.error && hearts?.enabled && hearts.current <= 0
+      <SagaHeader title={run?.stage ? run.stage.title : 'Bài quiz tổng'} subtitle={`Bước 2/5 · Quiz tổng · ${total} câu · ${Math.round((detail.data?.quiz?.limit_s ?? 900) / 60)} phút · đúng từ ${pass} câu là qua`} back={backToStage(nav, campaignNo, stageId)} />
+      <StageSteps session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={2} detail={detail.data} reload={stepsTick} />
+      {!run ? (error && hearts?.enabled && hearts.current <= 0
         ? <NoHearts hearts={hearts} onLearn={toLesson} onShop={() => openSupport(nav)} />
-        : <LoadState loading={!q.error} error={q.error} onRetry={() => q.reload()} />) : over && finished ? (
+        : <LoadState loading={!error} error={error} onRetry={() => setRound((r) => ({ n: r.n + 1, restart: false }))} />) : over && finished ? (
         <Card flat pad={20} style={{ borderRadius: 14, alignItems: 'center', gap: 10 }} testID="practice-result">
           <Txt f="displayHeavy" size={26} color={finished.passed ? c.mocChu : c.sonChu} center accessibilityRole="header">
-            {finished.passed ? 'Giỏi lắm! Em đã đúng đủ câu.' : 'Chưa đủ câu đúng, em làm lại nhé.'}
+            {finished.passed ? 'Giỏi lắm! Em đã qua bài quiz tổng.' : finished.timeout ? 'Hết giờ rồi! Em làm lại nhé.' : 'Chưa đủ câu đúng, em làm lại nhé.'}
           </Txt>
           <StarRow n={finished.stars} size={30} />
           <Txt f="displayHeavy" size={38} color={c.logoInk}>{num(finished.points ?? 0)} điểm</Txt>
-          <Txt size={14} color={c.muc2} center>Đúng {finished.right}/{finished.answered ?? finished.total} câu</Txt>
-          {finished.xp ? <Chip text={`+${finished.xp} điểm kinh nghiệm`} icon={Sparkles} bg={c.thongNhat} fg={c.thongChu} style={{ alignSelf: 'center' }} /> : null}
+          <Txt size={14} color={c.muc2} center>Đúng {finished.right}/{finished.total} câu{finished.passed ? '' : ` · cần đúng từ ${finished.pass} câu`}</Txt>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
+            {finished.bonus ? <Chip text={`+${finished.bonus} điểm vì nộp sớm`} icon={Timer} bg={c.vangNhat} fg={c.vangChu} /> : null}
+            {finished.xp ? <Chip text={`+${finished.xp} điểm kinh nghiệm`} icon={Sparkles} bg={c.thongNhat} fg={c.thongChu} /> : null}
+          </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center', marginTop: 6 }}>
             {finished.passed
-              ? detail.data?.battle && !completed
-                ? <Btn title="Vào trận đánh" icon={Swords} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'tran' }, 'replace')} testID="practice-to-battle" />
-                : <Btn title="Xem kết quả" icon={Trophy} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'tong-ket' }, 'replace')} testID="practice-to-summary" />
+              ? completed
+                ? <Btn title="Xem kết quả" icon={Trophy} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'tong-ket' }, 'replace')} testID="practice-to-summary" />
+                : <Btn title="Sang bước 3: Xếp diễn biến" icon={ListOrdered} tone="son" onPress={toTimeline} testID="practice-to-timeline" />
               : <Btn title="Học lại thẻ" icon={BookOpen} tone="son" onPress={toLesson} testID="practice-to-lesson" />}
-            <Btn title="Làm lại" icon={RotateCcw} tone="giay" onPress={() => { setCompleted(false); q.reload(true); }} testID="practice-retry" />
+            <Btn title="Làm lại" icon={RotateCcw} tone="giay" onPress={() => { setCompleted(false); setRound((r) => ({ n: r.n + 1, restart: true })); }} testID="practice-retry" />
           </View>
         </Card>
       ) : (
         <Board>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }} accessible accessibilityLabel={`Đã đúng ${right} trên ${target} câu`} testID="council-progress">
-            <Txt f="bold" size={14} color={c.logoInk}>Đúng {right}/{target}</Txt>
-            {Array.from({ length: target }).map((_, i) => (
-              <View key={i} style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: i < right ? '#1f8a4c' : '#dceef5' }}>
-                {i < right ? <Check size={13} color="#ffffff" strokeWidth={3} /> : null}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }} accessible accessibilityLabel={`Câu ${Math.min(run.index + 1, total)} trên ${total}, đã đúng ${run.right} câu`} testID="quiz-progress">
+            <Txt f="bold" size={14} color={c.logoInk}>Câu {Math.min(run.index + (outcome ? 0 : 1), total)}/{total}</Txt>
+            {run.items.map((x, i) => (
+              <View key={x.id} style={{ width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', borderWidth: i === run.index && !outcome ? 2 : 0, borderColor: c.son,
+                backgroundColor: x.done ? (x.score !== null && x.score >= 1 ? '#1f8a4c' : x.timeout ? '#a8b8c0' : c.son) : '#dceef5' }}>
+                {x.done && x.score !== null && x.score >= 1 ? <Check size={11} color="#ffffff" strokeWidth={3} /> : x.done && !x.timeout ? <X size={11} color="#ffffff" strokeWidth={3} /> : null}
               </View>
             ))}
             <View style={{ flex: 1 }} />
             {hearts?.enabled ? <Chip text={`${hearts.current}/${hearts.max} tim`} icon={Heart} bg="#fde7ee" fg={HEART} /> : null}
+            <Chip text={`Đúng ${run.right}/${pass}`} icon={Target} bg={c.mocNhat} fg={c.mocChu} />
             <Chip text={`${num(run.points)} điểm`} icon={Sparkles} bg={c.vangNhat} fg={c.vangChu} />
           </View>
-          <TimedQuestion session={session} q={q}
-            note={q.outcome && q.outcome.score < 1 && hearts?.enabled ? <Chip text={hearts.current ? `Mất 1 tim, em còn ${hearts.current} tim` : 'Em hết tim, vẫn làm xong lượt này được'} icon={Heart} bg="#fde7ee" fg={HEART} /> : null}
-            aid={item ? <StudyAidBar item={item} boosters={boosters.data} bag={run.bag} disabled={q.busy} onUse={(code) => { void useAid(code); }} onActivateXp={() => { void activateXp(); }} /> : null} />
-          {ownedLore.length ? (
-            <View style={{ gap: 8, marginTop: 4 }} testID="practice-lore">
-              <Txt f="bold" size={13} color={c.logoInk}>Xem lại thẻ em đã học</Txt>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {ownedLore.map((card, k) => {
-                  const tag = card.tag ?? LORE_TAG_FALLBACK[card.kind] ?? card.kind_label;
-                  return (
-                    <Pressable key={card.id} onPress={() => setPeekCard(card)} accessibilityRole="button" accessibilityLabel={`Xem lại thẻ ${tag}: ${card.title}`}
-                      style={({ pressed }) => ({ flexGrow: 1, flexBasis: 140, maxWidth: 220, minHeight: 52, borderRadius: 10, padding: 10, backgroundColor: ['#1c5d7a', '#8a1b12', '#2c6334'][k % 3], opacity: pressed ? 0.86 : 1 })}>
-                      <Txt f="bold" size={10.5} color="#f7d36b" upper>{tag}</Txt>
-                      <Txt f="semibold" size={12} color="#ffffff" numberOfLines={2}>{card.title}</Txt>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          ) : null}
+          {leftMs !== null && run.timer ? <QuizClock leftMs={leftMs} limitS={run.timer.limit_s} /> : null}
+          {current ? (
+            <>
+              <Card flat pad={16} style={{ borderRadius: 14, backgroundColor: '#1f3328', borderColor: '#1f4a26', gap: 4 }} testID={`practice-item-${current.kind}`}>
+                <Txt f="bold" size={11.5} color="#f2c66d" upper>{current.generated ? 'Điền từ còn thiếu' : current.kind_label}</Txt>
+                <Txt f="bold" size={18} color="#ffffff" accessibilityRole="header" style={{ lineHeight: 26 }}>{current.prompt}</Txt>
+              </Card>
+              {outcome || !item ? null : <StudyAidBar item={item} boosters={boosters.data} bag={run.bag} disabled={busy} onUse={(code) => { void useAid(code); }} onActivateXp={() => { void activateXp(); }} />}
+              <ItemBody session={session} item={current} outcome={outcome} step={step} busy={busy || Boolean(outcome)} onAnswer={(a) => { void answer(a); }} />
+              <Flash text={flash} />
+              {outcome ? (
+                <>
+                  {outcome.score < 1 && hearts?.enabled ? <Chip text={hearts.current ? `Mất 1 tim, em còn ${hearts.current} tim` : 'Em hết tim, vẫn làm xong bài này được'} icon={Heart} bg="#fde7ee" fg={HEART} style={{ alignSelf: 'flex-start' }} /> : null}
+                  <Feedback outcome={outcome} kind={(shown ?? current).kind} onNext={next} nextLabel={finished ? 'Xem kết quả' : 'Câu tiếp'} />
+                </>
+              ) : null}
+            </>
+          ) : <LoadState loading error={null} onRetry={() => undefined} />}
         </Board>
       )}
-      {peekCard ? <LoreSheet card={peekCard} onClose={() => setPeekCard(null)} /> : null}
     </SagaPage>
   );
 };
@@ -805,6 +881,7 @@ export const SummaryScreen: React.FC<StageProps> = ({ session, nav, stageId, cam
   const verdict = !sum || !r ? '' : `${r.stars >= 3 ? 'Toàn thắng' : r.stars === 2 ? 'Đại thắng' : 'Hoàn thành'} ${sum.stage.title}!`;
   return (
     <SagaPage testID="saga-summary" max={760}>
+      <StageSteps session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={5} />
       {!sum || !r ? <LoadState loading={data.loading} error={data.error} onRetry={data.reload} /> : (
         <>
           <View testID="summary-banner" style={{ borderRadius: 18, overflow: 'hidden', backgroundColor: '#8a1b12', paddingVertical: 22, paddingHorizontal: 16, alignItems: 'center', gap: 8 }}>
@@ -819,7 +896,8 @@ export const SummaryScreen: React.FC<StageProps> = ({ session, nav, stageId, cam
               <Txt f="displayHeavy" size={34} color={c.logoInk}>{num(r.total_points)}</Txt>
             </View>
             {[
-              { label: 'Trả lời câu hỏi', value: `${r.knowledge_percent}%`, hint: `${r.practice_tries} lượt` },
+              { label: 'Quiz tổng', value: `${r.knowledge_percent}%`, hint: `${r.practice_tries} lượt` },
+              ...(r.timeline ? [{ label: 'Xếp diễn biến', value: `${r.timeline.best}%`, hint: `${r.timeline.tries} lượt` }] : []),
               ...(r.battle ? [{ label: r.battle.title, value: `${num(r.battle.score)} điểm`, hint: `${r.battle.stars} sao · ${r.battle.tries} lượt` }] : []),
             ].map((x) => (
               <View key={x.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: 1, borderColor: '#cfe5ef', paddingTop: 10 }}>

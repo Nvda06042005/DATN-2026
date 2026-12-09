@@ -45,6 +45,8 @@ export interface TopDownGameScreenProps {
   stageCode?: string | null;
   onExit: () => void;
   onStageSummary: () => void;
+  /** về bước 3 · Xếp diễn biến của chặng (thanh bước, 09/12/2026); không có thì không hiện */
+  onPrevStep?: () => void;
 }
 
 const EMPTY_PROGRESS: TopDownProgress = { cleared: [], stars: {}, scores: {}, handbook: [], rank: { level: 0, name: '', next_name: null, cleared: 0, total: 12 } };
@@ -185,7 +187,7 @@ const CountUp: React.FC<{ to: number; calm: boolean }> = ({ to, calm }) => {
   return <Txt f="heavy" size={26} color={INK}>{v.toLocaleString('vi-VN')} điểm</Txt>;
 };
 
-export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, nav, stageId, initialChapterId, stageCode, onExit, onStageSummary }) => {
+export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, nav, stageId, initialChapterId, stageCode, onExit, onStageSummary, onPrevStep }) => {
   const toast = useToast();
   const { width } = useWindowDimensions();
   const compact = width < 780;
@@ -345,6 +347,14 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
 
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 10, right: 10, top: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <BarBtn icon={ChevronLeft} label="Về chặng" onPress={onExit} testID="topdown-exit" />
+        {onPrevStep && phase !== 'battle' ? (
+          // thanh bước của chặng (09/12/2026): em đang ở bước 4/5; bấm để về bước 3 Xếp diễn biến
+          <Pressable onPress={onPrevStep} accessibilityRole="button" accessibilityLabel="Em đang ở bước 4 trên 5: Vào trận đánh. Bấm để về bước 3, Xếp diễn biến" testID="topdown-step"
+            style={({ pressed }) => ({ height: 44, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, borderRadius: 22, backgroundColor: pressed ? '#5a3518' : 'rgba(36, 22, 10, 0.86)', borderWidth: 2, borderColor: '#e0b860' })}>
+            <ChevronLeft size={16} color="#ffe9b0" />
+            <Txt f="heavy" size={13} color="#ffe9b0">{compact ? 'Bước 4/5' : 'Bước 4/5 · Vào trận đánh'}</Txt>
+          </Pressable>
+        ) : null}
         <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', gap: 9, height: 44, paddingLeft: phase === 'battle' ? 8 : 14, paddingRight: 14, borderRadius: 22, backgroundColor: 'rgba(36, 22, 10, 0.88)', borderWidth: 2, borderColor: '#e0b860', flexShrink: 1, ...(WEB ? { boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)' } as object : {}) }}>
           {phase === 'battle' ? (
             <>

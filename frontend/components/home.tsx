@@ -17,7 +17,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path as SvgPath } from 'react-native-svg';
 import {
-  ArrowDown, ArrowRight, CalendarDays, Joystick, Landmark, MapPin, Milestone, Quote, Sword,
+  ArrowDown, ArrowRight, CalendarDays, Joystick, Landmark, MapPin, Milestone, Music, Quote, Sword,
   Trophy, Users, X, ZoomIn, ArrowUp, ArrowUpRight, FileSpreadsheet, Plus, Menu,
 } from 'lucide-react-native';
 import { BrandLogo, CornerSwirls, CourtBackdrop, PatternOverlay, VietnamFlag } from '@/components/art';
@@ -32,7 +32,8 @@ import { PhaseGallery } from '@/components/phase-gallery';
 import { CAMPAIGNS, SAGA_STAGES, STAGE_KIND_LABEL, STAGE_SPOT } from '@/constants/campaigns';
 import { FAQ_HOME } from '@/constants/faq';
 import { SKY_COURT as K, type Palette } from '@/constants/theme';
-import { Bob, Lift, Reveal, useScrollY } from '@/components/motion';
+import { Bob, Lift, Loop, Reveal, useScrollY } from '@/components/motion';
+import { clipUri } from '@/lib/story-voice';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { useTheme } from '@/hooks/use-theme';
 import type { IconType } from '@/types/game';
@@ -335,6 +336,142 @@ export const BackToTop: React.FC<{ scrollY: Animated.Value; visible: boolean; on
         <ArrowDown size={iconPx(15)} color={c.trang} strokeWidth={2} style={{ transform: [{ rotate: '180deg' }] }} />
       </Pressable>
     </Animated.View>
+  );
+};
+
+// ---------------------------------------------------------------------- nhạc nền
+/**
+ * Nút nhạc nền trang chủ (09/12/2026, người dùng gửi ảnh nút nốt nhạc đỏ: "tạo cho tôi nút button nhạc ... nhạc nào hào hùng với lịch sử thời Trần ... phù hợp với
+ * gamification"). Bản "Hào khí Đông A" do Đông A tự soạn và tự tổng hợp (trống trận, chiêng, sáo trúc, đàn tranh, kèn; điệu ngũ cung Rê, 104 nhịp / phút, 74 giây
+ * lặp liền mạch) – các bài hát nổi tiếng về thời Trần còn trong thời hạn bản quyền nên không dùng. Mặc định tắt: trình duyệt chỉ cho phát sau một thao tác của
+ * người dùng, và tệp nhạc chỉ tải khi em bấm. Lựa chọn "bật" nhớ trên máy; lần sau mở trang, nhạc phát từ lần chạm / bấm phím đầu tiên. Rời tab thì tạm dừng,
+ * quay lại thì phát tiếp; video trên trang mở toàn màn hình thì nhạc dừng. Bật giảm chuyển động: nút đứng yên.
+ */
+const MUSIC = require('../assets/nhac/hao-khi-dong-a.m4a');
+const MUSIC_KEY = 'donga_home_music';
+const MUSIC_VOLUME = 0.32;
+const SPIN: Keyframe[] = [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }];
+const BARS: Keyframe[][] = [0.35, 0.9, 0.55].map((lo, i) => [{ transform: `scaleY(${lo})` }, { transform: `scaleY(${i === 1 ? 0.3 : 1})` }, { transform: `scaleY(${lo})` }]);
+
+export const MusicButton: React.FC<{ hold?: boolean }> = ({ hold = false }) => {
+  const insets = useSafeAreaInsets();
+  const [on, setOn] = useState(false);
+  const [hint, setHint] = useState(true);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const fade = useRef<ReturnType<typeof setInterval> | null>(null);
+  const want = useRef(false);
+  const ensure = useCallback((): HTMLAudioElement | null => {
+    if (!WEB || typeof window === 'undefined' || typeof window.Audio !== 'function') return null;
+    if (!audio.current) {
+      const uri = clipUri(MUSIC);
+      if (!uri) return null;
+      const a = new window.Audio(uri);
+      a.loop = true;
+      a.preload = 'auto';
+      a.volume = 0;
+      audio.current = a;
+    }
+    return audio.current;
+  }, []);
+  /** tăng / giảm âm lượng dần trong ~0,6 giây cho êm tai; giảm về 0 thì tạm dừng */
+  const ramp = useCallback((to: number): void => {
+    const a = audio.current;
+    if (!a) return;
+    if (fade.current) clearInterval(fade.current);
+    fade.current = setInterval(() => {
+      const next = a.volume + Math.sign(to - a.volume) * 0.04;
+      if (Math.abs(to - a.volume) <= 0.04) { a.volume = to; if (fade.current) clearInterval(fade.current); if (to === 0) a.pause(); return; }
+      a.volume = Math.min(1, Math.max(0, next));
+    }, 30);
+  }, []);
+  const start = useCallback((): void => {
+    const a = ensure();
+    if (!a) return;
+    a.play().then(() => { setOn(true); ramp(MUSIC_VOLUME); }).catch(() => setOn(false));
+  }, [ensure, ramp]);
+  const stop = useCallback((): void => { setOn(false); ramp(0); }, [ramp]);
+  const toggle = (): void => {
+    setHint(false);
+    want.current = !on;
+    try { window.localStorage.setItem(MUSIC_KEY, want.current ? '1' : '0'); } catch { /* chế độ riêng tư */ }
+    if (on) stop(); else start();
+  };
+  // lần trước em bật nhạc: phát từ lần chạm / bấm phím đầu tiên trên trang (trình duyệt không cho tự phát khi chưa có thao tác)
+  useEffect(() => {
+    if (!WEB || typeof window === 'undefined') return undefined;
+    let saved = false;
+    try { saved = window.localStorage.getItem(MUSIC_KEY) === '1'; } catch { /* chế độ riêng tư */ }
+    want.current = saved;
+    if (!saved) return undefined;
+    const first = (e: Event): void => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.('[data-testid="home-music"]')) return; // bấm thẳng vào nút nhạc thì để nút xử lý
+      window.removeEventListener('pointerdown', first, true);
+      window.removeEventListener('keydown', first, true);
+      if (want.current && !audio.current?.played.length) start();
+    };
+    window.addEventListener('pointerdown', first, true);
+    window.addEventListener('keydown', first, true);
+    return () => { window.removeEventListener('pointerdown', first, true); window.removeEventListener('keydown', first, true); };
+  }, [start]);
+  // rời tab: tạm dừng; quay lại: phát tiếp nếu em đang bật
+  useEffect(() => {
+    if (!WEB || typeof document === 'undefined') return undefined;
+    const vis = (): void => {
+      const a = audio.current;
+      if (!a) return;
+      if (document.hidden) a.pause(); else if (want.current && on && !hold) a.play().catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', vis);
+    return () => document.removeEventListener('visibilitychange', vis);
+  }, [on, hold]);
+  // video của trang mở toàn màn hình: dừng nhạc, đóng video thì phát lại
+  useEffect(() => {
+    const a = audio.current;
+    if (!a || !on) return;
+    if (hold) a.pause(); else a.play().catch(() => undefined);
+  }, [hold, on]);
+  // rời trang chủ: dừng hẳn và trả tài nguyên
+  useEffect(() => () => {
+    if (fade.current) clearInterval(fade.current);
+    const a = audio.current;
+    if (a) { a.pause(); a.removeAttribute('src'); a.load(); }
+    audio.current = null;
+  }, []);
+  useEffect(() => {
+    const t = setTimeout(() => setHint(false), 9000);
+    return () => clearTimeout(t);
+  }, []);
+  if (!WEB || hold) return null;
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 18, bottom: 20 + insets.bottom, zIndex: 41, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <Pressable onPress={toggle} accessibilityRole="switch" accessibilityState={{ checked: on }} aria-checked={on} testID="home-music"
+        accessibilityLabel={on ? 'Tắt nhạc nền Hào khí Đông A' : 'Bật nhạc nền Hào khí Đông A'}
+        style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ width: 60, height: 60, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.94 : hovered ? 1.06 : 1 }] })}>
+        {/* vòng viền vàng nét đứt quay chậm khi đang phát */}
+        {on ? (
+          <Loop frames={SPIN} ms={9000} tick={60} pointerEvents="none" style={{ position: 'absolute', width: 60, height: 60, borderRadius: 30, borderWidth: 3, borderStyle: 'dashed', borderColor: K.gold }} />
+        ) : <View pointerEvents="none" style={{ position: 'absolute', width: 60, height: 60, borderRadius: 30, borderWidth: 3, borderColor: 'rgba(255,255,255,0.85)' }} />}
+        <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: K.red, borderWidth: 2, borderColor: K.redDeep, alignItems: 'center', justifyContent: 'center',
+          ...(WEB ? { boxShadow: on ? '0 0 0 4px rgba(255, 205, 80, 0.35), 0 8px 18px rgba(80, 20, 10, 0.35)' : '0 6px 14px rgba(40, 20, 10, 0.3)' } as object : {}) }}>
+          {on ? (
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 22 }} accessible={false}>
+              {BARS.map((f, i) => <Loop key={i} frames={f} ms={620 + i * 140} tick={40} style={{ width: 5, height: 22, borderRadius: 3, backgroundColor: '#ffffff', transform: [{ scaleY: [0.35, 0.9, 0.55][i] }] }} />)}
+            </View>
+          ) : <Music size={24} color="#ffffff" strokeWidth={2.6} />}
+        </View>
+        {!on ? (
+          <View pointerEvents="none" style={{ position: 'absolute', right: 2, top: 2, width: 18, height: 18, borderRadius: 9, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: K.redDeep }}>
+            <X size={10} color={K.redDeep} strokeWidth={3.4} />
+          </View>
+        ) : null}
+      </Pressable>
+      {hint || on ? (
+        <View pointerEvents="none" style={{ backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: 14, borderWidth: 2, borderColor: K.gold, paddingHorizontal: 10, paddingVertical: 4 }} testID="home-music-label">
+          <Txt f="heavy" size={12.5} color={K.redDeep}>{on ? 'Đang phát: Hào khí Đông A' : 'Bật nhạc Hào khí Đông A'}</Txt>
+        </View>
+      ) : null}
+    </View>
   );
 };
 

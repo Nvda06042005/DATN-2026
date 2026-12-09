@@ -6,25 +6,28 @@
  * Người kể chuyện là Rồng Con – linh vật Đông A, cùng nhân vật em điều khiển trên bản đồ (01/12/2026, người dùng gửi ảnh: "đổi thành con rồng";
  * trước đó là cậu bé Sửu Nhi). Phần câu cá chỉ là hiệu ứng: kết quả do máy chủ quyết định khi giật cần.
  * Cùng ngày (người dùng gửi video mẫu có robot hướng dẫn + 8 tranh câu chuyện: "làm thành video tương tự nhưng là con rồng, chi tiết, có thể skip"):
- * vào bước 1 là video "Rồng Con kể chuyện" (`SagaStoryVideo.tsx`) – Rồng Con đọc đủ nguyên văn từng trang kèm tranh chuyển động và phụ đề, bỏ qua được;
+ * vào bước 1 là video "Rồng Con kể chuyện" (`SagaStoryVideo.tsx`) – Rồng Con đọc đủ nguyên văn từng trang kèm tranh chuyển động và phụ đề;
  * "Đọc từng trang" vẫn mở bản đọc như cũ.
+ * 09/12/2026 (người dùng): video và bản đọc có 3 – 5 câu hỏi xen giữa, không bỏ qua được; xem / đọc xong thì máy chủ ghi nhận và em được một ngôi sao,
+ * rồi mới nhận nhiệm vụ, câu cá. Bản đọc: trang có câu hỏi thì trả lời xong mới sang trang sau; trang chưa đọc phải đọc ít giây mới bấm Trang sau được.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, View, type ImageSourcePropType } from 'react-native';
 import Svg, { Ellipse, Line, Path, Circle } from 'react-native-svg';
-import { Check, ChevronLeft, ChevronRight, Fish, Play, RotateCcw, ScrollText, Stamp } from 'lucide-react-native';
+import { Check, ChevronLeft, ChevronRight, Fish, Play, RotateCcw, ScrollText, Sparkles, Stamp, Star } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
 import { Flash, LoadState, PLATE, SagaHeader, SagaPage, useFlash, useKeys, useLoad, type SagaNav } from '@/components/portal/SagaKit';
+import { StageSteps } from '@/components/portal/SagaSteps';
 import { BlockCard, GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { AVATAR_ART, SHOP_ITEM_ART } from '@/components/portal/StudentPackMedia';
-import { StoryVideo, type StoryArt } from '@/components/portal/SagaStoryVideo';
+import { StoryQuestion, StoryVideo, type StoryArt } from '@/components/portal/SagaStoryVideo';
 import { InfoNote, Txt } from '@/components/ui';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { play } from '@/lib/saga-sound';
-import type { FishItem, FishResult, StageDetail, StoryPage } from '@/types/saga';
+import type { FishItem, FishResult, StageDetail, StoryAnswer, StoryCheck, StoryPage } from '@/types/saga';
 
 type StageProps = { session: Session; nav: SagaNav; stageId: number; campaignNo: number };
 
@@ -53,7 +56,9 @@ export function storyArt(p: Pick<StoryPage, 'art'>, campaignNo: number): StoryAr
   return { src: STORY_ART[key], fit: 'scene', aspect: STORY_ASPECT[key] ?? 0.8 };
 }
 
-type Phase = 'hello' | 'story' | 'order' | 'fish' | 'bag';
+type Phase = 'hello' | 'story' | 'star' | 'order' | 'fish' | 'bag';
+/** Giây phải đọc một trang chưa đọc trong bản đọc (khoảng 8 chữ mỗi giây, ít nhất 4 giây, nhiều nhất 20 giây) */
+const readWait = (text: string): number => Math.min(20, Math.max(4, Math.round(text.trim().split(/\s+/).length / 8)));
 
 /** Bong bóng lời Rồng Con cạnh ảnh */
 const RongConSays: React.FC<{ text: string; size?: number; testID?: string }> = ({ text, size = 108, testID }) => (
@@ -142,6 +147,7 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
   const d = data.data;
   const ql = d?.quan_lenh ?? null;
   const story = ql?.story ?? null;
+  const checks: StoryCheck[] = ql?.checks ?? [];
   const [phase, setPhase] = useState<Phase>('hello');
   const [page, setPage] = useState(0);
   const [stamped, setStamped] = useState(false);
@@ -153,15 +159,88 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
   const [freshRun, setFreshRun] = useState(false);
   const [flash, setFlash] = useFlash();
   const [pondW, setPondW] = useState(0);
+  const [stepsTick, setStepsTick] = useState(0);
+  /** câu hỏi em đã trả lời (máy chủ gửi kèm đáp án đúng và lời giải thích) */
+  const [answers, setAnswers] = useState<Record<string, StoryAnswer>>({});
+  /** đã xem / đọc xong (có sao) */
+  const [watched, setWatched] = useState(false);
+  const [star, setStar] = useState<{ right: number; total: number; xp: number; first: boolean; mode: 'video' | 'read' } | null>(null);
+  /** bản đọc: câu hỏi đang hiện sau trang vừa đọc, trang xa nhất đã đọc, giây còn phải đọc ở trang mới */
+  const [askAt, setAskAt] = useState<StoryCheck | null>(null);
+  const [readTo, setReadTo] = useState(0);
+  const [wait, setWait] = useState(0);
+  const [asking, setAsking] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  useEffect(() => {
+    if (!ql?.watch) return;
+    setAnswers((a) => ({ ...ql.watch!.answers, ...a }));
+    if (ql.watch.done) setWatched(true);
+  }, [ql?.watch]);
 
   const pages = story?.pages ?? [];
   const casts = caught ?? ql?.casts ?? [];
   const total = ql?.total ?? 3;
   const runDone = casts.length >= total;
+  /** chặng đã câu cá trước khi có câu hỏi trong video (trước 09/12/2026): không bắt xem lại */
+  const legacy = Boolean(ql?.done) && !watched;
   const goLesson = (): void => { nav.refresh(); nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'hoc' }, 'replace'); };
 
+  // ---------------------------------------------------------------- câu hỏi trong video / bản đọc
+  const answer = async (check: StoryCheck, choice: string): Promise<StoryAnswer | null> => {
+    try {
+      const r = await saga.storyCheck(session.token, stageId, check.id, choice);
+      const got: StoryAnswer = { chosen: r.chosen, ok: r.correct, correct_id: r.correct_id, explain: r.explain };
+      setAnswers((a) => ({ ...a, [check.id]: got }));
+      play(r.correct ? 'right' : 'wrong');
+      return got;
+    } catch (e) {
+      if ((e as { status?: number }).status === 401) session.expired();
+      setFlash(errorMessage(e));
+      return null;
+    }
+  };
+  /** xem / đọc hết câu chuyện: máy chủ ghi nhận (lần đầu được sao và 5 điểm kinh nghiệm) rồi hiện ngôi sao */
+  const finish = async (mode: 'video' | 'read'): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const r = await saga.storyDone(session.token, stageId, mode);
+      setWatched(true);
+      setStar({ right: r.right, total: r.total, xp: r.xp, first: r.first, mode });
+      setPhase('star');
+      setStepsTick((n) => n + 1);
+      play('reward');
+      if (r.xp) nav.refresh();
+    } catch (e) {
+      if ((e as { status?: number }).status === 401) session.expired();
+      setFlash(errorMessage(e));
+    } finally { setBusy(false); }
+  };
+  /** bản đọc: câu hỏi ngay sau trang `n` mà em chưa trả lời */
+  const askAfter = (n: number): StoryCheck | null => checks.find((x) => x.page === n + 1 && !answers[x.id]) ?? null;
+  // trang mới chưa đọc: chờ ít giây mới bấm Trang sau (đã có sao thì đọc tự do)
+  useEffect(() => {
+    if (phase !== 'story' || watched || page < readTo || !pages[page]) { setWait(0); return undefined; }
+    setWait(readWait(pages[page].text));
+    const t = setInterval(() => setWait((w) => { if (w <= 1) { clearInterval(t); return 0; } return w - 1; }), 1000);
+    return () => clearInterval(t);
+  }, [phase, page, readTo, watched, pages]);
+  const turnPage = (): void => {
+    if (wait > 0) return;
+    const q = askAfter(page);
+    if (q) { setAskAt(q); return; }
+    setReadTo((r) => Math.max(r, page + 1));
+    if (page + 1 < pages.length) { setPage(page + 1); play('tap'); } else void finish('read');
+  };
+  const pickRead = async (choice: string): Promise<void> => {
+    if (!askAt || asking || answers[askAt.id]) return;
+    setAsking(true);
+    try { await answer(askAt, choice); } finally { setAsking(false); }
+  };
+  const afterAsk = (): void => { setAskAt(null); setReadTo((r) => Math.max(r, page + 1)); if (page + 1 < pages.length) { setPage(page + 1); play('tap'); } else void finish('read'); };
+
+  // ---------------------------------------------------------------- nhận nhiệm vụ, câu cá
   // vào cảnh câu cá: lượt cũ đã câu đủ thì đây là lần nhận lệnh mới (câu túi mới, thay túi cũ); lượt đang dở thì câu tiếp
   const startFishing = (): void => {
     setFreshRun(runDone);
@@ -193,7 +272,7 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
       setCaught(r.caught);
       setLastCatch(r.item);
       play('reward');
-      if (r.done) nav.refresh();
+      if (r.done) { nav.refresh(); setStepsTick((n) => n + 1); }
     } catch (e) {
       if ((e as { status?: number }).status === 401) session.expired();
       setFlash(errorMessage(e));
@@ -208,32 +287,56 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
   }, phase === 'fish');
 
   const sayFish = useMemo(() => {
-    if (runDone) return `Câu đủ ${total} gợi ý rồi! Em dùng được khi trả lời câu hỏi nhé.`;
+    if (runDone) return `Câu đủ ${total} gợi ý rồi! Em dùng được khi làm quiz tổng nhé.`;
     if (bite) return 'Phao giật rồi! Bấm “Giật cần” nhanh lên!';
     if (cast) return 'Suỵt… chờ cá cắn câu nhé…';
     if (lastCatch) return `Dính “${lastCatch.name}”! Còn ${total - casts.length} lượt câu nữa.`;
     return `Ra bờ sông câu gợi ý nào! Em có ${total} lượt, lượt nào cũng được một gợi ý.`;
   }, [runDone, bite, cast, lastCatch, total, casts.length]);
 
+  const parts: Array<{ key: string; label: string; done: boolean; now: boolean }> = [
+    { key: 'xem', label: 'Xem chuyện', done: watched || legacy, now: phase === 'hello' || phase === 'story' || phase === 'star' },
+    { key: 'lenh', label: 'Nhận nhiệm vụ', done: stamped || ql?.done === true, now: phase === 'order' },
+    { key: 'cau', label: 'Câu gợi ý', done: runDone, now: phase === 'fish' || phase === 'bag' },
+  ];
+
   return (
     <SagaPage testID="saga-order" max={860}>
       <SagaHeader title={d ? d.title : 'Nghe kể chuyện'} subtitle={d ? `Bước 1/5 · Nghe kể chuyện · ${d.place} · ${d.date_label}` : 'Bước 1/5 · Nghe kể chuyện'}
         back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.back('chien-dich', { c: campaignNo, s: stageId, v: null }) }} />
+      <StageSteps session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={1} reload={stepsTick} />
       {!d || !story ? <LoadState loading={data.loading} error={data.error ?? (d && !story ? 'Chặng này chưa có câu chuyện. Em tải lại trang nhé.' : null)} onRetry={data.reload} /> : (
         <View style={{ gap: 14 }}>
-          {/* thanh tiến trình nhỏ của bước 1 */}
-          <View style={{ flexDirection: 'row', gap: 6 }} accessibilityLabel={`Bước 1: ${phase === 'hello' ? 'xem Rồng Con kể chuyện' : phase === 'story' ? 'đọc từng trang' : phase === 'order' ? 'nhận nhiệm vụ' : 'câu cá'}`}>
-            {(['hello', 'story', 'order', 'fish'] as const).map((k, i) => {
-              const at = ['hello', 'story', 'order', 'fish', 'bag'].indexOf(phase);
-              return <View key={k} style={{ flex: 1, height: 6, borderRadius: 99, backgroundColor: i <= at ? S.red : S.line }} />;
-            })}
+          {/* ba phần của bước 1 */}
+          <View style={[PLATE, { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 8 }]} testID="order-parts" accessibilityLabel={`Bước 1 gồm: ${parts.map((x) => `${x.label}${x.done ? ' (xong)' : x.now ? ' (đang làm)' : ''}`).join(', ')}`}>
+            {parts.map((x, i) => (
+              <View key={x.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                {i ? <ChevronRight size={16} color={S.muted} /> : null}
+                <View style={{ width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: x.done ? S.green : x.now ? S.red : S.line }}>
+                  {x.done ? <Check size={14} color="#ffffff" strokeWidth={3} /> : <Txt f="heavy" size={12} color={x.now ? '#ffffff' : S.muted}>{i + 1}</Txt>}
+                </View>
+                <Txt f={x.now ? 'heavy' : 'bold'} size={13.5} color={x.now ? S.redDeep : S.ink}>{x.label}</Txt>
+                {x.key === 'xem' && watched ? <Star size={15} color={S.gold} fill={S.gold} /> : null}
+              </View>
+            ))}
           </View>
+          <Flash text={flash} />
 
           {phase === 'hello' ? (
-            <BlockCard pad={0} style={{ overflow: 'hidden' }} testID="order-hello">
-              <StoryVideo code={d.code} story={story} stageTitle={d.title} place={d.place} dateLabel={d.date_label} order={d.order} campaignNo={campaignNo}
-                artOf={(p) => storyArt(p, campaignNo)} onDone={() => { setPhase('order'); play('step'); }} onRead={() => { setPage(0); setPhase('story'); play('tap'); }} />
-            </BlockCard>
+            <>
+              <BlockCard pad={0} style={{ overflow: 'hidden' }} testID="order-hello">
+                <StoryVideo code={d.code} story={story} stageTitle={d.title} place={d.place} dateLabel={d.date_label} order={d.order} campaignNo={campaignNo}
+                  artOf={(p) => storyArt(p, campaignNo)} checks={checks} answers={answers} onAnswer={answer} watched={watched}
+                  onEnded={() => { void finish('video'); }} onRead={() => { setPage(0); setAskAt(null); setPhase('story'); play('tap'); }} />
+              </BlockCard>
+              {watched || legacy ? (
+                <BlockCard pad={14} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }} testID="order-watched">
+                  {watched ? <Star size={30} color={S.gold} fill={S.gold} /> : <Check size={28} color={S.greenDeep} strokeWidth={3} />}
+                  <Txt f="bold" size={15} color={S.ink} style={{ flex: 1, minWidth: 180 }}>{watched ? 'Em đã xem xong câu chuyện này. Xem lại bao nhiêu lần cũng được.' : 'Em đã xong bước này từ trước.'}</Txt>
+                  <GameButton title={ql?.done ? 'Sang bước 2: Học thẻ' : 'Nhận nhiệm vụ'} icon={ChevronRight} size="md" onPress={() => (ql?.done ? goLesson() : setPhase('order'))} testID="order-skip-watched" />
+                </BlockCard>
+              ) : null}
+            </>
           ) : null}
 
           {phase === 'story' && pages[page] ? (
@@ -249,15 +352,34 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
               <View style={{ padding: 16, gap: 10 }}>
                 <Txt f="displayHeavy" size={21} color={S.ink} accessibilityRole="header">{pages[page].title}</Txt>
                 <Txt f="serif" size={17} color={S.ink} style={{ lineHeight: 28 }}>{pages[page].text}</Txt>
-                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
-                  <GameButton title="Xem video" icon={Play} tone="paper" size="sm" onPress={() => setPhase('hello')} testID="story-video-back" />
-                  <GameButton title="Trang trước" icon={ChevronLeft} tone="paper" size="sm" disabled={page === 0} onPress={() => setPage((n) => Math.max(0, n - 1))} testID="story-prev" />
-                  {page + 1 < pages.length
-                    ? <GameButton title="Trang sau" icon={ChevronRight} size="sm" onPress={() => { setPage((n) => n + 1); play('tap'); }} testID="story-next" />
-                    : <GameButton title="Nghe xong, nhận nhiệm vụ" icon={ScrollText} size="sm" onPress={() => { setPhase('order'); play('step'); }} testID="story-done" />}
-                </View>
+                {askAt ? (
+                  <View style={{ borderTopWidth: 2, borderTopColor: S.line, paddingTop: 12 }}>
+                    <StoryQuestion check={askAt} no={checks.findIndex((x) => x.id === askAt.id) + 1} total={checks.length} answer={answers[askAt.id] ?? null} busy={asking}
+                      onPick={(c) => { void pickRead(c); }} onNext={afterAsk} nextLabel={page + 1 < pages.length ? 'Đọc tiếp' : 'Đọc xong'} />
+                  </View>
+                ) : (
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
+                    <GameButton title="Xem video" icon={Play} tone="paper" size="sm" onPress={() => setPhase('hello')} testID="story-video-back" />
+                    <GameButton title="Trang trước" icon={ChevronLeft} tone="paper" size="sm" disabled={page === 0} onPress={() => setPage((n) => Math.max(0, n - 1))} testID="story-prev" />
+                    {page + 1 < pages.length
+                      ? <GameButton title={wait ? `Trang sau (${wait})` : askAfter(page) ? 'Trả lời câu hỏi' : 'Trang sau'} icon={ChevronRight} size="sm" disabled={wait > 0} onPress={turnPage} testID="story-next" />
+                      : <GameButton title={wait ? `Đọc xong (${wait})` : askAfter(page) ? 'Trả lời câu hỏi' : 'Đọc xong'} icon={ScrollText} size="sm" disabled={wait > 0 || busy} onPress={turnPage} testID="story-done" />}
+                  </View>
+                )}
+                {checks.length && !watched ? <Txt size={12.5} color={S.muted}>Đọc hết {pages.length} trang và trả lời {checks.length} câu hỏi xen giữa để nhận ngôi sao.</Txt> : null}
                 <Txt size={12} color={S.muted}>Nguồn: {story.source}</Txt>
               </View>
+            </BlockCard>
+          ) : null}
+
+          {phase === 'star' && star ? (
+            <BlockCard pad={20} color={S.goldDeep} bg="#fffaf0" style={{ alignItems: 'center', gap: 12 }} testID="order-star">
+              <StarBurst still={still} />
+              <Txt f="displayHeavy" size={24} color={S.ink} center accessibilityRole="header">{star.mode === 'read' ? 'Em đã đọc xong câu chuyện!' : 'Em đã xem xong câu chuyện!'}</Txt>
+              {star.total ? <Txt f="bold" size={16} color={S.muted} center testID="order-star-score">Em trả lời đúng {star.right}/{star.total} câu hỏi.</Txt> : null}
+              {star.xp ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: S.goldSoft, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 4 }}><Sparkles size={16} color={S.goldInk} /><Txt f="heavy" size={14} color={S.goldInk}>+{star.xp} kinh nghiệm</Txt></View> : null}
+              <RongConSays text="Giờ mình cùng nhận nhiệm vụ rồi ra bờ sông câu gợi ý nhé!" size={90} />
+              <GameButton title={ql?.done ? 'Sang bước 2: Học thẻ' : 'Nhận nhiệm vụ'} icon={ChevronRight} size="lg" onPress={() => (ql?.done ? goLesson() : setPhase('order'))} style={{ alignSelf: 'stretch' }} testID="order-from-star" />
             </BlockCard>
           ) : null}
 
@@ -325,7 +447,7 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
             <BlockCard pad={16} style={{ gap: 12 }} testID="order-bag">
               <Txt f="displayHeavy" size={20} color={S.ink} accessibilityRole="header">Túi gợi ý của em</Txt>
               <Txt size={14} color={S.muted} style={{ lineHeight: 20 }}>
-                Em dùng ba gợi ý này khi trả lời câu hỏi ở bước 3.
+                Em dùng ba gợi ý này khi làm bài quiz tổng ở bước 2.
               </Txt>
               {casts.map((it, i) => <CatchCard key={`${it.code}${i}`} item={it} />)}
               <GameButton title="Sang bước 2: Học thẻ" icon={ChevronRight} size="lg" onPress={goLesson} style={{ alignSelf: 'stretch' }} testID="order-to-lesson" />
@@ -337,5 +459,22 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
         </View>
       )}
     </SagaPage>
+  );
+};
+
+/** Ngôi sao "đã xem xong": bật lên rồi đứng yên (giảm chuyển động thì hiện thẳng) */
+const StarBurst: React.FC<{ still: boolean }> = ({ still }) => {
+  const pop = useRef(new Animated.Value(still ? 1 : 0)).current;
+  useEffect(() => {
+    if (still) { pop.setValue(1); return; }
+    Animated.spring(pop, { toValue: 1, friction: 4, tension: 110, useNativeDriver: false }).start();
+  }, [pop, still]);
+  return (
+    <Animated.View accessible accessibilityLabel="Một ngôi sao: đã xem xong" testID="order-star-icon"
+      style={{ transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) }, { rotate: pop.interpolate({ inputRange: [0, 1], outputRange: ['-30deg', '0deg'] }) }], opacity: pop }}>
+      <View style={{ width: 112, height: 112, borderRadius: 56, backgroundColor: '#fff1c2', alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: S.gold }}>
+        <Star size={70} color={S.goldDeep} fill={S.gold} strokeWidth={1.6} />
+      </View>
+    </Animated.View>
   );
 };

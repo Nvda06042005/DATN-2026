@@ -42,8 +42,10 @@ export interface StageBrief {
   map_x: number; map_y: number; anchor_x: number | null; anchor_y: number | null; has_battle: boolean; battle_mode: 'tactics' | 'bachdang' | null;
   state: StageState; lock_reason: string | null; stars: number; knowledge_percent: number; battle_stars: number;
   lore?: { have: number; total: number };
-  steps: { order: StepState; lesson: StepState; practice: StepState; battle: StepState; summary: StepState; next: 'order' | 'lesson' | 'practice' | 'battle' | 'summary' | 'replay' | null };
+  /** 09/12/2026: `lesson` = học thẻ, `practice` = quiz tổng (cùng bước 2), `timeline` = Xếp diễn biến (bước 3) */
+  steps: { order: StepState; lesson: StepState; practice: StepState; timeline: StepState; battle: StepState; summary: StepState; next: StepKey | 'replay' | null };
 }
+export type StepKey = 'order' | 'lesson' | 'practice' | 'timeline' | 'battle' | 'summary';
 export interface SagaMapInfo {
   campaign_no: number; title: string; short_title: string; years: string; enemy?: string; places?: string; summary?: string;
   image_key: string; image_url: string | null; image_w: number; image_h: number; credit: string; credit_url: string | null;
@@ -97,11 +99,21 @@ export interface StageDetail extends StageBrief {
   /** `bonus_card`: thẻ tặng thêm ngoài thẻ chính (Ngô Quyền ở chặng Bạch Đằng) */
   rewards: { xp: number; gold: number; card: CardBrief | null; bonus_card?: CardBrief | null; has_badge: boolean };
   completed_at: string | null; unlocks_next: { id: number; title: string } | null;
-  /** Bước 1 · Nghe kể chuyện: câu chuyện Rồng Con kể và 3 lượt câu cá lấy gợi ý */
-  quan_lenh?: { story: StageStory; casts: FishItem[]; total: number; done: boolean; bag: Partial<Record<FishCode, number>> };
-  /** Bước 3 · Trả lời câu hỏi: phải đúng `target` câu, mỗi câu `limit_s` giây */
-  council?: { target: number; limit_s: number };
+  /** Bước 1 · Nghe kể chuyện: câu chuyện Rồng Con kể (kèm 3 – 5 câu hỏi xen giữa, không có đáp án), tiến độ xem và 3 lượt câu cá lấy gợi ý */
+  quan_lenh?: { story: StageStory; casts: FishItem[]; total: number; done: boolean; bag: Partial<Record<FishCode, number>>; checks?: StoryCheck[]; watch?: StoryWatch };
+  /** Bước 2 · quiz tổng: `total` câu, đúng từ `pass` câu là qua, `limit_s` giây cho cả bài (09/12/2026) */
+  quiz?: { total: number; pass: number; limit_s: number };
+  /** Bước 3 · Xếp diễn biến (09/12/2026) */
+  timeline?: { events: number; best: number; tries: number; passed: boolean };
 }
+/** Một câu hỏi trong video / bài đọc: hiện ngay sau trang `page` (đếm từ 1) */
+export interface StoryCheck { id: string; page: number; prompt: string; options: Choice[] }
+/** Câu đã trả lời (kèm đáp án đúng vì em đã làm) */
+export interface StoryAnswer { chosen: string; ok: boolean; correct_id: string; explain: string }
+/** Tiến độ xem câu chuyện: `done` = đã xem / đọc xong (có sao) */
+export interface StoryWatch { done: boolean; mode: 'video' | 'read' | null; total: number; answered: number; right: number; answers: Record<string, StoryAnswer> }
+export interface StoryCheckResult { check: string; chosen: string; correct: boolean; correct_id: string; explain: string; first: boolean; right: number; answered: number; total: number }
+export type StoryDoneResult = StoryWatch & { first: boolean; xp: number };
 export interface StoryPage { title: string; text: string; art: string | null }
 export interface StageStory { greeting: string; pages: StoryPage[]; source: string; fiction: string; fallback: boolean }
 export type FishCode = 'goi-y-50-50' | 'luot-thu-lai' | 'cuon-su-goi-mo' | 'dong-bang-gio';
@@ -194,11 +206,23 @@ export interface BattleFinished { won: boolean; stars: number; score: number; fi
 
 // ---------------------------------------------------------------------- phiên chơi
 interface SessionHead { session_id: number; seq: number; status: 'active' | 'done' | 'abandoned'; result: Record<string, any> | null; stage: StageRef | null; resumed?: boolean }
-/** Phần chung của mọi lượt câu hỏi có giờ */
+/** Phần chung của mọi lượt câu hỏi có giờ (Thách đấu) */
 export interface TimedSession { session_id: number; seq: number; index: number; items: PracticeItem[]; timer: { limit_s: number; left_ms: number } | null; right: number; points: number }
-export type PracticeSession = SessionHead & TimedSession & {
-  kind: 'practice'; mode: 'council'; total: number; target: number; answered: number; wrong: number; bag: Partial<Record<FishCode, number>>; hearts: Hud['hearts'];
+/** Bài quiz tổng của bước 2 (09/12/2026): một đồng hồ cho cả bài (`timer`), mỗi câu trả lời một lần */
+export type QuizSession = SessionHead & {
+  kind: 'practice'; mode: 'quiz'; session_id: number; seq: number; index: number; items: PracticeItem[]; total: number; pass: number; right: number; answered: number; wrong: number; points: number;
+  timer: { limit_s: number; left_ms: number } | null; bag: Partial<Record<FishCode, number>>; hearts: Hud['hearts'];
 };
+export interface QuizFinished {
+  mode: 'quiz'; passed: boolean; right: number; answered: number; wrong: number; total: number; pass: number; percent: number; accuracy: number; points: number; bonus: number; timeout: boolean;
+  stars: number; best: number; first_pass: boolean; xp: number;
+}
+/** Xếp diễn biến (bước 3): `items` đã xáo; `locked[i]` = sự kiện đã đặt đúng ở ô i (kèm mốc thời gian) */
+export type TimelineSession = SessionHead & {
+  kind: 'timeline'; mode: 'timeline'; total: number; mistakes: number; checks: number; items: Choice[]; locked: Array<{ id: string; when: string | null } | null>;
+};
+export interface TimelineOutcome { right: number[]; wrong: number[]; mistakes: number; placed: Array<{ slot: number; id: string; when: string | null }> }
+export interface TimelineFinished { mode: 'timeline'; stars: number; accuracy: number; mistakes: number; checks: number; total: number; points: number; first: boolean; xp: number; best: number }
 export type BattleSession = SessionHead & { kind: 'battle'; knowledge: number; events?: Array<TacticsEvent | BdEvent> } & (TacticsView | BdView);
 
 export interface Completion {
@@ -211,7 +235,7 @@ export interface ActResult<V, O, F> { seq: number; outcome: O; finished: F | nul
 /** Kết quả của chặng: sao, điểm từng phần và phần thưởng */
 export interface StageSummary {
   stage: StageRef;
-  result: { stars: number; knowledge_percent: number; practice_tries: number; battle: { stars: number; score: number; tries: number; title: string } | null; total_points: number };
+  result: { stars: number; knowledge_percent: number; practice_tries: number; battle: { stars: number; score: number; tries: number; title: string } | null; timeline?: { best: number; tries: number } | null; total_points: number };
   rewards: { xp: number; gold: number };
   next: { id: number; title: string; campaign_no: number } | null;
 }

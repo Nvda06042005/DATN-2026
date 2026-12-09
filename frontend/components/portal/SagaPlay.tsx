@@ -12,6 +12,7 @@ import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
 import { GameViewport } from '@/components/portal/GameViewport';
 import { TopDownGameScreen } from '@/components/portal/TopDownGameScreen';
+import { StageSteps } from '@/components/portal/SagaSteps';
 import { BlockTitle, Flash, LoadState, Meter, OptionButton, PLATE, SagaHeader, SagaPage, StarRow, num, useFlash, useKeys, type SagaNav } from '@/components/portal/SagaKit';
 import { chapterForStageCode } from '@/lib/topdown-chapters';
 import { Btn, Card, Chip, Inset, Sheet, Txt } from '@/components/ui';
@@ -53,8 +54,8 @@ export const BattleScreen: React.FC<StageProps> = (p) => {
         setStageInfo(st);
         if (st.state === 'locked') {
           setError(st.lock_reason ?? 'Chặng này đang khóa. Hãy hoàn thành chặng trước để mở.');
-        } else if (st.has_battle && !st.practice.passed) {
-          setError('Em trả lời đúng đủ câu hỏi ở bước 3 rồi mới vào trận nhé.');
+        } else if (st.has_battle && st.steps.timeline !== 'done') {
+          setError('Em xếp xong diễn biến ở bước 3 rồi mới vào trận nhé.');
         }
         setLoading(false);
       }).catch((e) => { if (!live) return; if (statusOf(e) === 401) ctx.current.expired(); setError(errorMessage(e)); setLoading(false); });
@@ -76,8 +77,9 @@ export const BattleScreen: React.FC<StageProps> = (p) => {
     return (
       <SagaPage testID="saga-battle" max={900}>
         <SagaHeader title="Vào trận đánh" subtitle="Bước 4/5" back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: backToStage }} />
+        <StageSteps session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={4} detail={stageInfo} />
         <LoadState loading={loading} error={error} onRetry={() => again(false)} />
-        {error ? <Btn title="Trả lời câu hỏi" icon={Footprints} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'luyen' }, 'replace')} testID="battle-to-practice" /> : null}
+        {error ? <Btn title="Về bước 3: Xếp diễn biến" icon={Footprints} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'dien-bien' }, 'replace')} testID="battle-to-practice" /> : null}
       </SagaPage>
     );
   }
@@ -93,6 +95,7 @@ export const BattleScreen: React.FC<StageProps> = (p) => {
       stageCode={stageInfo.code}
       onExit={backToStage}
       onStageSummary={toSummary}
+      onPrevStep={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'dien-bien' }, 'replace')}
     />
   );
 };
