@@ -45,12 +45,13 @@ export const config = {
   mailWorker: env('MAIL_WORKER', 'on') !== 'off',
   /**
    * AI Tutor (Sprint 9): mô hình và khóa API có thể đặt bằng biến môi trường (ưu tiên hơn trang quản trị) để khóa không nằm trong CSDL; không bao giờ ghi vào Git.
-   * AI_PROVIDER = anthropic | openai (openai gồm mọi API tương thích: Gemini, vLLM…); AI_BASE_URL tùy chọn.
+   * AI_PROVIDER = anthropic | openai (openai gồm mọi API tương thích: Gemini, Ollama, vLLM…); AI_BASE_URL tùy chọn.
+   * Hỗ trợ thêm GEMINI_API_KEY như cấu hình gọn cho Google Gemini (endpoint tương thích OpenAI).
    */
-  aiProvider: env('AI_PROVIDER').toLowerCase(),
-  aiApiKey: process.env.AI_API_KEY ?? '',
-  aiBaseUrl: env('AI_BASE_URL'),
-  aiChatModel: env('AI_CHAT_MODEL'),
+  aiProvider: env('AI_PROVIDER').toLowerCase() || (env('GEMINI_API_KEY') ? 'openai' : ''),
+  aiApiKey: process.env.AI_API_KEY ?? process.env.GEMINI_API_KEY ?? '',
+  aiBaseUrl: env('AI_BASE_URL') || (env('GEMINI_API_KEY') && !env('AI_PROVIDER') ? 'https://generativelanguage.googleapis.com/v1beta/openai' : ''),
+  aiChatModel: env('AI_CHAT_MODEL') || (env('GEMINI_API_KEY') && !env('AI_PROVIDER') ? (env('GEMINI_MODEL') || 'gemini-2.5-flash') : ''),
   aiEmbedModel: env('AI_EMBED_MODEL'),
   /** Tự lập chỉ mục khi nội dung công bố thay đổi và lúc khởi động; kiểm thử đặt AI_INDEX_JOB=off để tự gọi lập chỉ mục */
   aiIndexJob: env('AI_INDEX_JOB', 'on') !== 'off',

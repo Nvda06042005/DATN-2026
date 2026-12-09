@@ -19,6 +19,7 @@ import { AiSettings, AiSettingsService } from './ai-settings.service';
 import { LlmClient, LlmConfig, LlmMessage } from './llm.client';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { buildNodeBktRecommendations, buildProfilePromptContext, enrichBktResponse } from './bkt-profile';
+import { buildHybridPassages, decideHybridTier, HYBRID_GROUNDED_INSTRUCTION, needsMultiCampaignContext } from './hybrid-fallback';
 import { engineHealth, bridgeReadyMs, bridgeRequestMs, markEngine, memoryRoom, pythonCommand, shapePythonAnswer, warmOnBoot } from './python-runtime';
 
 export interface Citation { n: number; kind: string; kind_label: string; id: number; title: string; snippet: string; openable: boolean }
@@ -285,6 +286,13 @@ export class AiTutorService implements OnModuleDestroy {
   }
 
   // ---------------------------------------------------------------------- lõi: truy xuất → trả lời
+  private cleanCitationTitle(title: string): string {
+    return (title || '')
+      .replace(/\s*\(Dai-viet-su-ki-toan-thu\.pdf\)/gi, '')
+      .replace(/Dai-viet-su-ki-toan-thu\.pdf/gi, 'Đại Việt Sử Ký Toàn Thư')
+      .trim() || 'Tư liệu Lịch sử 7';
+  }
+
   private citations(passages: Passage[], used: number[] | null): Citation[] {
     const pick = used?.length ? used : passages.slice(0, 3).map((_, i) => i + 1);
     const seen = new Set<string>();
@@ -295,7 +303,7 @@ export class AiTutorService implements OnModuleDestroy {
       const key = `${p.kind}:${p.sourceId}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ n, kind: p.kind, kind_label: kindLabel(p.kind), id: p.sourceId, title: p.title, snippet: short(p.content, 160), openable: OPENABLE.has(p.kind) });
+      out.push({ n, kind: p.kind, kind_label: kindLabel(p.kind), id: p.sourceId, title: this.cleanCitationTitle(p.title), snippet: short(p.content, 160), openable: OPENABLE.has(p.kind) });
     }
     return out;
   }
@@ -533,10 +541,103 @@ export class AiTutorService implements OnModuleDestroy {
         student_profile: dbProfile ? buildProfilePromptContext(dbProfile) : undefined,
       });
       if (pyRes && typeof pyRes.answer === 'string') {
+        const pyCitations: Citation[] = Array.isArray(pyRes.citations)
+          ? pyRes.citations.map((c: any) => ({ ...c, title: this.cleanCitationTitle(String(c?.title ?? '')) }))
+          : [];
         const shaped = shapePythonAnswer(pyRes, user.role);
+        const llmCfg = await this.settings.llm();
+        const tier = mode === 'roleplay' ? 'python_direct' : decideHybridTier(question, pyRes, Boolean(llmCfg));
+
+        if (tier === 'llm_grounded' || tier === 'retrieval_rescue') {
+          try {
+            const history = conv0 ? await this.historyOf(conv.id) : [];
+            const prev = history.filter((h) => h.role === 'user').slice(-1)[0]?.content ?? '';
+            const searchText = words(question).length < 3 && prev ? `${prev} ${question}` : question;
+            const retrieved = await this.retrieval.search(searchText, Math.max(6, s.top_k));
+
+            if (tier === 'llm_grounded') {
+              // Nếu câu hỏi bao quát nhiều trận / so sánh cả 3 cuộc kháng chiến, nạp thêm mỗi cuộc 1 đoạn tổng quan để LLM không bị lệch về 1 trận
+              let multiContext: Passage[] = [];
+              if (needsMultiCampaignContext(searchText)) {
+                const [c1, c2, c3] = await Promise.all([
+                  this.retrieval.search('Kháng chiến chống Mông Cổ lần thứ nhất 1258 Bình Lệ Nguyên Đông Bộ Đầu', 1),
+                  this.retrieval.search('Kháng chiến chống quân Nguyên lần thứ hai 1285 Diên Hồng Hàm Tử Chương Dương Tây Kết', 1),
+                  this.retrieval.search('Kháng chiến chống quân Nguyên lần thứ ba 1287 1288 Vân Đồn Bạch Đằng', 1),
+                ]);
+                multiContext = [...c1, ...c2, ...c3];
+              }
+              const merged = buildHybridPassages(pyRes, retrieved, 6, multiContext);
+              if (merged.length > 0) {
+                const hybridAns = await this.respond({
+                  question,
+                  history,
+                  fixed: merged,
+                  skipGate: true,
+                  instruction: HYBRID_GROUNDED_INSTRUCTION,
+                  maxTokens: Math.max(s.max_tokens, 850),
+                });
+                if (!hybridAns.refused && hybridAns.mode === 'llm') {
+                  const realCitations = hybridAns.citations.filter((c) => c.id > 0);
+                  const finalAns: Answer = {
+                    ...hybridAns,
+                    citations: realCitations.length > 0 ? realCitations : pyCitations,
+                    followups: hybridAns.followups.length > 0
+                      ? hybridAns.followups
+                      : (Array.isArray(pyRes.followups) ? pyRes.followups : []),
+                  };
+                  const saved = await this.save(conv.id, question, finalAns, startedAt);
+                  return {
+                    conversation: { id: conv.id, mode: conv.mode, figure_id: conv.figure_id },
+                    user_message: saved.user_message,
+                    message: {
+                      ...saved.message,
+                      character_name: 'Tiểu Tướng Đông A',
+                      unit_id: pyRes.unit_id,
+                      topic: pyRes.topic,
+                      study_hint: shaped.study_hint,
+                      student_mastery_summary: shaped.student_mastery_summary,
+                      low_confidence: false,
+                      recommended_materials: pyRes.recommended_materials ?? [],
+                      badge_unlocked: pyRes.badge_unlocked ?? null,
+                      exp_reward: pyRes.exp_reward ?? 0,
+                    },
+                  };
+                }
+              }
+            } else {
+              // retrieval_rescue: chỉ cứu khi câu hỏi có dấu hiệu lịch sử thời Trần VÀ kho tư liệu có đoạn khớp rõ ràng
+              const top = retrieved[0];
+              const minRescue = Math.max(0.22, s.min_score * 0.85);
+              if (top && top.coverage >= minRescue) {
+                const rescued = await this.respond({
+                  question,
+                  history,
+                  fixed: retrieved,
+                  skipGate: true,
+                  instruction: HYBRID_GROUNDED_INSTRUCTION,
+                });
+                const okWithoutLlm = top.coverage >= Math.max(0.35, s.min_score);
+                if (!rescued.refused && (rescued.mode === 'llm' || okWithoutLlm)) {
+                  const saved = await this.save(conv.id, question, rescued, startedAt);
+                  return {
+                    conversation: { id: conv.id, mode: conv.mode, figure_id: conv.figure_id },
+                    user_message: saved.user_message,
+                    message: {
+                      ...saved.message,
+                      character_name: 'Tiểu Tướng Đông A',
+                    },
+                  };
+                }
+              }
+            }
+          } catch (e) {
+            this.logger.warn(`Hybrid tầng 2 lỗi, dùng kết quả Python local: ${(e as Error).message}`);
+          }
+        }
+
         const pyAnswer: Answer = {
           text: shaped.text,
-          citations: Array.isArray(pyRes.citations) ? pyRes.citations : [],
+          citations: pyCitations,
           followups: Array.isArray(pyRes.followups) ? pyRes.followups : [],
           refused: Boolean(pyRes.is_not_found),
           reason: pyRes.is_not_found ? 'out_of_scope' : null,
@@ -554,7 +655,9 @@ export class AiTutorService implements OnModuleDestroy {
           user_message: saved.user_message,
           message: {
             ...saved.message,
-            character_name: pyRes.character_name || (figure ? `${figure.honorific ? `${figure.honorific} ` : ''}${figure.name}` : 'Trợ Lý AI Lịch Sử Đông A'),
+            character_name: pyRes.character_name && pyRes.character_name !== 'Trợ Lý AI Lịch Sử Đông A'
+              ? pyRes.character_name
+              : (figure ? `${figure.honorific ? `${figure.honorific} ` : ''}${figure.name}` : 'Tiểu Tướng Đông A'),
             unit_id: pyRes.unit_id,
             topic: pyRes.topic,
             study_hint: shaped.study_hint,

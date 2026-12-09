@@ -89,13 +89,18 @@ describe('BKT & AI Student Profile Sync', () => {
     expect(struggling).toBeLessThan(0.45);
   });
 
-  test('học sinh chưa có dữ liệu không bị gán hồ sơ mẫu giả, được gợi ý nút tiếp theo trên bản đồ', () => {
+  test('học sinh chưa có dữ liệu không bị gán hồ sơ mẫu giả, các mảng kiến thức đánh dấu Chưa đánh giá', () => {
     const res = buildNodeBktRecommendations('user_42', makeEmptyProfile(), 6);
     expect(res.profile_summary.has_activity).toBe(false);
     expect(res.profile_summary.data_source).toBe('node_bkt+db');
     expect(res.recommendations.length).toBeGreaterThanOrEqual(1);
     expect(res.recommendations[0].action_kind).toBe('journey_node');
     expect(res.recommendations[0].node_id).toBe(10);
+    expect((res.profile as any).mastery_rank).toBe('Chưa đánh giá');
+    const breakdown = (res.profile as any).campaign_breakdown;
+    expect(Array.isArray(breakdown)).toBe(true);
+    expect(breakdown).toHaveLength(4);
+    expect(breakdown.every((b: any) => b.has_data === false && b.status === 'Chưa đánh giá')).toBe(true);
   });
 
   test('học sinh có điểm yếu, câu sai và bài kiểm tra sắp hạn nhận đề xuất gắn topic_type/topic_id & due_urgent', () => {
@@ -103,6 +108,14 @@ describe('BKT & AI Student Profile Sync', () => {
     expect(res.profile_summary.has_activity).toBe(true);
     expect(res.profile_summary.accuracy).toBe(55);
     expect(res.profile_summary.upcoming_assignment?.days_left).toBe(2);
+
+    const breakdown = (res.profile as any).campaign_breakdown;
+    const kc3 = breakdown.find((b: any) => b.pillar_id === 'KHANG_CHIEN_3');
+    const nv = breakdown.find((b: any) => b.pillar_id === 'NHAN_VAT_HOI_NGHI');
+    expect(kc3?.has_data).toBe(true);
+    expect(kc3?.accuracy_pct).toBe(20);
+    expect(nv?.has_data).toBe(true);
+    expect(nv?.accuracy_pct).toBe(100);
 
     const wrongCard = res.recommendations.find((r) => r.action_kind === 'practice_wrong');
     const topicCard = res.recommendations.find((r) => r.action_kind === 'practice_topic');

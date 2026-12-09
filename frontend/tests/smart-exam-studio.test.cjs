@@ -35,10 +35,10 @@ test('SmartExamStudio.tsx implements clean 2048.vn-style Upload, Editor, 9-Type 
   assert.match(content, /editor-save-draft-btn/);
   assert.match(content, /editor-publish-btn/);
   // Thư viện học liệu chỉ cho giáo viên; trang "Bộ đề" của quản trị trường / quản trị tổng giữ quy trình cũ
-  // (xuất bản thẳng lên máy chủ, báo lỗi, có Thẻ ghi nhớ và Làm thử & Chấm điểm)
+  // (xuất bản thẳng lên máy chủ, báo lỗi, có Làm thử & Chấm điểm; đã bỏ Thẻ ghi nhớ / Flashcards)
   assert.match(content, /const libraryMode = !studentMode && session\.user\.role === 'teacher'/);
   assert.match(content, /if \(!libraryMode\) \{[\s\S]*?Lỗi xuất bản/);
-  assert.match(content, /admin-tab-flashcards/);
+  assert.doesNotMatch(content, /admin-tab-flashcards|mode === 'flashcards'|Thẻ ghi nhớ/);
   assert.match(content, /admin-tab-preview/);
   assert.match(content, /open-qtype-picker-btn/);
   assert.match(content, /save-purple-question/);
@@ -110,7 +110,7 @@ test('teacher-library.ts & TeacherLibraryView.tsx support Folders, Created by Me
   assert.match(teacherApp, /Thư viện học liệu/);
 });
 
-test('AiHubDashboard and TieuTuong follow Notes 3, 4, 5, 6 and student role logic (no Word exam authoring in student hub, uses PersonalizedRoadmapView)', () => {
+test('AiHubDashboard and TieuTuong follow Notes 3, 4, 5, 6 and student role logic (no Word exam authoring in student hub, uses 4-step Spider Chart adaptive path)', () => {
   const qm = fs.readFileSync(quizManagerPath, 'utf8');
   assert.match(qm, /SmartExamStudio/);
   assert.match(qm, /quiz-word-import/);
@@ -119,8 +119,9 @@ test('AiHubDashboard and TieuTuong follow Notes 3, 4, 5, 6 and student role logi
   const hub = fs.readFileSync(aiHubPath, 'utf8');
   assert.doesNotMatch(hub, /SmartExamStudio/);
   assert.doesNotMatch(hub, /Số hóa Đề Word/);
-  assert.match(hub, /PersonalizedRoadmapView/);
-  assert.match(hub, /aihub-roadmap-btn/);
+  assert.match(hub, /SpiderChart/);
+  assert.match(hub, /DiagnosticQuizRunner/);
+  assert.match(hub, /start-pretest-btn/);
   assert.doesNotMatch(hub, /Summarizer — Tóm tắt Chuyên đề/);
   assert.doesNotMatch(hub, /Sinh đề AI nhanh/);
 

@@ -71,7 +71,7 @@ export function shapePythonAnswer(py: { answer: string; raw_answer?: unknown; st
   const low = !py.is_not_found && typeof py.confidence === 'number' && py.confidence < LOW_CONFIDENCE;
   if (low) {
     text += student
-      ? '\n\n---\n⚠️ Thầy chưa chắc câu trả lời trên đúng trọng tâm câu hỏi của em. Em đối chiếu với SGK Lịch sử 7 hoặc hỏi thầy cô nhé.'
+      ? '\n\n---\n⚠️ Tiểu Tướng chưa chắc câu trả lời trên đúng trọng tâm câu hỏi của em. Em đối chiếu với SGK Lịch sử 7 hoặc hỏi thầy cô nhé.'
       : '\n\n---\n⚠️ Độ tin cậy thấp: câu trả lời có thể chưa đúng trọng tâm câu hỏi, thầy cô đối chiếu lại tư liệu trước khi dùng.';
   }
   return {

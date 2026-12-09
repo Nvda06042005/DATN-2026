@@ -23,18 +23,18 @@ test('AiHubDashboard renders AI profile diagnostic strip and actionable Luyện 
   const hub = read('components/ai/AiHubDashboard.tsx');
   assert.match(hub, /onStartPractice\?:/);
   assert.match(hub, /onGoLearn\?:/);
-  assert.match(hub, /Hồ sơ AI đang đọc từ tiến độ của em/);
-  assert.match(hub, /Chưa có lượt làm quiz\/bài học/);
+  assert.match(hub, /Năng lực & Lộ trình ôn tập/);
+  assert.match(hub, /Em đang chắc và yếu phần nào\?/);
   assert.match(hub, /title="Luyện ngay"/);
   assert.match(hub, /title="Học ngay"/);
+  assert.match(hub, /Cách Tiểu Tướng đánh giá năng lực/);
 });
 
-// 15/11/2026: trang học sinh xóa giao diện cũ để xây lại nên StudentApp không còn mở AI Hub; AiHubDashboard và lộ trình cá nhân hóa của nhóm AI vẫn giữ
-test('AiHubDashboard (nhóm AI) vẫn còn, chờ trang học sinh mới nối lại', () => {
+test('AiHubDashboard (nhóm AI) vẫn còn và xuất component công khai', () => {
   assert.match(read('components/ai/AiHubDashboard.tsx'), /export /);
 });
 
-test('PersonalizedRoadmapView and personalized-roadmap engine implement 4-step wizard, landing recreate flow, and AI/BKT rebalance', () => {
+test('PersonalizedRoadmapView and personalized-roadmap engine implement 3-step wizard, landing recreate flow, and AI/BKT rebalance', () => {
   const ts = require('typescript');
   const roadmapSrc = read('lib/personalized-roadmap.ts');
   const transpiled = ts.transpileModule(roadmapSrc, {
@@ -87,7 +87,6 @@ test('PersonalizedRoadmapView and personalized-roadmap engine implement 4-step w
       attempts_count: 5,
       avg_quiz_pct: 62,
       wrong_answers_count: 4,
-      due_flashcards_count: 3,
       completed_nodes_count: 4,
       total_nodes_count: 10,
       weak_topics_count: 2,
@@ -117,8 +116,10 @@ test('PersonalizedRoadmapView and personalized-roadmap engine implement 4-step w
   assert.match(viewSrc, /Bắt đầu lập lộ trình/);
   assert.match(viewSrc, /roadmap-recreate-btn/);
   assert.match(viewSrc, /setStage\('landing'\)/);
-  assert.match(viewSrc, /Cập nhật bằng AI/);
+  assert.match(viewSrc, /Cập nhật theo tiến độ/);
   assert.match(viewSrc, /Phân bổ luyện tập/);
+  assert.match(viewSrc, /useBT\(\)/);
+  assert.doesNotMatch(viewSrc, /thẻ nhớ|Bài 15/);
 });
 
 test('TeacherApp removes Mở Sa bàn 3D and AiTeacher synchronizes with AI Hub design', () => {
@@ -131,7 +132,6 @@ test('TeacherApp removes Mở Sa bàn 3D and AiTeacher synchronizes with AI Hub 
   assert.match(aiTeacher, /Trợ lý AI Giảng dạy Đông A/);
   assert.match(aiTeacher, /teacher-ai-ask-card/);
   assert.match(aiTeacher, /teacher-ai-smart-exam-card/);
-  // 16/11/2026: bỏ "Soạn Câu hỏi & Kịch bản" và Nhập vai danh tướng ở giáo viên (nhập vai chuyển sang học sinh); tra cứu có cột lịch sử như ChatGPT
   assert.doesNotMatch(aiTeacher, /teacher-ai-authoring-card|Soạn Câu hỏi & Kịch bản|TEACHER_ROLEPLAY_FIGURES|Nhập vai Danh tướng/);
   assert.match(aiTeacher, /<ConversationSidebar session=\{session\} activeId=\{activeId\}/);
   assert.match(aiTeacher, /SmartExamStudio/);
@@ -139,38 +139,150 @@ test('TeacherApp removes Mở Sa bàn 3D and AiTeacher synchronizes with AI Hub 
   const tt = read('components/portal/TieuTuong.tsx');
   assert.match(tt, /Nội dung tra cứu của thầy cô/);
   assert.match(tt, /export const ConversationSidebar: React\.FC</);
+  assert.match(tt, /export const HistorySheet: React\.FC</);
   assert.match(tt, /testID="ai-sidebar-new"/);
-  assert.match(tt, /\{ value: 'roleplay', label: 'Nhập vai danh tướng' \}/);
-  assert.match(tt, /const FIGURE_INFO: Record<string, \{ role: string; quote: string \}>/);
+  assert.doesNotMatch(tt, /Nhập vai danh tướng|RoleplayPart|FIGURE_INFO/);
   assert.doesNotMatch(read('components/admin/ClassManager.tsx'), /title="Sửa thông tin"/);
 });
 
-test('17/11/2026: chế độ Tiểu Tướng bỏ mục Đánh giá năng lực (chẩn đoán BKT chỉ còn ở Trung tâm AI); tiêu đề Trung tâm AI không có biểu tượng 👋', () => {
+test('bỏ Flashcards, bỏ Tiểu Tướng trùng & Nhập vai trong Trung tâm AI; giữ Lịch sử chat trên Tiểu Tướng', () => {
   const tt = read('components/portal/TieuTuong.tsx');
-  assert.match(tt, /options=\{\[\{ value: 'chat', label: 'Hỏi đáp' \}, \{ value: 'roleplay', label: 'Nhập vai danh tướng' \}\]\} \/>/);
-  assert.doesNotMatch(tt, /nang-luc|BktAssessment|Đánh giá năng lực/);
+  assert.doesNotMatch(tt, /nang-luc|BktAssessment|Đánh giá năng lực|Nhập vai danh tướng/);
   assert.ok(!fs.existsSync(path.join(__dirname, '..', 'components', 'ai', 'BktAssessment.tsx')));
   const hub = read('components/ai/AiHubDashboard.tsx');
   assert.ok(!hub.includes('👋'));
-  assert.ok(hub.includes('Chẩn đoán Năng lực BKT & Chủ điểm cần ôn'));
-  // 17/11/2026: trang đầu Trung tâm AI bỏ thẻ AI Tutor (còn Lộ trình cá nhân hóa, Flash Cards)
+  assert.ok(hub.includes('Năng lực & Lộ trình ôn tập'));
+  assert.ok(!hub.includes('Chẩn đoán Năng lực BKT & Chủ điểm cần ôn'));
   assert.ok(!hub.includes('AI Tutor — Thầy Đông A'));
   assert.ok(!hub.includes('{/* Card 1: AI Tutor'));
+  assert.doesNotMatch(hub, /Flash Cards|HISTORICAL_FLASHCARDS|activeView === 'flashcards'|activeView === 'tutor'/);
 });
 
-test('StudentAiHub wires AiHubDashboard (Lộ trình Cá nhân hóa, Flash Cards, AI Tutor, Chẩn đoán BKT) into cổng Học sinh', () => {
+test('StudentAiHub tích hợp Trung tâm AI (Lộ trình & Năng lực) và Hỏi đáp + Lịch sử chat vào StudentApp trên main', () => {
   const entry = read('components/ai/StudentAiHub.tsx');
   assert.match(entry, /<AiHubDashboard/);
   assert.match(entry, /<TieuTuongTab/);
-  assert.match(entry, /Trung tâm AI \(Lộ trình & Flash Cards\)/);
-  assert.match(entry, /Tiểu Tướng & Lịch sử chat/);
+  assert.match(entry, /Năng lực & Lộ trình ôn tập/);
+  assert.match(entry, /Hỏi đáp & Lịch sử chat/);
+  assert.match(entry, /onAskTutor=/);
+  assert.doesNotMatch(entry, /Flash Cards/);
 
   const app = read('components/portal/StudentApp.tsx');
   assert.match(app, /import \{ StudentAiHub \} from '@\/components\/ai\/StudentAiHub'/);
-  assert.match(app, /<StudentAiHub session=\{session\}/);
+  assert.match(app, /<StudentAiHub[\s\S]*session=\{session\}/);
 
   const hub = read('components/ai/AiHubDashboard.tsx');
   assert.match(hub, /embedded\?: boolean/);
-  assert.match(hub, /Lộ trình Cá nhân hóa/);
-  assert.match(hub, /Flash Cards — Thẻ nhớ Sử liệu/);
+  assert.match(hub, /Lộ trình/);
+  assert.doesNotMatch(hub, /Flash Cards/);
+
+  const roadmapSrc = read('lib/personalized-roadmap.ts');
+  assert.doesNotMatch(roadmapSrc, /flashcard|thẻ nhớ|Bài 15/i);
+  const roadmapView = read('components/ai/PersonalizedRoadmapView.tsx');
+  assert.doesNotMatch(roadmapView, /flashcard|thẻ nhớ|Bài 15/i);
+});
+
+test('Động cơ Lộ trình Bứt phá 4 bước: Pre-test 9 câu, xếp thứ tự Yếu→Mạnh (3→1→2), Post-test & Spider Chart Trước/Sau', () => {
+  const ts = require('typescript');
+  const adaptiveSrc = read('lib/adaptive-path.ts');
+  // Bảo đảm dữ kiện lịch sử chuẩn SGK & quy ước nhánh main
+  assert.doesNotMatch(adaptiveSrc, /quỷ nước Nam/i);
+  assert.doesNotMatch(adaptiveSrc.replace(/18 – 28\/1\/1258/g, ''), /28\/1\/1258|27\/1\/1258|[Đđ]êm 28/);
+  assert.match(adaptiveSrc, /29\/1\/1258/);
+  assert.match(adaptiveSrc, /Cuối tháng 12\/1287 – đầu tháng 1\/1288/);
+  assert.match(adaptiveSrc, /Ta thà làm ma nước Nam/);
+
+  const transpiled = ts.transpileModule(adaptiveSrc, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+
+  const mod = { exports: {} };
+  new Function('exports', 'require', 'module', transpiled)(mod.exports, require, mod);
+  const {
+    PRE_TEST_QUESTIONS,
+    POST_TEST_QUESTIONS,
+    evaluateDiagnostic,
+    buildAdaptiveOrder,
+    buildAdaptiveSummaryMessage,
+    comparePrePost,
+  } = mod.exports;
+
+  // Đủ 9 câu đầu vào + 9 câu đầu ra (3 câu / cuộc kháng chiến), không trùng câu
+  assert.equal(PRE_TEST_QUESTIONS.length, 9);
+  assert.equal(POST_TEST_QUESTIONS.length, 9);
+  const preIds = new Set(PRE_TEST_QUESTIONS.map((q) => q.id));
+  for (const q of POST_TEST_QUESTIONS) {
+    assert.ok(!preIds.has(q.id), `Post-test không được trùng ID ${q.id}`);
+  }
+  for (const camp of [1, 2, 3]) {
+    assert.equal(PRE_TEST_QUESTIONS.filter((q) => q.campaignNo === camp).length, 3);
+    assert.equal(POST_TEST_QUESTIONS.filter((q) => q.campaignNo === camp).length, 3);
+  }
+
+  // Kịch bản như góp ý nhóm: Giỏi Phần 2 (3/3), TB Phần 1 (2/3), Yếu Phần 3 (0/3) → phải xếp thứ tự 3 → 1 → 2
+  const preAnswers = {};
+  for (const q of PRE_TEST_QUESTIONS) {
+    if (q.campaignNo === 2) {
+      preAnswers[q.id] = q.answerIndex;
+    } else if (q.campaignNo === 1) {
+      preAnswers[q.id] = q.id.endsWith('-3') ? (q.answerIndex + 1) % 4 : q.answerIndex;
+    } else {
+      preAnswers[q.id] = (q.answerIndex + 1) % 4; // Phần 3 sai hết 0/3
+    }
+  }
+
+  const preResult = evaluateDiagnostic('pre', preAnswers, new Date('2026-12-09T10:00:00Z'));
+  assert.equal(preResult.correctCount, 5);
+  assert.equal(preResult.score10, 5.6);
+  assert.equal(preResult.byCampaign[3].percent, 0);
+  assert.equal(preResult.byCampaign[1].percent, 67);
+  assert.equal(preResult.byCampaign[2].percent, 100);
+  assert.equal(preResult.radarValues.length, 5);
+
+  const steps = buildAdaptiveOrder(preResult, 7, null, [
+    { campaign_no: 1, stages: 3, done: 1, percent: 33 },
+    { campaign_no: 2, stages: 6, done: 4, percent: 67 },
+    { campaign_no: 3, stages: 4, done: 0, percent: 0 },
+  ]);
+  assert.deepEqual(steps.map((s) => s.campaignNo), [3, 1, 2]);
+  assert.equal(steps[0].statusTag, 'urgent');
+  assert.equal(steps[2].statusTag, 'maintain');
+  assert.equal(steps[0].sagaTotal, 4);
+
+  const msg = buildAdaptiveSummaryMessage(7, preResult, steps);
+  assert.match(msg, /Phần 3 → Phần 1 → Phần 2/);
+
+  // Làm Post-test sau khi học Phần 3: đúng 8/9 câu (8.9/10) → đạt mục tiêu 7+
+  const postAnswers = {};
+  for (const q of POST_TEST_QUESTIONS) {
+    postAnswers[q.id] = q.id === 'post-kc1-3' ? (q.answerIndex + 1) % 4 : q.answerIndex;
+  }
+  const postResult = evaluateDiagnostic('post', postAnswers, new Date('2026-12-09T11:00:00Z'));
+  assert.equal(postResult.correctCount, 8);
+  assert.equal(postResult.score10, 8.9);
+
+  const cmp = comparePrePost(preResult, postResult, 7);
+  assert.equal(cmp.reachedGoal, true);
+  assert.equal(cmp.deltaScore10, 3.3);
+  const kc3Delta = cmp.perCampaign.find((c) => c.campaignNo === 3);
+  assert.equal(kc3Delta.deltaPct, 100);
+
+  // Kiểm tra liên kết UI: SpiderChart, DiagnosticQuizRunner và deep-link Chiến dịch trong StudentApp
+  const spider = read('components/ai/SpiderChart.tsx');
+  assert.match(spider, /react-native-svg/);
+  assert.match(spider, /testID="ai-spider-chart"/);
+
+  const hub = read('components/ai/AiHubDashboard.tsx');
+  assert.match(hub, /<SpiderChart/);
+  assert.match(hub, /<DiagnosticQuizRunner/);
+  assert.match(hub, /onOpenCampaign\?:/);
+  assert.match(hub, /open-campaign-/);
+  // Từ ngữ hiển thị cho học sinh THCS phải dễ hiểu, không lộ thuật ngữ chuyên ngành
+  assert.doesNotMatch(hub, /Chủ điểm BKT|Spider Chart|Adaptive Sequencing|Pre-test \/ Post-test|đường cong quên lãng Ebbinghaus/);
+  assert.match(hub, /Phần em cần ôn thêm/);
+  assert.match(hub, /Biểu đồ mạng nhện năng lực/);
+
+  const app = read('components/portal/StudentApp.tsx');
+  assert.match(app, /onOpenCampaign=\{\(campaignNo\) =>/);
+  assert.match(app, /go\('chien-dich', \{ c: campaignNo, s: null, v: null \}\)/);
 });

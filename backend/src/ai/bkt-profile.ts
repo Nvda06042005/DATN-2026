@@ -13,7 +13,7 @@ export const BKT_DEFAULTS = {
   mastery_threshold: 0.6,
 } as const;
 
-const FORGET_LAMBDA = 0.04;
+const FORGET_LAMBDA = 0.05; // Đồng bộ với forget_lambda = 0.05 của ai/bkt_engine.py
 
 export interface BktRecommendationPayload {
   unit_id: string;
@@ -34,6 +34,20 @@ export interface BktRecommendationPayload {
   study_method: string;
   key_takeaways: string[];
   due_urgent?: boolean;
+}
+
+export interface CampaignPillarItem {
+  pillar_id: 'KHANG_CHIEN_1' | 'KHANG_CHIEN_2' | 'KHANG_CHIEN_3' | 'NHAN_VAT_HOI_NGHI';
+  label: string;
+  sgk_reference: string;
+  has_data: boolean;
+  answered: number;
+  correct: number;
+  accuracy_pct: number | null;
+  avg_mastery: number;
+  status: string;
+  topic_type?: TopicType;
+  topic_id?: number;
 }
 
 export interface ProfileSummaryForAi {
@@ -63,53 +77,139 @@ const SGK_HINTS: SgkHint[] = [
   {
     unit_id: 'KC1_OVERVIEW',
     keywords: ['lan 1', '1258', 'binh le nguyen', 'dong bo dau', 'tran thai tong', 'tran thu do', 'vuon khong nha trong'],
-    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 15, Mục 1: Kháng chiến lần 1 (1258)',
+    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 14, Mục 1: Kháng chiến lần 1 (1258)',
     cognitive_level: 'NHAN_BIET',
     study_method: 'Lập sơ đồ 3 mốc: Bình Lệ Nguyên → Vườn không nhà trống → Đông Bộ Đầu (1258).',
   },
   {
     unit_id: 'TQT_WHY_ORANGE',
     keywords: ['tran quoc toan', 'binh than', 'qua cam', 'sau chu vang', '1282'],
-    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 15, Mục 2: Chuẩn bị kháng chiến lần 2 (1282–1284)',
+    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 14, Mục 2: Chuẩn bị kháng chiến lần 2 (1282–1284)',
     cognitive_level: 'THONG_HIEU',
     study_method: 'Gắn câu chuyện lịch sử (Hội nghị Bình Than, bóp nát quả cam) với tinh thần quyết chiến.',
   },
   {
     unit_id: 'DIEN_HONG_CONFERENCE',
     keywords: ['dien hong', 'hich tuong si', 'sat that', 'tran hung dao', 'tran quoc tuan', '1284'],
-    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 15, Mục 2: Hội nghị Diên Hồng & Hịch tướng sĩ',
+    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 14, Mục 2: Hội nghị Diên Hồng & Hịch tướng sĩ',
     cognitive_level: 'VAN_DUNG',
     study_method: 'Phân tích mối liên hệ giữa ý chí đoàn kết triều đình – bô lão – tướng sĩ.',
   },
   {
     unit_id: 'KC2_HAM_TU_CHUONG_DUONG',
     keywords: ['lan 2', '1285', 'ham tu', 'chuong duong', 'tay ket', 'thoat hoan', 'tran binh trong', 'van kiep', 'thang long'],
-    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 15, Mục 2: Kháng chiến chống quân Nguyên lần 2 (1285)',
+    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 14, Mục 2: Kháng chiến chống quân Nguyên lần 2 (1285)',
     cognitive_level: 'THONG_HIEU',
     study_method: 'Đối chiếu hướng rút lui chiến lược và loạt trận phản công Hàm Tử – Chương Dương.',
   },
   {
     unit_id: 'KC3_VAN_DON',
     keywords: ['van don', 'tran khanh du', 'truong van ho', 'thuyen luong'],
-    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 15, Mục 3: Trận Vân Đồn (1288)',
+    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 14, Mục 3: Trận Vân Đồn (1288)',
     cognitive_level: 'THONG_HIEU',
     study_method: 'Hiểu chiến thuật đánh cắt nguồn hậu cần: diệt đoàn thuyền lương Trương Văn Hổ.',
   },
   {
     unit_id: 'KC3_BACH_DANG_HOW',
     keywords: ['lan 3', '1287', '1288', 'bach dang', 'o ma nhi', 'coc go', 'thuy trieu', 'ngo quyen'],
-    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 15, Mục 3: Đại thắng Bạch Đằng (1288)',
+    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 14, Mục 3: Đại thắng Bạch Đằng (1288)',
     cognitive_level: 'VAN_DUNG',
     study_method: 'Vẽ lại sơ đồ thủy triều sông Bạch Đằng và cách nhử quân Ô Mã Nhi vào bãi cọc.',
   },
   {
     unit_id: 'CAUSES_OF_VICTORY',
     keywords: ['nguyen nhan', 'y nghia', 'nghe thuat', 'hao khi', 'dong a', 'ngu binh u nong', 'nha tran'],
-    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 15, Mục 4: Nguyên nhân thắng lợi & Ý nghĩa lịch sử',
+    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 14, Mục 4: Nguyên nhân thắng lợi & Ý nghĩa lịch sử',
     cognitive_level: 'VAN_DUNG',
     study_method: 'Tổng hợp 3 nhóm nguyên nhân: Vua tôi đồng lòng, toàn dân đánh giặc, đường lối đúng đắn.',
   },
 ];
+
+const PILLAR_RULES: Array<{
+  pillar_id: CampaignPillarItem['pillar_id'];
+  label: string;
+  sgk_reference: string;
+  keywords: string[];
+}> = [
+  {
+    pillar_id: 'KHANG_CHIEN_1',
+    label: 'Kháng chiến chống Mông Cổ lần 1 (1258)',
+    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 14, Mục 1',
+    keywords: ['lan 1', '1258', 'binh le nguyen', 'dong bo dau', 'vuon khong', 'tran thai tong', 'ngot luong hop thai'],
+  },
+  {
+    pillar_id: 'KHANG_CHIEN_2',
+    label: 'Kháng chiến chống quân Nguyên lần 2 (1285)',
+    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 14, Mục 2',
+    keywords: ['lan 2', '1285', 'ham tu', 'chuong duong', 'tay ket', 'toa do', 'thoat hoan', 'van kiep', 'tran binh trong'],
+  },
+  {
+    pillar_id: 'KHANG_CHIEN_3',
+    label: 'Kháng chiến chống quân Nguyên lần 3 (1287–1288)',
+    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 14, Mục 3',
+    keywords: ['lan 3', '1287', '1288', 'bach dang', 'van don', 'tran khanh du', 'truong van ho', 'o ma nhi', 'coc ngam'],
+  },
+  {
+    pillar_id: 'NHAN_VAT_HOI_NGHI',
+    label: 'Nhân vật, Hội nghị & Nghệ thuật quân sự',
+    sgk_reference: 'SGK Lịch sử 7 (KNTT) - Bài 14, Mục 4',
+    keywords: ['tran hung dao', 'tran quoc tuan', 'tran quoc toan', 'tran thu do', 'tran nhan tong', 'dien hong', 'binh than', 'hich tuong si', 'nghe thuat', 'nguyen nhan', 'pham ngu lao', 'yet kieu'],
+  },
+];
+
+function classifyPillar(topicName: string): CampaignPillarItem['pillar_id'] {
+  const norm = stripVn(topicName);
+  let bestId: CampaignPillarItem['pillar_id'] = 'NHAN_VAT_HOI_NGHI';
+  let bestHits = 0;
+  for (const r of PILLAR_RULES) {
+    const hits = r.keywords.filter((kw) => norm.includes(kw)).length;
+    if (hits > bestHits) {
+      bestHits = hits;
+      bestId = r.pillar_id;
+    }
+  }
+  return bestId;
+}
+
+export function buildCampaignBreakdown(profile: StudentAiProfile): CampaignPillarItem[] {
+  const buckets = new Map<CampaignPillarItem['pillar_id'], TopicRow[]>();
+  for (const r of PILLAR_RULES) buckets.set(r.pillar_id, []);
+  for (const t of profile.topics.all) {
+    if (t.answered <= 0) continue;
+    buckets.get(classifyPillar(t.name))?.push(t);
+  }
+  return PILLAR_RULES.map((rule) => {
+    const rows = buckets.get(rule.pillar_id) ?? [];
+    const answered = rows.reduce((s, r) => s + r.answered, 0);
+    const correct = rows.reduce((s, r) => s + r.correct, 0);
+    const hasData = answered > 0;
+    const accuracyPct = hasData ? Math.round((correct * 100) / answered) : null;
+    const avgMastery = hasData
+      ? Math.round((rows.reduce((s, r) => s + estimateTopicMastery(r), 0) / rows.length) * 100) / 100
+      : BKT_DEFAULTS.p_l0;
+    const status = !hasData
+      ? 'Chưa đánh giá'
+      : avgMastery >= 0.75
+        ? 'Vững vàng'
+        : avgMastery >= 0.55
+          ? 'Đang tiến bộ'
+          : 'Cần ôn lại';
+    const weakestRow = [...rows].sort((a, b) => a.percent - b.percent)[0];
+    return {
+      pillar_id: rule.pillar_id,
+      label: rule.label,
+      sgk_reference: rule.sgk_reference,
+      has_data: hasData,
+      answered,
+      correct,
+      accuracy_pct: accuracyPct,
+      avg_mastery: avgMastery,
+      status,
+      topic_type: weakestRow?.type,
+      topic_id: weakestRow?.id,
+    };
+  });
+}
 
 export function stripVn(text: string): string {
   return (text || '')
@@ -254,10 +354,25 @@ export function enrichBktResponse(
       })
     : [];
 
+  const dbBreakdown = buildCampaignBreakdown(profile);
+  const existingProfile = (raw.profile && typeof raw.profile === 'object') ? raw.profile as Record<string, any> : {};
+  const mergedBreakdown = dbBreakdown.map((dbItem) => {
+    const pyItem = Array.isArray(existingProfile.campaign_breakdown)
+      ? existingProfile.campaign_breakdown.find((x: any) => x?.pillar_id === dbItem.pillar_id)
+      : null;
+    if (dbItem.has_data) return dbItem;
+    if (pyItem && pyItem.has_data) return { ...dbItem, ...pyItem };
+    return dbItem;
+  });
+
   return {
     ...raw,
     recommendations: recs,
     total_recommendations: recs.length,
+    profile: {
+      ...existingProfile,
+      campaign_breakdown: mergedBreakdown,
+    },
     profile_summary: buildProfileSummary(profile, source),
   };
 }
@@ -295,10 +410,10 @@ export function buildNodeBktRecommendations(
       ? Math.floor((Date.now() - new Date(entry.topic.last_at).getTime()) / 86_400_000)
       : null;
     const reasonParts = [
-      `Độ chính xác ${pct}% (${entry.topic.correct}/${entry.topic.answered} câu), ước lượng BKT ${Math.round(entry.pL * 100)}%`,
+      `Làm đúng ${entry.topic.correct}/${entry.topic.answered} câu (${pct}%)`,
     ];
-    if (entry.urgent) reasonParts.push('Liên quan bài kiểm tra sắp tới');
-    if (daysIdle !== null && daysIdle >= 5) reasonParts.push(`Chưa ôn lại ${daysIdle} ngày (suy giảm trí nhớ)`);
+    if (entry.urgent) reasonParts.push('Nên xem trước bài kiểm tra sắp tới');
+    if (daysIdle !== null && daysIdle >= 5) reasonParts.push(`${daysIdle} ngày chưa ôn lại`);
 
     recs.push({
       unit_id: `DB_${entry.topic.type.toUpperCase()}_${entry.topic.id}`,
@@ -334,8 +449,8 @@ export function buildNodeBktRecommendations(
       reason: `Còn ${profile.recent_wrong_questions.length} câu sai chưa gỡ (sai gần nhất: “${topWrong.prompt.slice(0, 65)}…”)`,
       suggested_action: 'Làm lại ngân hàng câu sai để gỡ lỗi',
       action_kind: 'practice_wrong',
-      sgk_reference: topWrong.campaign_title || 'SGK Lịch sử 7 - Bài 15',
-      study_method: 'Làm lại từng câu sai và nhờ Thầy Đông A giải thích phần chưa nhớ.',
+      sgk_reference: topWrong.campaign_title || 'SGK Lịch sử 7 - Bài 14',
+      study_method: 'Làm lại từng câu sai và nhờ Tiểu Tướng giải thích phần chưa nhớ.',
       key_takeaways: [`${profile.recent_wrong_questions.length} câu cần gỡ`, topWrong.campaign_title || 'Kháng chiến thời Trần'],
       due_urgent: true,
     });
@@ -379,12 +494,12 @@ export function buildNodeBktRecommendations(
         cognitive_level: h.cognitive_level,
         difficulty: 0.4,
         attempts: 0,
-        reason: 'Chưa có dữ liệu làm bài — bắt đầu chủ điểm nền tảng để AI xây dựng hồ sơ cá nhân',
-        suggested_action: 'Hỏi Thầy Đông A hoặc làm bài đầu tiên',
+        reason: 'Chưa có bài làm ở phần này — hỏi Tiểu Tướng hoặc làm vài câu để kiểm tra mức độ nhớ',
+        suggested_action: 'Hỏi Tiểu Tướng hoặc làm bài đầu tiên',
         action_kind: 'tutor',
         sgk_reference: h.sgk_reference,
         study_method: h.study_method,
-        key_takeaways: ['Khởi tạo hồ sơ BKT'],
+        key_takeaways: ['Khởi đầu lộ trình ôn tập'],
       });
     }
   }
@@ -395,12 +510,17 @@ export function buildNodeBktRecommendations(
     ? Math.round((profile.stats.accuracy / 100) * 100) / 100
     : BKT_DEFAULTS.p_l0;
   const masteryRank = !profile.has_activity
-    ? 'Khởi động hồ sơ (Chưa có lượt làm bài)'
+    ? 'Chưa đánh giá'
     : overall >= 0.75
-      ? 'Thống lĩnh Đại Việt (Thành thạo cao)'
+      ? 'Vững vàng'
       : overall >= 0.5
-        ? 'Chiến binh Thăng Long (Đang tiến bộ)'
-        : 'Tân binh Đông A (Cần củng cố nền tảng)';
+        ? 'Đang tiến bộ'
+        : 'Cần củng cố';
+
+  const strongNote = strongNames.length ? `Điểm mạnh: ${strongNames.slice(0, 2).join(', ')}. ` : '';
+  const weakNote = weakNames.length
+    ? `Phần hay nhầm cần ưu tiên: ${weakNames.slice(0, 2).join(', ')}.`
+    : 'Chưa phát hiện phần hổng lớn — em tiếp tục luyện thêm câu nâng cao nhé.';
 
   const rawResult = {
     student_id: studentId,
@@ -416,8 +536,8 @@ export function buildNodeBktRecommendations(
       strengths: strongNames,
       weaknesses: weakNames,
       ai_diagnosis: profile.has_activity
-        ? `Hồ sơ thật: đã trả lời ${profile.stats.answered} câu (độ chính xác ${profile.stats.accuracy ?? 0}%), chuỗi ${profile.stats.streak_current} ngày, ${profile.topics.weak.length} chủ đề cần củng cố.`
-        : 'Tài khoản chưa có lượt làm bài hoặc hỏi đáp AI. Hãy hoàn thành 1 bài học trên Bản đồ Học hoặc Luyện tập để lộ trình BKT đo chính xác năng lực của em.',
+        ? `Em đã làm ${profile.stats.answered} câu (đạt ${profile.stats.accuracy ?? 0}%). ${strongNote}${weakNote}`
+        : 'Chưa có bài làm nào để đo chính xác từng phần. Hãy làm nhanh vài câu luyện tập hoặc bắt đầu chặng học đầu tiên nhé.',
     },
   };
 

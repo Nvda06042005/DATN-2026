@@ -1,17 +1,18 @@
 /**
  * AI Tutor "Tiểu Tướng" & Hệ thống Trợ lý AI Sử học Đông A (Sprint 9, HK.HS.086–093; HK.GV.073):
  * Kết nối trực tiếp với Model NLP Đông A (81 chủ điểm chuyên sâu, Giải quyết đồng tham chiếu đa lượt,
- * Kiểm chứng Đồ thị Tri thức, Nhập vai danh tướng & Hồ sơ BKT).
+ * Kiểm chứng Đồ thị Tri thức & Hồ sơ BKT).
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
-import { BookOpen, Flag, History as HistoryIcon, Plus, RotateCcw, Search, SendHorizontal, ShieldQuestion, Sparkles, SquarePen, Trash2 } from 'lucide-react-native';
+import { BookOpen, Flag, History as HistoryIcon, Plus, RotateCcw, SendHorizontal, ShieldQuestion, Sparkles, SquarePen, Trash2 } from 'lucide-react-native';
 import * as api from '@/api/aiApi';
 import { ApiError, errorMessage } from '@/api/client';
 import { ErrorNote, useAction, useLoad } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
-import { Btn, Card, Chip, ConfirmSheet, EmptyState, Field, InfoNote, Segmented, Sheet, Spinner, Txt, useToast } from '@/components/ui';
+import { Btn, Card, Chip, ConfirmSheet, EmptyState, Field, InfoNote, Sheet, Spinner, Txt, useToast } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { buildAdaptiveOrder, CAMPAIGN_META, loadAdaptiveState } from '@/lib/adaptive-path';
 import { REFUSAL_TEXT, type AiConversation, type AiMessage, type AiReply, type Citation } from '@/types/ai';
 
 export type OpenSource = (kind: string, id: number) => void;
@@ -154,8 +155,7 @@ export const AiBubble: React.FC<{ msg: AiMessage; onOpen?: OpenSource; onAsk?: (
     );
   }
   const refused = Boolean(msg.refused);
-  const speakerName = msg.character_name || 'Thầy — Trợ lý AI Sử học Đông A';
-  const mastery = msg.student_mastery_summary;
+  const speakerName = msg.character_name || 'Tiểu Tướng Đông A';
 
   return (
     <View accessibilityLiveRegion="polite" style={{ alignSelf: 'flex-start', maxWidth: '96%', gap: 8 }}>
@@ -164,20 +164,13 @@ export const AiBubble: React.FC<{ msg: AiMessage; onOpen?: OpenSource; onAsk?: (
           <Sparkles size={16} color={c.dongChu} />
           <Txt f="bold" size={13} color={c.dongChu}>{speakerName}</Txt>
           {refused && msg.refusal_reason ? <Chip text={REFUSAL_TEXT[msg.refusal_reason] ?? 'Ngoài phạm vi'} bg={c.dongNhat} fg={c.dongChu} /> : null}
-          {!refused && msg.answer_mode === 'llm' ? <Chip text="SGK Lịch sử 7 • ĐVSKTT" bg={c.ngocNhat} fg={c.ngocChu} /> : null}
-          {msg.answer_mode === 'extractive' ? <Chip text="Trích nguyên văn tư liệu" bg={c.the2} fg={c.muc2} /> : null}
-          {mastery ? (
-            <Chip
-              text={`Độ hiểu bài: ${Math.round(mastery.new_p_l * 100)}% (${mastery.mastery_status})`}
-              bg={c.thuyNhat}
-              fg={c.thuyChu}
-            />
-          ) : null}
+          {!refused && msg.answer_mode === 'llm' ? <Chip text="Chuẩn SGK Lịch sử 7" bg={c.ngocNhat} fg={c.ngocChu} /> : null}
+          {msg.answer_mode === 'extractive' ? <Chip text="Trích từ sách sử" bg={c.the2} fg={c.muc2} /> : null}
         </View>
         <MarkdownText content={msg.content} size={15} lineHeight={23} />
         {msg.citations?.length ? (
           <View style={{ gap: 6, paddingTop: 4, borderTopWidth: 1, borderTopColor: c.vien }}>
-            <Txt f="bold" size={12} color={c.muc3}>📚 Nguồn sử liệu đối chiếu</Txt>
+            <Txt f="bold" size={12} color={c.muc3}>Tài liệu đối chiếu</Txt>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {msg.citations.map((ct: Citation) => ct.openable && onOpen
                 ? <Btn key={`${ct.kind}${ct.id}`} icon={BookOpen} title={`[${ct.n}] ${ct.title}`} label={`Mở ${ct.kind_label}: ${ct.title}`} tone="thuy" size="sm" onPress={() => onOpen(ct.kind, ct.id)} />
@@ -188,7 +181,7 @@ export const AiBubble: React.FC<{ msg: AiMessage; onOpen?: OpenSource; onAsk?: (
       </View>
       {msg.followups?.length && onAsk ? (
         <View style={{ gap: 6 }}>
-          <Txt f="bold" size={12} color={c.muc3}>{refused ? 'Em có thể hỏi' : '💡 Gợi ý câu hỏi tiếp theo'}</Txt>
+          <Txt f="bold" size={12} color={c.muc3}>{refused ? 'Em có thể hỏi' : 'Em có thể hỏi tiếp'}</Txt>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {msg.followups.map((q) => <Suggest key={q} text={q} onPress={() => onAsk(q)} />)}
           </View>
@@ -300,7 +293,7 @@ export const ChatPanel: React.FC<ChatProps> = ({
       await api.aiResetSession(session.token, conversation ?? undefined);
     } catch {}
     setConversation(null);
-    toast('Đã làm mới bộ nhớ hội thoại');
+    toast('Đã bắt đầu cuộc trò chuyện mới');
   };
 
   const last = messages[messages.length - 1];
@@ -310,15 +303,17 @@ export const ChatPanel: React.FC<ChatProps> = ({
         <Card flat pad={16} style={{ gap: 12 }}>
           <Txt f="bold" size={16}>
             {figure
-              ? `Đang đàm đạo cùng ${figure.name}`
+              ? `Đang trò chuyện cùng ${figure.name}`
               : mode === 'teacher'
-                ? 'Xin chào Thầy Cô! Tôi là Trợ lý AI Sử học Đông A'
-                : 'Xin chào! Thầy là Trợ lý AI Sử học Đông A'}
+                ? 'Xin chào Thầy Cô! Tôi là Trợ lý Sử học Đông A'
+                : 'Chào em! Mình là Tiểu Tướng — bạn học Lịch sử Đông A'}
           </Txt>
           <Txt size={14} color={c.muc2}>
             {figure
-              ? 'Nhân vật hóa thân dựa trên chính sử Đại Việt Sử Ký Toàn Thư và SGK Lịch sử 7. Hãy đặt câu hỏi để đàm đạo cùng danh tướng!'
-              : 'Hệ thống AI hiểu câu hỏi tự nhiên đa lượt (nhớ ngữ cảnh ông ấy, trận đó), tự động sửa lỗi chính tả và đối chiếu trực tiếp với SGK Lịch sử 7.'}
+              ? 'Nhân vật trò chuyện dựa trên chính sử Đại Việt Sử Ký Toàn Thư và SGK Lịch sử 7.'
+              : mode === 'teacher'
+                ? 'Tra cứu nhanh sự kiện, nhân vật và ba cuộc kháng chiến thời Trần đối chiếu trực tiếp với SGK Lịch sử 7 và Đại Việt Sử Ký Toàn Thư.'
+                : 'Em cứ hỏi tự nhiên như nói chuyện với bạn — Tiểu Tướng nhớ được câu em vừa hỏi và trả lời bám sát SGK Lịch sử 7.'}
           </Txt>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {samples.map((q) => <Suggest key={q} text={q} onPress={() => send(q)} />)}
@@ -326,12 +321,12 @@ export const ChatPanel: React.FC<ChatProps> = ({
         </Card>
       ) : (
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center' }}>
-          <Btn icon={RotateCcw} title="Làm mới hội thoại" tone="giay" size="sm" disabled={busy} onPress={handleResetChat} />
+          <Btn icon={RotateCcw} title="Cuộc trò chuyện mới" tone="giay" size="sm" disabled={busy} onPress={handleResetChat} />
         </View>
       )}
       <View style={{ gap: 12 }}>
         {messages.map((m) => <AiBubble key={m.id} msg={m} onOpen={onOpen} onAsk={m === last ? send : undefined} onReport={mode === 'roleplay' ? undefined : setReporting} />)}
-        {busy ? <View style={{ alignSelf: 'flex-start' }}><Spinner label="Trợ lý AI Đông A đang phân tích & đối chiếu sử liệu…" /></View> : null}
+        {busy ? <View style={{ alignSelf: 'flex-start' }}><Spinner label="Tiểu Tướng đang tìm câu trả lời cho em…" /></View> : null}
       </View>
       <ErrorNote message={error} />
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
@@ -341,7 +336,7 @@ export const ChatPanel: React.FC<ChatProps> = ({
         </View>
         <Btn icon={SendHorizontal} label="Gửi câu hỏi" tone="ngoc" size="lg" disabled={busy || text.trim().length < 2} onPress={() => send(text)} testID="ai-send" />
       </View>
-      <Txt size={12} color={c.muc3}>Mọi câu trả lời đều được đối chiếu trực tiếp với SGK Lịch sử 7 (KNTT) & Đại Việt Sử Ký Toàn Thư.</Txt>
+      <Txt size={12} color={c.muc3}>Câu trả lời bám sát SGK Lịch sử 7 và chính sử Đại Việt Sử Ký Toàn Thư.</Txt>
       {reporting ? <ReportSheet session={session} message={reporting} onClose={() => setReporting(null)} onDone={() => { setMessages((m) => m.map((x) => (x.id === reporting.id ? { ...x, reported: true } : x))); toast('Đã gửi báo cáo'); }} /> : null}
     </View>
   );
@@ -432,33 +427,25 @@ export const ConversationSidebar: React.FC<{ session: Session; activeId: number 
   );
 };
 
-/** Danh tướng nhập vai (chuyển từ trang giáo viên sang học sinh 16/11/2026): danh hiệu và câu nói tiêu biểu để chọn nhân vật */
-const FIGURE_INFO: Record<string, { role: string; quote: string }> = {
-  'Trần Hưng Đạo': { role: 'Quốc Công Tiết Chế', quote: 'Nếu bệ hạ muốn hàng, xin hãy chém đầu thần trước đã!' },
-  'Trần Quốc Toản': { role: 'Hoài Văn Hầu', quote: 'Phá cường địch, báo hoàng ân!' },
-  'Trần Thủ Độ': { role: 'Thái Sư', quote: 'Đầu thần chưa rơi xuống đất, xin bệ hạ đừng lo!' },
-  'Trần Bình Trọng': { role: 'Bảo Nghĩa Vương', quote: 'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!' },
-  'Trần Nhân Tông': { role: 'Phật Hoàng Trúc Lâm', quote: 'Xã tắc hai phen chồn ngựa đá / Non sông nghìn thuở vững âu vàng.' },
-  'Trần Khánh Dư': { role: 'Nhân Huệ Vương', quote: 'Đánh đắm đoàn thuyền lương Vân Đồn, bẻ gãy dạ dày giặc Nguyên!' },
-  'Phạm Ngũ Lão': { role: 'Điện Súy', quote: 'Múa giáo non sông trải mấy thu / Ba quân khí mạnh nuốt trôi trâu.' },
-  'Yết Kiêu': { role: 'Danh tướng thủy chiến', quote: 'Dưới làn nước sâu sông Bạch Đằng, một lòng đục thuyền giặc giữ non sông!' },
-};
-
-// ---------------------------------------------------------------------- tab Tiểu Tướng (Đã bỏ tab Tóm tắt theo Note 3)
-export const TieuTuongTab: React.FC<{ session: Session; onOpen: OpenSource; onChanged?: () => void }> = ({ session, onOpen, onChanged }) => {
+// ---------------------------------------------------------------------- tab Tiểu Tướng (Hỏi đáp kèm lịch sử trò chuyện)
+export const TieuTuongTab: React.FC<{
+  session: Session;
+  onOpen: OpenSource;
+  onChanged?: () => void;
+  initialQuestion?: string | null;
+  onInitialQuestionConsumed?: () => void;
+}> = ({ session, onOpen, onChanged, initialQuestion, onInitialQuestionConsumed }) => {
   const { c } = useTheme();
   const status = useLoad(() => api.aiStatus(session.token), [session.token], session.expired);
-  const [part, setPart] = useState<'chat' | 'roleplay'>('chat');
   const [fresh, setFresh] = useState(0);
   const [history, setHistory] = useState(false);
   const [initial, setInitial] = useState<{ id: number; messages: AiMessage[] } | null>(null);
-  const [figure, setFigure] = useState<{ id: number; name: string } | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [listKey, setListKey] = useState(0);
   const { width } = useWindowDimensions();
   const wide = width >= 1100;
   const st = status.data;
-  const startNew = () => { setInitial(null); setFigure(null); setActiveId(null); setFresh((k) => k + 1); };
+  const startNew = () => { setInitial(null); setActiveId(null); setFresh((k) => k + 1); };
   const seen = (id: number) => { setActiveId(id); setListKey((k) => k + 1); };
 
   const openConversation = async (id: number) => {
@@ -466,31 +453,48 @@ export const TieuTuongTab: React.FC<{ session: Session; onOpen: OpenSource; onCh
       const cv = await api.aiConversation(session.token, id);
       setInitial({ id: cv.id, messages: cv.messages });
       setActiveId(cv.id);
-      if (cv.mode === 'roleplay' && cv.figure_id) { setPart('roleplay'); setFigure({ id: cv.figure_id, name: cv.title.replace(/^Trò chuyện với /, '') }); } else setPart('chat');
       setFresh((k) => k + 1);
     } catch (e) { if (e instanceof ApiError && e.status === 401) session.expired(); }
   };
+  const adaptiveSamples = useMemo(() => {
+    const state = loadAdaptiveState(session.user.id);
+    if (!state.preTest) return SAMPLES;
+    const steps = buildAdaptiveOrder(state.preTest, state.goalScore, null, [], state.postTest);
+    const weakest = steps[0];
+    if (!weakest) return SAMPLES;
+    const focusPrompt = `Tóm tắt ngắn gọn 3 ý dễ nhớ nhất của ${CAMPAIGN_META[weakest.campaignNo].shortLabel}`;
+    return [focusPrompt, ...SAMPLES.slice(0, 5)];
+  }, [session.user.id, fresh]);
+
   const quota = st?.quota;
   const body = (
     <View style={{ gap: 14, flex: 1, minWidth: 0 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <ShieldQuestion size={28} color={c.dongChu} />
-        <Txt f="displayHeavy" size={24} accessibilityRole="header" style={{ flex: 1 }}>Tiểu Tướng</Txt>
+        <ShieldQuestion size={26} color={c.dongChu} />
+        <Txt f="displayHeavy" size={22} accessibilityRole="header" style={{ flex: 1 }}>Hỏi đáp Tiểu Tướng</Txt>
         {wide ? null : <Btn icon={HistoryIcon} title="Lịch sử" tone="giay" size="sm" onPress={() => setHistory(true)} testID="ai-history" />}
         {wide ? null : <Btn icon={Plus} title="Cuộc mới" tone="giay" size="sm" onPress={startNew} testID="ai-new" />}
       </View>
       <ErrorNote message={status.error} />
       {st ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Chip text={st.mode === 'llm' || st.mode === 'grounded' ? 'Trợ lý AI Sử học Đông A' : 'Chế độ tra cứu tư liệu'} bg={st.mode === 'llm' || st.mode === 'grounded' ? c.ngocNhat : c.the2} fg={st.mode === 'llm' || st.mode === 'grounded' ? c.ngocChu : c.muc2} />
+          <Chip text={st.mode === 'llm' || st.mode === 'grounded' ? 'Tiểu Tướng · Hỏi đáp Lịch sử' : 'Chế độ tra cứu sách giáo khoa'} bg={st.mode === 'llm' || st.mode === 'grounded' ? c.ngocNhat : c.the2} fg={st.mode === 'llm' || st.mode === 'grounded' ? c.ngocChu : c.muc2} />
           {quota && !quota.unlimited ? <Chip text={`Còn ${quota.remaining ?? 0} lượt hỏi hôm nay`} bg={(quota.remaining ?? 0) > 0 ? c.thuyNhat : c.sonNhat} fg={(quota.remaining ?? 0) > 0 ? c.thuyChu : c.sonChu} /> : null}
         </View>
       ) : null}
-      {st && !st.ready ? <InfoNote><Txt size={14}>Kho tư liệu của Tiểu Tướng còn trống: quản trị viên cần công bố nội dung lịch sử và lập chỉ mục thì Tiểu Tướng mới trả lời được.</Txt></InfoNote> : null}
-      <Segmented<'chat' | 'roleplay'> label="Tiểu Tướng làm gì?" value={part} onChange={(v) => { setPart(v); setInitial(null); setFresh((k) => k + 1); }}
-        options={[{ value: 'chat', label: 'Hỏi đáp' }, { value: 'roleplay', label: 'Nhập vai danh tướng' }]} />
-      {part === 'chat' ? <ChatPanel key={`chat${fresh}`} session={session} mode="tutor" initial={initial} onOpen={onOpen} onConversation={seen} onChanged={() => { status.reload(); onChanged?.(); }} /> : null}
-      {part === 'roleplay' ? <RoleplayPart key={`rp${fresh}`} session={session} enabled={Boolean(st?.roleplay)} figure={figure} setFigure={setFigure} initial={initial} onOpen={onOpen} onConversation={seen} onChanged={() => status.reload()} /> : null}
+      {st && !st.ready ? <InfoNote><Txt size={14}>Tiểu Tướng đang cập nhật thêm bài học, em thử lại sau ít phút nhé.</Txt></InfoNote> : null}
+      <ChatPanel
+        key={`chat${fresh}`}
+        session={session}
+        mode="tutor"
+        samples={adaptiveSamples}
+        initial={initial}
+        initialQuestion={initialQuestion}
+        onInitialQuestionConsumed={onInitialQuestionConsumed}
+        onOpen={onOpen}
+        onConversation={seen}
+        onChanged={() => { status.reload(); onChanged?.(); }}
+      />
       {history ? <HistorySheet session={session} onClose={() => setHistory(false)} onPick={openConversation} reloadKey={fresh} /> : null}
     </View>
   );
@@ -499,47 +503,6 @@ export const TieuTuongTab: React.FC<{ session: Session; onOpen: OpenSource; onCh
     <View style={{ flexDirection: 'row', gap: 16, alignItems: 'flex-start' }}>
       <View style={{ width: 270 }}><ConversationSidebar session={session} activeId={activeId} reloadKey={listKey} onPick={(id) => { void openConversation(id); }} onNew={startNew} /></View>
       {body}
-    </View>
-  );
-};
-
-const RoleplayPart: React.FC<{ session: Session; enabled: boolean; figure: { id: number; name: string } | null; setFigure: (f: { id: number; name: string } | null) => void; initial: { id: number; messages: AiMessage[] } | null; onOpen: OpenSource; onChanged: () => void; onConversation?: (id: number) => void }> = ({ session, enabled, figure, setFigure, initial, onOpen, onChanged, onConversation }) => {
-  const { c } = useTheme();
-  const list = useLoad(() => api.aiFigures(session.token), [session.token], session.expired);
-  if (!enabled) return <InfoNote><Txt size={14}>Trò chuyện nhập vai cần bật mô hình AI. Em nhờ thầy cô hoặc quản trị viên cấu hình giúp nhé; trong lúc chờ, em vẫn dùng mục “Hỏi đáp” bình thường.</Txt></InfoNote>;
-  if (figure) {
-    return (
-      <View style={{ gap: 10 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <Chip text={`Đang nhập vai: ${figure.name}`} bg={c.dongNhat} fg={c.dongChu} />
-          <Btn title="Chọn nhân vật khác" tone="giay" size="sm" onPress={() => setFigure(null)} />
-        </View>
-        <ChatPanel session={session} mode="roleplay" figure={figure} initial={initial} onOpen={onOpen} onChanged={onChanged} onConversation={onConversation} samples={['Ông là ai?', 'Ông nghĩ gì về giặc Nguyên?', 'Kế sách đánh giặc quan trọng nhất của nhà Trần là gì?']} placeholder={`Em muốn hỏi ${figure.name} điều gì?`} />
-      </View>
-    );
-  }
-  return (
-    <View style={{ gap: 10 }}>
-      <Txt size={14} color={c.muc2}>Chọn một danh tướng thời Trần để trò chuyện. Nhân vật hóa thân dựa trên chính sử, chỉ nói điều có trong tư liệu đã kiểm chứng.</Txt>
-      <ErrorNote message={list.error} />
-      {list.loading && !list.data ? <Spinner /> : null}
-      {list.data && !list.data.length ? <EmptyState mood="thinking" title="Chưa có nhân vật nào" text="Nhân vật xuất hiện khi hồ sơ được công bố và lập chỉ mục." /> : null}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        {(list.data ?? []).map((f) => {
-          const info = FIGURE_INFO[f.name];
-          return (
-            <Pressable key={f.id} onPress={() => setFigure({ id: f.id, name: f.name })} accessibilityRole="button" accessibilityLabel={`Nhập vai ${f.name}${info ? `, ${info.role}` : ''}`} testID={`ai-figure-${f.id}`}
-              style={({ pressed }) => ({ flexGrow: 1, flexBasis: 240, minHeight: 92, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: c.adminLine, backgroundColor: pressed ? c.adminCanvas : c.the, gap: 6 })}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <Search size={15} color={c.logoRed} />
-                <Txt f="bold" size={15}>{f.name}</Txt>
-                {info ? <Chip text={info.role} bg={c.dongNhat} fg={c.dongChu} /> : null}
-              </View>
-              {info ? <Txt size={12} color={c.muc3} style={{ fontStyle: 'italic' }}>“{info.quote}”</Txt> : null}
-            </Pressable>
-          );
-        })}
-      </View>
     </View>
   );
 };

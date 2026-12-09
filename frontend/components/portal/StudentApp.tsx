@@ -305,9 +305,20 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
     : route.tab === 'ho-so' ? <StudentProfileScreen session={session} nav={nav} schoolName={profile.data?.school?.name ?? null} className={cls?.name ?? (myClasses.data ?? []).find((k) => k.is_active)?.name ?? null} />
     : route.tab === 'hoi' ? (
       <SagaPage testID="saga-ask">
-        <SagaHeader title="Trợ lý học tập" subtitle="Hỏi bất cứ điều gì về ba lần kháng chiến." />
+        <SagaHeader title="Trợ lý học tập" subtitle="Đánh giá năng lực, lộ trình bứt phá và hỏi đáp Tiểu Tướng." />
         <Board>
-          <StudentAiHub session={session} onOpen={(type, id) => setCite({ type, id })} onPractice={() => pick('thach-dau')} onLearn={() => pick('chien-dich')} />
+          <StudentAiHub
+            session={session}
+            campaigns={home.data?.campaigns ?? []}
+            onOpen={(type, id) => setCite({ type, id })}
+            onPractice={() => pick('thach-dau')}
+            onLearn={() => pick('chien-dich')}
+            onOpenCampaign={(campaignNo) => {
+              const activeClass = cls ?? (myClasses.data ?? []).find((k) => k.is_active) ?? null;
+              if (activeClass && entered === null) enter(activeClass.id);
+              go('chien-dich', { c: campaignNo, s: null, v: null });
+            }}
+          />
         </Board>
       </SagaPage>
     )

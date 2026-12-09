@@ -105,7 +105,7 @@ CATEGORY_STUDY_GUIDE: Dict[str, Dict[str, str]] = {
 COGNITIVE_STUDY_STRATEGIES: Dict[str, Dict[str, str]] = {
     "NHAN_BIET": {
         "label": "Nhận biết (Mốc thời gian, Nhân vật, Địa danh)",
-        "method": "Học qua Sơ đồ Trục thời gian (Timeline 1258 -> 1285 -> 1288) và Thẻ ghi nhớ nhanh (Flashcard): nối tên Vị tướng với Trận đánh và Câu nói nổi tiếng."
+        "method": "Học qua Sơ đồ Trục thời gian (1258 -> 1285 -> 1288) và ghép nối Tên vị tướng – Trận đánh – Câu nói nổi tiếng."
     },
     "THONG_HIEU": {
         "label": "Thông hiểu (Nguyên nhân, Diễn biến, Tác dụng chiến thuật)",
@@ -628,7 +628,9 @@ class BKTEngine:
                     "due_urgent": is_urgent,
                     "priority_score": priority_score,
                     "reason": (
-                        f"Mức độ nắm vững hiện tại đạt {int(p_l * 100 + 0.5)}% (Cần đọc: {material['sgk_reference']})"
+                        f"Đã làm {attempts} câu, mức độ nắm bài khoảng {int(p_l * 100 + 0.5)}% — nên ôn lại ({material['sgk_reference']})"
+                        if attempts > 0
+                        else f"Chưa có bài làm ở phần này — làm thử vài câu để kiểm tra mức độ nhớ ({material['sgk_reference']})"
                     ),
                     "sgk_reference": material["sgk_reference"],
                     "study_method": material["study_method"],
@@ -662,6 +664,8 @@ class BKTEngine:
             "KHANG_CHIEN_3": "Kháng chiến chống quân Nguyên lần 3 (1287 – 1288)",
             "NHAN_VAT_HOI_NGHI": "Nhân vật, Hội nghị & Nghệ thuật Quân sự"
         }
+        pillar_attempts: Dict[str, int] = {k: 0 for k in pillar_buckets}
+        pillar_correct: Dict[str, int] = {k: 0 for k in pillar_buckets}
         cog_buckets: Dict[str, List[float]] = {
             "NHAN_BIET": [],
             "THONG_HIEU": [],
@@ -669,6 +673,7 @@ class BKTEngine:
         }
 
         all_scores: List[float] = []
+        active_scores: List[float] = []
         strengths: List[str] = []
         weaknesses: List[str] = []
         total_quiz_attempts = 0
@@ -684,38 +689,66 @@ class BKTEngine:
             all_scores.append(p_l)
 
             rec = student_data.get(uid, {})
-            total_quiz_attempts += rec.get("attempts", 0)
-            total_chat_questions += rec.get("chat_count", 0)
+            attempts = int(rec.get("attempts", 0) or 0)
+            correct_cnt = int(rec.get("correct_count", 0) or 0)
+            chat_cnt = int(rec.get("chat_count", 0) or 0)
+            total_quiz_attempts += attempts
+            total_chat_questions += chat_cnt
+            if attempts > 0:
+                active_scores.append(p_l)
 
             cat_guide = CATEGORY_STUDY_GUIDE.get(cat, CATEGORY_STUDY_GUIDE["NGUYEN_NHAN_Y_NGHIA"])
             pillar_key = cat_guide["pillar"]
             pillar_buckets.setdefault(pillar_key, []).append(p_l)
+            pillar_attempts[pillar_key] = pillar_attempts.get(pillar_key, 0) + attempts
+            pillar_correct[pillar_key] = pillar_correct.get(pillar_key, 0) + correct_cnt
 
             cog_level = meta.get("cognitive_level", "THONG_HIEU")
             if cog_level in cog_buckets:
                 cog_buckets[cog_level].append(p_l)
 
-            if p_l >= 0.75:
+            if attempts > 0 and p_l >= 0.75:
                 strengths.append(meta.get("topic", uid))
-            elif p_l < 0.45:
+            elif attempts > 0 and p_l < 0.45:
                 weaknesses.append(meta.get("topic", uid))
 
-        overall_mastery = round(sum(all_scores) / len(all_scores), 4) if all_scores else self.default_p_l0
-        if overall_mastery >= 0.75:
-            mastery_rank = "Thống lĩnh Đại Việt (Thành thạo cao)"
+        overall_mastery = (
+            round(sum(active_scores) / len(active_scores), 4)
+            if active_scores
+            else (round(sum(all_scores) / len(all_scores), 4) if all_scores else self.default_p_l0)
+        )
+        if total_quiz_attempts == 0:
+            mastery_rank = "Chưa đánh giá"
+        elif overall_mastery >= 0.75:
+            mastery_rank = "Vững vàng"
         elif overall_mastery >= 0.50:
-            mastery_rank = "Chiến binh Thăng Long (Đang tiến bộ)"
+            mastery_rank = "Đang tiến bộ"
         else:
-            mastery_rank = "Tân binh Đông A (Cần củng cố nền tảng)"
+            mastery_rank = "Cần củng cố"
 
         campaign_breakdown = []
         for p_key, scores in pillar_buckets.items():
+            p_ans = pillar_attempts.get(p_key, 0)
+            p_cor = pillar_correct.get(p_key, 0)
+            has_data = p_ans > 0
             avg_s = round(sum(scores) / len(scores), 4) if scores else self.default_p_l0
-            status = "Vững vàng" if avg_s >= 0.70 else ("Đang tiếp thu" if avg_s >= 0.50 else "Cần ưu tiên ôn tập")
+            acc_pct = round(p_cor * 100.0 / p_ans) if has_data else None
+            if not has_data:
+                status = "Chưa đánh giá"
+            elif avg_s >= 0.75:
+                status = "Vững vàng"
+            elif avg_s >= 0.55:
+                status = "Đang tiến bộ"
+            else:
+                status = "Cần ôn lại"
             campaign_breakdown.append({
                 "pillar_id": p_key,
                 "label": pillar_labels[p_key],
                 "avg_mastery": avg_s,
+                "has_data": has_data,
+                "answered": p_ans,
+                "correct": p_cor,
+                "accuracy_pct": acc_pct,
                 "status": status,
                 "unit_count": len(scores)
             })
@@ -737,19 +770,23 @@ class BKTEngine:
                 "recommended_strategy": c_info["method"]
             })
 
-        # Tìm giai đoạn kháng chiến yếu nhất
-        weakest_pillar = min(campaign_breakdown, key=lambda x: x["avg_mastery"])
-        strongest_pillar = max(campaign_breakdown, key=lambda x: x["avg_mastery"])
+        # Tìm giai đoạn kháng chiến yếu nhất trong các phần đã có dữ liệu
+        tested_pillars = [x for x in campaign_breakdown if x["has_data"]]
+        weakest_pillar = min(tested_pillars or campaign_breakdown, key=lambda x: x["avg_mastery"])
+        strongest_pillar = max(tested_pillars or campaign_breakdown, key=lambda x: x["avg_mastery"])
 
-        ai_diagnosis = (
-            f"Dựa trên {total_quiz_attempts} lượt làm bài khảo thí và {total_chat_questions} câu hỏi trao đổi với AI, "
-            f"hồ sơ của học sinh đạt mức độ nắm vững tổng thể **{int(overall_mastery * 100)}% ({mastery_rank})**. "
-            f"Điểm sáng: Em nắm khá tốt mảng **{strongest_pillar['label']}** ({int(strongest_pillar['avg_mastery'] * 100)}%). "
-            f"Điểm cần cải thiện: Em đang hổng kiến thức nhiều nhất ở mảng **{weakest_pillar['label']}** "
-            f"({int(weakest_pillar['avg_mastery'] * 100)}%), đặc biệt là các câu hỏi thuộc cấp độ "
-            f"**{COGNITIVE_STUDY_STRATEGIES[weakest_cog]['label']}**. "
-            f"Phương án học hiệu quả nhất hiện nay: {COGNITIVE_STUDY_STRATEGIES[weakest_cog]['method']}"
-        )
+        if total_quiz_attempts == 0:
+            ai_diagnosis = (
+                "Em chưa làm bài kiểm tra hay luyện tập nào trên hệ thống để đo chính xác từng phần. "
+                "Hãy làm nhanh vài câu trắc nghiệm hoặc mở hành trình học để Tiểu Tướng gợi ý đúng phần em cần ôn nhất nhé."
+            )
+        else:
+            ai_diagnosis = (
+                f"Dựa trên {total_quiz_attempts} lượt làm bài của em: "
+                f"em nắm chắc nhất mảng **{strongest_pillar['label']}** ({strongest_pillar['accuracy_pct'] or int(strongest_pillar['avg_mastery'] * 100)}%). "
+                f"Phần nên ưu tiên xem lại là **{weakest_pillar['label']}** ({weakest_pillar['accuracy_pct'] or int(weakest_pillar['avg_mastery'] * 100)}%), "
+                f"nhất là dạng câu hỏi **{COGNITIVE_STUDY_STRATEGIES[weakest_cog]['label']}**."
+            )
 
         # Tính tốc độ tiến bộ (Learning Velocity) & Cảnh báo suy giảm trí nhớ Ebbinghaus (Forgetting Risk)
         total_interactions = max(1, total_quiz_attempts + total_chat_questions)
