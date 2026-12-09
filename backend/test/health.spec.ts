@@ -81,7 +81,7 @@ describe('môi trường chạy mô hình AI Python', () => {
     // độ tin cậy thấp: vẫn trả lời nhưng nói rõ cần đối chiếu; câu ngoài phạm vi thì không gắn
     const low = shapePythonAnswer({ ...py, confidence: 0.23 }, 'student');
     expect(low.low_confidence).toBe(true);
-    expect(low.text).toContain('Thầy chưa chắc câu trả lời trên đúng trọng tâm');
+    expect(low.text).toContain('Tiểu Tướng chưa chắc câu trả lời trên đúng trọng tâm');
     expect(shapePythonAnswer({ ...py, confidence: 0.2, is_not_found: true }, 'student').low_confidence).toBe(false);
     expect(shapePythonAnswer({ ...py, confidence: 0.2 }, 'teacher').text).toContain('thầy cô đối chiếu lại tư liệu');
   });
