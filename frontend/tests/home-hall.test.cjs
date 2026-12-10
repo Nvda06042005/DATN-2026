@@ -59,11 +59,17 @@ test('trang chủ và trang công khai theo gam cảnh Hoàng thành (06/12/2026
   assert.match(read('app', '_layout.tsx'), /const LIGHT = \{ c: PALETTES\.light, dark: false \};/);
   assert.match(read('components', 'art.tsx'), /c\.hoaTiet \? \{ tintColor: c\.hoaTiet \} : null/);
   const hall = read('components', 'home-hall.tsx');
-  // 10/12/2026 (người dùng: "tôi muốn nó đồng nhất và có hiệu ứng giống kiểu hoa hậu á, tôn vinh, bỏ màu xanh lá cây"): khu trưng bày là sân khấu vinh danh một màu xanh đêm –
-  // không còn nền tán cây xanh lá chuyển màu hay nền riêng từng nhân vật; đèn rọi, vầng sáng, đốm sao, kim tuyến, vệt sáng ruy-băng; giảm chuyển động thì đứng yên, không có kim tuyến
-  assert.match(hall, /const STAGE = \{ bg: '#0e2a47', deep: '#0a2039',/);
-  assert.match(hall, /ink: K\.ink, inkDeep: STAGE\.deep,/);
-  assert.match(hall, /const bg: ViewStyle = \{ backgroundColor: STAGE\.bg \};/);
+  // 10/12/2026 (người dùng: "tôi muốn nó đồng nhất và có hiệu ứng giống kiểu hoa hậu á, tôn vinh, bỏ màu xanh lá cây"): khu trưng bày là sân khấu vinh danh một gam màu –
+  // không còn nền tán cây xanh lá chuyển màu hay nền riêng từng nhân vật; đèn rọi, hào quang tỏa tia, vầng sáng, đốm sao, kim tuyến, vệt sáng ruy-băng;
+  // giảm chuyển động thì đứng yên, không có kim tuyến. Cùng ngày người dùng chê bản xanh đêm "nhìn này vẫn còn tối quá": sân khấu sáng một gam xanh trời,
+  // ánh đèn trắng (không phủ vàng trong suốt lên nền xanh vì pha ra màu rêu), chữ trên tấm trắng – không đưa lại nền tối
+  assert.match(hall, /top: '#2f7fc4', mid: '#5aa8de', floor: '#aedcf4', bg: '#5aa8de',/);
+  assert.doesNotMatch(hall, /#0e2a47|#0a2039|inkDeep|rgba\(5, ?18, ?34/);
+  assert.match(hall, /const bg: ViewStyle = STAGE_BG;/);
+  const lights = hall.slice(hall.indexOf('// ---------------------------------------------------------------------- ánh sáng sân khấu'), hall.indexOf('// ---------------------------------------------------------------------- 3.'));
+  assert.doesNotMatch(lights, /rgba\(255, ?(230|214|244), ?(166|120|211)/, 'không phủ vàng trong suốt lên nền xanh');
+  assert.match(hall, /<StageLoop frames=\{TURN\} ms=\{48000\} pointerEvents="none" testID=\{`\$\{beamId\}-rays`\}/);
+  assert.match(hall, /<Rays id=\{`\$\{beamId\}-rays`\} \/>/);
   const show = hall.slice(hall.indexOf('export const TranShowcase'), hall.indexOf('// ---------------------------------------------------------------------- 3.'));
   assert.doesNotMatch(show, /forest|#24543a|rgba\(14, 38, 20|rgba\(31,74,38/);
   assert.doesNotMatch(hall, /backdrop: '#|ch\.backdrop|hero\.backdrop/);

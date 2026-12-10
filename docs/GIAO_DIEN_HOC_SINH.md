@@ -80,7 +80,7 @@ Người dùng gửi 34 ảnh kèm 12 yêu cầu cho trang học sinh.
 | 3. "Vào chơi" → "Vào học" | Nút ở đầu trang chủ ghi VÀO HỌC |
 | 4. Kho đồ nằm ở Hồ sơ | `InventoryPanel` ở cuối trang Hồ sơ (Trang bị, Nhân vật, Khung ảnh, Cờ góc ảnh, Danh hiệu, Hỗ trợ). Bảng hồ sơ mở từ thanh đầu (`ProfileLook`) hiện đủ món em đã có. Cửa hàng chỉ còn phần mua, có nút "Xem Kho đồ" |
 | 5. Tim ở phần Hỗ trợ nối với thanh đầu | Thanh đầu có số tim (bấm mở mục Hỗ trợ của Cửa hàng); cùng một số với Cửa hàng và bước Trả lời câu hỏi. Luật tim: `docs/HANH_TRINH_DONG_A.md` mục 16 |
-| 6. Khung đầu trang lớp học sáng hơn | Tranh lớp học để nguyên màu, không phủ tối, không làm mờ; biển "LỚP HỌC" ở mép trên, lời chào nằm dưới tranh |
+| 6. Khung đầu trang lớp học sáng hơn | Tranh lớp học để nguyên màu, không phủ tối, không làm mờ; biển "LỚP HỌC" ở mép trên. Từ 10/12/2026 lời chào nằm trên tranh, ở giữa mép dưới (`catalog-welcome`): "Chào mừng em đến với **lớp học!**" theo phông và màu của tiêu đề bìa trang chủ (`ClassWelcomeTitle`, ánh kim trên màn rộng), dòng nhắc `ClassWelcomeSub`; chữ có viền kem nhiều lớp để đọc được trên nền gỗ, tranh không bị phủ |
 | 7. Thông báo nổi giữa màn hình lưu vào chuông | `useToastSink` đưa mọi thông báo ngắn vào `lib/student-notes.ts` (giữ trên máy theo tài khoản, tối đa 30 mục, trùng nội dung thì đưa lên đầu); trên màn hình chỉ có một dòng nhỏ dưới chuông, chuông rung nhẹ. Lên cấp, huy hiệu, nhiệm vụ, mục tiêu ngày cũng vào chuông (bỏ hộp "Lên cấp") |
 | 8. Mọi trang có chân trang | `StudentFooter` qua `PageFooterContext`: lối tới bảy mục, ba trang thông tin, "Về đầu trang". Lúc đang đánh trận (toàn màn hình) không hiện |
 | 9. Để trang mở vẫn tính chuỗi; vật phẩm phục hồi chuỗi | Trang đang mở qua 0 giờ tự điểm danh ngày mới. "Phục hồi chuỗi" 120 vàng thêm lại 1 ngày quên, mỗi tuần 2 lần |
@@ -237,7 +237,7 @@ Người dùng: "nó bị quay lại khi xong chặng đang nằm ngoài nè qu�
 
 Người dùng: "Đổi background này đi, tôi muốn nó đồng nhất và có hiệu ứng giống kiểu hoa hậu á, tôn vinh, bỏ màu xanh lá cây". Kiểm bằng `wt9_tmp/v65/s159_trang_chu_vinh_danh.cjs` ở 1366, 962 và 390 px.
 
-- Khu "Bậc danh hiệu / Nhân vật thời Trần" (`TranShowcase` trong `components/home-hall.tsx`) có một nền xanh đêm (`STAGE.bg` #0e2a47). Thẻ tranh danh hiệu, sân khấu nhân vật và khay chọn cùng nền này. Đã bỏ nền tán cây xanh lá chuyển màu và nền riêng của từng nhân vật.
+- Khu "Bậc danh hiệu / Nhân vật thời Trần" (`TranShowcase` trong `components/home-hall.tsx`) là sân khấu vinh danh sáng một gam xanh trời (`STAGE`: trên #2f7fc4, giữa #5aa8de, sàn #aedcf4; từ tối 10/12/2026, người dùng chê bản xanh đêm #0e2a47 "vẫn còn tối quá"). Thẻ tranh danh hiệu, sân khấu nhân vật và khay chọn cùng gam này; chữ nằm trên tấm trắng viền vàng, ánh sáng của sân khấu là ánh trắng (vàng trong suốt trên nền xanh ngả màu rêu) và có chùm tia hào quang xoay chậm sau thẻ được vinh danh (`Rays`). Đã bỏ nền tán cây xanh lá chuyển màu và nền riêng của từng nhân vật; không đưa lại nền tối hay xanh lá.
 - Hiệu ứng sân khấu (`StageLights`):
   - hai đèn rọi quét chậm từ hai góc trên;
   - vũng sáng vàng ở sàn;

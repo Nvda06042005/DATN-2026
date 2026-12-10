@@ -1229,3 +1229,29 @@ test('bản đồ lộ trình: hòm báu và nhân vật danh hiệu dời tới
   assert.match(home, /shape, taken, inside, \{ reach: 180 \}\);\s*taken\.push\(\.\.\.shape\(at\.x, at\.y\)\.map\(\(k\) => weigh\(k, 2\)\)\);/);
   assert.doesNotMatch(home, /chibiBox/);
 });
+
+test('Khóa học: lời chào nằm trên tranh lớp học, kiểu chữ và ánh kim như tiêu đề bìa trang chủ', () => {
+  // 10/12/2026 (người dùng: "cho này vô lên trên … kiểu chữ và hiệu ứng giống trang bìa của trang chủ"): lời chào không còn là tấm chữ dưới dải thảm đỏ
+  const classes = read('components', 'portal', 'StudentClasses.tsx');
+  const hero = classes.slice(classes.indexOf('testID="catalog-hero"'), classes.indexOf('Dải thảm đỏ viền vàng'));
+  assert.match(hero, /testID="catalog-welcome" pointerEvents="none"/);
+  assert.match(hero, /<ClassWelcomeTitle size=\{titleSize\} shine=\{!compact\} \/>/);
+  assert.match(hero, /<ClassWelcomeSub size=\{subSize\}>Em xem thông tin và chọn lớp của mình ở dưới nhé\.<\/ClassWelcomeSub>/);
+  assert.doesNotMatch(classes.slice(classes.indexOf('Dải thảm đỏ viền vàng')), /Chào mừng em đến với lớp học/);
+  // tranh để nguyên màu: không phủ lớp màu lên tranh
+  assert.doesNotMatch(hero, /rgba\(0, ?0, ?0|backgroundImage|blurRadius/);
+  const web = read('components', 'hero-title.web.tsx');
+  const fn = web.slice(web.indexOf('export function ClassWelcomeTitle'), web.indexOf('export function ClosingTitle'));
+  assert.match(fn, /const enabled = shine && !reduce;/);
+  assert.match(fn, /fontFamily: FONT\.heavy/);
+  // viền: đủ hai lớp sáng của tiêu đề bìa, chèn thêm lớp kem sát nét chữ để đọc được trên nền gỗ của tranh
+  assert.match(web, /const WELCOME_HALO = '0 2px 0 rgba\(255, 250, 235, 0\.95\), 0 0 1px #fffaeb, 0 0 2px #fffaeb, 0 0 4px rgba\(255, 250, 235, 0\.95\), 0 0 18px rgba\(255, 255, 255, 0\.9\)';/);
+  assert.match(fn, /color: HERO_INK, textShadow: WELCOME_HALO \}\}>/);
+  const sub = web.slice(web.indexOf('export function ClassWelcomeSub'), web.indexOf('export function ClosingTitle'));
+  assert.match(sub, /fontFamily: FONT\.bold/);
+  assert.match(sub, /color: HERO_INK, textShadow: WELCOME_SUB_HALO/);
+  assert.match(fn, /<MetallicWord text="Chào mừng em đến với" family=\{FONT\.heavy\} tint=\{HERO_INK\}/);
+  assert.match(fn, /<MetallicWord text="lớp học!" family=\{FONT\.heavy\} tint=\{SKY_COURT\.red\}/);
+  assert.match(read('components', 'hero-title.tsx'), /export function ClassWelcomeTitle\(\{ size \}: \{ size: number; shine: boolean \}\)/);
+  assert.match(read('components', 'hero-title.tsx'), /export function ClassWelcomeSub\(\{ size, children \}: \{ size: number; children: string \}\)/);
+});

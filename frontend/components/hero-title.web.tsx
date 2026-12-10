@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import MetallicPaint from '@/components/react-bits/metallic-paint.web';
-import { FONT } from '@/constants/theme';
+import { FONT, SKY_COURT } from '@/constants/theme';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { BrandWordmark, brandMaskSvg } from '@/components/brand-wordmark';
@@ -131,6 +131,40 @@ export function HeroTitle({ wide, ink = false }: { wide: boolean; ink?: boolean 
       {' '}
       <MetallicBrand height={wide ? 106 : 58} tint={ink ? c.logoRed : c.sonSang} enabled={wide && !reduce} testID="hero-title-brand" />
     </h1>
+  );
+}
+
+/**
+ * Viền của lời chào: lấy đúng hai lớp sáng của tiêu đề bìa (bóng kem đổ xuống 2 px, quầng trắng 18 px) và chèn thêm ba lớp kem sát nét chữ.
+ * Tranh lớp học nhiều mảng gỗ nâu nên chữ cần viền kem liền như nhãn dán mới đọc được trên điện thoại; tranh vẫn để nguyên màu.
+ */
+const WELCOME_HALO = '0 2px 0 rgba(255, 250, 235, 0.95), 0 0 1px #fffaeb, 0 0 2px #fffaeb, 0 0 4px rgba(255, 250, 235, 0.95), 0 0 18px rgba(255, 255, 255, 0.9)';
+const WELCOME_SUB_HALO = '0 0 1px #fffaeb, 0 0 2px #fffaeb, 0 0 4px rgba(255, 250, 235, 0.95), 0 0 12px rgba(255, 255, 255, 0.9)';
+
+/**
+ * Lời chào trên tranh lớp học của trang Khóa học (10/12/2026, người dùng: "cho này vô lên trên … kiểu chữ và hiệu ứng giống trang bìa của trang chủ"):
+ * cùng phông đậm, chữ mực nâu có viền sáng như tiêu đề bìa, nửa sau đỏ son như chữ "Đông A"; `shine` (màn rộng) thêm ánh kim chạy trên chữ,
+ * tắt khi bật giảm chuyển động. Màn hẹp giữ chữ thật để xuống dòng tự nhiên.
+ */
+export function ClassWelcomeTitle({ size, shine }: { size: number; shine: boolean }) {
+  const reduce = useReduceMotion();
+  const enabled = shine && !reduce;
+  const tracking = -Math.round(size * 0.02 * 10) / 10;
+  return (
+    <h2 data-testid="class-welcome-title" style={{ margin: 0, maxWidth: '100%', textAlign: 'center', fontFamily: FONT.heavy, fontWeight: 400, fontSize: size, lineHeight: `${Math.round(size * 1.18)}px`, letterSpacing: tracking, color: HERO_INK, textShadow: WELCOME_HALO }}>
+      {enabled ? <MetallicWord text="Chào mừng em đến với" family={FONT.heavy} tint={HERO_INK} tracking={tracking} enabled testID="class-welcome-word" /> : 'Chào mừng em đến với'}
+      {' '}
+      {enabled ? <MetallicWord text="lớp học!" family={FONT.heavy} tint={SKY_COURT.red} tracking={tracking} enabled testID="class-welcome-word" /> : <span style={{ color: SKY_COURT.red }}>lớp học!</span>}
+    </h2>
+  );
+}
+
+/** Dòng nhắc dưới lời chào: chữ đậm cùng màu mực, viền kem mảnh hơn tiêu đề */
+export function ClassWelcomeSub({ size, children }: { size: number; children: string }) {
+  return (
+    <p data-testid="class-welcome-sub" style={{ margin: 0, maxWidth: 760, textAlign: 'center', fontFamily: FONT.bold, fontWeight: 400, fontSize: size, lineHeight: `${Math.round(size * 1.35)}px`, color: HERO_INK, textShadow: WELCOME_SUB_HALO }}>
+      {children}
+    </p>
   );
 }
 

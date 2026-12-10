@@ -15,6 +15,7 @@ import { ErrorNote, useLoad } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
 import { cloudEdgeHeight, useSkyPage } from '@/components/portal/CloudSky';
 import { HALL_ART } from '@/components/portal/HallMedia';
+import { ClassWelcomeSub, ClassWelcomeTitle } from '@/components/hero-title';
 import { SKY_COURT as K } from '@/constants/theme';
 import { BusyContext, Avatar, Btn, Card, EmptyState, Field, InfoNote, Spinner, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -129,6 +130,10 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
   const footer = useContext(PageFooterContext);
   const sky = useSkyPage(1120);
   const { wait, hold } = useHoldFooter();
+  /** Bề ngang tranh lớp học: cỡ chữ lời chào theo tranh */
+  const [heroW, setHeroW] = useState(width);
+  const titleSize = Math.round(Math.max(17, Math.min(44, heroW * 0.031)));
+  const subSize = Math.round(Math.max(12.5, Math.min(21, heroW * 0.0148)) * 2) / 2;
   const [q, setQ] = useState('');
   const [onlyMine, setOnlyMine] = useState(false);
   const [openId, setOpenId] = useState<number | null>(null);
@@ -160,7 +165,7 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
     <ScrollView ref={scroll} {...sky} testID="student-lobby" style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
       {/* 07/12/2026 (người dùng: "hình ảnh này đang rất tối tăm, tôi muốn nó sáng và đẹp lên"): tranh lớp học để nguyên màu, không phủ tối, không làm mờ;
           bảng tên đặt ở mép trên, trên xà nhà, để thấy trọn bức tranh ba trận đánh */}
-      <View testID="catalog-hero" style={{ width: '100%', aspectRatio: 2, backgroundColor: K.cream, position: 'relative', overflow: 'hidden' }}>
+      <View testID="catalog-hero" onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && Math.abs(w - heroW) > 1) setHeroW(w); }} style={{ width: '100%', aspectRatio: 2, backgroundColor: K.cream, position: 'relative', overflow: 'hidden' }}>
         <Image source={HALL_ART.classroomBanner} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, width: '100%', height: '100%' }} resizeMode="cover"
           accessibilityLabel="Lớp học lịch sử Đông A với ba chiến dịch 1258, 1285 và 1288" />
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' }}>
@@ -170,15 +175,18 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
             </Txt>
           </View>
         </View>
+        {/* 10/12/2026 (người dùng: "cho này vô lên trên … kiểu chữ và hiệu ứng giống trang bìa của trang chủ"): lời chào nằm trên tranh, ở sàn lớp phía dưới –
+            chữ mực nâu viền sáng, nửa sau đỏ son, ánh kim trên màn rộng như tiêu đề bìa trang chủ; dòng dưới như dòng giới thiệu của bìa. Không phủ màu lên tranh */}
+        <View testID="catalog-welcome" pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: compact ? 6 : Math.round(heroW * 0.018), alignItems: 'center', paddingHorizontal: compact ? 10 : 24, gap: compact ? 1 : 4 }}>
+          <ClassWelcomeTitle size={titleSize} shine={!compact} />
+          <ClassWelcomeSub size={subSize}>Em xem thông tin và chọn lớp của mình ở dưới nhé.</ClassWelcomeSub>
+        </View>
       </View>
 
       {/* Dải thảm đỏ viền vàng ngăn banner lớp học với danh sách lớp (như dưới thanh đầu trang) */}
       <View pointerEvents="none" style={{ height: 12, backgroundColor: K.red, borderTopWidth: 3, borderTopColor: K.gold, borderBottomWidth: 1.5, borderBottomColor: K.redDeep }} />
 
       <View style={[{ maxWidth: 1120, width: '100%', alignSelf: 'center', paddingHorizontal: padX, paddingTop: compact ? 20 : 28, paddingBottom: 48 + cloudEdgeHeight(width), gap: 22, flexGrow: 1 }, hold]}>
-        <Txt f="semibold" size={compact ? 15 : 17} color={K.ink} center style={[PLATE, { lineHeight: compact ? 22 : 26, alignSelf: 'center' }]}>
-          Chào mừng em đến với lớp học! Em xem thông tin và chọn lớp của mình ở dưới nhé.
-        </Txt>
         {/* Thanh tìm kiếm trắng căn giữa giống trang mẫu + bộ lọc gọn ngay dưới */}
         <View style={{ alignItems: 'center', gap: 12 }}>
           <View style={{

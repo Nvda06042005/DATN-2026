@@ -7,17 +7,17 @@
  *  - GallerySection: "THƯ VIỆN – Sống động & sáng tạo", 10 tranh tự đổi chỗ, đặt sau "Lời ông cha còn vang mãi".
  * Màu (06/12/2026, người dùng: "những gam màu này chỉnh lại cho hết toàn bộ trang chủ"): gam cảnh Hoàng thành SKY_COURT trong constants/theme.ts –
  * trời xanh, mây trắng, xanh lá cây, vàng gạch, đỏ thảm, xanh sông (LOGO dưới đây lấy từ SKY_COURT). Riêng khu trưng bày từ 10/12/2026 là sân khấu vinh danh
- * một màu xanh đêm (`STAGE`), không còn xanh lá. Chữ: điều kiện danh hiệu theo luật hiện tại (năm danh hiệu của học sinh, RANKS trong
+ * sáng một gam xanh trời (`STAGE`; bản xanh đêm đầu tiên bị chê "vẫn còn tối quá" cùng ngày), không còn xanh lá. Chữ: điều kiện danh hiệu theo luật hiện tại (năm danh hiệu của học sinh, RANKS trong
  * lib/scholar-rank.ts); tiểu sử nhân vật lấy HERO_PROFILE (đã đối chiếu Wikipedia tiếng Việt), không dùng lời giới thiệu cũ của nhánh
  * (Hội nghị Diên Hồng do Thượng hoàng Thánh Tông triệu tập đầu năm 1285, không phải Trần Nhân Tông năm 1284; vài câu trích chưa tìm được nguồn).
- * Hiệu ứng: nhân vật / bậc vừa chọn hiện ra (mờ → rõ, nổi lên), đèn rọi quét chậm, đèn chiếu xuống người được vinh danh, vầng sáng, đốm sao lấp lánh,
- * kim tuyến vàng rơi, vệt sáng lướt qua ruy-băng tên, hoa văn trống đồng xoay chậm.
+ * Hiệu ứng: nhân vật / bậc vừa chọn hiện ra (mờ → rõ, nổi lên), đèn rọi quét chậm, đèn chiếu xuống người được vinh danh, hào quang tỏa tia xoay chậm sau thẻ,
+ * vầng sáng, đốm sao lấp lánh, kim tuyến vàng và đỏ rơi, vệt sáng lướt qua ruy-băng tên, hoa văn trống đồng xoay chậm.
  * Tất cả đứng yên khi bật giảm chuyển động (kim tuyến thì ẩn), vòng lặp dừng khi khối ra khỏi màn hình. Ảnh nặng (chibi, tranh danh hiệu) chỉ nạp khi khối sắp vào màn hình.
  * Máy tính không có card đồ họa (mức chuyển động của nền mây dưới 2, `useDecorGear`) cũng thấy sân khấu đứng yên; máy khác chạy mọi hiệu ứng cùng nhịp 50 ms (`StageLoop`).
  */
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Platform, Pressable, StyleSheet, View, useWindowDimensions, type ImageSourcePropType, type ViewInstance, type ViewStyle } from 'react-native';
-import Svg, { Defs, LinearGradient, Path, Polygon, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Path, Polygon, RadialGradient, Stop } from 'react-native-svg';
 import { Bob, Loop, useOnScreen } from '@/components/motion';
 import { useDecorGear } from '@/components/portal/CloudSky';
 import { HALL_ART, HALL_RANK_ART } from '@/components/portal/HallMedia';
@@ -34,15 +34,28 @@ const NATIVE = !WEB;
 
 /**
  * Sân khấu vinh danh của khu trưng bày (10/12/2026, người dùng: "Đổi background này đi, tôi muốn nó đồng nhất và có hiệu ứng giống kiểu hoa hậu á, tôn vinh,
- * bỏ màu xanh lá cây"): một màu xanh đêm cho cả khung, thẻ tranh, sân khấu nhân vật và khay chọn – bỏ nền tán cây xanh lá chuyển sang xanh sông
- * và nền riêng từng nhân vật; đèn rọi màu vàng nhạt. Tương phản đã tính: chữ `paper` trên `bg` ≈ 13 : 1, `gold` trên `bg` ≈ 9 : 1;
- * chữ trên tấm `panel` còn cao hơn vì tấm tối hơn nền.
+ * bỏ màu xanh lá cây"): một gam màu cho cả khung, thẻ tranh, sân khấu nhân vật và khay chọn – không còn nền tán cây xanh lá hay nền riêng từng nhân vật.
+ * Bản xanh đêm đầu tiên bị chê "nhìn này vẫn còn tối quá" (cùng ngày) nên sân khấu sáng lên: xanh lam ở giàn đèn phía trên, xanh trời ở giữa, sàn sáng
+ * (cùng họ màu trời của trang chủ), ánh đèn trắng – không phủ vàng trong suốt lên nền xanh vì hai màu pha ra màu rêu. Chữ nằm trên tấm trắng `plate`
+ * (chữ `ink` ≈ 12 : 1, nhãn đỏ ≈ 6 : 1) hoặc ruy-băng vàng, không đặt chữ thẳng lên nền xanh. Không đưa lại nền tối.
  */
-const STAGE = { bg: '#0e2a47', deep: '#0a2039', panel: 'rgba(5, 18, 34, 0.74)', line: 'rgba(243,197,82,0.34)', light: '#ffe6a6' } as const;
+const STAGE = {
+  top: '#2f7fc4', mid: '#5aa8de', floor: '#aedcf4', bg: '#5aa8de',
+  cardTop: '#2a73b8', card: '#4a98d6', cardFloor: '#a3d6f2',
+  plate: 'rgba(255,255,255,0.95)', tray: 'rgba(255,255,255,0.3)', line: 'rgba(255,255,255,0.8)', light: '#ffffff',
+} as const;
+/** Nền của khung: chuyển từ giàn đèn xuống sàn sáng, thêm vầng sáng trắng ở mép trên (ứng dụng cài trên máy: một màu `bg`) */
+const STAGE_BG = (WEB
+  ? { backgroundColor: STAGE.bg, backgroundImage: `radial-gradient(ellipse 70% 40% at 50% 0%, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0) 72%), linear-gradient(180deg, ${STAGE.top} 0%, ${STAGE.mid} 46%, ${STAGE.floor} 100%)` }
+  : { backgroundColor: STAGE.bg }) as ViewStyle;
+/** Nền thẻ tranh, sân khấu nhân vật, ô ảnh của khay: cùng họ màu, đậm hơn khung một chút để đèn rọi nổi lên */
+const CARD_BG = (WEB
+  ? { backgroundColor: STAGE.card, backgroundImage: `linear-gradient(180deg, ${STAGE.cardTop} 0%, ${STAGE.card} 58%, ${STAGE.cardFloor} 100%)` }
+  : { backgroundColor: STAGE.card }) as ViewStyle;
 
-/** Màu chữ và ruy-băng: ruy-băng vàng viền thảm đỏ, chữ kem / vàng nhạt trên nền tối (chữ `ink` trên `gold` ≥ 6 : 1) */
+/** Màu chữ và ruy-băng: ruy-băng vàng viền thảm đỏ, chữ xanh mực trên tấm trắng / ruy-băng vàng (chữ `ink` trên `gold` ≥ 6 : 1) */
 const LOGO = {
-  ink: K.ink, inkDeep: STAGE.deep,
+  ink: K.ink,
   red: K.red,
   gold: K.gold, goldLight: K.goldSoft,
   paper: K.creamSoft,
@@ -175,7 +188,7 @@ const SHINE: Keyframe[] = [{ transform: 'translateX(0%)' }, { transform: 'transl
 const Ribbon: React.FC<{ title: string; sub?: string; wide: boolean; minWidth: number }> = ({ title, sub, wide, minWidth }) => (
   <View style={{
     alignSelf: 'flex-start', minWidth: wide ? minWidth : '100%', maxWidth: '100%', backgroundColor: LOGO.gold, borderRadius: 4, paddingVertical: 12, paddingHorizontal: 20,
-    flexDirection: 'row', alignItems: 'center', gap: 14, borderLeftWidth: 6, borderLeftColor: LOGO.red, overflow: 'hidden', ...(WEB ? { boxShadow: '3px 4px 12px rgba(0,0,0,0.32), 0 0 22px rgba(255,214,120,0.35)' } : null),
+    flexDirection: 'row', alignItems: 'center', gap: 14, borderLeftWidth: 6, borderLeftColor: LOGO.red, overflow: 'hidden', ...(WEB ? { boxShadow: '3px 4px 12px rgba(18,70,120,0.3), 0 0 24px rgba(255,255,255,0.6)' } : null),
   } as ViewStyle}>
     {/* vẽ trước chữ nên nằm dưới chữ */}
     {WEB ? (
@@ -197,13 +210,13 @@ const Ribbon: React.FC<{ title: string; sub?: string; wide: boolean; minWidth: n
 const Thumb: React.FC<{ label: string; selected: boolean; onPress: () => void; testID: string; a11y: string; children: React.ReactNode; boxStyle: ViewStyle; small: boolean }> = ({ label, selected, onPress, testID, a11y, children, boxStyle, small }) => (
   <Pressable testID={testID} onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={a11y}
     style={({ pressed }) => ({ flex: 1, minWidth: 0, alignItems: 'center', gap: 7, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
-    <View style={[{ width: '100%', borderRadius: 12, overflow: 'hidden', borderWidth: selected ? 2.5 : 1, borderColor: selected ? LOGO.gold : 'rgba(250,244,231,0.3)', opacity: selected ? 1 : 0.66, transform: [{ scale: selected ? 1.04 : 1 }] }, boxStyle]}>
+    <View style={[{ width: '100%', borderRadius: 12, overflow: 'hidden', borderWidth: selected ? 2.5 : 1, borderColor: selected ? LOGO.gold : 'rgba(255,255,255,0.85)', opacity: selected ? 1 : 0.66, transform: [{ scale: selected ? 1.04 : 1 }] }, boxStyle]}>
       {children}
     </View>
-    <View style={{ width: '100%', flexGrow: 1, minHeight: 26, paddingHorizontal: 4, paddingVertical: 5, borderRadius: 12, backgroundColor: selected ? LOGO.gold : 'rgba(255,244,211, 0.9)', alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: '100%', flexGrow: 1, minHeight: 26, paddingHorizontal: 4, paddingVertical: 5, borderRadius: 12, backgroundColor: selected ? LOGO.gold : 'rgba(255,255,255,0.95)', alignItems: 'center', justifyContent: 'center' }}>
       <Txt f={selected ? 'heavy' : 'bold'} size={small ? 10.5 : 11.5} color={LOGO.ink} numberOfLines={3} center style={{ lineHeight: small ? 13 : 15 }}>{label}</Txt>
     </View>
-    <View style={{ width: 7, height: 7, borderRadius: 4, borderWidth: 1.5, borderColor: selected ? LOGO.gold : 'rgba(250,244,231,0.65)', backgroundColor: selected ? LOGO.gold : 'transparent' }} />
+    <View style={{ width: 7, height: 7, borderRadius: 4, borderWidth: 1.5, borderColor: selected ? LOGO.gold : 'rgba(255,255,255,0.95)', backgroundColor: selected ? LOGO.gold : 'transparent' }} />
   </Pressable>
 );
 
@@ -253,14 +266,14 @@ const TWINKLES: ReadonlyArray<{ x: number; y: number; s: number; ms: number }> =
 /** Kim tuyến vàng rơi chậm: vị trí ngang, pha bắt đầu (để không rơi cùng lúc), thời gian một lượt, độ trôi ngang, số vòng xoay, cỡ, màu */
 const GLITTER: ReadonlyArray<{ x: number; phase: number; ms: number; drift: number; turns: number; size: number; tone: string }> = [
   { x: 0.05, phase: 0.12, ms: 11800, drift: 22, turns: 2, size: 6, tone: '#f3c552' },
-  { x: 0.15, phase: 0.58, ms: 13600, drift: -14, turns: 3, size: 5, tone: '#fff4d3' },
-  { x: 0.26, phase: 0.31, ms: 10400, drift: 18, turns: 2, size: 7, tone: '#f6d77a' },
-  { x: 0.38, phase: 0.83, ms: 12900, drift: -20, turns: 3, size: 5, tone: '#f3c552' },
-  { x: 0.49, phase: 0.45, ms: 14200, drift: 12, turns: 2, size: 6, tone: '#fff4d3' },
-  { x: 0.6, phase: 0.07, ms: 11200, drift: -16, turns: 3, size: 7, tone: '#f6d77a' },
-  { x: 0.71, phase: 0.67, ms: 13100, drift: 20, turns: 2, size: 5, tone: '#f3c552' },
-  { x: 0.82, phase: 0.24, ms: 10900, drift: -22, turns: 3, size: 6, tone: '#fff4d3' },
-  { x: 0.93, phase: 0.9, ms: 12400, drift: 14, turns: 2, size: 7, tone: '#f6d77a' },
+  { x: 0.15, phase: 0.58, ms: 13600, drift: -14, turns: 3, size: 5, tone: '#ffffff' },
+  { x: 0.26, phase: 0.31, ms: 10400, drift: 18, turns: 2, size: 7, tone: '#ffcf3d' },
+  { x: 0.38, phase: 0.83, ms: 12900, drift: -20, turns: 3, size: 5, tone: '#e0483a' },
+  { x: 0.49, phase: 0.45, ms: 14200, drift: 12, turns: 2, size: 6, tone: '#ffffff' },
+  { x: 0.6, phase: 0.07, ms: 11200, drift: -16, turns: 3, size: 7, tone: '#f3c552' },
+  { x: 0.71, phase: 0.67, ms: 13100, drift: 20, turns: 2, size: 5, tone: '#ffffff' },
+  { x: 0.82, phase: 0.24, ms: 10900, drift: -22, turns: 3, size: 6, tone: '#ffcf3d' },
+  { x: 0.93, phase: 0.9, ms: 12400, drift: 14, turns: 2, size: 7, tone: '#e0483a' },
   { x: 0.55, phase: 0.74, ms: 15000, drift: -10, turns: 2, size: 5, tone: '#f3c552' },
 ];
 /** Một lượt rơi từ trên mép khung xuống quá đáy khung; bắt đầu giữa chừng ở `phase`, nhảy về đầu khi ra khỏi khung (lúc khuất, không thấy) */
@@ -289,27 +302,27 @@ const StageLights: React.FC = () => {
       {w > 0 ? (
         <>
           <View style={[{ position: 'absolute', left: '6%', right: '6%', bottom: -60, height: 160, borderRadius: 999 }, (WEB
-            ? { backgroundImage: 'radial-gradient(ellipse at center, rgba(255,230,166,0.2) 0%, rgba(255,230,166,0.06) 45%, rgba(255,230,166,0) 70%)' }
-            : { backgroundColor: 'rgba(255,230,166,0.06)' }) as ViewStyle]} />
+            ? { backgroundImage: 'radial-gradient(ellipse at center, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.18) 45%, rgba(255,255,255,0) 70%)' }
+            : { backgroundColor: 'rgba(255,255,255,0.18)' }) as ViewStyle]} />
           {([['l', 0.07, -26, -7, 9600], ['r', 0.93, 26, 7, 11200]] as const).map(([k, x, a, b, ms]) => (
             <React.Fragment key={k}>
               <StageLoop frames={[a, b, a].map((d) => ({ transform: `rotate(${d}deg)`, easing: 'ease-in-out' }))} ms={ms}
                 style={{ position: 'absolute', top: -4, left: Math.round(w * x - beamW / 2), width: beamW, height: beamH, transformOrigin: '50% 0%', transform: [{ rotate: `${a}deg` }] } as ViewStyle}>
-                <Beam id={`home-stage-beam-${k}`} top={0.26} w={beamW} h={beamH} />
+                <Beam id={`home-stage-beam-${k}`} top={0.3} w={beamW} h={beamH} />
               </StageLoop>
               {/* chụp đèn ở mép trên */}
-              <View style={{ position: 'absolute', top: -8, left: Math.round(w * x - 13), width: 26, height: 18, borderBottomLeftRadius: 13, borderBottomRightRadius: 13, backgroundColor: '#22364f', borderWidth: 1.5, borderColor: 'rgba(243,197,82,0.75)', ...(WEB ? { boxShadow: '0 5px 18px 5px rgba(255,230,166,0.42)' } : null) } as ViewStyle} />
+              <View style={{ position: 'absolute', top: -8, left: Math.round(w * x - 13), width: 26, height: 18, borderBottomLeftRadius: 13, borderBottomRightRadius: 13, backgroundColor: '#1d4f86', borderWidth: 1.5, borderColor: K.gold, ...(WEB ? { boxShadow: '0 5px 18px 5px rgba(255,255,255,0.6)' } : null) } as ViewStyle} />
             </React.Fragment>
           ))}
           {TWINKLES.map((t, k) => (
             <StageLoop key={k} frames={TWINKLE} ms={t.ms} style={[{ position: 'absolute', left: Math.round(t.x * w - t.s / 2), top: Math.round(t.y * h - t.s / 2) }, TWINKLE_STILL]}>
-              <Sparkle size={t.s} color={LOGO.goldLight} />
+              <Sparkle size={t.s} color="#ffffff" />
             </StageLoop>
           ))}
           {still ? null : GLITTER.map((g, k) => {
             const f = fall(h, g.phase, g.drift, g.turns);
             return (
-              <StageLoop key={k} frames={f.frames} ms={g.ms} style={[{ position: 'absolute', top: 0, left: Math.round(g.x * w), width: g.size, height: Math.round(g.size * 1.7), borderRadius: 1.5, backgroundColor: g.tone, opacity: 0.8 }, f.still]} />
+              <StageLoop key={k} frames={f.frames} ms={g.ms} style={[{ position: 'absolute', top: 0, left: Math.round(g.x * w), width: g.size, height: Math.round(g.size * 1.7), borderRadius: 1.5, backgroundColor: g.tone, opacity: 0.95 }, f.still]} />
             );
           })}
         </>
@@ -318,8 +331,29 @@ const StageLights: React.FC = () => {
   );
 };
 
-/** Vầng sáng vàng tỏa ra quanh mép thẻ người được vinh danh (ứng dụng cài trên máy: không có) */
-const HALO = (WEB ? { boxShadow: '0 0 30px 8px rgba(255,214,120,0.6), 0 0 90px 26px rgba(255,214,120,0.24)' } : null) as ViewStyle | null;
+/** Vầng sáng trắng tỏa ra quanh mép thẻ người được vinh danh (ứng dụng cài trên máy: không có) */
+const HALO = (WEB ? { boxShadow: '0 0 26px 8px rgba(255,255,255,0.9), 0 0 84px 26px rgba(255,255,255,0.42)' } : null) as ViewStyle | null;
+const RAY_COUNT = 16;
+/** Hào quang tỏa tia như lúc đăng quang: 16 tia trắng nhạt dần ra ngoài, nằm sau thẻ người / bậc được vinh danh */
+const Rays: React.FC<{ id: string }> = ({ id }) => {
+  const at = (a: number): string => `${(Math.cos(a) * 50).toFixed(2)},${(Math.sin(a) * 50).toFixed(2)}`;
+  const half = Math.PI / (RAY_COUNT * 2);
+  return (
+    <Svg width="100%" height="100%" viewBox="-50 -50 100 100" preserveAspectRatio="xMidYMid meet">
+      <Defs>
+        <RadialGradient id={id} cx="0" cy="0" r="50" fx="0" fy="0" gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor="#ffffff" stopOpacity={0.62} />
+          <Stop offset="0.55" stopColor="#ffffff" stopOpacity={0.2} />
+          <Stop offset="1" stopColor="#ffffff" stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      {Array.from({ length: RAY_COUNT }, (_, i) => {
+        const a = (i / RAY_COUNT) * Math.PI * 2;
+        return <Polygon key={i} points={`0,0 ${at(a - half)} ${at(a + half)}`} fill={`url(#${id})`} />;
+      })}
+    </Svg>
+  );
+};
 /** Đốm sao lóe ở mép thẻ người được vinh danh (vẽ trên thẻ) */
 const HONOR_SPARKS: ReadonlyArray<{ at: ViewStyle; s: number; ms: number }> = [
   { at: { left: -12, top: '9%' }, s: 20, ms: 2700 }, { at: { right: -10, top: -10 }, s: 16, ms: 3300 },
@@ -327,11 +361,14 @@ const HONOR_SPARKS: ReadonlyArray<{ at: ViewStyle; s: number; ms: number }> = [
 ];
 
 /**
- * Người / bậc được vinh danh như lúc đăng quang: đèn chiếu từ trên xuống nằm sau thẻ (lộ ra hai bên và phía trên thẻ), vầng sáng vàng thở nhẹ quanh thẻ,
- * đốm sao lóe ở mép thẻ. `style` là cỡ của thẻ.
+ * Người / bậc được vinh danh như lúc đăng quang: hào quang tỏa tia xoay rất chậm sau thẻ, đèn chiếu từ trên xuống (lộ ra hai bên và phía trên thẻ),
+ * vầng sáng trắng thở nhẹ quanh thẻ, đốm sao lóe ở mép thẻ. `style` là cỡ của thẻ.
  */
 const Honor: React.FC<{ style: ViewStyle; beamId: string; children: React.ReactNode }> = ({ style, beamId, children }) => (
   <View style={[{ alignSelf: 'center' }, style]}>
+    <StageLoop frames={TURN} ms={48000} pointerEvents="none" testID={`${beamId}-rays`} style={{ position: 'absolute', top: '-42%', bottom: '-42%', left: '-62%', right: '-62%' }}>
+      <Rays id={`${beamId}-rays`} />
+    </StageLoop>
     {WEB ? (
       <StageLoop frames={fades(0.7, 1, 0.7)} ms={3600} pointerEvents="none" style={{ position: 'absolute', top: -118, bottom: '32%', left: '-40%', right: '-40%', opacity: 0.7 }}>
         <Beam id={beamId} top={0.34} />
@@ -341,7 +378,7 @@ const Honor: React.FC<{ style: ViewStyle; beamId: string; children: React.ReactN
     {children}
     {HONOR_SPARKS.map((sp, k) => (
       <StageLoop key={k} frames={TWINKLE} ms={sp.ms} pointerEvents="none" style={[{ position: 'absolute' }, sp.at, TWINKLE_STILL]}>
-        <Sparkle size={sp.s} color={LOGO.goldLight} />
+        <Sparkle size={sp.s} color="#ffffff" />
       </StageLoop>
     ))}
   </View>
@@ -349,7 +386,8 @@ const Honor: React.FC<{ style: ViewStyle; beamId: string; children: React.ReactN
 
 /**
  * Khu trưng bày "Bậc danh hiệu (5)" / "Nhân vật thời Trần (9)" như sảnh của nhánh: khung viền vàng nổi trên nền mây (08/12/2026, trước là dải xanh tràn ngang).
- * Từ 10/12/2026 là sân khấu vinh danh một màu xanh đêm (`STAGE`, không còn xanh lá): đèn rọi, vầng sáng, đốm sao, kim tuyến (`StageLights`, `Honor`),
+ * Từ 10/12/2026 là sân khấu vinh danh sáng một gam xanh trời (`STAGE`, không còn xanh lá; bản xanh đêm đầu tiên bị chê tối): đèn rọi, hào quang tỏa tia,
+ * vầng sáng, đốm sao, kim tuyến (`StageLights`, `Honor`),
  * ruy-băng vàng viền đỏ có vệt sáng lướt, khay chọn cùng nền; máy tính không có card đồ họa thì sân khấu đứng yên (`still`). Tự chuyển sau mỗi 6 giây khi đang trong
  * màn hình; dừng khi người xem bấm chọn hoặc bật giảm chuyển động.
  */
@@ -387,19 +425,19 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
 
   const rank = RANKS[rankIdx] ?? RANKS[0];
   const hero = CAST[heroIdx] ?? CAST[0];
-  // Nền sân khấu một màu (ánh sáng do StageLights vẽ thêm)
-  const bg: ViewStyle = { backgroundColor: STAGE.bg };
-  const shadow = (WEB ? { boxShadow: '0 18px 40px rgba(0,0,0,0.46)' } : null) as ViewStyle | null;
-  const panel = { backgroundColor: STAGE.panel, borderRadius: 20, padding: wide ? 22 : 16, gap: 10, borderWidth: 1, borderColor: STAGE.line } as const;
+  // Nền sân khấu một gam (ánh sáng do StageLights vẽ thêm)
+  const bg: ViewStyle = STAGE_BG;
+  const shadow = (WEB ? { boxShadow: '0 18px 40px rgba(14,58,104,0.4)' } : null) as ViewStyle | null;
+  const panel = { backgroundColor: STAGE.plate, borderRadius: 20, padding: wide ? 22 : 16, gap: 10, borderWidth: 1.5, borderColor: 'rgba(243,197,82,0.75)', ...(WEB ? { boxShadow: '0 10px 26px rgba(18,70,120,0.22)' } : null) } as ViewStyle;
   const pickMode = (m: ShowcaseMode): void => { setMode(m); setPaused(false); };
   /** Phần hiện ra khi đổi: mờ → rõ và trượt nhẹ */
   const rise = (v: Animated.Value, dy: number, from = 0.25) => ({ opacity: v.interpolate({ inputRange: [0, 1], outputRange: [from, 1] }), transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [dy, 0] }) }] });
   const glow = (WEB
-    ? { backgroundImage: 'radial-gradient(circle, rgba(255,244,211,0.55) 0%, rgba(255,244,211,0.18) 42%, rgba(255,244,211,0) 68%)' }
-    : { backgroundColor: 'rgba(255,244,211,0.18)' }) as ViewStyle;
+    ? { backgroundImage: 'radial-gradient(circle, rgba(255,255,255,0.7) 0%, rgba(255,255,255,0.22) 42%, rgba(255,255,255,0) 68%)' }
+    : { backgroundColor: 'rgba(255,255,255,0.2)' }) as ViewStyle;
 
   const tabs = (
-    <View accessibilityRole="tablist" style={{ alignSelf: 'center', zIndex: 2, flexDirection: 'row', backgroundColor: 'rgba(5,18,34,0.62)', borderRadius: 999, padding: 5, gap: 6, borderWidth: 1, borderColor: 'rgba(243,197,82,0.45)' }}>
+    <View accessibilityRole="tablist" style={{ alignSelf: 'center', zIndex: 2, flexDirection: 'row', backgroundColor: STAGE.plate, borderRadius: 999, padding: 5, gap: 6, borderWidth: 1.5, borderColor: LOGO.gold, ...(WEB ? { boxShadow: '0 6px 18px rgba(18,70,120,0.22)' } : null) } as ViewStyle}>
       {([
         { id: 'ranks' as const, label: `${tight ? 'DANH HIỆU' : 'BẬC DANH HIỆU'} (${RANKS.length})`, full: `Bậc danh hiệu, ${RANKS.length} bậc` },
         { id: 'heroes' as const, label: `${tight ? 'NHÂN VẬT' : 'NHÂN VẬT THỜI TRẦN'} (${CAST.length})`, full: `Nhân vật thời Trần, ${CAST.length} nhân vật` },
@@ -407,8 +445,8 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
         const on = mode === tab.id;
         return (
           <Pressable key={tab.id} testID={`home-showcase-tab-${tab.id}`} accessibilityRole="tab" accessibilityLabel={tab.full} accessibilityState={{ selected: on }} onPress={() => pickMode(tab.id)}
-            style={({ pressed }) => ({ paddingHorizontal: wide ? 22 : 14, minHeight: 44, borderRadius: 999, justifyContent: 'center', alignItems: 'center', backgroundColor: on ? LOGO.gold : pressed ? 'rgba(250,244,231,0.16)' : 'transparent' })}>
-            <Txt f="heavy" size={wide ? 13 : 11.5} color={on ? LOGO.ink : LOGO.paper} style={{ letterSpacing: 0.8 }}>{tab.label}</Txt>
+            style={({ pressed }) => ({ paddingHorizontal: wide ? 22 : 14, minHeight: 44, borderRadius: 999, justifyContent: 'center', alignItems: 'center', backgroundColor: on ? LOGO.gold : pressed ? K.skySoft : 'transparent' })}>
+            <Txt f="heavy" size={wide ? 13 : 11.5} color={LOGO.ink} style={{ letterSpacing: 0.8 }}>{tab.label}</Txt>
           </Pressable>
         );
       })}
@@ -418,7 +456,7 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
   const ranksView = (
     <View testID="home-showcase-ranks-view" style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 40 : 22, alignItems: wide ? 'center' : 'stretch' }}>
       <Honor beamId="home-honor-beam-rank" style={{ width: wide ? 360 : '100%', maxWidth: wide ? 380 : 300 }}>
-        <View testID="home-rank-card" style={[{ width: '100%', aspectRatio: 682 / 1024, borderRadius: 22, overflow: 'hidden', backgroundColor: LOGO.inkDeep, borderWidth: 3, borderColor: LOGO.gold }, shadow]}>
+        <View testID="home-rank-card" style={[{ width: '100%', aspectRatio: 682 / 1024, borderRadius: 22, overflow: 'hidden', borderWidth: 3, borderColor: LOGO.gold }, CARD_BG, shadow]}>
           {seen ? (
             <Animated.View style={[StyleSheet.absoluteFill, { opacity: enterRank.interpolate({ inputRange: [0, 1], outputRange: [0.2, 1] }), transform: [{ scale: enterRank.interpolate({ inputRange: [0, 1], outputRange: [1.05, 1] }) }] }]}>
               <Image source={HALL_RANK_ART[rankIdx] ?? HALL_ART.rankHocTro} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityLabel={`Tranh minh họa bậc ${rank.name}`} />
@@ -429,15 +467,15 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
       <Animated.View style={[{ flex: wide ? 1 : undefined, gap: 18, minWidth: 0 }, rise(enterRank, 10, 0.4)]}>
         <Ribbon title={rank.name} wide={wide} minWidth={290} />
         <View style={panel}>
-          <Txt size={15.5} color={LOGO.paper} style={{ lineHeight: 26 }}>{rank.note}</Txt>
-          <Txt size={14.5} color={LOGO.goldLight} style={{ lineHeight: 22 }}>
-            <Txt f="heavy" size={14.5} color={LOGO.gold}>Điều kiện trong trò chơi: </Txt>{rank.need}
+          <Txt size={15.5} color={LOGO.ink} style={{ lineHeight: 26 }}>{rank.note}</Txt>
+          <Txt size={14.5} color={LOGO.ink} style={{ lineHeight: 22 }}>
+            <Txt f="heavy" size={14.5} color={LOGO.red}>Điều kiện trong trò chơi: </Txt>{rank.need}
           </Txt>
         </View>
-        <View style={{ backgroundColor: 'rgba(250,244,231,0.1)', borderRadius: 20, padding: wide ? 16 : 7, borderWidth: 1, borderColor: 'rgba(243,197,82,0.3)', flexDirection: 'row', gap: wide ? 12 : 5, alignItems: 'stretch' }}>
+        <View style={{ backgroundColor: STAGE.tray, borderRadius: 20, padding: wide ? 16 : 7, borderWidth: 1.5, borderColor: STAGE.line, flexDirection: 'row', gap: wide ? 12 : 5, alignItems: 'stretch' }}>
           {RANKS.map((rk, i) => (
             <Thumb key={rk.key} testID={`home-rank-${rk.key}`} label={rk.name} selected={i === rankIdx} small={!wide} a11y={`Xem bậc ${rk.name}`}
-              onPress={() => { setRankIdx(i); setPaused(true); }} boxStyle={{ aspectRatio: 1, backgroundColor: LOGO.inkDeep }}>
+              onPress={() => { setRankIdx(i); setPaused(true); }} boxStyle={{ aspectRatio: 1, ...CARD_BG }}>
               {seen ? <Image source={HALL_RANK_ART[i] ?? HALL_ART.rankHocTro} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : null}
             </Thumb>
           ))}
@@ -448,7 +486,7 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
 
   const heroCard = (ch: CastMember, i: number) => (
     <Thumb key={ch.key} testID={`home-cast-${ch.key}`} label={ch.short} selected={i === heroIdx} small={!oneRow} a11y={`Xem nhân vật ${ch.name}`}
-      onPress={() => { setHeroIdx(i); setPaused(true); }} boxStyle={{ height: oneRow ? 86 : 82, backgroundColor: LOGO.inkDeep, alignItems: 'center', justifyContent: 'flex-end' }}>
+      onPress={() => { setHeroIdx(i); setPaused(true); }} boxStyle={{ height: oneRow ? 86 : 82, ...CARD_BG, alignItems: 'center', justifyContent: 'flex-end' }}>
       {seen ? <Image source={ch.image} style={{ width: 66, height: 80 }} resizeMode="contain" /> : null}
     </Thumb>
   );
@@ -458,20 +496,20 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
     <View testID="home-showcase-heroes-view" style={{ gap: 24 }}>
       <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 34 : 20, alignItems: wide ? 'center' : 'stretch' }}>
         <Honor beamId="home-honor-beam-cast" style={{ width: wide ? 340 : '100%', maxWidth: 400 }}>
-          <View testID="home-cast-stage" style={[{ width: '100%', height: cardH, borderRadius: 20, overflow: 'hidden', backgroundColor: LOGO.inkDeep, borderWidth: 3, borderColor: LOGO.gold, alignItems: 'center', justifyContent: 'flex-end' }, shadow]}>
+          <View testID="home-cast-stage" style={[{ width: '100%', height: cardH, borderRadius: 20, overflow: 'hidden', borderWidth: 3, borderColor: LOGO.gold, alignItems: 'center', justifyContent: 'flex-end' }, CARD_BG, shadow]}>
             {/* hoa văn trống đồng xoay chậm; đèn chiếu thẳng xuống nhân vật, quầng sáng thở nhẹ sau lưng, vũng sáng dưới chân như sân khấu đăng quang */}
             <StageLoop frames={TURN} ms={60000} pointerEvents="none" style={{ position: 'absolute', top: -60, right: -60 }}>
-              <DrumSun size={280} color={LOGO.goldLight} opacity={0.14} />
+              <DrumSun size={280} color="#ffffff" opacity={0.16} />
             </StageLoop>
             <StageLoop frames={fades(0.75, 1, 0.75)} ms={4200} pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: '4%', right: '4%', opacity: 0.75 }}>
               <Beam id="home-cast-beam" top={0.42} />
             </StageLoop>
             <StageLoop frames={fades(0.5, 1, 0.5)} ms={2800} pointerEvents="none" style={[{ position: 'absolute', alignSelf: 'center', bottom: 24, width: 290, height: 290, borderRadius: 145, opacity: 0.5 }, glow]} />
             <View pointerEvents="none" style={[{ position: 'absolute', alignSelf: 'center', bottom: -14, width: '92%', height: 64, borderRadius: 999 }, (WEB
-              ? { backgroundImage: 'radial-gradient(ellipse at center, rgba(255,230,166,0.62) 0%, rgba(255,230,166,0.2) 45%, rgba(255,230,166,0) 72%)' }
-              : { backgroundColor: 'rgba(255,230,166,0.16)' }) as ViewStyle]} />
-            <View style={{ position: 'absolute', top: 14, left: 14, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, backgroundColor: 'rgba(5,18,34,0.85)', borderWidth: 1, borderColor: 'rgba(243,197,82,0.6)' }}>
-              <Txt f="bold" size={12} color={LOGO.gold}>{hero.era}</Txt>
+              ? { backgroundImage: 'radial-gradient(ellipse at center, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0.24) 45%, rgba(255,255,255,0) 72%)' }
+              : { backgroundColor: 'rgba(255,255,255,0.2)' }) as ViewStyle]} />
+            <View style={{ position: 'absolute', top: 14, left: 14, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, backgroundColor: LOGO.red, borderWidth: 1.5, borderColor: LOGO.gold }}>
+              <Txt f="bold" size={12} color="#ffffff">{hero.era}</Txt>
             </View>
             {[
               { style: { left: '14%', top: '28%' }, size: 16, ms: 2800 },
@@ -481,7 +519,7 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
               { style: { right: '9%', bottom: '18%' }, size: 13, ms: 2600 },
             ].map((s, k) => (
               <StageLoop key={k} frames={TWINKLE} ms={s.ms} pointerEvents="none" style={[{ position: 'absolute' }, s.style as ViewStyle, TWINKLE_STILL]}>
-                <Sparkle size={s.size} color={LOGO.goldLight} />
+                <Sparkle size={s.size} color="#ffffff" />
               </StageLoop>
             ))}
             {seen ? (
@@ -494,16 +532,16 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
         <Animated.View style={[{ flex: wide ? 1 : undefined, gap: 16, minWidth: 0 }, rise(enterHero, 12, 0.35)]}>
           <Ribbon title={hero.name} sub={hero.title} wide={wide} minWidth={340} />
           <View style={[panel, { gap: 12 }]}>
-            <Txt size={15.5} color={LOGO.paper} style={{ lineHeight: 26 }}>{hero.bio}</Txt>
-            <View style={{ height: 1, backgroundColor: 'rgba(243,197,82,0.25)' }} />
-            <Txt size={14.5} color={LOGO.goldLight} style={{ lineHeight: 23 }}>
-              <Txt f="heavy" size={14.5} color={LOGO.gold}>Chiến công nổi bật: </Txt>{hero.deed}
+            <Txt size={15.5} color={LOGO.ink} style={{ lineHeight: 26 }}>{hero.bio}</Txt>
+            <View style={{ height: 1, backgroundColor: K.line2 }} />
+            <Txt size={14.5} color={LOGO.ink} style={{ lineHeight: 23 }}>
+              <Txt f="heavy" size={14.5} color={LOGO.red}>Chiến công nổi bật: </Txt>{hero.deed}
             </Txt>
-            {hero.quote ? <Txt f="serifItalic" size={15.5} color="#eef1e8" style={{ lineHeight: 24 }}>{hero.quote}</Txt> : null}
+            {hero.quote ? <Txt f="serifItalic" size={15.5} color={K.riverDeep} style={{ lineHeight: 24 }}>{hero.quote}</Txt> : null}
           </View>
         </Animated.View>
       </View>
-      <View style={{ backgroundColor: 'rgba(250,244,231,0.1)', borderRadius: 18, padding: oneRow ? 14 : 12, gap: 12, borderWidth: 1, borderColor: 'rgba(243,197,82,0.3)' }}>
+      <View style={{ backgroundColor: STAGE.tray, borderRadius: 18, padding: oneRow ? 14 : 12, gap: 12, borderWidth: 1.5, borderColor: STAGE.line }}>
         {oneRow ? (
           <View style={{ flexDirection: 'row', gap: 10, alignItems: 'stretch' }}>{CAST.map(heroCard)}</View>
         ) : (
