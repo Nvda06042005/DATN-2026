@@ -620,7 +620,8 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026): R�
   assert.match(home, /const safeTop = Math\.round\(\(BANNER_BOTTOM\[no\] \?\? 0\.1\) \* mapH\) \+ 2;/);
   assert.doesNotMatch(home, /besideAt|kidOn\b/);
   assert.match(home, /const kidH = Math\.round\(Math\.min\(chibiH \* 0\.66, Math\.max\(50, mapW \* 0\.15\)\)\), kidW = kidH;/);
-  assert.match(home, /const liftAt = useCallback\(\(y: number\): number => Math\.max\(0, Math\.min\(perch, Math\.round\(y - kidH \+ 10 \+ kidPad - safeTop\)\)\)/);
+  // đứng trên vạch mà đầu vẫn chạm dải tên phần thì đứng thấp hơn vạch, tối đa một phần tư ô (chân vẫn trên ô)
+  assert.match(home, /const liftAt = useCallback\(\(y: number\): number => Math\.max\(-Math\.round\(nodeSize \/ 4\), Math\.min\(perch, Math\.round\(y - kidH \+ 10 \+ kidPad - safeTop\)\)\)/);
   assert.match(home, /const to = up \? -\(at \? liftAt\(at\.y\) : perch\) : 0;/);
   assert.match(home, /const ranksHere = useMemo\(\(\) => RANK_ON_MAP\.filter\(\(r\) => r\.part === no\), \[no\]\);/);
   assert.match(home, /zIndex: tipBelow \? 8 : current \|\| picked \? 7 : 5 \}\}>/);
@@ -1033,10 +1034,10 @@ test('08/12/2026: nền mây vẽ một lần rồi dùng lại; hình trang tr�
   const spots = [...sky.matchAll(/<Scene at=(\{`[^`]*`\}|"[^"]*")/g)].map((m) => m[1]);
   assert.deepEqual([spots.length, new Set(spots).size], [4, 4]);
   assert.match(read('components', 'portal', 'SagaHome.tsx'), /const Bounce: React\.FC<\{ children: React\.ReactNode \}> = \(\{ children \}\) => <Loop /);
-  // Loop: đứng yên khi em bật "Giảm chuyển động", chỉ chạy lúc hình đang nằm trong màn hình
+  // Loop: đứng yên khi em bật "Giảm chuyển động" (hoặc nơi dùng tắt bằng `off`, 10/12/2026), chỉ chạy lúc hình đang nằm trong màn hình
   const motion = read('components', 'motion.tsx');
   const loop = motion.slice(motion.indexOf('export const Loop'), motion.indexOf('export const Lift'));
-  assert.match(loop, /if \(!WEB \|\| reduce \|\| !box \|\| !el\.animate \|\| typeof IntersectionObserver === 'undefined'\) return undefined;/);
+  assert.match(loop, /if \(!WEB \|\| reduce \|\| off \|\| !box \|\| !el\.animate \|\| typeof IntersectionObserver === 'undefined'\) return undefined;/);
   assert.match(loop, /isIntersecting \? el\.animate\(/);
 });
 

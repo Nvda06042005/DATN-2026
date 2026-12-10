@@ -164,24 +164,29 @@ export function useOnScreen(): [React.RefObject<ViewInstance | null>, boolean] {
  * Hình trang trí lặp mãi (chỉ đổi `transform`, `opacity`) do trình duyệt tự chạy, mỗi `tick` ms đổi hình một lần và chỉ khi khung chứa nó đang nằm trong màn hình.
  * Dùng thay `Animated.loop`: trên web, `Animated` dựng lại thành phần React ở mỗi khung hình; Cửa hàng từng có khoảng 50 hình như vậy, máy yếu cuộn trang bị giật.
  * Bật giảm chuyển động hoặc trên ứng dụng cài trên máy thì đứng yên đúng như `style`, nên mốc đầu của `frames` phải giống `style`.
+ * `off`: đứng yên như khi giảm chuyển động (máy yếu). `sync`: mọi bước nhảy rơi đúng lưới `tick` của trang (10/12/2026) – nhiều hình cùng `tick` đổi hình
+ * trong cùng một khung, nên trình duyệt ghép ít khung hơn. Không dùng `sync` cho hình lớn trên máy vẽ bằng CPU: vùng vẽ lại của các hình đổi cùng lúc gộp thành một khối lớn.
  */
-export const Loop: React.FC<ViewProps & { frames: Keyframe[]; ms: number; tick?: number }> = ({ frames, ms, tick = 50, ...rest }) => {
+export const Loop: React.FC<ViewProps & { frames: Keyframe[]; ms: number; tick?: number; off?: boolean; sync?: boolean }> = ({ frames, ms, tick = 50, off = false, sync = false, ...rest }) => {
   const ref = useRef<ViewInstance | null>(null), reduce = useReduceMotion(), key = JSON.stringify(frames);
   useEffect(() => {
     const el = ref.current as unknown as HTMLElement | null, box = el?.parentElement;
-    if (!WEB || reduce || !box || !el.animate || typeof IntersectionObserver === 'undefined') return undefined;
+    if (!WEB || reduce || off || !box || !el.animate || typeof IntersectionObserver === 'undefined') return undefined;
     let run: Animation | null = null;
+    const n = Math.max(1, Math.round(ms / tick));
     const eye = new IntersectionObserver((seen) => {
       run?.cancel();
-      run = seen[seen.length - 1].isIntersecting ? el.animate(JSON.parse(key) as Keyframe[], { duration: ms, iterations: Infinity, easing: `steps(${Math.round(ms / tick)}, end)` }) : null;
+      run = seen[seen.length - 1].isIntersecting ? el.animate(JSON.parse(key) as Keyframe[], { duration: sync ? n * tick : ms, iterations: Infinity, easing: `steps(${n}, end)` }) : null;
+      const now = run && sync ? document.timeline?.currentTime : null;
+      if (run && typeof now === 'number') run.startTime = Math.floor(now / tick) * tick;
     });
     eye.observe(box); // khung chứa đứng yên; bản thân hình có lúc chạy ra ngoài khung
     return () => { eye.disconnect(); run?.cancel(); };
-  }, [key, ms, tick, reduce]);
+  }, [key, ms, tick, reduce, off, sync]);
   return <View ref={ref} {...rest} />;
 };
 /** Nhân vật nhún nhẹ: lên `px` rồi xuống. Hai nhân vật đứng cạnh nhau dùng `ms` khác nhau để không nhún cùng lúc */
-export const Bob: React.FC<ViewProps & { px?: number; ms?: number }> = ({ px = 6, ms = 2600, ...rest }) => <Loop frames={[0, -px, 0].map((y) => ({ transform: `translateY(${y}px)`, easing: 'ease-in-out' }))} ms={ms} {...rest} />;
+export const Bob: React.FC<ViewProps & { px?: number; ms?: number; off?: boolean; sync?: boolean }> = ({ px = 6, ms = 2600, ...rest }) => <Loop frames={[0, -px, 0].map((y) => ({ transform: `translateY(${y}px)`, easing: 'ease-in-out' }))} ms={ms} {...rest} />;
 
 /** Rê chuột vào thì thẻ nhấc lên, phóng nhẹ và dựng thẳng (`tilt` là góc nghiêng lúc nghỉ, độ). Trên điện thoại không có chuột nên đứng yên ở góc `tilt`. */
 export const Lift: React.FC<{ children: React.ReactNode; style?: StyleProp<ViewStyle>; tilt?: number; fill?: boolean }> = ({ children, style, tilt = 0, fill = false }) => {

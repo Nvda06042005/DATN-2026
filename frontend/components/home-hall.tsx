@@ -13,11 +13,13 @@
  * Hiệu ứng: nhân vật / bậc vừa chọn hiện ra (mờ → rõ, nổi lên), đèn rọi quét chậm, đèn chiếu xuống người được vinh danh, vầng sáng, đốm sao lấp lánh,
  * kim tuyến vàng rơi, vệt sáng lướt qua ruy-băng tên, hoa văn trống đồng xoay chậm.
  * Tất cả đứng yên khi bật giảm chuyển động (kim tuyến thì ẩn), vòng lặp dừng khi khối ra khỏi màn hình. Ảnh nặng (chibi, tranh danh hiệu) chỉ nạp khi khối sắp vào màn hình.
+ * Máy tính không có card đồ họa (mức chuyển động của nền mây dưới 2, `useDecorGear`) cũng thấy sân khấu đứng yên; máy khác chạy mọi hiệu ứng cùng nhịp 50 ms (`StageLoop`).
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Platform, Pressable, StyleSheet, View, useWindowDimensions, type ImageSourcePropType, type ViewInstance, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Polygon, Stop } from 'react-native-svg';
 import { Bob, Loop, useOnScreen } from '@/components/motion';
+import { useDecorGear } from '@/components/portal/CloudSky';
 import { HALL_ART, HALL_RANK_ART } from '@/components/portal/HallMedia';
 import { DrumSun } from '@/components/portal/StudentArt';
 import { SkyFrame, SkyPlate } from '@/components/section-heading';
@@ -155,6 +157,17 @@ const Diamond: React.FC = () => (
   </View>
 );
 
+/**
+ * Sân khấu đứng yên: bật giảm chuyển động, hoặc máy tính không có card đồ họa (mức chuyển động của nền mây dưới 2). Trên máy vẽ bằng CPU, đèn quét,
+ * kim tuyến, đốm sao làm trình duyệt vẽ lại gần 60 khung hình mỗi giây, CPU tăng gấp đôi rưỡi (đo ngày 10/12/2026).
+ */
+const StillStage = createContext(false);
+/** Hiệu ứng lặp của sân khấu: mọi hình đổi cùng nhịp 50 ms (`sync`) nên trình duyệt chỉ ghép khoảng 20 khung hình mỗi giây; sân khấu đứng yên thì đứng yên */
+const StageLoop: React.FC<React.ComponentProps<typeof Loop>> = (props) => {
+  const still = useContext(StillStage);
+  return <Loop {...props} off={still} sync />;
+};
+
 /** Vệt sáng lướt qua ruy-băng như dải băng của người đăng quang: lướt trong 1,7 giây rồi nghỉ; giảm chuyển động thì nằm ngoài ruy-băng (không thấy) */
 const SHINE: Keyframe[] = [{ transform: 'translateX(0%)' }, { transform: 'translateX(350%)', offset: 0.32 }, { transform: 'translateX(350%)' }];
 
@@ -166,7 +179,7 @@ const Ribbon: React.FC<{ title: string; sub?: string; wide: boolean; minWidth: n
   } as ViewStyle}>
     {/* vẽ trước chữ nên nằm dưới chữ */}
     {WEB ? (
-      <Loop frames={SHINE} ms={5200} tick={30} pointerEvents="none" testID="home-ribbon-shine"
+      <StageLoop frames={SHINE} ms={5200} pointerEvents="none" testID="home-ribbon-shine"
         style={{ position: 'absolute', top: 0, bottom: 0, left: '-40%', width: '40%', backgroundImage: 'linear-gradient(100deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.62) 50%, rgba(255,255,255,0) 100%)' } as ViewStyle} />
     ) : null}
     <Diamond />
@@ -192,11 +205,14 @@ const Thumb: React.FC<{ label: string; selected: boolean; onPress: () => void; t
 );
 
 /** Nhân vật đứng trong thẻ lớn, nhún nhẹ (đứng yên khi bật giảm chuyển động) */
-const CastFigure: React.FC<{ source: ImageSourcePropType; label: string; w: number; h: number }> = ({ source, label, w, h }) => (
-  <Bob px={5}>
-    <Image source={source} style={{ width: w, height: h, marginBottom: 8 }} resizeMode="contain" accessibilityLabel={`${label} (tranh minh họa)`} />
-  </Bob>
-);
+const CastFigure: React.FC<{ source: ImageSourcePropType; label: string; w: number; h: number }> = ({ source, label, w, h }) => {
+  const still = useContext(StillStage);
+  return (
+    <Bob px={5} off={still} sync>
+      <Image source={source} style={{ width: w, height: h, marginBottom: 8 }} resizeMode="contain" accessibilityLabel={`${label} (tranh minh họa)`} />
+    </Bob>
+  );
+};
 
 const TURN: Keyframe[] = [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }];
 const fades = (...o: number[]): Keyframe[] => o.map((opacity) => ({ opacity }));
@@ -257,9 +273,10 @@ const fall = (h: number, phase: number, drift: number, turns: number): { frames:
 
 /**
  * Ánh sáng phủ cả khung, nằm sau mọi nội dung và không nhận chạm: hai đèn ở hai góc trên rọi chéo xuống, quét chậm qua lại; vũng sáng dưới sàn;
- * đốm sao lấp lánh quanh mép khung; kim tuyến vàng rơi chậm. Giảm chuyển động: đèn đứng yên chéo vào giữa, đốm sao đứng yên, không có kim tuyến.
+ * đốm sao lấp lánh quanh mép khung; kim tuyến vàng rơi chậm. Sân khấu đứng yên (`StillStage`): đèn đứng yên chéo vào giữa, đốm sao đứng yên, không có kim tuyến.
  */
-const StageLights: React.FC<{ reduce: boolean }> = ({ reduce }) => {
+const StageLights: React.FC = () => {
+  const still = useContext(StillStage);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const { w, h } = size;
   const beamW = Math.round(w * 0.46), beamH = Math.round(Math.min(h * 1.05, 980));
@@ -273,23 +290,23 @@ const StageLights: React.FC<{ reduce: boolean }> = ({ reduce }) => {
             : { backgroundColor: 'rgba(255,230,166,0.06)' }) as ViewStyle]} />
           {([['l', 0.07, -26, -7, 9600], ['r', 0.93, 26, 7, 11200]] as const).map(([k, x, a, b, ms]) => (
             <React.Fragment key={k}>
-              <Loop frames={[a, b, a].map((d) => ({ transform: `rotate(${d}deg)`, easing: 'ease-in-out' }))} ms={ms} tick={40}
+              <StageLoop frames={[a, b, a].map((d) => ({ transform: `rotate(${d}deg)`, easing: 'ease-in-out' }))} ms={ms}
                 style={{ position: 'absolute', top: -4, left: Math.round(w * x - beamW / 2), width: beamW, height: beamH, transformOrigin: '50% 0%', transform: [{ rotate: `${a}deg` }] } as ViewStyle}>
                 <Beam id={`home-stage-beam-${k}`} top={0.26} w={beamW} h={beamH} />
-              </Loop>
+              </StageLoop>
               {/* chụp đèn ở mép trên */}
               <View style={{ position: 'absolute', top: -8, left: Math.round(w * x - 13), width: 26, height: 18, borderBottomLeftRadius: 13, borderBottomRightRadius: 13, backgroundColor: '#22364f', borderWidth: 1.5, borderColor: 'rgba(243,197,82,0.75)', ...(WEB ? { boxShadow: '0 5px 18px 5px rgba(255,230,166,0.42)' } : null) } as ViewStyle} />
             </React.Fragment>
           ))}
           {TWINKLES.map((t, k) => (
-            <Loop key={k} frames={TWINKLE} ms={t.ms} style={[{ position: 'absolute', left: Math.round(t.x * w - t.s / 2), top: Math.round(t.y * h - t.s / 2) }, TWINKLE_STILL]}>
+            <StageLoop key={k} frames={TWINKLE} ms={t.ms} style={[{ position: 'absolute', left: Math.round(t.x * w - t.s / 2), top: Math.round(t.y * h - t.s / 2) }, TWINKLE_STILL]}>
               <Sparkle size={t.s} color={LOGO.goldLight} />
-            </Loop>
+            </StageLoop>
           ))}
-          {reduce ? null : GLITTER.map((g, k) => {
+          {still ? null : GLITTER.map((g, k) => {
             const f = fall(h, g.phase, g.drift, g.turns);
             return (
-              <Loop key={k} frames={f.frames} ms={g.ms} tick={40} style={[{ position: 'absolute', top: 0, left: Math.round(g.x * w), width: g.size, height: Math.round(g.size * 1.7), borderRadius: 1.5, backgroundColor: g.tone, opacity: 0.8 }, f.still]} />
+              <StageLoop key={k} frames={f.frames} ms={g.ms} style={[{ position: 'absolute', top: 0, left: Math.round(g.x * w), width: g.size, height: Math.round(g.size * 1.7), borderRadius: 1.5, backgroundColor: g.tone, opacity: 0.8 }, f.still]} />
             );
           })}
         </>
@@ -313,16 +330,16 @@ const HONOR_SPARKS: ReadonlyArray<{ at: ViewStyle; s: number; ms: number }> = [
 const Honor: React.FC<{ style: ViewStyle; beamId: string; children: React.ReactNode }> = ({ style, beamId, children }) => (
   <View style={[{ alignSelf: 'center' }, style]}>
     {WEB ? (
-      <Loop frames={fades(0.7, 1, 0.7)} ms={3600} pointerEvents="none" style={{ position: 'absolute', top: -118, bottom: '32%', left: '-40%', right: '-40%', opacity: 0.7 }}>
+      <StageLoop frames={fades(0.7, 1, 0.7)} ms={3600} pointerEvents="none" style={{ position: 'absolute', top: -118, bottom: '32%', left: '-40%', right: '-40%', opacity: 0.7 }}>
         <Beam id={beamId} top={0.34} />
-      </Loop>
+      </StageLoop>
     ) : null}
-    <Loop frames={fades(0.5, 1, 0.5)} ms={3000} pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 22, opacity: 0.5 }, HALO]} />
+    <StageLoop frames={fades(0.5, 1, 0.5)} ms={3000} pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 22, opacity: 0.5 }, HALO]} />
     {children}
     {HONOR_SPARKS.map((sp, k) => (
-      <Loop key={k} frames={TWINKLE} ms={sp.ms} pointerEvents="none" style={[{ position: 'absolute' }, sp.at, TWINKLE_STILL]}>
+      <StageLoop key={k} frames={TWINKLE} ms={sp.ms} pointerEvents="none" style={[{ position: 'absolute' }, sp.at, TWINKLE_STILL]}>
         <Sparkle size={sp.s} color={LOGO.goldLight} />
-      </Loop>
+      </StageLoop>
     ))}
   </View>
 );
@@ -330,11 +347,14 @@ const Honor: React.FC<{ style: ViewStyle; beamId: string; children: React.ReactN
 /**
  * Khu trưng bày "Bậc danh hiệu (5)" / "Nhân vật thời Trần (9)" như sảnh của nhánh: khung viền vàng nổi trên nền mây (08/12/2026, trước là dải xanh tràn ngang).
  * Từ 10/12/2026 là sân khấu vinh danh một màu xanh đêm (`STAGE`, không còn xanh lá): đèn rọi, vầng sáng, đốm sao, kim tuyến (`StageLights`, `Honor`),
- * ruy-băng vàng viền đỏ có vệt sáng lướt, khay chọn cùng nền. Tự chuyển sau mỗi 6 giây khi đang trong màn hình; dừng khi người xem bấm chọn hoặc bật giảm chuyển động.
+ * ruy-băng vàng viền đỏ có vệt sáng lướt, khay chọn cùng nền; máy tính không có card đồ họa thì sân khấu đứng yên (`still`). Tự chuyển sau mỗi 6 giây khi đang trong
+ * màn hình; dừng khi người xem bấm chọn hoặc bật giảm chuyển động.
  */
 export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) => {
   const { width } = useWindowDimensions();
   const reduce = useReduceMotion();
+  const gear = useDecorGear('home');
+  const still = reduce || gear < 2;
   const [ref, seen] = useSeen();
   const [screenRef, onScreen] = useOnScreen();
   const wide = width >= 940;
@@ -437,13 +457,13 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
         <Honor beamId="home-honor-beam-cast" style={{ width: wide ? 340 : '100%', maxWidth: 400 }}>
           <View testID="home-cast-stage" style={[{ width: '100%', height: cardH, borderRadius: 20, overflow: 'hidden', backgroundColor: LOGO.inkDeep, borderWidth: 3, borderColor: LOGO.gold, alignItems: 'center', justifyContent: 'flex-end' }, shadow]}>
             {/* hoa văn trống đồng xoay chậm; đèn chiếu thẳng xuống nhân vật, quầng sáng thở nhẹ sau lưng, vũng sáng dưới chân như sân khấu đăng quang */}
-            <Loop frames={TURN} ms={60000} pointerEvents="none" style={{ position: 'absolute', top: -60, right: -60 }}>
+            <StageLoop frames={TURN} ms={60000} pointerEvents="none" style={{ position: 'absolute', top: -60, right: -60 }}>
               <DrumSun size={280} color={LOGO.goldLight} opacity={0.14} />
-            </Loop>
-            <Loop frames={fades(0.75, 1, 0.75)} ms={4200} pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: '4%', right: '4%', opacity: 0.75 }}>
+            </StageLoop>
+            <StageLoop frames={fades(0.75, 1, 0.75)} ms={4200} pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: '4%', right: '4%', opacity: 0.75 }}>
               <Beam id="home-cast-beam" top={0.42} />
-            </Loop>
-            <Loop frames={fades(0.5, 1, 0.5)} ms={2800} pointerEvents="none" style={[{ position: 'absolute', alignSelf: 'center', bottom: 24, width: 290, height: 290, borderRadius: 145, opacity: 0.5 }, glow]} />
+            </StageLoop>
+            <StageLoop frames={fades(0.5, 1, 0.5)} ms={2800} pointerEvents="none" style={[{ position: 'absolute', alignSelf: 'center', bottom: 24, width: 290, height: 290, borderRadius: 145, opacity: 0.5 }, glow]} />
             <View pointerEvents="none" style={[{ position: 'absolute', alignSelf: 'center', bottom: -14, width: '92%', height: 64, borderRadius: 999 }, (WEB
               ? { backgroundImage: 'radial-gradient(ellipse at center, rgba(255,230,166,0.62) 0%, rgba(255,230,166,0.2) 45%, rgba(255,230,166,0) 72%)' }
               : { backgroundColor: 'rgba(255,230,166,0.16)' }) as ViewStyle]} />
@@ -457,9 +477,9 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
               { style: { right: '20%', top: '16%' }, size: 9, ms: 3900 },
               { style: { right: '9%', bottom: '18%' }, size: 13, ms: 2600 },
             ].map((s, k) => (
-              <Loop key={k} frames={TWINKLE} ms={s.ms} pointerEvents="none" style={[{ position: 'absolute' }, s.style as ViewStyle, TWINKLE_STILL]}>
+              <StageLoop key={k} frames={TWINKLE} ms={s.ms} pointerEvents="none" style={[{ position: 'absolute' }, s.style as ViewStyle, TWINKLE_STILL]}>
                 <Sparkle size={s.size} color={LOGO.goldLight} />
-              </Loop>
+              </StageLoop>
             ))}
             {seen ? (
               <Animated.View style={{ opacity: enterHero, transform: [{ translateY: enterHero.interpolate({ inputRange: [0, 1], outputRange: [22, 0] }) }, { scale: enterHero.interpolate({ inputRange: [0, 1], outputRange: [0.88, 1] }) }] }}>
@@ -497,15 +517,17 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
   );
 
   return (
-    <View ref={ref} testID="home-showcase" style={{ width: '100%', paddingHorizontal: tight ? 8 : 16, paddingTop: wide ? 72 : 40, paddingBottom: wide ? 64 : 40 }}>
-      <SkyFrame wide={wide} style={{ ...bg, paddingHorizontal: wide ? 32 : tight ? 10 : 18, paddingTop: wide ? 34 : 22, paddingBottom: wide ? 40 : 24 }}>
-        <StageLights reduce={reduce} />
-        <View ref={screenRef} style={{ gap: 26 }}>
-          {tabs}
-          {mode === 'ranks' ? ranksView : heroesView}
-        </View>
-      </SkyFrame>
-    </View>
+    <StillStage.Provider value={still}>
+      <View ref={ref} testID="home-showcase" style={{ width: '100%', paddingHorizontal: tight ? 8 : 16, paddingTop: wide ? 72 : 40, paddingBottom: wide ? 64 : 40 }}>
+        <SkyFrame wide={wide} style={{ ...bg, paddingHorizontal: wide ? 32 : tight ? 10 : 18, paddingTop: wide ? 34 : 22, paddingBottom: wide ? 40 : 24 }}>
+          <StageLights />
+          <View ref={screenRef} style={{ gap: 26 }}>
+            {tabs}
+            {mode === 'ranks' ? ranksView : heroesView}
+          </View>
+        </SkyFrame>
+      </View>
+    </StillStage.Provider>
   );
 };
 

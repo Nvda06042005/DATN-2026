@@ -224,10 +224,11 @@ const PathPart: React.FC<{
   }), [mapW, mapH]);
   /**
    * Độ nhấc khi đứng ở ô chặng có tâm cao `y`. 10/12/2026 (người dùng: "đang nằm ngoài nè quá xấu"): Rồng Con luôn đứng ngay trên ô, giữa ô –
-   * bỏ kiểu đứng cạnh ô của tối 09/12. Ô sát dải tên phần (Bình Lệ Nguyên, Bình Than) thì nhấc thấp hơn, thấp nhất là đứng thẳng trên vạch
-   * (chân ở tâm ô), để đầu Rồng Con không che chữ của dải.
+   * bỏ kiểu đứng cạnh ô của tối 09/12. Ô sát dải tên phần (Bình Lệ Nguyên, Bình Than) thì nhấc thấp hơn, để đầu Rồng Con không che chữ của dải.
+   * Đứng thẳng trên vạch (chân ở tâm ô) mà đầu vẫn chạm dải thì đứng thấp hơn vạch, tối đa một phần tư ô – chân vẫn trên ô
+   * (Bình Than trên điện thoại 390 px từng chạm viền dải 2 px).
    */
-  const liftAt = useCallback((y: number): number => Math.max(0, Math.min(perch, Math.round(y - kidH + 10 + kidPad - safeTop))), [perch, kidH, kidPad, safeTop]);
+  const liftAt = useCallback((y: number): number => Math.max(-Math.round(nodeSize / 4), Math.min(perch, Math.round(y - kidH + 10 + kidPad - safeTop))), [perch, kidH, kidPad, safeTop, nodeSize]);
   const kidXY = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const hop = useRef(new Animated.Value(0)).current;
   const posRef = useRef<number | null>(null);

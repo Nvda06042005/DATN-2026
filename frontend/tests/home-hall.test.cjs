@@ -67,10 +67,26 @@ test('trang chủ và trang công khai theo gam cảnh Hoàng thành (06/12/2026
   const show = hall.slice(hall.indexOf('export const TranShowcase'), hall.indexOf('// ---------------------------------------------------------------------- 3.'));
   assert.doesNotMatch(show, /forest|#24543a|rgba\(14, 38, 20|rgba\(31,74,38/);
   assert.doesNotMatch(hall, /backdrop: '#|ch\.backdrop|hero\.backdrop/);
-  assert.match(show, /<StageLights reduce=\{reduce\} \/>/);
+  assert.match(show, /<StageLights \/>/);
   assert.match(show, /<Honor beamId="home-honor-beam-rank"/);
   assert.match(show, /<Honor beamId="home-honor-beam-cast"/);
-  assert.match(hall, /\{reduce \? null : GLITTER\.map\(/);
+  assert.match(hall, /\{still \? null : GLITTER\.map\(/);
+  // cùng ngày: máy tính không có card đồ họa thì sân khấu đứng yên (đo trên máy vẽ bằng CPU: CPU gấp khoảng hai lần rưỡi khi hiệu ứng chạy);
+  // máy khác chạy mọi hiệu ứng của sân khấu cùng nhịp 50 ms (Loop sync), không đặt tick riêng
+  assert.match(show, /const gear = useDecorGear\('home'\);\n  const still = reduce \|\| gear < 2;/);
+  assert.match(show, /<StillStage\.Provider value=\{still\}>/);
+  assert.match(hall, /return <Loop \{\.\.\.props\} off=\{still\} sync \/>;/);
+  assert.match(hall, /<Bob px=\{5\} off=\{still\} sync>/);
+  assert.equal((hall.match(/<Loop\b/g) || []).length, 1, 'mọi hiệu ứng lặp của khu trưng bày đi qua StageLoop');
+  assert.doesNotMatch(hall, /tick=\{/);
+  const motion = read('components', 'motion.tsx');
+  assert.match(motion, /if \(!WEB \|\| reduce \|\| off \|\| !box/);
+  assert.match(motion, /duration: sync \? n \* tick : ms, iterations: Infinity, easing: `steps\(\$\{n\}, end\)`/);
+  assert.match(motion, /if \(run && typeof now === 'number'\) run\.startTime = Math\.floor\(now \/ tick\) \* tick;/);
+  const sky = read('components', 'portal', 'CloudSky.tsx');
+  assert.match(sky, /export function useDecorGear\(at: Place\): Gear \{/);
+  assert.match(sky, /const strong = useSyncExternalStore\(hear, \(\) => gpu === true, \(\) => false\);/);
+  assert.match(sky, /gpu = probeGpu\(\); saveGpu\(gpu\); ears\.forEach\(\(f\) => f\(\)\);/);
   assert.match(hall, /testID="home-ribbon-shine"/);
   for (const old of ["'#23382f'", "'#dfb66f'", "'#faf4e7'", '#24292f', '#1890ff', '#3b2d1f']) assert.ok(!hall.includes(old), `bỏ màu cũ ${old}`);
   assert.match(hall, /const live = seen && onScreen && !reduce;/);

@@ -66,6 +66,17 @@ function useGear(at: Place): Gear {
   const strong = useRef(gpu === true).current; // card vừa dò xong thì tới màn sau mới dùng, để mây em đang nhìn không nhảy chỗ
   return calm ? 0 : (Math.min(top, TOUCH || (strong && width >= 760) ? 2 : 1) as Gear);
 }
+/**
+ * Mức chuyển động cho trang trí khác trên nền mây (sân khấu vinh danh của trang chủ, 10/12/2026): cùng luật với mây, nhưng nhận kết quả dò card
+ * ngay khi dò xong (trang trí chỉ bắt đầu hoặc thôi chuyển động, không có gì nhảy chỗ như mây). Máy không có card (mức 1) thì trang trí lớn nên đứng yên:
+ * trên máy vẽ bằng CPU, mỗi khung hình phải vẽ lại cả vùng lớn, chỉ vài đốm sao lóe cũng làm CPU tăng thấy rõ.
+ */
+export function useDecorGear(at: Place): Gear {
+  const { width } = useWindowDimensions(), calm = useReduceMotion();
+  const top = useSyncExternalStore(hear, () => cap[at], () => cap[at]);
+  const strong = useSyncExternalStore(hear, () => gpu === true, () => false);
+  return calm ? 0 : (Math.min(top, TOUCH || (strong && width >= 760) ? 2 : 1) as Gear);
+}
 
 const wait = (ms: number) => new Promise<void>((ok) => { setTimeout(ok, ms); });
 /** Khoảng cách giữa các khung hình trong `ms` */
@@ -222,7 +233,8 @@ function useLoop(list: Keyframe[] | null, ms: number, { tick = TICK, done = 0, l
     const el = dom(ref.current);
     if (!key || !el?.animate) return undefined;
     const ticks = Math.round(ms / tick), run = el.animate(JSON.parse(key) as Keyframe[], { duration: ticks * tick, iterations: Infinity, easing: beat ? 'linear' : `steps(${ticks}, end)` });
-    epoch ||= performance.now();
+    // mốc rơi đúng lưới 200 ms của trang (10/12/2026): mọi nhịp mây (50, 100, 200 ms) trùng nhịp các hình trang trí chạy `sync` (Loop), trình duyệt ghép ít khung hơn
+    epoch ||= Math.floor(performance.now() / 200) * 200;
     const start = epoch - Math.round(done * ticks) * tick;
     if (beat) {
       const go = (): void => { run.currentTime = performance.now() - start; };
@@ -416,7 +428,7 @@ export const SkyStage = ({ level, inset, bus, home = false, hero = false }: SkyP
   // dò card đồ họa một lần mỗi lần tải trang, khi trang đã hiện xong
   useEffect(() => {
     if (!WEB || TOUCH || probed || width < 760) return undefined;
-    const t = setTimeout(() => { probed = true; gpu = probeGpu(); saveGpu(gpu); }, 2500);
+    const t = setTimeout(() => { probed = true; gpu = probeGpu(); saveGpu(gpu); ears.forEach((f) => f()); }, 2500);
     return () => clearTimeout(t);
   }, [width]);
   useEffect(() => {

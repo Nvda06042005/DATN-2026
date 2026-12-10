@@ -250,3 +250,17 @@ Người dùng: "Đổi background này đi, tôi muốn nó đồng nhất và 
 - Trong sân khấu nhân vật có thêm một luồng đèn, vũng sáng dưới chân và trống đồng mờ phía sau. Ruy-băng tên có vệt sáng lướt qua.
 - Mọi hiệu ứng lặp dùng `Loop` và chỉ chạy khi khu này nằm trong màn hình. Bật giảm chuyển động thì tất cả đứng yên và không có kim tuyến.
 - Độ tương phản: chữ kem trên nền khoảng 13 : 1, chữ vàng khoảng 9 : 1.
+
+### Hiệu ứng sân khấu theo sức máy (10/12/2026, người dùng: "tiếp tục")
+
+Đo trên Chrome chạy ẩn, màn 1366 × 650, khi khu "Bậc danh hiệu" nằm trong màn hình. Kịch bản: `wt9_tmp/v65/s160_gia_san_khau.cjs` (đo cả khu), `s161_gia_tung_hieu_ung.cjs` (tách từng hiệu ứng), `s162_luong_chinh.cjs` (luồng chính).
+
+| Máy | Trước | Sau |
+|---|---|---|
+| Không có card đồ họa (vẽ bằng CPU, 2 nhân) | 54–59 khung hình mỗi giây, CPU 240–280 % | sân khấu đứng yên, CPU 80–82 % |
+| Card đồ họa thật | 70–78 khung hình mỗi giây, CPU 180–240 % | 20–25 khung hình mỗi giây, bằng lúc dừng hẳn khu này; CPU 100–135 % |
+
+- Không hiệu ứng nào nặng riêng. Chỉ cần còn một hiệu ứng chạy là trình duyệt phải ghép lại khung hình. Trên máy vẽ bằng CPU, chỉ 12 đốm sao nhỏ cũng làm CPU tăng khoảng 60 %. Luồng chính của trang không phải làm thêm việc.
+- Máy tính không có card đồ họa (mức chuyển động của nền mây dưới 2, `useDecorGear` trong `CloudSky.tsx`): sân khấu đứng yên như khi bật giảm chuyển động. Đèn rọi chiếu chéo, vầng sáng và đốm sao vẫn hiện; không có kim tuyến. Kết quả dò card có ngay khi dò xong, khoảng 2,5 giây sau khi mở trang.
+- Máy khác (card khỏe, điện thoại): mọi hiệu ứng của sân khấu đi qua `StageLoop` và đổi hình cùng nhịp 50 ms (`Loop` có `sync`: mỗi lần đổi hình rơi đúng lưới 50 ms của trang). Mốc nhịp của mây nền cũng rơi đúng lưới (bội số 200 ms), nên mây và sân khấu đổi hình trong cùng một khung.
+- Bản đồ học sinh: ô sát dải chữ mà Rồng Con đứng thẳng trên vạch vẫn chạm dải (Bình Than trên màn 390 và 360 px) thì Rồng Con đứng thấp hơn vạch, tối đa một phần tư ô, chân vẫn trên ô (`liftAt`). Đo lại bằng `s158`: đầu cách mép dưới dải 2 px.
