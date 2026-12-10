@@ -73,7 +73,7 @@ const PATH_MAP: Record<number, { src: ImageSourcePropType; w: number; h: number 
 };
 /**
  * Mép dưới dải tên phần vẽ sẵn ở đầu mỗi bản đồ ("KHÁNG CHIẾN LẦN 1 · 1258" …), tỉ lệ theo chiều cao ảnh (đo từ ảnh ngày 09/12/2026, đã cộng viền vàng):
- * Rồng Con và bóng nhắc không vẽ lên trên đường này, để không che chữ của dải.
+ * Rồng Con và bóng nhắc không vẽ lên trên đường này, để không che chữ của dải (Rồng Con nhấc thấp hơn ở ô sát dải, xem `liftAt`).
  */
 const BANNER_BOTTOM: Record<number, number> = { 1: 0.095, 2: 0.065, 3: 0.09 };
 /** Tọa độ hòm báu (sau chặng k và hòm cuối phần) trên 3 bản đồ chiến dịch */
@@ -83,8 +83,8 @@ const CHEST_SPOT: Record<number, Record<number, [number, number]>> = {
   3: { 1: [0.67, 0.20], 2: [0.64, 0.41], 3: [0.59, 0.62], 4: [0.91, 0.58] },
 };
 const clamp01 = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
-/** Vị trí Rồng Con trên vạch của từng phần (tỉ lệ 0..1 độ dài vạch) – nhớ trong phiên của trang */
-const SUU_POS: Record<number, number> = {};
+/** Vị trí Rồng Con trên vạch của từng phần (tỉ lệ 0..1 độ dài vạch) và chặng học tiếp lúc đó – nhớ trong phiên của trang */
+const SUU_POS: Record<number, { at: number; cur: number | null }> = {};
 /** Nhân vật em điều khiển trên bản đồ: Rồng Con (ảnh có sẵn của bộ ảnh học sinh) */
 const WALKER_ART = AVATAR_ART['rong-con-vui'];
 type PathStage = { st: StageBrief; x: number; y: number; chibi: [number, number] };
@@ -192,8 +192,9 @@ const PathPart: React.FC<{
   // ---------------------------------------------------------------- Rồng Con đi theo vạch trắng (30/11/2026, người dùng chọn "tự điều khiển";
   // tối cùng ngày đổi nhân vật từ cậu bé Sửu Nhi sang Rồng Con theo yêu cầu "con rồng di chuyển chứ không phải bé này" – 01/12/2026 người kể chuyện ở bước 1 cũng là Rồng Con)
   // 09/12/2026 (người dùng: "khi nhấn 1 phím thì nó đi theo lộ trình luôn ... nhấn 1 cái là tới luôn và dùng được space luôn nha. Và khi tới là sẽ nằm trên lộ trình"):
-  // bấm một lần (phím → ↓ hoặc phím cách, hay nút "Chặng sau") là Rồng Con tự đi dọc vạch trắng tới chặng kế tiếp đã mở; ← ↑ hoặc nút "Chặng trước" về chặng trước;
-  // tới nơi Rồng Con nhảy lên đứng trên ô chặng, vẽ trên cùng (không bị ô chặng che). Đứng ở chặng xa nhất đã mở thì phím cách / Enter mở bảng chặng.
+  // bấm một lần (phím → ↓ hoặc nút "Chặng sau") là Rồng Con tự đi dọc vạch trắng tới chặng kế tiếp đã mở; ← ↑ hoặc nút "Chặng trước" về chặng trước;
+  // tới nơi Rồng Con nhảy lên đứng trên ô chặng, vẽ trên cùng (không bị ô chặng che).
+  // 10/12/2026 (người dùng: "Space là hiện bảng thông tin ở đâu khi mình tới đó"): phím cách cũng như Enter – mở bảng chặng nơi Rồng Con đang đứng, không đi tiếp.
   const total = route.cum.length ? route.cum[route.cum.length - 1] : 0;
   const lastOpen = (() => { let k = -1; stages.forEach((it, i) => { if (it.st.state !== 'locked') k = i; }); return k; })();
   const maxS = lastOpen >= 0 ? route.stageS[lastOpen] ?? 0 : 0;
@@ -209,8 +210,10 @@ const PathPart: React.FC<{
     }
     return pts[pts.length - 1];
   }, [route]);
-  // ảnh Rồng Con vuông (256 × 256, nền trong suốt)
-  const kidH = Math.round(chibiH * 0.66), kidW = kidH;
+  // ảnh Rồng Con vuông (256 × 256, nền trong suốt; phần trong suốt trên đầu chiếm 5 % chiều cao).
+  // Bản đồ hẹp (Phần 2 trên điện thoại, rộng khoảng 350 px) thì Rồng Con nhỏ theo bản đồ, cỡ ô chặng, để đứng trên ô sát dải tên phần vẫn không che chữ.
+  const kidH = Math.round(Math.min(chibiH * 0.66, Math.max(50, mapW * 0.15))), kidW = kidH;
+  const kidPad = Math.round(kidH * 0.05);
   /** đứng ở ô chặng: chân Rồng Con đặt lên mép trên của ô (nhấc khỏi vạch bằng nửa ô) */
   const perch = Math.round(nodeSize / 2) - 4;
   /** đường an toàn ngay dưới dải tên phần của bản đồ */
@@ -220,32 +223,13 @@ const PathPart: React.FC<{
     top: Math.max(24, Math.min(mapH - hBox - 6, pt.y - hBox / 2)),
   }), [mapW, mapH]);
   /**
-   * Ô chặng sát dải tên phần (Bình Lệ Nguyên, Bình Than): đứng lên ô thì đầu Rồng Con che chữ của dải, nên Rồng Con đứng cạnh ô (09/12/2026 tối) –
-   * chân ngang đáy ô, không cao hơn đường an toàn, ở bên còn trống (ít đè hòm báu, ô chặng, nhãn chặng, nhân vật danh hiệu nhất; không tràn khỏi bản đồ).
-   * Trả về độ dời so với lúc đứng trên vạch; null = đứng lên ô như mọi chặng khác.
+   * Độ nhấc khi đứng ở ô chặng có tâm cao `y`. 10/12/2026 (người dùng: "đang nằm ngoài nè quá xấu"): Rồng Con luôn đứng ngay trên ô, giữa ô –
+   * bỏ kiểu đứng cạnh ô của tối 09/12. Ô sát dải tên phần (Bình Lệ Nguyên, Bình Than) thì nhấc thấp hơn, thấp nhất là đứng thẳng trên vạch
+   * (chân ở tâm ô), để đầu Rồng Con không che chữ của dải.
    */
-  const besideAt = useCallback((x: number, y: number): { x: number; y: number } | null => {
-    if (y - kidH + 10 - perch >= safeTop) return null;
-    const d = nodeSize / 2 + kidW / 2 - 8;
-    const top = Math.max(y + nodeSize / 2 - 2 - kidH, safeTop);
-    const cost = (dx: number): number => {
-      const l = x + dx - kidW / 2, r = l + kidW, t = top, b = top + kidH;
-      if (l < 4 || r > mapW - 4) return Number.POSITIVE_INFINITY;
-      const hit = (L: number, T: number, R: number, B: number): number => Math.max(0, Math.min(r, R) - Math.max(l, L)) * Math.max(0, Math.min(b, B) - Math.max(t, T));
-      let c = 0;
-      chests.forEach((it) => { const z = it.box.kind === 'part' ? 62 : 54; c += hit(it.x - z / 2, it.y - z / 2, it.x + z / 2, it.y + z / 2); });
-      stages.forEach((it) => {
-        if (it.x === x && it.y === y) return;
-        c += hit(it.x - nodeSize / 2, it.y - nodeSize / 2, it.x + nodeSize / 2, it.y + nodeSize / 2);
-        c += hit(it.x - labelW / 2, it.y + nodeSize / 2 + 7, it.x + labelW / 2, it.y + nodeSize / 2 + 47);
-      });
-      ranksHere.forEach((rk) => { const q = chibiBox({ x: rk.at[0] * mapW, y: rk.at[1] * mapH }, chibiW, chibiH); c += hit(q.left, q.top, q.left + chibiW, q.top + chibiH); });
-      return c;
-    };
-    return { x: cost(d) < cost(-d) ? d : -d, y: top - (y - kidH + 10) };
-  }, [kidH, kidW, nodeSize, perch, safeTop, mapW, mapH, chests, stages, labelW, ranksHere, chibiBox, chibiW, chibiH]);
+  const liftAt = useCallback((y: number): number => Math.max(0, Math.min(perch, Math.round(y - kidH + 10 + kidPad - safeTop))), [perch, kidH, kidPad, safeTop]);
   const kidXY = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
-  const hop = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const hop = useRef(new Animated.Value(0)).current;
   const posRef = useRef<number | null>(null);
   const facingRef = useRef<1 | -1>(1);
   const [facing, setFacing] = useState<1 | -1>(1);
@@ -255,10 +239,12 @@ const PathPart: React.FC<{
   const walkRef = useRef<{ target: number; raf: number | null } | null>(null);
   const scrollRef = useRef<ScrollViewInstance | null>(null);
   const scrollX = useRef(0);
+  const curNow = useRef(currentId);
+  curNow.current = currentId;
   const place = useCallback((d: number): void => {
     const s0 = Math.max(0, Math.min(maxS, d));
     posRef.current = s0;
-    if (total > 0) SUU_POS[no] = s0 / total;
+    if (total > 0) SUU_POS[no] = { at: s0 / total, cur: curNow.current };
     const [x, y] = pointAt(s0);
     kidXY.setValue({ x: x - kidW / 2, y: y - kidH + 10 });
     let near: number | null = null;
@@ -269,44 +255,45 @@ const PathPart: React.FC<{
       else if (x > scrollX.current + boxW - 70) scrollRef.current.scrollTo({ x: Math.max(0, x - boxW + 120), animated: false });
     }
   }, [maxS, total, pointAt, kidXY, kidW, kidH, stages, route, scrolls, boxW, no]);
-  /** tới ô chặng thì nhảy lên đứng trên ô (ô sát dải tên phần thì đứng cạnh ô); rời ô thì hạ xuống vạch */
+  /** tới ô chặng thì nhảy lên đứng trên ô (ô sát dải tên phần thì nhảy thấp hơn, `liftAt`); rời ô thì hạ xuống vạch */
   const perchUp = useCallback((up: boolean, animate: boolean): void => {
     hop.stopAnimation();
     const at = up ? stages.find((it) => it.st.id === atRef.current) : undefined;
-    const to = !up ? { x: 0, y: 0 } : (at ? besideAt(at.x, at.y) : null) ?? { x: 0, y: -perch };
+    const to = up ? -(at ? liftAt(at.y) : perch) : 0;
     if (!animate || still) { hop.setValue(to); return; }
     if (up) Animated.spring(hop, { toValue: to, friction: 5, tension: 140, useNativeDriver: false }).start();
     else Animated.timing(hop, { toValue: to, duration: 120, useNativeDriver: false }).start();
-  }, [hop, perch, still, stages, besideAt]);
+  }, [hop, perch, still, stages, liftAt]);
   // giá trị mới nhất cho vòng lặp chuyển động và phím: hàm đi cố định, không đăng ký lại phím mỗi lần trang vẽ lại
-  const live = useRef({ place, pointAt, mapW, onActivate, onPick, stages, stageS: route.stageS, maxS, perchUp });
-  live.current = { place, pointAt, mapW, onActivate, onPick, stages, stageS: route.stageS, maxS, perchUp };
-  // vị trí ban đầu: chặng đang mở bảng / vị trí cũ trong phiên / chặng đang học
-  const startIdx = stages.findIndex((it) => it.st.id === (selectedId ?? -1));
-  useEffect(() => {
-    if (!route.pts.length) return;
-    if (startIdx >= 0) place(route.stageS[startIdx] ?? 0);
-    else if (posRef.current === null && SUU_POS[no] !== undefined) place(SUU_POS[no] * total);
-    else {
-      // chưa có vị trí: đứng ở chặng đang học của phần này (chặng máy chủ gợi ý, hoặc chặng đầu tiên chưa xong), không có thì chặng cuối đã mở
-      const todo = curIdx >= 0 ? curIdx : stages.findIndex((it) => it.st.state === 'ready' || it.st.state === 'learning');
-      place(posRef.current ?? (todo >= 0 ? route.stageS[todo] ?? 0 : (lastOpen >= 0 ? route.stageS[lastOpen] ?? 0 : 0)));
-    }
-    if (!walkRef.current) perchUp(atRef.current !== null, false);
-  }, [route, place, startIdx, curIdx, lastOpen, total, no, stages, perchUp]);
+  const live = useRef({ place, pointAt, mapW, onActivate, onPick, stages, stageS: route.stageS, maxS, perchUp, total });
+  live.current = { place, pointAt, mapW, onActivate, onPick, stages, stageS: route.stageS, maxS, perchUp, total };
+  /** em bấm phím cách / Enter lúc Rồng Con đang đi: tới nơi thì mở bảng chặng */
+  const openOnArrive = useRef(false);
+  /** tới nơi: đứng lên ô chặng; có lệnh mở thì mở bảng của chặng vừa tới */
+  const arrive = useCallback((animate: boolean): void => {
+    walkRef.current = null;
+    setMoving(false);
+    const L = live.current;
+    L.perchUp(atRef.current !== null, animate);
+    if (!openOnArrive.current) return;
+    openOnArrive.current = false;
+    const it = L.stages.find((x) => x.st.id === atRef.current);
+    if (it) L.onPick(it.st);
+  }, []);
   const stopWalk = useCallback((): void => {
     if (walkRef.current?.raf != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(walkRef.current.raf);
     walkRef.current = null;
+    openOnArrive.current = false;
     setMoving(false);
   }, []);
-  /** Rồng Con tự đi dọc vạch tới vị trí `goal` (độ dài trên vạch), tới nơi thì đứng lên ô chặng */
-  const walkTo = useCallback((goal: number): void => {
+  /** Rồng Con tự đi dọc vạch tới vị trí `goal` (độ dài trên vạch), tới nơi thì đứng lên ô chặng; `open` = tới nơi mở bảng chặng */
+  const go = useCallback((goal: number, open = false): void => {
     const L = live.current;
-    L.onActivate?.();
     if (posRef.current === null) return;
+    openOnArrive.current = open;
     const target = Math.max(0, Math.min(L.maxS, goal));
     if (walkRef.current?.raf != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(walkRef.current.raf);
-    if (still || typeof requestAnimationFrame !== 'function') { L.place(target); walkRef.current = null; L.perchUp(atRef.current !== null, false); return; }
+    if (still || typeof requestAnimationFrame !== 'function') { L.place(target); arrive(false); return; }
     L.perchUp(false, true);
     setMoving(true);
     let last = 0;
@@ -322,12 +309,42 @@ const PathPart: React.FC<{
       const a = now.pointAt(nextPos - 5), b = now.pointAt(nextPos + 5);
       const fx = (b[0] - a[0]) * dir;
       if (Math.abs(fx) > 1.5) { const f: 1 | -1 = fx < 0 ? -1 : 1; if (f !== facingRef.current) { facingRef.current = f; setFacing(f); } }
-      if (nextPos === target) { walkRef.current = null; setMoving(false); now.perchUp(atRef.current !== null, true); return; }
+      if (nextPos === target) { arrive(true); return; }
       walkRef.current = { target, raf: requestAnimationFrame(tick) };
     };
     walkRef.current = { target, raf: requestAnimationFrame(tick) };
-  }, [still]);
-  useEffect(() => () => stopWalk(), [stopWalk]);
+  }, [still, arrive]);
+  /** em điều khiển (phím, nút, bấm ô): phần bản đồ này nhận phím rồi Rồng Con đi */
+  const walkTo = useCallback((goal: number, open = false): void => { live.current.onActivate?.(); go(goal, open); }, [go]);
+  // rời trang lúc Rồng Con đang đi: lần sau Rồng Con đứng ở chặng đang tới
+  useEffect(() => () => {
+    const w = walkRef.current, L = live.current;
+    if (w && L.total > 0) SUU_POS[no] = { at: w.target / L.total, cur: curNow.current };
+    stopWalk();
+  }, [stopWalk, no]);
+  /**
+   * Vị trí ban đầu: chặng đang mở bảng; không thì vị trí cũ trong phiên; chưa có thì chặng học tiếp. 10/12/2026 (người dùng: "nó bị quay lại khi xong chặng"):
+   * từ lần trước tới giờ em đã xong chặng (chặng học tiếp đổi) thì Rồng Con tự đi từ chỗ cũ tới chặng học tiếp, không đứng lại ở chặng vừa xong.
+   */
+  const startIdx = stages.findIndex((it) => it.st.id === (selectedId ?? -1));
+  const seenCur = useRef<number | null | undefined>(undefined);
+  useEffect(() => {
+    if (!route.pts.length) return;
+    // chặng học tiếp của phần này (chặng máy chủ gợi ý, hoặc chặng đầu tiên chưa xong), không có thì chặng cuối đã mở
+    const todo = curIdx >= 0 ? curIdx : stages.findIndex((it) => it.st.state === 'ready' || it.st.state === 'learning');
+    const homeS = todo >= 0 ? route.stageS[todo] ?? 0 : (lastOpen >= 0 ? route.stageS[lastOpen] ?? 0 : 0);
+    const saved = SUU_POS[no];
+    const before = seenCur.current;
+    seenCur.current = currentId;
+    if (startIdx >= 0) { if (walkRef.current) stopWalk(); place(route.stageS[startIdx] ?? 0); }
+    else if (posRef.current === null) {
+      place(saved ? saved.at * total : homeS);
+      if (saved && saved.cur !== currentId) { go(homeS); return; }
+    } else if (before !== undefined && before !== currentId) {
+      if (!walkRef.current) { go(homeS); return; }
+    } else if (!walkRef.current) place((SUU_POS[no]?.at ?? 0) * total); // bản đồ đổi cỡ: giữ chỗ cũ trên vạch
+    if (!walkRef.current) perchUp(atRef.current !== null, false);
+  }, [route, place, startIdx, curIdx, lastOpen, total, no, stages, perchUp, currentId, go, stopWalk]);
   /** đi tới chặng đã mở kế tiếp (`1`) hoặc trước đó (`-1`); đang đi thì tính từ chỗ đang tới. Trả false khi không còn chặng nào theo hướng đó */
   const stepStage = useCallback((sign: 1 | -1): boolean => {
     const L = live.current;
@@ -339,31 +356,46 @@ const PathPart: React.FC<{
     walkTo(hit.s);
     return true;
   }, [walkTo]);
+  /**
+   * Mở bảng chặng nơi Rồng Con đang đứng (phím cách, Enter, nút "Vào chặng"). Đang đi thì tới nơi mới mở;
+   * đứng giữa hai chặng (em rời trang lúc Rồng Con đang đi) thì đi tới chặng đã mở gần nhất rồi mở.
+   */
   const openHere = useCallback((): void => {
-    const it = live.current.stages.find((x) => x.st.id === atRef.current);
-    if (it) live.current.onPick(it.st);
-  }, []);
-  // phím của phần bản đồ đang điều khiển (trang có ba phần: chỉ phần em vừa bấm nhận phím)
+    const L = live.current;
+    if (walkRef.current) { openOnArrive.current = true; return; }
+    const it = L.stages.find((x) => x.st.id === atRef.current);
+    if (it) { L.onPick(it.st); return; }
+    const from = posRef.current;
+    if (from === null) return;
+    let best = -1;
+    for (let i = 0; i < L.stages.length; i += 1) {
+      const s = L.stageS[i] ?? 0;
+      if (L.stages[i].st.state !== 'locked' && (best < 0 || Math.abs(s - from) < Math.abs(best - from))) best = s;
+    }
+    if (best >= 0) walkTo(best, true);
+  }, [walkTo]);
+  // phím của phần bản đồ đang điều khiển (trang có ba phần: chỉ phần em vừa bấm nhận phím). Rồng Con đi trọn tới chặng kể cả khi cửa sổ mất tiêu điểm.
   useEffect(() => {
     if (!active || Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
     const typing = (e: KeyboardEvent): boolean => { const t = e.target as HTMLElement | null; return Boolean(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)); };
-    const onButton = (e: KeyboardEvent): boolean => { const t = e.target as HTMLElement | null; return Boolean(t && (t.tagName === 'BUTTON' || t.getAttribute('role') === 'button')); };
+    // phím cách / Enter đang ở một nút, liên kết, thẻ… thì để chính nút đó nhận phím
+    const onButton = (e: KeyboardEvent): boolean => {
+      const t = e.target as HTMLElement | null;
+      return Boolean(t && (t.tagName === 'BUTTON' || t.tagName === 'A' || t.tagName === 'SELECT' || ['button', 'link', 'tab', 'menuitem', 'checkbox', 'switch', 'radio', 'option'].includes(t.getAttribute('role') ?? '')));
+    };
     const down = (e: KeyboardEvent): void => {
       if (typing(e) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); stepStage(1); return; }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); stepStage(-1); return; }
-      if (e.key === ' ' && !onButton(e)) {
+      if ((e.key === ' ' || e.key === 'Enter') && !onButton(e)) {
         e.preventDefault();
-        // phím cách: đi tới chặng sau; đã ở chặng xa nhất đã mở thì mở bảng chặng
-        if (!stepStage(1) && atRef.current !== null && !walkRef.current) openHere();
-        return;
+        // phím cách / Enter: mở bảng chặng nơi Rồng Con đang đứng, không đi tiếp (đang đi thì tới nơi mới mở)
+        openHere();
       }
-      if (e.key === 'Enter' && atRef.current !== null && !walkRef.current && !onButton(e)) { e.preventDefault(); openHere(); }
     };
     document.addEventListener('keydown', down);
-    window.addEventListener('blur', stopWalk);
-    return () => { document.removeEventListener('keydown', down); window.removeEventListener('blur', stopWalk); };
-  }, [active, stepStage, stopWalk, openHere]);
+    return () => document.removeEventListener('keydown', down);
+  }, [active, stepStage, openHere]);
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!moving || still) { bob.setValue(0); return undefined; }
@@ -388,8 +420,8 @@ const PathPart: React.FC<{
    * Bản đồ cắt phần tràn ra ngoài khung, nên bóng nhắc của ô chặng sát mép trên (chặng 1 trên điện thoại, nơi học sinh mới bắt đầu)
    * được lật xuống dưới nhãn chặng (09/12/2026). Chiều cao bóng tính cả mũi nhọn và nhịp nảy. Từ tối 09/12/2026 bóng cũng không đè lên dải tên phần (`safeTop`).
    */
-  const tipFits = (y: number, kidOnIt: boolean): boolean => y - (kidOnIt ? kidH + perch - 4 + 53 : nodeSize / 2 + 22 + 39) >= safeTop;
-  const kidTipFits = (y: number): boolean => y - (kidH - 10 + perch + 34) >= safeTop;
+  const tipFits = (y: number, kidOnIt: boolean): boolean => y - (kidOnIt ? kidH + liftAt(y) - 4 + 53 : nodeSize / 2 + 22 + 39) >= safeTop;
+  const kidTipFits = (y: number): boolean => y - (kidH - 10 + liftAt(y) + 34) >= safeTop;
 
   const mapCanvas = (
     <View style={{ width: mapW, height: mapH, position: 'relative', overflow: 'hidden' }}>
@@ -453,7 +485,7 @@ const PathPart: React.FC<{
       })}
       {route.pts.length ? (
         <Animated.View pointerEvents="box-none" testID="suu-nhi" accessibilityLabel={atStage ? `Rồng Con đang đứng trên ô chặng ${atStage.st.title}` : 'Rồng Con trên vạch đường'}
-          style={{ position: 'absolute', left: 0, top: 0, zIndex: 9, width: kidW, height: kidH, alignItems: 'center', justifyContent: 'flex-end', transform: [{ translateX: Animated.add(kidXY.x, hop.x) }, { translateY: Animated.add(kidXY.y, hop.y) }] }}>
+          style={{ position: 'absolute', left: 0, top: 0, zIndex: 9, width: kidW, height: kidH, alignItems: 'center', justifyContent: 'flex-end', transform: [{ translateX: kidXY.x }, { translateY: Animated.add(kidXY.y, hop) }] }}>
           {/* đứng ở chặng học tiếp thì lời nhắc nằm chung bóng "HỌC TIẾP / BẮT ĐẦU" của ô chặng, không hiện hai bóng chồng nhau (06/12/2026) */}
           {atStage && !moving && atStage.st.id !== currentId && kidTipFits(atStage.y) ? (
             <View pointerEvents="box-none" testID="suu-tip" style={{ position: 'absolute', top: -34, left: -60, right: -60, alignItems: 'center' }}>
@@ -476,9 +508,8 @@ const PathPart: React.FC<{
         const Icon = look.icon;
         const lblLeft = Math.max(8, Math.min(mapW - labelW - 8, it.x - labelW / 2)) - (it.x - nodeSize / 2);
         const kidHere = st.id === atId && !moving;
-        // Rồng Con đứng trên ô (không phải đứng cạnh ô sát dải tên phần): bóng nhắc đặt cao hơn đầu Rồng Con
-        const kidOn = kidHere && !besideAt(it.x, it.y);
-        const tipUp = tipFits(it.y, kidOn);
+        // Rồng Con đứng trên ô: bóng nhắc đặt cao hơn đầu Rồng Con
+        const tipUp = tipFits(it.y, kidHere);
         // bóng nhắc lật xuống dưới nhãn: của ô đang học, hoặc lời "Bấm ô chặng để vào" của Rồng Con khi đứng ở chặng khác sát mép trên
         const tipBelow = current ? !tipUp : kidHere && !kidTipFits(it.y);
         const tipBox = (
@@ -497,7 +528,7 @@ const PathPart: React.FC<{
               <View pointerEvents="none" style={{ position: 'absolute', top: -8, left: -8, width: nodeSize + 16, height: nodeSize + 21, borderRadius: (nodeSize + 16) / 2, borderWidth: 4, borderColor: picked ? '#f6c445' : '#ffffff', backgroundColor: 'rgba(255,255,255,0.2)' }} />
             ) : null}
             {current && tipUp ? (
-              <View pointerEvents="box-none" testID="path-current-tip" style={{ position: 'absolute', bottom: kidOn ? Math.round(nodeSize / 2 + kidH + perch - 4) : nodeSize + 22, left: -50, right: -50, alignItems: 'center', zIndex: 10 }}>
+              <View pointerEvents="box-none" testID="path-current-tip" style={{ position: 'absolute', bottom: kidHere ? Math.round(nodeSize / 2 + kidH + liftAt(it.y) - 4) : nodeSize + 22, left: -50, right: -50, alignItems: 'center', zIndex: 10 }}>
                 <Pressable onPress={() => tapNode(st)} focusable={false} aria-hidden style={Platform.OS === 'web' ? { cursor: 'pointer' } as object : undefined}>
                   <Bounce>
                     <View style={{ alignItems: 'center' }}>
@@ -579,7 +610,7 @@ const PathPart: React.FC<{
               </View>
               <View style={{ flex: 1, minWidth: 150, gap: 2 }} accessibilityLiveRegion="polite">
                 <Txt f="bold" size={13} color={S.ink} numberOfLines={2}>{moving ? 'Rồng Con đang đi…' : atStage ? `Đang ở: ${atStage.st.order}. ${atStage.st.title}` : 'Rồng Con đang đứng trên vạch trắng'}</Txt>
-                <Txt size={11.5} color={S.muted}>{TOUCH ? 'Bấm "Chặng sau" là Rồng Con tự đi tới; tới nơi bấm ô chặng để vào' : 'Bấm phím → hoặc phím cách: tới chặng sau · ←: chặng trước · Enter: vào chặng'}</Txt>
+                <Txt size={11.5} color={S.muted}>{TOUCH ? 'Bấm "Chặng sau" là Rồng Con tự đi tới; tới nơi bấm ô chặng để vào' : 'Phím → / ←: tới chặng sau / chặng trước · Phím cách hoặc Enter: mở chặng Rồng Con đang đứng'}</Txt>
               </View>
               <GameButton title="Vào chặng" icon={Play} size="sm" disabled={!atStage} onPress={openHere} testID={`suu-enter-${no}`} />
             </View>

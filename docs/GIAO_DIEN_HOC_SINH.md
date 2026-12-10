@@ -219,7 +219,34 @@ Người dùng: "Áp dụng cho trang đăng nhập luôn đi và video này th�
   - Bản đọc: bấm Trang sau khi đang ở cuối trang thì trang mới hiện từ đầu; câu hỏi và lời giải của video cuộn vừa đủ thấy; quiz tổng: bấm Câu tiếp ở lời giải cuối trang thì đồng hồ và câu mới hiện ở đầu màn (`reveal`).
   - Nút nhạc: iPhone tắt được (giảm âm lượng đếm 20 nhịp rồi dừng, không chờ âm lượng về 0); nhạc đã bật lần trước phát lại từ lần chạm đầu tiên (ngón tay tính lúc nhấc lên).
 - Sửa trên điện thoại, đợt 2 (khuya 09/12/2026, người dùng: "tiếp tục"), kiểm bằng thao tác chạm thật ở 390 × 844 và 360 × 640:
-  - Bản đồ: Rồng Con không còn che băng chữ vẽ sẵn ở mép trên bản đồ ("KHÁNG CHIẾN LẦN 1 · 1258"). `BANNER_BOTTOM` trong `SagaHome.tsx` ghi chỗ băng kết thúc (phần 1 0,095, phần 2 0,065, phần 3 0,09 chiều cao bản đồ); ô chặng sát băng thì Rồng Con đứng cạnh ô, bên ít đè hòm báu, ô / nhãn chặng khác và tượng cấp bậc hơn. Bóng "BẤM Ô CHẶNG ĐỂ VÀO" không bị nhãn chặng bên cạnh che.
+  - Bản đồ: Rồng Con không còn che băng chữ vẽ sẵn ở mép trên bản đồ ("KHÁNG CHIẾN LẦN 1 · 1258"). `BANNER_BOTTOM` trong `SagaHome.tsx` ghi chỗ băng kết thúc (phần 1 0,095, phần 2 0,065, phần 3 0,09 chiều cao bản đồ); ô chặng sát băng thì Rồng Con đứng cạnh ô, bên ít đè hòm báu, ô / nhãn chặng khác và tượng cấp bậc hơn (đã bỏ ngày 10/12/2026, xem mục dưới). Bóng "BẤM Ô CHẶNG ĐỂ VÀO" không bị nhãn chặng bên cạnh che.
   - Thanh đầu: tim có vùng chạm 41 × 44, ảnh đại diện 44 × 44. Bảng điều khiển: hòm chuỗi ngày 44 × 44, "Xem lớp học →" cao 44. Khóa học: ô tìm lớp phủ hết khung trắng, nút lọc và nút Tin nhắn cao 44.
   - Trận đánh: nút Đánh / Tuyệt kỹ không nhắc phím J / phím cách trên màn cảm ứng (`KEY_HINT`).
   - Nút "tiếp" ở cuối trang thì phần mới hiện từ đầu, ngay dưới thanh đầu: Thách đấu (Câu tiếp), Khắc ấn Binh thư (Thẻ tiếp theo; úp thẻ để đố thì thấy Rồng Con và câu điền; màn hoàn thành), Thi cùng lớp (câu mới và bảng kết quả thầy cô chuyển tới).
+
+## Bản đồ: Rồng Con giữa ô, phím cách mở bảng chặng (10/12/2026)
+
+Người dùng: "nó bị quay lại khi xong chặng đang nằm ngoài nè quá xấu", "Space là hiện bảng thông tin ở đâu khi mình tới đó". Kiểm bằng `wt9_tmp/v65/s158_rong_con_tren_o.cjs` ở 390, 360, 962 và 1366 px.
+
+- Rồng Con luôn đứng giữa ô chặng, không đứng cạnh ô nữa (bỏ `besideAt`). Ô sát băng chữ ở mép trên bản đồ thì Rồng Con nhấc thấp hơn để đầu không che chữ, thấp nhất là đứng thẳng trên vạch (`liftAt`). Bản đồ hẹp (Phần 2 trên điện thoại) thì Rồng Con nhỏ theo bản đồ (15 % bề ngang, ít nhất 50 px).
+- Phím cách như Enter: mở bảng chặng nơi Rồng Con đang đứng, không đi tiếp. Rồng Con đang đi thì tới nơi mới mở; đứng giữa hai chặng thì đi tới chặng đã mở gần nhất rồi mở. Đi tiếp bằng → / ↓ hoặc nút "Chặng sau".
+- Xong chặng quay lại bản đồ: Rồng Con tự đi từ chặng vừa xong tới chặng học tiếp (`SUU_POS` nhớ cả chặng học tiếp lúc lưu vị trí). Chặng học tiếp đổi lúc bản đồ đang mở cũng vậy.
+- Lời nhắc trên máy tính: "Phím → / ←: tới chặng sau / chặng trước · Phím cách hoặc Enter: mở chặng Rồng Con đang đứng".
+
+## Trang chủ: khu trưng bày là sân khấu vinh danh (10/12/2026)
+
+Người dùng: "Đổi background này đi, tôi muốn nó đồng nhất và có hiệu ứng giống kiểu hoa hậu á, tôn vinh, bỏ màu xanh lá cây". Kiểm bằng `wt9_tmp/v65/s159_trang_chu_vinh_danh.cjs` ở 1366, 962 và 390 px.
+
+- Khu "Bậc danh hiệu / Nhân vật thời Trần" (`TranShowcase` trong `components/home-hall.tsx`) có một nền xanh đêm (`STAGE.bg` #0e2a47). Thẻ tranh danh hiệu, sân khấu nhân vật và khay chọn cùng nền này. Đã bỏ nền tán cây xanh lá chuyển màu và nền riêng của từng nhân vật.
+- Hiệu ứng sân khấu (`StageLights`):
+  - hai đèn rọi quét chậm từ hai góc trên;
+  - vũng sáng vàng ở sàn;
+  - đốm sao lấp lánh quanh mép;
+  - kim tuyến vàng rơi chậm.
+- Hiệu ứng quanh người hoặc bậc được vinh danh (`Honor`):
+  - đèn chiếu từ trên xuống;
+  - vầng sáng vàng nhịp nhàng quanh thẻ;
+  - sao lấp lánh ở mép thẻ.
+- Trong sân khấu nhân vật có thêm một luồng đèn, vũng sáng dưới chân và trống đồng mờ phía sau. Ruy-băng tên có vệt sáng lướt qua.
+- Mọi hiệu ứng lặp dùng `Loop` và chỉ chạy khi khu này nằm trong màn hình. Bật giảm chuyển động thì tất cả đứng yên và không có kim tuyến.
+- Độ tương phản: chữ kem trên nền khoảng 13 : 1, chữ vàng khoảng 9 : 1.

@@ -602,35 +602,42 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026): R�
   assert.match(home, /\{atStage && !moving && atStage\.st\.id !== currentId && kidTipFits\(atStage\.y\) \? \(/);
   assert.match(home, /const kidHere = st\.id === atId && !moving;/);
   assert.match(home, /\{kidHere \? <Txt f="bold" size=\{10\.5\} color=\{S\.muted\} numberOfLines=\{1\}>Bấm ô chặng để vào<\/Txt> : null\}/);
-  // 09/12/2026 (người dùng: "nhấn 1 cái là tới luôn và dùng được space luôn nha ... khi tới là sẽ nằm trên lộ trình"): một phím → tự đi tới chặng kế; tới nơi đứng lên ô chặng, vẽ trên ô
+  // 09/12/2026 (người dùng: "nhấn 1 cái là tới luôn ... khi tới là sẽ nằm trên lộ trình"): một phím → / ← tự đi tới chặng kế / chặng trước; tới nơi đứng lên ô chặng, vẽ trên ô
   assert.match(home, /if \(e\.key === 'ArrowRight' \|\| e\.key === 'ArrowDown'\) \{ e\.preventDefault\(\); stepStage\(1\); return; \}/);
   assert.match(home, /if \(e\.key === 'ArrowLeft' \|\| e\.key === 'ArrowUp'\) \{ e\.preventDefault\(\); stepStage\(-1\); return; \}/);
-  assert.match(home, /if \(e\.key === ' ' && !onButton\(e\)\) \{/);
-  assert.match(home, /if \(!stepStage\(1\) && atRef\.current !== null && !walkRef\.current\) openHere\(\);/);
+  // 10/12/2026 (người dùng: "Space là hiện bảng thông tin ở đâu khi mình tới đó"): phím cách như Enter – mở bảng chặng nơi Rồng Con đứng, không đi tiếp; đang đi thì tới nơi mới mở
+  assert.match(home, /if \(\(e\.key === ' ' \|\| e\.key === 'Enter'\) && !onButton\(e\)\) \{\s*e\.preventDefault\(\);[^}]*openHere\(\);\s*\}/);
+  assert.doesNotMatch(home, /stepStage\(1\) && atRef/);
+  assert.match(home, /if \(walkRef\.current\) \{ openOnArrive\.current = true; return; \}/);
+  assert.match(home, /if \(!openOnArrive\.current\) return;/);
   assert.doesNotMatch(home, /startMove|onPressIn=/); // không còn giữ phím / giữ nút mới đi
   assert.match(home, /const perch = Math\.round\(nodeSize \/ 2\) - 4;/);
-  assert.match(home, /zIndex: 9, width: kidW, height: kidH, alignItems: 'center', justifyContent: 'flex-end', transform: \[\{ translateX: Animated\.add\(kidXY\.x, hop\.x\) \}, \{ translateY: Animated\.add\(kidXY\.y, hop\.y\) \}\]/);
-  assert.match(home, /testID="path-current-tip" style=\{\{ position: 'absolute', bottom: kidOn \? Math\.round\(nodeSize \/ 2 \+ kidH \+ perch - 4\) : nodeSize \+ 22,/);
-  // 09/12/2026 tối: ô chặng sát dải tên phần vẽ sẵn của bản đồ (Bình Lệ Nguyên, Bình Than) thì Rồng Con đứng cạnh ô, không che chữ "KHÁNG CHIẾN LẦN …"
+  assert.match(home, /zIndex: 9, width: kidW, height: kidH, alignItems: 'center', justifyContent: 'flex-end', transform: \[\{ translateX: kidXY\.x \}, \{ translateY: Animated\.add\(kidXY\.y, hop\) \}\]/);
+  assert.match(home, /testID="path-current-tip" style=\{\{ position: 'absolute', bottom: kidHere \? Math\.round\(nodeSize \/ 2 \+ kidH \+ liftAt\(it\.y\) - 4\) : nodeSize \+ 22,/);
+  // 10/12/2026 (người dùng: "đang nằm ngoài nè quá xấu"): Rồng Con luôn đứng giữa ô chặng, không đứng cạnh ô; ô sát dải tên phần vẽ sẵn của bản đồ (Bình Lệ Nguyên, Bình Than)
+  // thì nhấc thấp hơn, thấp nhất là đứng thẳng trên vạch, để không che chữ "KHÁNG CHIẾN LẦN …"; bản đồ hẹp thì Rồng Con nhỏ theo bản đồ
   assert.match(home, /const BANNER_BOTTOM: Record<number, number> = \{ 1: 0\.095, 2: 0\.065, 3: 0\.09 \};/);
   assert.match(home, /const safeTop = Math\.round\(\(BANNER_BOTTOM\[no\] \?\? 0\.1\) \* mapH\) \+ 2;/);
-  assert.match(home, /if \(y - kidH \+ 10 - perch >= safeTop\) return null;/);
-  assert.match(home, /const to = !up \? \{ x: 0, y: 0 \} : \(at \? besideAt\(at\.x, at\.y\) : null\) \?\? \{ x: 0, y: -perch \};/);
-  assert.match(home, /const kidOn = kidHere && !besideAt\(it\.x, it\.y\);/);
-  // bên đứng cạnh ô: bên còn trống (ít đè hòm báu, ô / nhãn chặng, nhân vật danh hiệu); ô có bóng nhắc lật xuống vẽ trên các ô khác, không bị nhãn chặng bên cạnh che
-  assert.match(home, /return \{ x: cost\(d\) < cost\(-d\) \? d : -d, y: top - \(y - kidH \+ 10\) \};/);
+  assert.doesNotMatch(home, /besideAt|kidOn\b/);
+  assert.match(home, /const kidH = Math\.round\(Math\.min\(chibiH \* 0\.66, Math\.max\(50, mapW \* 0\.15\)\)\), kidW = kidH;/);
+  assert.match(home, /const liftAt = useCallback\(\(y: number\): number => Math\.max\(0, Math\.min\(perch, Math\.round\(y - kidH \+ 10 \+ kidPad - safeTop\)\)\)/);
+  assert.match(home, /const to = up \? -\(at \? liftAt\(at\.y\) : perch\) : 0;/);
   assert.match(home, /const ranksHere = useMemo\(\(\) => RANK_ON_MAP\.filter\(\(r\) => r\.part === no\), \[no\]\);/);
   assert.match(home, /zIndex: tipBelow \? 8 : current \|\| picked \? 7 : 5 \}\}>/);
-  assert.match(home, /const kidTipFits = \(y: number\): boolean => y - \(kidH - 10 \+ perch \+ 34\) >= safeTop;/);
+  assert.match(home, /const kidTipFits = \(y: number\): boolean => y - \(kidH - 10 \+ liftAt\(y\) \+ 34\) >= safeTop;/);
+  // 10/12/2026 (người dùng: "nó bị quay lại khi xong chặng"): xong chặng (chặng học tiếp đổi) thì Rồng Con tự đi từ chỗ cũ tới chặng học tiếp, không đứng lại ở chặng vừa xong
+  assert.match(home, /const SUU_POS: Record<number, \{ at: number; cur: number \| null \}> = \{\};/);
+  assert.match(home, /if \(saved && saved\.cur !== currentId\) \{ go\(homeS\); return; \}/);
+  assert.match(home, /\} else if \(before !== undefined && before !== currentId\) \{\s*if \(!walkRef\.current\) \{ go\(homeS\); return; \}/);
   // 09/12/2026 tối (sửa trên điện thoại): chạm vào bóng "HỌC TIẾP" / "BẤM Ô CHẶNG ĐỂ VÀO" cũng như chạm ô chặng; phần trống quanh bóng không chặn bản đồ
   assert.match(home, /<View pointerEvents="box-none" testID="path-current-tip"/);
   assert.match(home, /<Pressable onPress=\{\(\) => tapNode\(st\)\} focusable=\{false\} aria-hidden/);
   assert.match(home, /<Pressable onPress=\{\(\) => tapNode\(atStage\.st\)\} focusable=\{false\} aria-hidden/);
   assert.match(home, /<Animated\.View pointerEvents="box-none" testID="suu-nhi"/);
   assert.match(home, /<Animated\.View pointerEvents="none" style=\{\{ transform: \[\{ translateY: bob\.interpolate/); // ảnh Rồng Con không che ô chặng bên dưới
-  assert.match(home, /\{TOUCH \? 'Bấm "Chặng sau" là Rồng Con tự đi tới; tới nơi bấm ô chặng để vào' : 'Bấm phím → hoặc phím cách:/);
+  assert.match(home, /\{TOUCH \? 'Bấm "Chặng sau" là Rồng Con tự đi tới; tới nơi bấm ô chặng để vào' : 'Phím → \/ ←: tới chặng sau \/ chặng trước · Phím cách hoặc Enter: mở chặng Rồng Con đang đứng'\}/);
   // 09/12/2026: chặng sát mép trên (chặng 1 trên điện thoại) thì bóng nhắc lật xuống dưới nhãn chặng, không bị khung bản đồ cắt
-  assert.match(home, /const tipFits = \(y: number, kidOnIt: boolean\): boolean => y - \(kidOnIt \? kidH \+ perch - 4 \+ 53 : nodeSize \/ 2 \+ 22 \+ 39\) >= safeTop;/);
+  assert.match(home, /const tipFits = \(y: number, kidOnIt: boolean\): boolean => y - \(kidOnIt \? kidH \+ liftAt\(y\) - 4 \+ 53 : nodeSize \/ 2 \+ 22 \+ 39\) >= safeTop;/);
   assert.match(home, /\{current && tipUp \? \(/);
   assert.match(home, /const tipBelow = current \? !tipUp : kidHere && !kidTipFits\(it\.y\);/);
   assert.match(home, /\{tipBelow \? \(\s*<Pressable testID=\{current \? 'path-current-tip' : 'suu-tip'\} onPress=\{\(\) => tapNode\(st\)\}/);
