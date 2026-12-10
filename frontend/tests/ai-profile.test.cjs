@@ -147,7 +147,7 @@ test('TeacherApp removes Mở Sa bàn 3D and AiTeacher synchronizes with AI Hub 
 
 test('bỏ Flashcards, bỏ Tiểu Tướng trùng & Nhập vai trong Trung tâm AI; giữ Lịch sử chat trên Tiểu Tướng', () => {
   const tt = read('components/portal/TieuTuong.tsx');
-  assert.doesNotMatch(tt, /nang-luc|BktAssessment|Đánh giá năng lực|Nhập vai danh tướng/);
+  assert.doesNotMatch(tt, /nang-luc|BktAssessment|Đánh giá năng lực|Nhập vai danh tướng|lượt hỏi hôm nay/);
   assert.ok(!fs.existsSync(path.join(__dirname, '..', 'components', 'ai', 'BktAssessment.tsx')));
   const hub = read('components/ai/AiHubDashboard.tsx');
   assert.ok(!hub.includes('👋'));

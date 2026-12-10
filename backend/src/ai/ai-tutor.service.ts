@@ -5,7 +5,7 @@
  * (hoặc trích nguyên văn tư liệu khi chưa nối mô hình) → lọc lại đầu ra → lưu hội thoại. Máy chủ không bao giờ tin số liệu do mô hình tự nêu: trích dẫn chỉ gồm các đoạn đã truy xuất.
  */
 import { ErrorLog } from '../platform/error-log';
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger, OnModuleDestroy, Optional, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, OnModuleDestroy, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { ChildProcessWithoutNullStreams, spawn } from 'child_process';
 import { createInterface } from 'readline';
 import { join } from 'path';
@@ -261,16 +261,14 @@ export class AiTutorService implements OnModuleDestroy {
     const perUser = (over?.daily_per_user ?? s.daily_per_user) * factor;
     const perSchool = over?.daily_per_school ?? s.daily_per_school;
     const used = Number(own.n), schoolUsed = Number(school?.n ?? 0);
-    const unlimited = user.role === 'root_admin';
-    return { limit: perUser, used, school_limit: perSchool, school_used: schoolUsed, remaining: unlimited ? null : Math.max(0, Math.min(perUser - used, perSchool - schoolUsed)), unlimited };
+    // Bỏ giới hạn lượt hỏi hằng ngày để học sinh và giáo viên hỏi đáp thoải mái (vẫn đếm lượt dùng cho thống kê)
+    const unlimited = true;
+    return { limit: perUser, used, school_limit: perSchool, school_used: schoolUsed, remaining: null, unlimited };
   }
 
-  async assertQuota(user: UserRow): Promise<void> {
-    if (!this.db.ready) return;
-    const q = await this.quota(user);
-    if (q.unlimited) return;
-    if (q.used >= q.limit) throw new HttpException(`Hôm nay em đã dùng hết ${q.limit} lượt hỏi Tiểu Tướng. Ngày mai em quay lại nhé!`, HttpStatus.TOO_MANY_REQUESTS);
-    if (q.school_used >= q.school_limit) throw new HttpException('Hôm nay trường của em đã dùng hết lượt hỏi Tiểu Tướng. Em thử lại vào ngày mai nhé!', HttpStatus.TOO_MANY_REQUESTS);
+  async assertQuota(_user: UserRow): Promise<void> {
+    // Không chặn lượt hỏi hằng ngày; chống spam đã có lớp rate-limit theo phút ở middleware hệ thống
+    return;
   }
 
   async status(user: UserRow) {

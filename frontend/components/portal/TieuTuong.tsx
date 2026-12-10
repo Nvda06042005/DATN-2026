@@ -466,7 +466,6 @@ export const TieuTuongTab: React.FC<{
     return [focusPrompt, ...SAMPLES.slice(0, 5)];
   }, [session.user.id, fresh]);
 
-  const quota = st?.quota;
   const body = (
     <View style={{ gap: 14, flex: 1, minWidth: 0 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -479,7 +478,6 @@ export const TieuTuongTab: React.FC<{
       {st ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Chip text={st.mode === 'llm' || st.mode === 'grounded' ? 'Tiểu Tướng · Hỏi đáp Lịch sử' : 'Chế độ tra cứu sách giáo khoa'} bg={st.mode === 'llm' || st.mode === 'grounded' ? c.ngocNhat : c.the2} fg={st.mode === 'llm' || st.mode === 'grounded' ? c.ngocChu : c.muc2} />
-          {quota && !quota.unlimited ? <Chip text={`Còn ${quota.remaining ?? 0} lượt hỏi hôm nay`} bg={(quota.remaining ?? 0) > 0 ? c.thuyNhat : c.sonNhat} fg={(quota.remaining ?? 0) > 0 ? c.thuyChu : c.sonChu} /> : null}
         </View>
       ) : null}
       {st && !st.ready ? <InfoNote><Txt size={14}>Tiểu Tướng đang cập nhật thêm bài học, em thử lại sau ít phút nhé.</Txt></InfoNote> : null}

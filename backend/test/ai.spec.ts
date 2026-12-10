@@ -241,33 +241,26 @@ const upload = async (token: string, name: string, data: Buffer | string, title?
     expect(fb.body.message).toMatchObject({ refused: false, answer_mode: 'extractive' });
   });
 
-  // ------------------------------------------------------------------ HK.AD.064: hạn mức
-  test('hạn mức: mặc định theo người dùng và theo trường, trường có thể có mức riêng; hết lượt trả 429; chỉ ngày hôm nay được tính', async () => {
+  // ------------------------------------------------------------------ HK.AD.064: theo dõi lượt hỏi & cấu hình mức (bỏ chặn lượt hỏi hằng ngày)
+  test('hạn mức: bỏ chặn lượt hỏi hằng ngày (unlimited), vẫn đếm lượt dùng theo ngày và lưu cấu hình theo trường', async () => {
     await noModel();
     const used0 = (await as(f.S3)('GET', '/api/ai/status')).body.quota.used;
     await setSettings({ daily_per_user: used0 + 2 });
     expect((await ask(f.S3, 'Trần Hưng Đạo là ai?')).status).toBe(200);
     expect((await ask(f.S3, 'Hội nghị Diên Hồng là gì?')).status).toBe(200);
-    const over = await ask(f.S3, 'Trận Bạch Đằng ra sao?');
-    expect(over.status).toBe(429);
-    expect(over.body.detail).toMatch(/hết/);
-    expect((await as(f.S3)('GET', '/api/ai/status')).body.quota).toMatchObject({ remaining: 0, limit: used0 + 2 });
-    // quản trị cho trường A mức riêng cao hơn
+    // Không chặn 429 khi hỏi vượt daily_per_user
+    expect((await ask(f.S3, 'Trận Bạch Đằng ra sao?')).status).toBe(200);
+    expect((await as(f.S3)('GET', '/api/ai/status')).body.quota).toMatchObject({ unlimited: true, remaining: null, used: used0 + 3 });
+    // API cấu hình mức riêng của trường vẫn kiểm tra hợp lệ 400/404 và lưu bình thường
     const lim = await root('PUT', `/api/ai/admin/limits/${f.A.schoolId}`, { daily_per_user: used0 + 5 });
     expect(lim.status).toBe(200);
-    expect((await ask(f.S3, 'Trận Bạch Đằng ra sao?')).status).toBe(200);
     expect((await root('PUT', `/api/ai/admin/limits/${f.A.schoolId}`, { daily_per_user: 0 })).status).toBe(400);
     expect((await root('PUT', '/api/ai/admin/limits/999999', { daily_per_user: 3 })).status).toBe(404);
     const list = (await root('GET', '/api/ai/admin/limits')).body;
     expect(list.schools.find((x: any) => x.id === f.A.schoolId)).toMatchObject({ daily_per_user: used0 + 5 });
-    // hạn mức theo trường
-    await root('PUT', `/api/ai/admin/limits/${f.A.schoolId}`, { daily_per_user: 100, daily_per_school: 1 });
-    expect((await ask(f.S1, 'Trần Hưng Đạo là ai?')).status).toBe(429);
-    expect((await as(f.S1)('GET', '/api/ai/status')).body.quota.remaining).toBe(0);
     await root('PUT', `/api/ai/admin/limits/${f.A.schoolId}`, {}); // xóa mức riêng
     await setSettings({ daily_per_user: 500, daily_per_school: 100000 });
-    expect((await ask(f.S1, 'Trần Hưng Đạo là ai?')).status).toBe(200);
-    // tin nhắn của hôm qua không tính vào hạn mức hôm nay
+    // tin nhắn của hôm qua không tính vào số lượt hôm nay
     await db.query("UPDATE hk_ai_messages SET created_at = now() - interval '2 days'");
     expect((await as(f.S3)('GET', '/api/ai/status')).body.quota.used).toBe(0);
   });
