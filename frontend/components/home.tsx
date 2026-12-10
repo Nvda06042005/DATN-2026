@@ -809,7 +809,7 @@ const CampaignMap: React.FC<{ id: 1 | 2 | 3; name: string; wide: boolean; col: n
             {label}
           </Txt>
           <Pressable testID="home-map-zoom" onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`Phóng to ${label.toLowerCase()}`} hitSlop={6}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36, borderRadius: 18, backgroundColor: pressed ? K.riverDeep : K.river })}>
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 44, borderRadius: 22, backgroundColor: pressed ? K.riverDeep : K.river })}>
             <ZoomIn size={15} color={K.cloud} strokeWidth={2} />
             <Txt f="bold" size={12.5} color={K.cloud}>
               Phóng to
@@ -1210,7 +1210,7 @@ export const FooterSection: React.FC<{ wide: boolean; go: (id: string) => void; 
             <Txt size={13} color={FOOT_TEXT} center>
               Học Sử vui như chơi game
             </Txt>
-            <Pressable accessibilityRole="link" accessibilityLabel="Về đầu trang" onPress={onTop} style={({ pressed }) => ({ minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, opacity: pressed ? 0.7 : 1 })}>
+            <Pressable accessibilityRole="link" accessibilityLabel="Về đầu trang" onPress={onTop} style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, opacity: pressed ? 0.7 : 1 })}>
               <Txt size={13} color={FOOT_TEXT}>
                 Về đầu trang
               </Txt>

@@ -599,7 +599,7 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026): R�
   assert.match(home, /const WALKER_ART = AVATAR_ART\['rong-con-vui'\];/);
   assert.match(home, /<Image source=\{WALKER_ART\} style=\{\{ width: kidW, height: kidH \}\} resizeMode="contain" accessibilityLabel="Rồng Con" \/>/);
   // 06/12/2026: Rồng Con đứng ở chặng học tiếp thì chỉ còn một bóng "HỌC TIẾP / BẮT ĐẦU" kèm dòng "Bấm ô chặng để vào"
-  assert.match(home, /\{atStage && !moving && atStage\.st\.id !== currentId && kidTipFits\(atStage\.y\) \? \(/);
+  assert.match(home, /\{atStage && !moving && atStage\.st\.id !== currentId && kidTipFits\(atStage\) \? \(/);
   assert.match(home, /const kidHere = st\.id === atId && !moving;/);
   assert.match(home, /\{kidHere \? <Txt f="bold" size=\{10\.5\} color=\{S\.muted\} numberOfLines=\{1\}>Bấm ô chặng để vào<\/Txt> : null\}/);
   // 09/12/2026 (người dùng: "nhấn 1 cái là tới luôn ... khi tới là sẽ nằm trên lộ trình"): một phím → / ← tự đi tới chặng kế / chặng trước; tới nơi đứng lên ô chặng, vẽ trên ô
@@ -625,7 +625,7 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026): R�
   assert.match(home, /const to = up \? -\(at \? liftAt\(at\.y\) : perch\) : 0;/);
   assert.match(home, /const ranksHere = useMemo\(\(\) => RANK_ON_MAP\.filter\(\(r\) => r\.part === no\), \[no\]\);/);
   assert.match(home, /zIndex: tipBelow \? 8 : current \|\| picked \? 7 : 5 \}\}>/);
-  assert.match(home, /const kidTipFits = \(y: number\): boolean => y - \(kidH - 10 \+ liftAt\(y\) \+ 34\) >= safeTop;/);
+  assert.match(home, /const kidTipFits = \(it: PathStage\): boolean => tipClear\(it, 152, it\.y - \(kidH - 10 \+ liftAt\(it\.y\) \+ 34\), it\.y - \(kidH - 10 \+ liftAt\(it\.y\) \+ 34\) \+ 27\);/);
   // 10/12/2026 (người dùng: "nó bị quay lại khi xong chặng"): xong chặng (chặng học tiếp đổi) thì Rồng Con tự đi từ chỗ cũ tới chặng học tiếp, không đứng lại ở chặng vừa xong
   assert.match(home, /const SUU_POS: Record<number, \{ at: number; cur: number \| null \}> = \{\};/);
   assert.match(home, /if \(saved && saved\.cur !== currentId\) \{ go\(homeS\); return; \}/);
@@ -638,9 +638,11 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026): R�
   assert.match(home, /<Animated\.View pointerEvents="none" style=\{\{ transform: \[\{ translateY: bob\.interpolate/); // ảnh Rồng Con không che ô chặng bên dưới
   assert.match(home, /\{TOUCH \? 'Bấm "Chặng sau" là Rồng Con tự đi tới; tới nơi bấm ô chặng để vào' : 'Phím → \/ ←: tới chặng sau \/ chặng trước · Phím cách hoặc Enter: mở chặng Rồng Con đang đứng'\}/);
   // 09/12/2026: chặng sát mép trên (chặng 1 trên điện thoại) thì bóng nhắc lật xuống dưới nhãn chặng, không bị khung bản đồ cắt
-  assert.match(home, /const tipFits = \(y: number, kidOnIt: boolean\): boolean => y - \(kidOnIt \? kidH \+ liftAt\(y\) - 4 \+ 53 : nodeSize \/ 2 \+ 22 \+ 39\) >= safeTop;/);
+  assert.match(home, /\? tipClear\(it, 144, it\.y - \(kidH \+ liftAt\(it\.y\) - 4 \+ 53\), it\.y - \(kidH \+ liftAt\(it\.y\) - 4\)\)\s*: tipClear\(it, 96, it\.y - \(nodeSize \/ 2 \+ 22 \+ 39\), it\.y - \(nodeSize \/ 2 \+ 22\)\)\);/);
+  // 10/12/2026: bóng nhắc phía trên còn phải không đè ô chặng, nhãn chặng khác (bóng của Rồng Con ở Tây Kết từng che nhãn "4. Hàm Tử" trên điện thoại)
+  assert.match(home, /if \(top < safeTop\) return false;\s*const tip = boxAt\(it\.x - w \/ 2, top, w, bottom - top\);\s*return stages\.every\(\(o\) => o === it \|\| \(!touches\(tip, o\.node\) && !touches\(tip, o\.label\)\)\);/);
   assert.match(home, /\{current && tipUp \? \(/);
-  assert.match(home, /const tipBelow = current \? !tipUp : kidHere && !kidTipFits\(it\.y\);/);
+  assert.match(home, /const tipBelow = current \? !tipUp : kidHere && !kidTipFits\(it\);/);
   assert.match(home, /\{tipBelow \? \(\s*<Pressable testID=\{current \? 'path-current-tip' : 'suu-tip'\} onPress=\{\(\) => tapNode\(st\)\}/);
   assert.match(home, /if \(st\.id === atId && !moving\) \{ onPick\(st\); return; \}/);
   assert.match(home, /if \(i >= 0\) walkTo\(route\.stageS\[i\] \?\? 0\);/); // bấm một ô đã mở: Rồng Con tự đi tới
@@ -1172,4 +1174,58 @@ test('thanh đầu, Bảng điều khiển và trận đánh trên điện tho�
   const liveRoom = read('components', 'portal', 'SagaLive.tsx');
   assert.match(liveRoom, /v\.room\.state === 'question' \? `live-question:\$\{v\.room\.q_index\}` : v\.room\.state === 'results' \? `live-result:\$\{v\.room\.q_index\}`/);
   assert.match(liveRoom, /reveal\(shown\.split\(':'\)\[0\], 'top', still\);/);
+});
+
+// 10/12/2026 (người dùng: "tiếp tục"): rà bản đồ lộ trình ở 11 cỡ màn từ 360 đến 1920 px (wt9_tmp/v65/s165). Trước đó bản đồ vẽ theo bề rộng ngoài của khung
+// nên mép phải bị cắt 6 px; trên điện thoại và máy tính bảng hòm báu nấp sau nhãn chặng, nhân vật danh hiệu khuất sau nhãn
+test('bản đồ lộ trình: hòm báu và nhân vật danh hiệu dời tới chỗ trống gần nhất, không nấp sau nhãn chặng; bản đồ không bị khung cắt', () => {
+  const { boxAt, weigh, touches, overlapArea, freeSpot, lineCount } = loadLib('map-spots.ts');
+  const area = boxAt(0, 0, 300, 200);
+  const square = (size) => (x, y) => [boxAt(x - size / 2, y - size / 2, size, size)];
+  const fits = (at, size, blocks) => square(size)(at.x, at.y).every((s) => s.l >= 0 && s.r <= 300 && s.t >= 0 && s.b <= 200 && blocks.every((k) => !touches(s, k, 4)));
+  // chỗ muốn đặt còn trống thì giữ nguyên, kể cả số lẻ (bản đồ rộng không đổi gì)
+  assert.deepEqual(freeSpot(150.4, 100.6, square(40), [boxAt(0, 0, 60, 60)], area), { x: 150.4, y: 100.6 });
+  // bị nhãn che thì dời tới chỗ trống gần nhất, cách nhãn ít nhất 4 px
+  const label = boxAt(110, 80, 80, 40);
+  const moved = freeSpot(150, 100, square(40), [label], area);
+  assert.ok(fits(moved, 40, [label]));
+  assert.ok(Math.hypot(moved.x - 150, moved.y - 100) <= 50);
+  // khe hẹp ở hướng chéo vẫn tìm thấy (mỗi vòng thử điểm cách nhau khoảng 6 px, không chỉ 16 hướng)
+  const walls = [boxAt(0, 0, 189, 200), boxAt(229, 0, 71, 200), boxAt(189, 0, 40, 91.4), boxAt(189, 131.4, 40, 68.6)];
+  const slot = freeSpot(150, 100, square(20), walls, area);
+  assert.ok(fits(slot, 20, walls), JSON.stringify(slot));
+  // hết chỗ trống thì chọn chỗ đè ít nhất: thà đè chỗ nhẹ còn hơn đè hòm báu (nặng gấp 3)
+  const chest = weigh(boxAt(120, 70, 60, 60), 3);
+  const least = freeSpot(150, 100, square(40), [boxAt(0, 0, 300, 200), chest], area);
+  assert.ok(!square(40)(least.x, least.y).some((s) => touches(s, chest, 4)), JSON.stringify(least));
+  // không chỗ nào nằm trọn trong bản đồ thì giữ chỗ muốn đặt
+  assert.deepEqual(freeSpot(10, 10, square(40), [], boxAt(0, 0, 30, 30)), { x: 10, y: 10 });
+  // diện tích đè khớp với phép "chạm nhau"
+  const probes = [boxAt(0, 0, 10, 10), boxAt(12, 0, 10, 10), boxAt(14, 3, 6, 6), boxAt(5, 5, 10, 10), boxAt(30, 30, 5, 5)];
+  for (const p of probes) for (const q of probes) for (const g of [0, 4]) assert.equal(overlapArea(p, q, g) > 0, touches(p, q, g));
+  // nhãn chặng: tên dài xuống hai dòng, không quá hai dòng
+  assert.equal(lineCount('4. Hàm Tử', 12, 108), 1);
+  assert.equal(lineCount('3. Rút lui chiến lược', 12, 108), 2);
+  assert.equal(lineCount('x'.repeat(200), 12, 108), 2);
+
+  const home = read('components', 'portal', 'SagaHome.tsx');
+  // bản đồ vẽ theo bề rộng bên trong viền khung
+  assert.match(home, /onLayout=\{\(e\) => setBoxW\(Math\.max\(0, e\.nativeEvent\.layout\.width - 2 \* FRAME_EDGE\)\)\}/);
+  assert.match(home, /borderWidth: FRAME_EDGE, borderBottomWidth: 6,/);
+  // khung hẹp: bản đồ ngang tối thiểu 560 px, bản đồ dọc (Phần 2) tối thiểu 460 px, cuộn ngang
+  assert.match(home, /const mapW = boxW > 0 \? \(landscape \? \(boxW < 540 \? 560 : boxW\) : boxW < 440 \? 460 : boxW\) : 0;/);
+  // vật cản: ô chặng (nặng gấp 2), nhãn chặng theo số dòng của tên, dải tên phần và khung chú thích vẽ sẵn
+  assert.match(home, /node: weigh\(boxAt\(x - nodeSize \/ 2 - 8, y - nodeSize \/ 2 - 8, nodeSize \+ 16, nodeSize \+ 21\), 2\),/);
+  assert.match(home, /label: boxAt\(lbl, y \+ nodeSize \/ 2 \+ 7, labelW, 24 \+ 15 \* lineCount\(`\$\{st\.order\}\. \$\{st\.title\}`, 12, labelW - 20\)\),/);
+  assert.match(home, /stList\.forEach\(\(it\) => blocks\.push\(it\.node, it\.label\)\);/);
+  assert.match(home, /const lblLeft = it\.lbl - \(it\.x - nodeSize \/ 2\);/);
+  const painted = Object.fromEntries([...home.matchAll(/^ {2}(\d): \[\[[\d.]+, 0, [\d.]+, ([\d.]+)\]/gm)].map((m) => [m[1], Number(m[2])]));
+  assert.deepEqual(painted, { 1: 0.095, 2: 0.065, 3: 0.09 }); // dải tên phần vẽ sẵn = BANNER_BOTTOM
+  // hòm báu: dời trong tầm gần nửa đoạn nối hai chặng (vạch cong qua hòm không vòng ra ngoài), hòm không đè hòm
+  assert.match(home, /const reach = a && b \? Math\.min\(72, Math\.round\(0\.45 \* Math\.hypot\(b\.x - a\.x, b\.y - a\.y\)\)\) : 72;\s*const at = freeSpot\(cx, cy, shape, blocks, inside, \{ reach \}\);\s*blocks\.push\(\.\.\.shape\(at\.x, at\.y\)\.map\(\(k\) => weigh\(k, 3\)\)\);/);
+  assert.match(home, /const cSize = chestSize\(box\);/);
+  // nhân vật danh hiệu: tính cả nhãn dưới chân, không đè nhau
+  assert.match(home, /const pos = rankSpots\[i\];/);
+  assert.match(home, /shape, taken, inside, \{ reach: 180 \}\);\s*taken\.push\(\.\.\.shape\(at\.x, at\.y\)\.map\(\(k\) => weigh\(k, 2\)\)\);/);
+  assert.doesNotMatch(home, /chibiBox/);
 });

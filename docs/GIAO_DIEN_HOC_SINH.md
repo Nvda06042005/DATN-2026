@@ -228,7 +228,7 @@ Người dùng: "Áp dụng cho trang đăng nhập luôn đi và video này th�
 
 Người dùng: "nó bị quay lại khi xong chặng đang nằm ngoài nè quá xấu", "Space là hiện bảng thông tin ở đâu khi mình tới đó". Kiểm bằng `wt9_tmp/v65/s158_rong_con_tren_o.cjs` ở 390, 360, 962 và 1366 px.
 
-- Rồng Con luôn đứng giữa ô chặng, không đứng cạnh ô nữa (bỏ `besideAt`). Ô sát băng chữ ở mép trên bản đồ thì Rồng Con nhấc thấp hơn để đầu không che chữ, thấp nhất là đứng thẳng trên vạch (`liftAt`). Bản đồ hẹp (Phần 2 trên điện thoại) thì Rồng Con nhỏ theo bản đồ (15 % bề ngang, ít nhất 50 px).
+- Rồng Con luôn đứng giữa ô chặng, không đứng cạnh ô nữa (bỏ `besideAt`). Ô sát băng chữ ở mép trên bản đồ thì Rồng Con nhấc thấp hơn để đầu không che chữ, thấp nhất là đứng thẳng trên vạch (`liftAt`). Bản đồ hẹp thì Rồng Con nhỏ theo bản đồ (15 % bề ngang, ít nhất 50 px); từ lượt rà sau đó cùng ngày, bản đồ trên điện thoại rộng ít nhất 460 px nên Rồng Con gần như luôn giữ cỡ thường (xem mục dưới).
 - Phím cách như Enter: mở bảng chặng nơi Rồng Con đang đứng, không đi tiếp. Rồng Con đang đi thì tới nơi mới mở; đứng giữa hai chặng thì đi tới chặng đã mở gần nhất rồi mở. Đi tiếp bằng → / ↓ hoặc nút "Chặng sau".
 - Xong chặng quay lại bản đồ: Rồng Con tự đi từ chặng vừa xong tới chặng học tiếp (`SUU_POS` nhớ cả chặng học tiếp lúc lưu vị trí). Chặng học tiếp đổi lúc bản đồ đang mở cũng vậy.
 - Lời nhắc trên máy tính: "Phím → / ←: tới chặng sau / chặng trước · Phím cách hoặc Enter: mở chặng Rồng Con đang đứng".
@@ -264,3 +264,25 @@ Người dùng: "Đổi background này đi, tôi muốn nó đồng nhất và 
 - Máy tính không có card đồ họa (mức chuyển động của nền mây dưới 2, `useDecorGear` trong `CloudSky.tsx`): sân khấu đứng yên như khi bật giảm chuyển động. Đèn rọi chiếu chéo, vầng sáng và đốm sao vẫn hiện; không có kim tuyến. Kết quả dò card có ngay khi dò xong, khoảng 2,5 giây sau khi mở trang.
 - Máy khác (card khỏe, điện thoại): mọi hiệu ứng của sân khấu đi qua `StageLoop` và đổi hình cùng nhịp 50 ms (`Loop` có `sync`: mỗi lần đổi hình rơi đúng lưới 50 ms của trang). Mốc nhịp của mây nền cũng rơi đúng lưới (bội số 200 ms), nên mây và sân khấu đổi hình trong cùng một khung.
 - Bản đồ học sinh: ô sát dải chữ mà Rồng Con đứng thẳng trên vạch vẫn chạm dải (Bình Than trên màn 390 và 360 px) thì Rồng Con đứng thấp hơn vạch, tối đa một phần tư ô, chân vẫn trên ô (`liftAt`). Đo lại bằng `s158`: đầu cách mép dưới dải 2 px.
+
+## Rà mọi cỡ màn: khu trưng bày và bản đồ lộ trình (10/12/2026, lần "tiếp tục" thứ hai)
+
+Rà trang chủ, ba trang công khai và khu trưng bày ở 320–1920 px (`wt9_tmp/v65/s163_trang_chu_cac_co.cjs`, `s164_trang_cong_khai_ra_soat.cjs`): không trang nào tràn ngang, không chữ nào bị cắt. Rà bản đồ lộ trình ở 11 cỡ màn 360, 390, 430, 600, 768, 962, 1024, 1280, 1366, 1536, 1920 px (`s165_ban_do_chong_lan.cjs`: đo chỗ ô chặng, nhãn chặng, hòm báu, nhân vật danh hiệu và ổ khóa đè nhau, và mép bản đồ bị khung cắt).
+
+| | Trước | Sau |
+|---|---|---|
+| Mép phải bản đồ bị khung cắt | 6 px ở mọi bản đồ không cuộn ngang | 0 px |
+| Dòng báo chồng lấn | 84 dòng, đều ở màn 768 px trở xuống | 0 |
+| Vị trí hòm và nhân vật ở 1024–1920 px | | không đổi (`s166_vi_tri.cjs`); ở 962 px nhân vật "Học trò chăm chỉ" dời khoảng 12 px |
+
+- Khu trưng bày: ô đang chọn trong khay chỉ phóng to khung ảnh (trước phóng cả ô nên tên và chấm thấp hơn ô bên cạnh 2–3 px); nhãn tên giãn bằng nhãn cao nhất trong hàng, tên một dòng và hai dòng có chấm thẳng hàng.
+- Nút "Phóng to bản đồ" ở trang chủ và "Về đầu trang" ở chân trang cao 44 px.
+- Bản đồ vẽ theo bề rộng bên trong viền khung (`FRAME_EDGE` = 3 px mỗi bên). Trước đó vẽ theo bề rộng ngoài nên mép phải mất 6 px (ổ khóa của nhân vật sát mép phải bị cắt nửa ở 768 px).
+- Hòm báu và nhân vật danh hiệu đặt qua `freeSpot` (`frontend/lib/map-spots.ts`). Chỗ ghi sẵn còn trống thì giữ nguyên. Đè ô chặng (cả vòng sáng), nhãn chặng (đủ số dòng của tên), dải tên phần, khung chú thích "Quân Đại Việt / Quân …" (`PAINTED`) hay hòm khác thì dời tới chỗ trống gần nhất; mỗi vòng thử các điểm cách nhau khoảng 6 px. Không còn chỗ trống thì chọn chỗ đè ít nhất, ô chặng nặng gấp 2, hòm báu gấp 3.
+- Hòm giữa hai chặng chỉ dời trong tầm `min(72, 0,45 × đoạn nối hai chặng)`, để vạch cong đi qua hòm không vòng ra ngoài chặng. Nhân vật danh hiệu dời tối đa 180 px, tính cả nhãn dưới chân.
+- Phần 2 (bản đồ dọc) trên khung hẹp hơn 440 px vẽ rộng 460 px và cuộn ngang, giống Phần 1, 3 vẽ 560 px. Ở bề rộng 320–390 px của điện thoại, sáu ô, sáu nhãn và sáu hòm không đủ chỗ: thử trước ngoài trình duyệt thì có hòm phải dời 120–190 px mới hết đè, nhân vật "Học trò giỏi" không có chỗ nào trống. Từ 460 px trở lên thì hết đè. Bản đồ tự cuộn tới chỗ Rồng Con đứng như ở Phần 1, 3.
+- Bóng nhắc "BẤM Ô CHẶNG ĐỂ VÀO" trên đầu Rồng Con, và bóng "HỌC TIẾP / BẮT ĐẦU" trên ô đang học, nếu vướng ô hay nhãn của chặng khác thì lật xuống dưới nhãn của ô mình (`tipClear`). Trước đó trên điện thoại, bóng của Rồng Con đứng ở Tây Kết che nhãn "4. Hàm Tử".
+- Đã kiểm:
+  - `s158` ở 9 cỡ (360, 390, 430, 768, 962, 1024, 1280, 1366, 1920 px): Rồng Con đứng giữa ô, phím cách mở bảng, xong chặng tự đi tiếp. 0 lỗi.
+  - `dbg167.cjs`: ảnh cận hai đầu bản đồ cuộn ngang.
+  - 255 kiểm thử của trang web.

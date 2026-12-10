@@ -190,14 +190,17 @@ const Ribbon: React.FC<{ title: string; sub?: string; wide: boolean; minWidth: n
   </View>
 );
 
-/** Thẻ nhỏ trong khay chọn: ảnh mờ bớt khi chưa chọn (chữ giữ nguyên độ đậm để dễ đọc) */
+/**
+ * Thẻ nhỏ trong khay chọn: ảnh mờ bớt khi chưa chọn (chữ giữ nguyên độ đậm để dễ đọc). 10/12/2026: ô đang chọn chỉ phóng to khung ảnh (trước phóng cả ô nên tên và chấm thấp hơn ô bên cạnh 2–3 px);
+ * nhãn tên giãn bằng nhãn cao nhất trong hàng (hàng đặt `alignItems: 'stretch'`) để tên một dòng và hai dòng có chấm thẳng hàng.
+ */
 const Thumb: React.FC<{ label: string; selected: boolean; onPress: () => void; testID: string; a11y: string; children: React.ReactNode; boxStyle: ViewStyle; small: boolean }> = ({ label, selected, onPress, testID, a11y, children, boxStyle, small }) => (
   <Pressable testID={testID} onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={a11y}
-    style={({ pressed }) => ({ flex: 1, minWidth: 0, alignItems: 'center', gap: 7, transform: [{ scale: selected ? 1.04 : pressed ? 0.98 : 1 }] })}>
-    <View style={[{ width: '100%', borderRadius: 12, overflow: 'hidden', borderWidth: selected ? 2.5 : 1, borderColor: selected ? LOGO.gold : 'rgba(250,244,231,0.3)', opacity: selected ? 1 : 0.66 }, boxStyle]}>
+    style={({ pressed }) => ({ flex: 1, minWidth: 0, alignItems: 'center', gap: 7, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
+    <View style={[{ width: '100%', borderRadius: 12, overflow: 'hidden', borderWidth: selected ? 2.5 : 1, borderColor: selected ? LOGO.gold : 'rgba(250,244,231,0.3)', opacity: selected ? 1 : 0.66, transform: [{ scale: selected ? 1.04 : 1 }] }, boxStyle]}>
       {children}
     </View>
-    <View style={{ width: '100%', minHeight: 26, paddingHorizontal: 4, paddingVertical: 5, borderRadius: 12, backgroundColor: selected ? LOGO.gold : 'rgba(255,244,211, 0.9)', alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: '100%', flexGrow: 1, minHeight: 26, paddingHorizontal: 4, paddingVertical: 5, borderRadius: 12, backgroundColor: selected ? LOGO.gold : 'rgba(255,244,211, 0.9)', alignItems: 'center', justifyContent: 'center' }}>
       <Txt f={selected ? 'heavy' : 'bold'} size={small ? 10.5 : 11.5} color={LOGO.ink} numberOfLines={3} center style={{ lineHeight: small ? 13 : 15 }}>{label}</Txt>
     </View>
     <View style={{ width: 7, height: 7, borderRadius: 4, borderWidth: 1.5, borderColor: selected ? LOGO.gold : 'rgba(250,244,231,0.65)', backgroundColor: selected ? LOGO.gold : 'transparent' }} />
@@ -431,7 +434,7 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
             <Txt f="heavy" size={14.5} color={LOGO.gold}>Điều kiện trong trò chơi: </Txt>{rank.need}
           </Txt>
         </View>
-        <View style={{ backgroundColor: 'rgba(250,244,231,0.1)', borderRadius: 20, padding: wide ? 16 : 7, borderWidth: 1, borderColor: 'rgba(243,197,82,0.3)', flexDirection: 'row', gap: wide ? 12 : 5, alignItems: 'flex-start' }}>
+        <View style={{ backgroundColor: 'rgba(250,244,231,0.1)', borderRadius: 20, padding: wide ? 16 : 7, borderWidth: 1, borderColor: 'rgba(243,197,82,0.3)', flexDirection: 'row', gap: wide ? 12 : 5, alignItems: 'stretch' }}>
           {RANKS.map((rk, i) => (
             <Thumb key={rk.key} testID={`home-rank-${rk.key}`} label={rk.name} selected={i === rankIdx} small={!wide} a11y={`Xem bậc ${rk.name}`}
               onPress={() => { setRankIdx(i); setPaused(true); }} boxStyle={{ aspectRatio: 1, backgroundColor: LOGO.inkDeep }}>
@@ -502,11 +505,11 @@ export const TranShowcase: React.FC<{ initial: ShowcaseMode }> = ({ initial }) =
       </View>
       <View style={{ backgroundColor: 'rgba(250,244,231,0.1)', borderRadius: 18, padding: oneRow ? 14 : 12, gap: 12, borderWidth: 1, borderColor: 'rgba(243,197,82,0.3)' }}>
         {oneRow ? (
-          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>{CAST.map(heroCard)}</View>
+          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'stretch' }}>{CAST.map(heroCard)}</View>
         ) : (
           <View style={{ gap: 12, maxWidth: 460, width: '100%', alignSelf: 'center' }}>
             {[0, 3, 6].map((start) => (
-              <View key={start} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+              <View key={start} style={{ flexDirection: 'row', gap: 10, alignItems: 'stretch' }}>
                 {CAST.slice(start, start + 3).map((ch, k) => heroCard(ch, start + k))}
               </View>
             ))}

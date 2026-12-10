@@ -25,6 +25,7 @@ import { HALL_ART } from '@/components/portal/HallMedia';
 import { HallTitle } from '@/components/portal/StudentHall';
 import { RANKS, scholarRank } from '@/lib/scholar-rank';
 import { chapterForStageCode } from '@/lib/topdown-chapters';
+import { boxAt, freeSpot, lineCount, textWidth, touches, weigh, type Box } from '@/lib/map-spots';
 import { STAGE_SPOT } from '@/constants/campaigns';
 import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
 import { useReduceMotion } from '@/hooks/use-motion';
@@ -83,12 +84,31 @@ const CHEST_SPOT: Record<number, Record<number, [number, number]>> = {
   3: { 1: [0.67, 0.20], 2: [0.64, 0.41], 3: [0.59, 0.62], 4: [0.91, 0.58] },
 };
 const clamp01 = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+/**
+ * Viền trái / phải của khung bản đồ (px). 10/12/2026: bản đồ vẽ theo bề rộng bên trong viền – trước đó vẽ theo bề rộng ngoài của khung nên mép phải
+ * bản đồ bị khung cắt mất 6 px (ổ khóa của chibi sát mép phải bị cắt nửa ở màn 768 px).
+ */
+const FRAME_EDGE = 3;
+/**
+ * Chỗ vẽ sẵn trên tranh bản đồ mà hòm báu và nhân vật danh hiệu không đè lên (10/12/2026, đo trên ảnh, tỉ lệ 0..1: trái, trên, phải, dưới):
+ * dải tên phần ở mép trên (mép dưới là `BANNER_BOTTOM`) và khung chú thích mũi tên "Quân Đại Việt / Quân …".
+ */
+const PAINTED: Record<number, ReadonlyArray<readonly [number, number, number, number]>> = {
+  1: [[0.25, 0, 0.75, 0.095], [0.02, 0.83, 0.28, 0.97]],
+  2: [[0.16, 0, 0.84, 0.065], [0.025, 0.89, 0.355, 0.98]],
+  3: [[0.2, 0, 0.8, 0.09], [0.005, 0.11, 0.21, 0.22]],
+};
 /** Vị trí Rồng Con trên vạch của từng phần (tỉ lệ 0..1 độ dài vạch) và chặng học tiếp lúc đó – nhớ trong phiên của trang */
 const SUU_POS: Record<number, { at: number; cur: number | null }> = {};
 /** Nhân vật em điều khiển trên bản đồ: Rồng Con (ảnh có sẵn của bộ ảnh học sinh) */
 const WALKER_ART = AVATAR_ART['rong-con-vui'];
-type PathStage = { st: StageBrief; x: number; y: number; chibi: [number, number] };
+/** `lbl`: mép trái nhãn chặng dưới ô (px, đã canh vào trong mép bản đồ); `node`, `label`: chỗ ô chặng (cả vòng sáng) và nhãn chặng chiếm trên bản đồ */
+type PathStage = { st: StageBrief; x: number; y: number; chibi: [number, number]; lbl: number; node: Box; label: Box };
 type PathChest = { box: SagaChest; x: number; y: number };
+/** Nhãn của nhân vật danh hiệu sát mép bản đồ (tỉ lệ ngang `fx`) canh về phía trong: 'end' = theo mép phải nhân vật, 'start' = theo mép trái */
+const tagAlign = (fx: number): 'start' | 'center' | 'end' => (fx > 0.85 ? 'end' : fx < 0.15 ? 'start' : 'center');
+/** Cỡ hòm báu trên bản đồ (px): hòm cuối phần to hơn hòm giữa hai chặng */
+const chestSize = (box: SagaChest): number => (box.kind === 'part' ? 62 : 54);
 
 const nodeLook = (st: StageBrief, no: number): { face: string; edge: string; fg: string; icon: IconType } => {
   if (st.state === 'done') return { face: S.gold, edge: S.goldDeep, fg: '#5a3d00', icon: Check };
@@ -109,13 +129,16 @@ const PathPart: React.FC<{
   const still = useReduceMotion();
   const tone = TONE[no];
   const art = PATH_MAP[no] ?? PATH_MAP[1];
+  /** bề rộng bên trong khung bản đồ (đã trừ viền FRAME_EDGE hai bên) */
   const [boxW, setBoxW] = useState(0);
   const camp: SagaCampaign = given ?? {
     campaign_no: no, title: view?.map.title ?? `Phần ${no}`, short_title: view?.map.short_title ?? '', years: tone.years, enemy: '', places: '', summary: '',
     stages: view?.totals.stages ?? 0, done: view?.totals.done ?? 0, stars: view?.totals.stars ?? 0, max_stars: view?.totals.max_stars ?? 0, percent: 0, completed: false, is_new: false, available: true,
   };
   const landscape = art.w > art.h;
-  const mapW = boxW > 0 ? (landscape && boxW < 540 ? 560 : boxW) : 0;
+  // khung hẹp thì vẽ bản đồ rộng hơn khung và cuộn ngang: bản đồ ngang tối thiểu 560 px; bản đồ dọc (Phần 2) tối thiểu 460 px (10/12/2026 – hẹp hơn
+  // thì sáu ô chặng, sáu nhãn và sáu hòm báu không đủ chỗ, hòm nấp sau nhãn chặng, nhân vật danh hiệu khuất sau nhãn; đo ở wt9_tmp/v65/s165)
+  const mapW = boxW > 0 ? (landscape ? (boxW < 540 ? 560 : boxW) : boxW < 440 ? 460 : boxW) : 0;
   const mapH = mapW > 0 ? Math.round(mapW * (art.h / art.w)) : 460;
   const scrolls = mapW > boxW + 1;
   const nodeSize = mapW >= 680 ? 60 : 52;
@@ -124,13 +147,14 @@ const PathPart: React.FC<{
   const chibiW = Math.round(chibiH * 0.58);
 
   // tọa độ pixel các chặng, hòm báu và đường nối cong đi qua từng hòm báu
-  const { stages, chests, trails, route } = useMemo(() => {
+  const { stages, chests, trails, route, blocks } = useMemo(() => {
     const stList: PathStage[] = [];
     const chList: PathChest[] = [];
     const paths: string[] = [];
     const pts: Array<[number, number]> = [];
     const stageAt: number[] = [];
-    if (!view || !mapW) return { stages: stList, chests: chList, trails: paths, route: { pts, cum: [] as number[], stageS: [] as number[] } };
+    const blocks: Box[] = [];
+    if (!view || !mapW) return { stages: stList, chests: chList, trails: paths, route: { pts, cum: [] as number[], stageS: [] as number[] }, blocks };
     view.stages.forEach((st) => {
       const sp = STAGE_SPOT[st.code];
       const nx = sp ? sp.x : clamp01(st.map_x, 0.14, 0.86);
@@ -138,23 +162,39 @@ const PathPart: React.FC<{
       const chibi: [number, number] = sp
         ? [sp.chibi[0] * mapW, sp.chibi[1] * mapH]
         : [clamp01(nx >= 0.5 ? nx - 0.14 : nx + 0.14, 0.1, 0.9) * mapW, ny * mapH];
-      stList.push({ st, x: nx * mapW, y: ny * mapH, chibi });
+      const x = nx * mapW, y = ny * mapH;
+      const lbl = Math.max(8, Math.min(mapW - labelW - 8, x - labelW / 2));
+      stList.push({
+        st, x, y, chibi, lbl,
+        node: weigh(boxAt(x - nodeSize / 2 - 8, y - nodeSize / 2 - 8, nodeSize + 16, nodeSize + 21), 2),
+        label: boxAt(lbl, y + nodeSize / 2 + 7, labelW, 24 + 15 * lineCount(`${st.order}. ${st.title}`, 12, labelW - 20)),
+      });
     });
+    // 10/12/2026: vật cản cố định của hòm báu và nhân vật danh hiệu – ô chặng (cả vòng sáng của ô đang học), nhãn chặng (đủ số dòng của tên),
+    // dải tên phần và khung chú thích vẽ sẵn. Bản đồ hẹp (điện thoại, máy tính bảng dọc) thì hòm và nhân vật dời tới chỗ trống gần nhất (`freeSpot`).
+    stList.forEach((it) => blocks.push(it.node, it.label));
+    (PAINTED[no] ?? []).forEach(([l, t, r, b]) => blocks.push(boxAt(l * mapW, t * mapH, (r - l) * mapW, (b - t) * mapH)));
+    const inside = boxAt(2, 2, mapW - 4, mapH - 4);
     const partChests = CHEST_SPOT[no] ?? {};
     const chestByAfter = new Map<number, PathChest>();
     (view.chests ?? []).forEach((box) => {
       const sp = partChests[box.after];
+      const a = stList[box.after - 1], b = stList[box.after];
       let cx: number, cy: number;
       if (sp) {
         cx = sp[0] * mapW;
         cy = sp[1] * mapH;
       } else {
-        const a = stList[box.after - 1];
-        const b = stList[box.after];
         cx = a && b ? (a.x + b.x) / 2 : (a ? clamp01(a.x / mapW + 0.1, 0.12, 0.88) * mapW : mapW * 0.5);
         cy = a && b ? (a.y + b.y) / 2 : (a ? clamp01(a.y / mapH + 0.12, 0.16, 0.88) * mapH : mapH * 0.5);
       }
-      const item: PathChest = { box, x: cx, y: cy };
+      const size = chestSize(box);
+      const shape = (x: number, y: number): Box[] => [boxAt(x - size / 2, y - size / 2, size, size)];
+      // hòm giữa hai chặng chỉ dời trong tầm gần nửa đoạn nối hai chặng, để vạch đường cong qua hòm không vòng ra ngoài chặng; hòm không đè hòm
+      const reach = a && b ? Math.min(72, Math.round(0.45 * Math.hypot(b.x - a.x, b.y - a.y))) : 72;
+      const at = freeSpot(cx, cy, shape, blocks, inside, { reach });
+      blocks.push(...shape(at.x, at.y).map((k) => weigh(k, 3)));
+      const item: PathChest = { box, x: at.x, y: at.y };
       chList.push(item);
       chestByAfter.set(box.after, item);
     });
@@ -181,12 +221,32 @@ const PathPart: React.FC<{
     }
     const cum: number[] = pts.map(() => 0);
     for (let i = 1; i < pts.length; i += 1) cum[i] = cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-    return { stages: stList, chests: chList, trails: paths, route: { pts, cum, stageS: stageAt.map((k) => cum[k] ?? 0) } };
-  }, [view, mapW, mapH, no]);
+    return { stages: stList, chests: chList, trails: paths, route: { pts, cum, stageS: stageAt.map((k) => cum[k] ?? 0) }, blocks };
+  }, [view, mapW, mapH, no, nodeSize, labelW]);
 
   const curIdx = stages.findIndex((it) => it.st.id === currentId);
   // nhân vật danh hiệu của phần này: đã nhận thì đủ màu, chưa nhận thì mờ xám có khóa (vẫn hiện để em thấy phần thưởng phía trước)
   const ranksHere = useMemo(() => RANK_ON_MAP.filter((r) => r.part === no), [no]);
+  /**
+   * Chỗ đứng (góc trên trái, px) của từng nhân vật danh hiệu: chỗ ghi ở RANK_ON_MAP, giữ trong bản đồ; chạm ô chặng, nhãn chặng, hòm báu hay chỗ vẽ sẵn
+   * thì dời tới chỗ trống gần nhất, tính cả nhãn dưới chân (10/12/2026: ở 768 px hòm cuối Phần 1 đè nhãn "Học trò chăm chỉ").
+   */
+  const rankSpots = useMemo(() => {
+    const taken = [...blocks];
+    const inside = boxAt(2, 2, mapW - 4, mapH - 4);
+    return ranksHere.map((r) => {
+      const got = r.level <= rankLevel, next = r.level === rankLevel + 1;
+      const tagW = Math.max(textWidth(r.name, 11), textWidth(got ? 'Đã nhận' : next ? `Sắp nhận · ${r.short}` : r.short, 9.5)) + 18;
+      const side = tagAlign(r.at[0]);
+      const shape = (x: number, y: number): Box[] => {
+        const fig = boxAt(x - chibiW / 2, y - chibiH / 2, chibiW, chibiH);
+        return [fig, boxAt(side === 'end' ? fig.r + 2 - tagW : side === 'start' ? fig.l - 2 : x - tagW / 2, fig.b - 10, tagW, 32)];
+      };
+      const at = freeSpot(Math.max(4 + chibiW / 2, Math.min(mapW - chibiW / 2 - 4, r.at[0] * mapW)), Math.max(24 + chibiH / 2, Math.min(mapH - chibiH / 2 - 6, r.at[1] * mapH)), shape, taken, inside, { reach: 180 });
+      taken.push(...shape(at.x, at.y).map((k) => weigh(k, 2)));
+      return { left: Math.round(at.x - chibiW / 2), top: Math.round(at.y - chibiH / 2) };
+    });
+  }, [ranksHere, blocks, mapW, mapH, chibiW, chibiH, rankLevel]);
 
 
   // ---------------------------------------------------------------- Rồng Con đi theo vạch trắng (30/11/2026, người dùng chọn "tự điều khiển";
@@ -211,17 +271,14 @@ const PathPart: React.FC<{
     return pts[pts.length - 1];
   }, [route]);
   // ảnh Rồng Con vuông (256 × 256, nền trong suốt; phần trong suốt trên đầu chiếm 5 % chiều cao).
-  // Bản đồ hẹp (Phần 2 trên điện thoại, rộng khoảng 350 px) thì Rồng Con nhỏ theo bản đồ, cỡ ô chặng, để đứng trên ô sát dải tên phần vẫn không che chữ.
+  // Bản đồ hẹp thì Rồng Con nhỏ theo bản đồ (15 % bề ngang, ít nhất 50 px), để đứng trên ô sát dải tên phần vẫn không che chữ. Từ 10/12/2026 bản đồ
+  // trên điện thoại rộng ít nhất 460 px (Phần 2) hoặc 560 px (Phần 1, 3) nên Rồng Con gần như luôn giữ cỡ thường.
   const kidH = Math.round(Math.min(chibiH * 0.66, Math.max(50, mapW * 0.15))), kidW = kidH;
   const kidPad = Math.round(kidH * 0.05);
   /** đứng ở ô chặng: chân Rồng Con đặt lên mép trên của ô (nhấc khỏi vạch bằng nửa ô) */
   const perch = Math.round(nodeSize / 2) - 4;
   /** đường an toàn ngay dưới dải tên phần của bản đồ */
   const safeTop = Math.round((BANNER_BOTTOM[no] ?? 0.1) * mapH) + 2;
-  const chibiBox = useCallback((pt: { x: number; y: number }, wBox: number, hBox: number): { left: number; top: number } => ({
-    left: Math.max(4, Math.min(mapW - wBox - 4, pt.x - wBox / 2)),
-    top: Math.max(24, Math.min(mapH - hBox - 6, pt.y - hBox / 2)),
-  }), [mapW, mapH]);
   /**
    * Độ nhấc khi đứng ở ô chặng có tâm cao `y`. 10/12/2026 (người dùng: "đang nằm ngoài nè quá xấu"): Rồng Con luôn đứng ngay trên ô, giữa ô –
    * bỏ kiểu đứng cạnh ô của tối 09/12. Ô sát dải tên phần (Bình Lệ Nguyên, Bình Than) thì nhấc thấp hơn, để đầu Rồng Con không che chữ của dải.
@@ -421,8 +478,19 @@ const PathPart: React.FC<{
    * Bản đồ cắt phần tràn ra ngoài khung, nên bóng nhắc của ô chặng sát mép trên (chặng 1 trên điện thoại, nơi học sinh mới bắt đầu)
    * được lật xuống dưới nhãn chặng (09/12/2026). Chiều cao bóng tính cả mũi nhọn và nhịp nảy. Từ tối 09/12/2026 bóng cũng không đè lên dải tên phần (`safeTop`).
    */
-  const tipFits = (y: number, kidOnIt: boolean): boolean => y - (kidOnIt ? kidH + liftAt(y) - 4 + 53 : nodeSize / 2 + 22 + 39) >= safeTop;
-  const kidTipFits = (y: number): boolean => y - (kidH - 10 + liftAt(y) + 34) >= safeTop;
+  /**
+   * Bóng nhắc rộng `w` px, từ `top` tới `bottom`, phía trên ô `it`: nằm dưới dải tên phần và không đè ô chặng, nhãn chặng khác. 10/12/2026: trên điện thoại
+   * bóng "BẤM Ô CHẶNG ĐỂ VÀO" của Rồng Con đứng ở Tây Kết che nhãn "4. Hàm Tử" – vướng thì bóng lật xuống dưới nhãn của ô mình.
+   */
+  const tipClear = (it: PathStage, w: number, top: number, bottom: number): boolean => {
+    if (top < safeTop) return false;
+    const tip = boxAt(it.x - w / 2, top, w, bottom - top);
+    return stages.every((o) => o === it || (!touches(tip, o.node) && !touches(tip, o.label)));
+  };
+  const tipFits = (it: PathStage, kidOnIt: boolean): boolean => (kidOnIt
+    ? tipClear(it, 144, it.y - (kidH + liftAt(it.y) - 4 + 53), it.y - (kidH + liftAt(it.y) - 4))
+    : tipClear(it, 96, it.y - (nodeSize / 2 + 22 + 39), it.y - (nodeSize / 2 + 22)));
+  const kidTipFits = (it: PathStage): boolean => tipClear(it, 152, it.y - (kidH - 10 + liftAt(it.y) + 34), it.y - (kidH - 10 + liftAt(it.y) + 34) + 27);
 
   const mapCanvas = (
     <View style={{ width: mapW, height: mapH, position: 'relative', overflow: 'hidden' }}>
@@ -437,11 +505,12 @@ const PathPart: React.FC<{
           ))}
         </Svg>
       ) : null}
-      {ranksHere.map((r) => {
+      {ranksHere.map((r, i) => {
         const got = r.level <= rankLevel, next = r.level === rankLevel + 1;
-        const pos = chibiBox({ x: r.at[0] * mapW, y: r.at[1] * mapH }, chibiW, chibiH);
+        const pos = rankSpots[i];
         // nhãn sát mép bản đồ thì canh về phía trong để không bị cắt
-        const tagSide = r.at[0] > 0.85 ? { right: -2, left: -100, alignItems: 'flex-end' as const } : r.at[0] < 0.15 ? { left: -2, right: -100, alignItems: 'flex-start' as const } : { left: -50, right: -50, alignItems: 'center' as const };
+        const side = tagAlign(r.at[0]);
+        const tagSide = side === 'end' ? { right: -2, left: -100, alignItems: 'flex-end' as const } : side === 'start' ? { left: -2, right: -100, alignItems: 'flex-start' as const } : { left: -50, right: -50, alignItems: 'center' as const };
         const figure = (
           <Image source={r.src} style={{ width: chibiW, height: chibiH, opacity: got ? 1 : next ? 0.82 : 0.6, ...(!got && Platform.OS === 'web' ? { filter: next ? 'grayscale(0.7)' : 'grayscale(1)' } as object : {}) }}
             resizeMode="contain" accessibilityLabel={r.name} />
@@ -469,7 +538,7 @@ const PathPart: React.FC<{
       {chests.map((it) => {
         const box = it.box;
         const ready = box.state === 'ready';
-        const cSize = box.kind === 'part' ? 62 : 54;
+        const cSize = chestSize(box);
         return (
           <Pressable key={box.key} onPress={() => onChest(box)} accessibilityRole="button" testID={`path-chest-${box.key}`}
             accessibilityLabel={`${box.kind === 'part' ? 'Hòm báu cuối phần' : `Hòm báu sau chặng ${box.after}`}: ${box.state === 'opened' ? 'đã mở' : ready ? `hòm bí ẩn, bấm để mở – phần thưởng lên tới ${box.max_gold ?? 100} vàng` : 'còn khóa'}`}
@@ -488,7 +557,7 @@ const PathPart: React.FC<{
         <Animated.View pointerEvents="box-none" testID="suu-nhi" accessibilityLabel={atStage ? `Rồng Con đang đứng trên ô chặng ${atStage.st.title}` : 'Rồng Con trên vạch đường'}
           style={{ position: 'absolute', left: 0, top: 0, zIndex: 9, width: kidW, height: kidH, alignItems: 'center', justifyContent: 'flex-end', transform: [{ translateX: kidXY.x }, { translateY: Animated.add(kidXY.y, hop) }] }}>
           {/* đứng ở chặng học tiếp thì lời nhắc nằm chung bóng "HỌC TIẾP / BẮT ĐẦU" của ô chặng, không hiện hai bóng chồng nhau (06/12/2026) */}
-          {atStage && !moving && atStage.st.id !== currentId && kidTipFits(atStage.y) ? (
+          {atStage && !moving && atStage.st.id !== currentId && kidTipFits(atStage) ? (
             <View pointerEvents="box-none" testID="suu-tip" style={{ position: 'absolute', top: -34, left: -60, right: -60, alignItems: 'center' }}>
               <Pressable onPress={() => tapNode(atStage.st)} focusable={false} aria-hidden
                 style={{ backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 2, borderColor: tone.main, paddingHorizontal: 9, paddingVertical: 3, ...(Platform.OS === 'web' ? { boxShadow: '0 4px 12px rgba(24,14,6,0.35)', cursor: 'pointer' } as object : {}) }}>
@@ -507,12 +576,12 @@ const PathPart: React.FC<{
         const look = nodeLook(st, no);
         const current = st.id === currentId, picked = st.id === selectedId;
         const Icon = look.icon;
-        const lblLeft = Math.max(8, Math.min(mapW - labelW - 8, it.x - labelW / 2)) - (it.x - nodeSize / 2);
+        const lblLeft = it.lbl - (it.x - nodeSize / 2);
         const kidHere = st.id === atId && !moving;
         // Rồng Con đứng trên ô: bóng nhắc đặt cao hơn đầu Rồng Con
-        const tipUp = tipFits(it.y, kidHere);
+        const tipUp = tipFits(it, kidHere);
         // bóng nhắc lật xuống dưới nhãn: của ô đang học, hoặc lời "Bấm ô chặng để vào" của Rồng Con khi đứng ở chặng khác sát mép trên
-        const tipBelow = current ? !tipUp : kidHere && !kidTipFits(it.y);
+        const tipBelow = current ? !tipUp : kidHere && !kidTipFits(it);
         const tipBox = (
           <View style={{ backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 2, borderColor: tone.main, paddingHorizontal: 11, paddingVertical: 3, alignItems: 'center', ...(Platform.OS === 'web' ? { boxShadow: '0 4px 12px rgba(24,14,6,0.35)' } as object : {}) }}>
             {current ? (
@@ -588,7 +657,7 @@ const PathPart: React.FC<{
         </View>
       </View>
       {!view ? <LoadState loading={loading} error={error} onRetry={onRetry} /> : (
-        <View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)} onTouchStart={onActivate} style={{ borderRadius: 24, overflow: 'hidden', borderWidth: 3, borderBottomWidth: 6, borderColor: active ? tone.main : '#a9cfe0', backgroundColor: '#2d4a1e' }}>
+        <View onLayout={(e) => setBoxW(Math.max(0, e.nativeEvent.layout.width - 2 * FRAME_EDGE))} onTouchStart={onActivate} style={{ borderRadius: 24, overflow: 'hidden', borderWidth: FRAME_EDGE, borderBottomWidth: 6, borderColor: active ? tone.main : '#a9cfe0', backgroundColor: '#2d4a1e' }}>
           {mapW > 0 ? (scrolls
             ? <ScrollView ref={scrollRef} horizontal showsHorizontalScrollIndicator scrollEventThrottle={16} onScroll={(e) => { scrollX.current = e.nativeEvent.contentOffset.x; }}>{mapCanvas}</ScrollView>
             : mapCanvas) : <View style={{ height: 420 }} />}

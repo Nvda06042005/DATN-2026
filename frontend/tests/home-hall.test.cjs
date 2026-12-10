@@ -268,3 +268,21 @@ test('nút nhạc nền trên điện thoại: tắt được trên iPhone, nh�
   const size = fs.statSync(path.join(root, 'assets', 'nhac', 'hao-khi-dong-a.m4a')).size;
   assert.ok(size > 600_000 && size < 1_600_000, `tệp nhạc ${size} byte`);
 });
+
+// 10/12/2026 (vòng "tiếp tục" thứ hai, rà ở 320 – 1920 px): ô đang chọn trong hàng ảnh của khu trưng bày từng thấp hơn ô bên cạnh 2 – 3 px vì cả ô
+// phóng to 1,04; tên một dòng và hai dòng làm chấm lệch nhau. Nút Phóng to bản đồ (36 px) và "Về đầu trang" ở chân trang (40 px) thấp hơn 44 px.
+test('hàng ảnh của khu trưng bày thẳng hàng; nút Phóng to bản đồ và Về đầu trang cao 44 px', () => {
+  const hall = code(read('components', 'home-hall.tsx'));
+  const thumb = hall.slice(hall.indexOf('const Thumb'), hall.indexOf('const CastFigure'));
+  assert.match(thumb, /transform: \[\{ scale: pressed \? 0\.98 : 1 \}\]/);
+  assert.match(thumb, /opacity: selected \? 1 : 0\.66, transform: \[\{ scale: selected \? 1\.04 : 1 \}\] \}, boxStyle\]/);
+  assert.match(thumb, /width: '100%', flexGrow: 1, minHeight: 26,/);
+  assert.doesNotMatch(hall, /scale: selected \? 1\.04 : pressed/);
+  // hàng bậc danh hiệu, hàng chín nhân vật và ba hàng ba nhân vật: các ô cao bằng nhau
+  assert.match(hall, /flexDirection: 'row', gap: wide \? 12 : 5, alignItems: 'stretch' \}\}>/);
+  assert.equal((hall.match(/flexDirection: 'row', gap: 10, alignItems: 'stretch' \}\}/g) || []).length, 2);
+  assert.doesNotMatch(hall, /flexDirection: 'row', gap: 10, alignItems: 'flex-start' \}\}/);
+  const home = code(read('components', 'home.tsx'));
+  assert.match(home, /paddingHorizontal: 12, minHeight: 44, borderRadius: 22, backgroundColor: pressed \? K\.riverDeep : K\.river/);
+  assert.match(home, /accessibilityLabel="Về đầu trang" onPress=\{onTop\} style=\{\(\{ pressed \}\) => \(\{ minHeight: 44,/);
+});
