@@ -174,7 +174,9 @@ const file = path.join(ROOT, 'public', 'index.html');
 const html = fs.readFileSync(file, 'utf8');
 const eol = html.includes('\r\n') ? '\r\n' : '\n'; // giữ kiểu xuống dòng của tệp (Git trên Windows có thể lấy ra CRLF)
 const { html: title, sizes } = markup();
-const block = `${START}${eol}      ${title}${eol}      ${END}`;
+// thụt lề theo dòng đánh dấu có sẵn (khối tiêu đề nằm trong .dsp-stack), để chạy lại không đổi tệp
+const indent = html.includes(START) ? html.slice(0, html.indexOf(START)).match(/[ \t]*$/)[0] : '      ';
+const block = `${START}${eol}${indent}${title}${eol}${indent}${END}`;
 let next;
 if (html.includes(START)) {
   next = html.slice(0, html.indexOf(START)) + block + html.slice(html.indexOf(END) + END.length);

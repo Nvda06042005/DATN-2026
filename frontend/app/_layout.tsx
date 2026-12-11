@@ -5,7 +5,6 @@ import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Manrope_400Regular } from '@expo-google-fonts/manrope/400Regular';
 import { Manrope_500Medium } from '@expo-google-fonts/manrope/500Medium';
@@ -21,6 +20,7 @@ import { ErrorPage } from '@/components/error-page';
 import { ToastProvider } from '@/components/ui';
 import { wakeServer } from '@/api/client';
 import { ThemeContext } from '@/hooks/use-theme';
+import { useAppFonts } from '@/hooks/use-app-fonts';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -29,7 +29,8 @@ const LIGHT = { c: PALETTES.light, dark: false };
 export default function RootLayout() {
   // máy chủ miễn phí ngủ khi không có người dùng: đánh thức ngay khi mở trang để lúc đăng nhập / dùng AI máy chủ đã sẵn sàng
   useEffect(() => { wakeServer(); }, []);
-  const [loaded, error] = useFonts({
+  // web: nạp bằng FontFace (hooks/use-app-fonts.web.ts) – useFonts của expo-font bắt Safari / iPhone chờ 12 giây mới vẽ trang
+  const [loaded, error] = useAppFonts({
     Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold,
     Newsreader_400Regular, Newsreader_700Bold, Newsreader_700Bold_Italic,
   });

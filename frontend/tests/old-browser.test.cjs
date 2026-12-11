@@ -232,3 +232,82 @@ test('tiêu đề màn chờ: hình vector như tiêu đề bìa, có nhãn cho 
   assert.match(css, /#donga-splash \.dsp-title \{[^}]*width: 100%;[^}]*max-width: 766px;/);
   assert.match(css, /#donga-splash \.dsp-word \{[^}]*width: 100%;[^}]*height: auto;/);
 });
+
+/**
+ * 11/12/2026: trên WebKit (Safari máy Mac, mọi trình duyệt trên iPhone / iPad) trang chờ 14–22 giây mới hiện. useFonts của expo-font 58
+ * nối từng @font-face vào cùng một thẻ <style> rồi chờ document.fonts.load(); WebKit tạo lại các phông khi bảng kiểu đổi nên lời hứa
+ * của các phông trước không bao giờ xong, ứng dụng chờ hết 12 giây. Bản web nạp phông bằng FontFace (hooks/use-app-fonts.web.ts).
+ */
+test('phông chữ trên web nạp bằng FontFace, không qua useFonts của expo-font (WebKit chờ 12 giây)', async () => {
+  const layout = read('app', '_layout.tsx');
+  assert.match(layout, /import \{ useAppFonts \} from '@\/hooks\/use-app-fonts';/);
+  // không gọi và không nhập useFonts (chú thích nhắc tên thì được)
+  assert.doesNotMatch(layout, /\buseFonts\s*\(/);
+  assert.doesNotMatch(layout, /^import[^;]*from 'expo-font'/m);
+  // bản điện thoại giữ useFonts; bản web không gọi useFonts
+  assert.match(read('hooks', 'use-app-fonts.ts'), /export \{ useFonts as useAppFonts \} from 'expo-font';/);
+  const src = read('hooks', 'use-app-fonts.web.ts');
+  assert.doesNotMatch(src, /\buseFonts\s*\(/);
+  assert.doesNotMatch(src, /^import[^;]*\buseFonts\b/m);
+  assert.match(src, /new Face\(family, `url\(\$\{JSON\.stringify\(url\)\}\)`\)/);
+
+  const ts = require('typescript');
+  const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2019 } }).outputText;
+  const mod = { exports: {} };
+  const fallback = [];
+  const stubs = { react: { useEffect() {}, useState: (v) => [v, () => {}] }, 'expo-font': { loadAsync: (m) => { fallback.push(m); return Promise.resolve(); } } };
+  new Function('module', 'exports', 'require', js)(mod, mod.exports, (m) => stubs[m]);
+  const { loadWebFonts, fontUri, WEB_FONT_TIMEOUT_MS } = mod.exports;
+  assert.equal(WEB_FONT_TIMEOUT_MS, 12000);
+
+  // bản build web: mỗi tệp .ttf là một chuỗi địa chỉ; { uri } như expo-font; mã số của Metro thì để expo-font tự đọc
+  assert.equal(fontUri('/assets/a/Manrope_400Regular.abc.ttf'), '/assets/a/Manrope_400Regular.abc.ttf');
+  assert.equal(fontUri({ uri: '/x.ttf' }), '/x.ttf');
+  assert.equal(fontUri({ default: '/y.ttf' }), '/y.ttf');
+  assert.equal(fontUri(12), null);
+  assert.equal(fontUri(''), null);
+
+  // mỗi phông một FontFace thêm vào document.fonts; xong khi tất cả tải xong
+  const added = [];
+  const make = (behave) => class {
+    constructor(family, source) { this.family = family; this.source = source; }
+    load() { return behave(this.family); }
+  };
+  const doc = { fonts: { add: (f) => added.push(f) } };
+  const ok = await loadWebFonts({ A: '/a.ttf', B: '/b "x".ttf' }, { doc, Face: make(() => Promise.resolve()), timeoutMs: 500 });
+  assert.equal(ok, undefined);
+  assert.deepEqual(added.map((f) => [f.family, f.source]), [['A', 'url("/a.ttf")'], ['B', 'url("/b \\"x\\".ttf")']]);
+
+  // một phông lỗi → lỗi (bố cục gốc vẫn vẽ trang bằng phông dự phòng)
+  await assert.rejects(loadWebFonts({ A: '/a.ttf' }, { doc, Face: make(() => Promise.reject(new Error('mạng'))), timeoutMs: 500 }), /mạng/);
+  // phông không bao giờ xong (như lời hứa treo trên WebKit) → hết giờ chờ thì báo lỗi, không treo trang
+  const t0 = Date.now();
+  await assert.rejects(loadWebFonts({ A: '/a.ttf' }, { doc, Face: make(() => new Promise(() => {})), timeoutMs: 60 }), /chưa tải xong/);
+  assert.ok(Date.now() - t0 < 1000);
+  // trình duyệt không có FontFace: không chặn trang
+  assert.equal(await loadWebFonts({ A: '/a.ttf' }, { doc: undefined, Face: undefined }), undefined);
+  assert.equal(fallback.length, 0);
+});
+
+/**
+ * 11/12/2026: tiêu đề màn chờ đứng yên từ khung hình đầu. Trước đây tiêu đề, dòng "Đang tải…" và nút "Tải lại trang" cùng được căn giữa:
+ * Chrome vẽ khung đầu khi mới đọc tới tiêu đề (CPU chậm, đo bằng wt9_tmp/v65/s181_dich_chuyen.cjs), dòng Đang tải vào sau đẩy tiêu đề lên
+ * 23 px (dịch chuyển 0,0024); nút Tải lại hiện ra lúc mạng chậm cũng đẩy tiêu đề. Giờ chỉ khối tiêu đề được căn giữa, phần dưới treo bằng
+ * position: absolute; lề dưới 65px giữ tiêu đề đúng chỗ cũ.
+ */
+test('màn chờ: chỉ tiêu đề được căn giữa, dòng Đang tải và nút Tải lại treo bên dưới nên không đẩy tiêu đề', () => {
+  const html = read('public', 'index.html');
+  assert.match(html, /<div class="dsp-stack">\s*<!-- dsp-title: [^\n]*-->\s*<div class="dsp-title">[\s\S]*?<!-- \/dsp-title -->\s*<div class="dsp-under">\s*<div class="dsp-pill" role="status" aria-live="polite">[\s\S]*?<\/div>\s*<button type="button" class="dsp-reload" onclick="location\.reload\(\)">Tải lại trang<\/button>\s*<\/div>\s*<\/div>/);
+  const css = html.slice(html.indexOf('<style id="donga-splash-style">'), html.indexOf('</style>', html.indexOf('<style id="donga-splash-style">')));
+  const rule = (sel) => { const m = css.match(new RegExp(sel.replace(/[.#]/g, '\\$&') + ' \\{([^}]*)\\}')); assert.ok(m, sel); return m[1]; };
+  const under = rule('#donga-splash .dsp-under');
+  assert.match(under, /position: absolute;/);
+  assert.match(under, /top: 100%;/);
+  assert.match(under, /padding-top: 18px;/);
+  // 65px = 18px + dòng Đang tải cao 47px (44px + viền 1,5px hai bên): tiêu đề nằm đúng chỗ như khi cả cụm căn giữa
+  assert.match(rule('#donga-splash .dsp-stack'), /margin: 0 0 65px;/);
+  assert.match(rule('#donga-splash .dsp-pill'), /min-height: 44px;[\s\S]*border: 1\.5px solid/);
+  assert.match(rule('#donga-splash .dsp-title'), /margin: 0;/);
+  // nút Tải lại vẫn bấm được (màn chờ chặn chuột, riêng nút này nhận)
+  assert.match(css, /#donga-splash\.dsp-slow \.dsp-reload \{[^}]*pointer-events: auto;/);
+});

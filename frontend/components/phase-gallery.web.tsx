@@ -4,6 +4,11 @@ import { useReduceMotion } from '@/hooks/use-motion';
 import { useTheme } from '@/hooks/use-theme';
 import type { PhaseGalleryProps } from './phase-gallery.types';
 
+/** Mũi tên của nút chuyển chặng, cùng nét với ChevronLeft / ChevronRight (lucide) ở các trang khác; trước là ký tự ‹ › theo phông mặc định của máy */
+function Chevron({ d }: { d: string }) {
+  return <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={d} /></svg>;
+}
+
 /** Original cylinder arrangement inspired by Motion's public Barrel demo, using only free Motion APIs. */
 export function PhaseGallery({ items, wide, paused, onSelect }: PhaseGalleryProps) {
   const { c } = useTheme();
@@ -17,6 +22,7 @@ export function PhaseGallery({ items, wide, paused, onSelect }: PhaseGalleryProp
   const pointer = useRef<{ id: number; x: number; angle: number; last: number; time: number; velocity: number } | null>(null);
   const step = 360 / items.length, cardWidth = wide ? 300 : 240, cardHeight = wide ? 390 : 350;
   const radius = (cardWidth + 22) / (2 * Math.sin(Math.PI / items.length));
+  const arrowStyle = { display: 'flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 44, padding: 0, borderRadius: 22, border: `1px solid ${c.logoGold}`, color: c.logoInk, background: c.logoPaper, cursor: 'pointer' } as const;
 
   useEffect(() => {
     if (reduce) return undefined;
@@ -78,9 +84,9 @@ export function PhaseGallery({ items, wide, paused, onSelect }: PhaseGalleryProp
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, width: 'fit-content', maxWidth: 'calc(100% - 24px)', boxSizing: 'border-box', margin: '4px auto 12px', padding: 6, borderRadius: 999, background: 'rgba(255, 255, 255, 0.94)', boxShadow: '0 10px 26px rgba(28, 93, 122, 0.18)', position: 'relative' }}>
-        <button type="button" data-testid="phase-previous" aria-label="Chặng trước" onClick={() => move(current - 1)} style={{ width: 44, height: 44, borderRadius: 22, border: `1px solid ${c.logoGold}`, color: c.logoInk, background: c.logoPaper, cursor: 'pointer', fontSize: 24 }}>‹</button>
+        <button type="button" data-testid="phase-previous" aria-label="Chặng trước" onClick={() => move(current - 1)} style={arrowStyle}><Chevron d="m15 18-6-6 6-6" /></button>
         <div style={{ display: 'flex', minWidth: 0, maxWidth: wide ? 600 : 180, overflowX: 'auto', scrollbarWidth: 'none' }}>{items.map((item, i) => <button key={item.id} type="button" data-testid={`phase-dot-${i + 1}`} aria-label={`Xoay đến ${item.title}`} aria-current={i === current ? 'true' : undefined} onClick={() => move(i)} style={{ flex: '0 0 44px', width: 44, height: 44, border: 0, padding: 0, background: 'transparent', cursor: 'pointer' }}><span style={{ display: 'block', width: i === current ? 16 : 7, height: 7, borderRadius: 7, margin: 'auto', background: i === current ? c.logoRed : c.logoGold }} /></button>)}</div>
-        <button type="button" data-testid="phase-next" aria-label="Chặng tiếp theo" onClick={() => move(current + 1)} style={{ width: 44, height: 44, borderRadius: 22, border: `1px solid ${c.logoGold}`, color: c.logoInk, background: c.logoPaper, cursor: 'pointer', fontSize: 24 }}>›</button>
+        <button type="button" data-testid="phase-next" aria-label="Chặng tiếp theo" onClick={() => move(current + 1)} style={arrowStyle}><Chevron d="m9 18 6-6-6-6" /></button>
       </div>
     </div>
   );

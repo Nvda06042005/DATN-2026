@@ -164,3 +164,42 @@ Các mục còn lại của ba cổng: 0 ở cả hai cỡ màn.
 **Kiểm tra "cuộn tới được mọi chỗ"** (`wt9_tmp/v65/s197_cuon_toi_day.cjs`, cùng `VAI`, `CO=dt`, `TABS`; `CHUP=1` chụp màn): mở từng mục, cuộn mọi vùng cuộn tới đáy và mép phải, rồi tìm chữ, nút, ô nhập còn nằm ngoài màn hình mà không bị khung nào bên trong cắt có chủ ý (ngăn gập, thẻ cắt), và trang tràn ngang. Phải ra "0 mục có chỗ không tới được" ở cả ba cổng, hai cỡ màn. Chiều ngang xét cả khi ô đã bị cuộn lên khỏi màn (bản đầu bỏ sót mục Học sinh vì vậy). `GIA_LOI=1` tắt mọi vùng cuộn để thử độ nhạy: Thư viện học liệu phải báo vài chục chỗ (đã thử: 29, Ngân hàng câu hỏi 61). Lưu ý: muốn tắt một vùng cuộn phải đặt cả `overflowX` và `overflowY` là `visible` (một trục `hidden` thì trục kia `visible` vẫn tính là `auto`).
 
 Viết mục mới cho giáo viên / quản trị: dùng `Page` hoặc `PAGE_SCROLL`, không dựng mục bằng `View` `flex: 1`; hàng nút / ô chọn nằm trong hàng ngang cần `flexShrink: 1` (hoặc khung `maxWidth: '100%'`) mới xuống dòng được; bảng rộng thì vuốt ngang trong thẻ; phần phụ thuộc dữ liệu khác (năm học, bảng cuối trang thống kê) chờ dữ liệu đó rồi mới vẽ, không báo tạm "Chưa có…"; nút cần dữ liệu thì luôn có mặt và tắt (`disabled`); khối có cỡ tính theo số đo dùng `useSizeBeforePaint` (kit.tsx), không chỉ dựa vào `onLayout`. Kiểm thử ở `tests/admin-shell.test.cjs`.
+
+## Safari, iPhone: phông chữ làm trang chờ 12 giây (11/12/2026)
+
+**Triệu chứng.** Rà các trang công khai trên trang thật bằng Playwright: Firefox gỡ màn chờ sau 2–11 giây, WebKit (bộ máy của Safari trên máy Mac và của mọi trình duyệt trên iPhone / iPad) sau 14–22 giây ở mọi trang. WebKit tải xong mã sau 1,7 giây và tám tệp phông sau 2,3 giây, nhưng tới 14,2 giây mới xin mã của trang (`portal-….js`): ứng dụng đứng chờ ở bố cục gốc. Chạy JavaScript không chậm (vòng lặp mẫu 30 triệu bước: WebKit 200 ms, Firefox 132 ms).
+
+**Nguyên nhân.** Bố cục gốc chỉ vẽ trang khi `useFonts` của expo-font báo phông đã nạp hoặc lỗi. expo-font 58 trên web (`ExpoFontLoader.web.js`) nối từng `@font-face` vào cùng một thẻ `<style id="expo-generated-fonts">` rồi chờ `document.fonts.load()` của phông đó, tối đa 12 giây (`FONT_LOAD_TIMEOUT_MS`). Mỗi lần thẻ `<style>` đổi, WebKit dựng lại các phông của bảng kiểu, nên lời hứa `load()` của các phông thêm trước không bao giờ xong, dù tệp đã về và `document.fonts.check()` báo có. Thử riêng ba cách nạp tám phông (`wt9_tmp/pw/kt_font_load.cjs`):
+
+- nối dần như expo-font: trên WebKit chỉ phông cuối báo xong, bảy phông kia quá 6 giây vẫn treo;
+- ghi cả tám `@font-face` một lần: 110–188 ms;
+- `FontFace`: 144–191 ms.
+
+Firefox xong cả ba cách.
+
+**Sửa.** `frontend/hooks/use-app-fonts.web.ts` nạp mỗi phông bằng một `FontFace` thêm vào `document.fonts` (không qua thẻ `<style>`), chờ tất cả, cùng giờ chờ 12 giây và cùng kết quả `[đã nạp, lỗi]` như `useFonts`; trình duyệt không có `FontFace` thì vẽ ngay bằng phông dự phòng. Bản build xuất mỗi tệp .ttf thành chuỗi địa chỉ nên đọc thẳng; lúc chạy phát triển gặp mã số tài nguyên thì để expo-font nạp như cũ. Ứng dụng điện thoại vẫn dùng `useFonts` (`frontend/hooks/use-app-fonts.ts`). Ứng dụng không dùng phông biểu tượng (biểu tượng là SVG), nên trên web không còn chỗ nào nạp phông qua expo-font.
+
+**Kết quả.** Hai bản dựng từ cùng mã, chỉ khác cách nạp phông, chạy trên cùng máy chủ tĩnh trong máy (`wt9_tmp/pw/ab_phong.cjs`, màn 1366 × 768). Số đo là thời điểm ứng dụng vẽ chữ đầu:
+
+| Trình duyệt | Trang | `useFonts` (cũ) | `FontFace` (mới) |
+|---|---|---|---|
+| WebKit | `/portal` | 13,4–13,6 giây | 1,39–1,43 giây |
+| WebKit | `/` | 14,7–14,9 giây | 2,76–2,80 giây |
+| Firefox | `/portal` | 1,4–1,6 giây | 1,2–1,8 giây |
+| Firefox | `/` | 1,3–1,5 giây | 1,4 giây |
+| Chrome | `/portal` | 0,97–1,04 giây | 0,97–0,99 giây |
+| Chrome | `/` | 1,04–1,06 giây | 1,06–1,07 giây |
+
+Ở cả hai bản, mọi chữ của ứng dụng đều dùng đúng Manrope / Newsreader đã nạp. Rà sáu trang công khai trên WebKit và Firefox (`kt_trang_cong_khai.cjs`, máy tính và điện thoại): không lỗi, không ảnh hỏng, không tràn ngang; màn chờ trên WebKit gỡ sau 1,9–4,9 giây. Bước rà báo "tràn" ở trang chủ trên điện thoại là do các thẻ hai bên của dải xoay 13 chặng ló ra mép màn và bị khung `overflow: hidden` rộng bằng màn cắt; đó là thiết kế, trang không cuộn ngang.
+
+**Hai chỗ nhỏ tìm ra cùng lúc:**
+
+- Màn chờ: có lúc Chrome vẽ khung đầu khi mới đọc tới tiêu đề (CPU chậm 4 lần). Dòng "Đang tải…" vào sau làm cả cụm căn giữa lại, tiêu đề nhích lên 23 px (CLS 0,0024 ở `/portal`, lúc có lúc không). Nút "Tải lại trang" hiện lúc mạng chậm cũng đẩy tiêu đề lên 29 px. Nay chỉ khối tiêu đề `.dsp-stack` được căn giữa, phần dưới treo trong `.dsp-under` (`position: absolute`). Lề dưới 65 px (18 px + dòng Đang tải cao 47 px) giữ tiêu đề đúng chỗ cũ, lệch không quá 1 px ở năm cỡ màn. Đo lại 16 lần (`s181_dich_chuyen.cjs`, `/portal` và `/`, máy tính và điện thoại, CPU chậm 4 lần): đều 0. Đoạn mã sinh tiêu đề giữ thụt lề của dòng đánh dấu nên chạy lại không đổi tệp.
+- Dải 13 chặng ở trang chủ: hai nút "‹ ›" là ký tự theo phông mặc định của máy (Arial trên Chrome Windows, MS Shell Dlg trên WebKit / Firefox Windows), là chữ duy nhất của trang không dùng Manrope / Newsreader. Nay là SVG cùng nét `ChevronLeft` / `ChevronRight` của lucide, 22 px nằm giữa nút 44 px.
+
+**Kiểm thử** (`frontend/tests/old-browser.test.cjs`):
+
+- Nạp phông: chạy thật `loadWebFonts` với `document` / `FontFace` giả. Mỗi phông là một `FontFace` `url("…")`; một phông lỗi thì báo lỗi; quá giờ chờ thì báo lỗi; không có `FontFace` thì không chặn trang. Bố cục gốc không gọi `useFonts`. Đã thử làm hỏng mã bốn cách (bố cục quay lại `useFonts`, bỏ giờ chờ, không thêm vào `document.fonts`, nạp bằng `loadAsync`): kiểm thử đều báo lỗi.
+- Bố cục màn chờ: kiểm tra cấu trúc `.dsp-stack` / `.dsp-under` và kiểu CSS.
+
+**Trình duyệt thử.** Cài trong `wt9_tmp/pw`: `npm i playwright@1`, rồi `PLAYWRIGHT_BROWSERS_PATH=<wt9_tmp/pw>/browsers npx playwright install webkit firefox` (540 MB, xóa được khi không cần). Chrome dùng bản cài trên máy (`channel: 'chrome'`, hồ sơ tạm riêng).
