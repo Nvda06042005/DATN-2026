@@ -198,10 +198,9 @@
             observer.disconnect();
             observer = null;
           }
-          // đợi trình duyệt vẽ nội dung của ứng dụng rồi mới bỏ màn chờ, không để lộ khung trống
-          requestAnimationFrame(function () {
-            requestAnimationFrame(hide);
-          });
+          // mờ dần ngay: khung hình đầu tiên có nội dung ứng dụng cũng là khung đầu của hiệu ứng mờ (trình duyệt chạy hiệu ứng
+          // này ở luồng vẽ riêng) nên không lộ khung trống; chờ thêm khung hình thì máy bận còn che trang đã vẽ xong thêm vài giây
+          hide();
         }
         if (window.MutationObserver) {
           observer = new MutationObserver(check);

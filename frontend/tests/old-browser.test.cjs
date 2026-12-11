@@ -128,6 +128,8 @@ test('màn chờ của index.html: hiện ngay, không chặn chạm, bỏ khi �
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   assert.equal(scripts.length, 1);
   acorn.parse(scripts[0], { ecmaVersion: 5 }); // chỉ cú pháp ES5
+  // mờ dần ngay khi có chữ: chờ khung hình (requestAnimationFrame) thì máy bận còn che trang đã vẽ xong thêm vài giây (đo trên trang thật, CPU chậm 4 lần: gần 2 giây)
+  assert.doesNotMatch(scripts[0], /requestAnimationFrame/);
 
   const run = () => {
     const timers = [];
@@ -142,7 +144,6 @@ test('màn chờ của index.html: hiện ngay, không chặn chạm, bỏ khi �
       document: { getElementById: (id) => ({ 'donga-splash': splash, root })[id] || null },
       window: { MutationObserver: Observer, addEventListener() {} },
       MutationObserver: Observer,
-      requestAnimationFrame: (f) => f(),
       setTimeout: (f, ms) => timers.push({ f, ms }),
       clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].cleared = true; },
     });
