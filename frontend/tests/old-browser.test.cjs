@@ -311,3 +311,37 @@ test('màn chờ: chỉ tiêu đề được căn giữa, dòng Đang tải và 
   // nút Tải lại vẫn bấm được (màn chờ chặn chuột, riêng nút này nhận)
   assert.match(css, /#donga-splash\.dsp-slow \.dsp-reload \{[^}]*pointer-events: auto;/);
 });
+
+/**
+ * 11/12/2026: Safari trên iPhone / iPad tự phóng to cả trang khi chạm vào ô nhập có chữ dưới 16 px (26 / 28 ô của ứng dụng ở cỡ điện thoại,
+ * kể cả ô đăng nhập, đo bằng wt9_tmp/pw/kt_o_nhap.cjs) và không thu lại. Chỉ trên iOS, thẻ viewport thêm maximum-scale=1: chặn tự phóng to,
+ * người dùng vẫn chụm hai ngón để phóng to (Safari bỏ qua giới hạn này với thao tác tay từ iOS 10). Android, máy tính giữ nguyên vì ở đó
+ * maximum-scale chặn cả phóng to bằng tay.
+ */
+test('viewport: chỉ iPhone / iPad thêm maximum-scale=1 (không tự phóng to khi chạm ô nhập), máy khác vẫn phóng to được', () => {
+  const html = read('public', 'index.html');
+  const meta = html.match(/<meta name="viewport" content="([^"]+)" \/>/);
+  assert.ok(meta, 'có thẻ viewport');
+  assert.doesNotMatch(meta[1], /maximum-scale|user-scalable/);
+  const m = html.match(/<script id="donga-ios-zoom">([\s\S]*?)<\/script>/);
+  assert.ok(m, 'có đoạn mã cho iOS');
+  // chạy trong <head>, trước mã của ứng dụng; viết theo ES5 như các đoạn mã khác trong trang
+  assert.ok(html.indexOf('<script id="donga-ios-zoom">') > html.indexOf('<meta name="viewport"') && html.indexOf('<script id="donga-ios-zoom">') < html.indexOf('</head>'));
+  acorn.parse(m[1], { ecmaVersion: 5 });
+  const run = (nav) => {
+    let content = meta[1];
+    const tag = { setAttribute: (k, v) => { assert.equal(k, 'content'); content = v; } };
+    new Function('navigator', 'document', m[1])(nav, { querySelector: (q) => (q === 'meta[name="viewport"]' ? tag : null) });
+    return content;
+  };
+  const IOS = 'width=device-width, initial-scale=1, maximum-scale=1, shrink-to-fit=no';
+  const SAFARI = 'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5';
+  assert.equal(run({ userAgent: `Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) ${SAFARI} Mobile/15E148 Safari/604.1`, platform: 'iPhone', maxTouchPoints: 5 }), IOS);
+  assert.equal(run({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/126.0 Mobile/15E148 Safari/604.1', platform: 'iPhone', maxTouchPoints: 5 }), IOS);
+  // iPad (iPadOS 13 trở lên) báo là máy Mac nhưng có màn cảm ứng
+  assert.equal(run({ userAgent: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ${SAFARI} Safari/605.1.15`, platform: 'MacIntel', maxTouchPoints: 5 }), IOS);
+  // Android, máy Mac, Windows: giữ nguyên
+  assert.equal(run({ userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-A155F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36', platform: 'Linux armv8l', maxTouchPoints: 5 }), meta[1]);
+  assert.equal(run({ userAgent: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ${SAFARI} Safari/605.1.15`, platform: 'MacIntel', maxTouchPoints: 0 }), meta[1]);
+  assert.equal(run({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36', platform: 'Win32', maxTouchPoints: 0 }), meta[1]);
+});

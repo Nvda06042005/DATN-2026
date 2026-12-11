@@ -4,6 +4,18 @@
     <meta charset="utf-8" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <script id="donga-ios-zoom">
+      // iPhone / iPad: Safari tự phóng to cả trang khi chạm vào ô nhập có chữ dưới 16 px (26 / 28 ô của ứng dụng ở cỡ điện thoại là
+      // 13–15 px, kể cả ô đăng nhập) và không thu lại. maximum-scale=1 chặn việc tự phóng to đó; từ iOS 10 Safari vẫn cho chụm hai ngón
+      // để phóng to nên người dùng không mất quyền phóng to. Chỉ thêm trên iOS: Android tôn trọng maximum-scale và sẽ chặn phóng to bằng tay.
+      (function () {
+        var ua = navigator.userAgent || '';
+        var ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if (!ios) return;
+        var m = document.querySelector('meta[name="viewport"]');
+        if (m) m.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, shrink-to-fit=no');
+      })();
+    </script>
     <title>%WEB_TITLE%</title>
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
