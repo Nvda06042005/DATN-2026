@@ -55,6 +55,9 @@ import type { QuizItem } from '@/types/learning';
 type LibrarySection = 'folders' | 'created_by_me' | 'recently_used' | 'assigned' | 'collection' | 'others' | 'exams';
 type CreatedFilter = 'all' | 'draft' | 'published';
 
+/** Cột GIAO BÀI của bảng thư mục rộng cố định (12/12/2026): nút "Tổ chức thi" rộng 126 px, cột chia theo tỉ lệ chỉ còn 112–118 px nên nhãn xuống hai dòng */
+const ASSIGN_COL_W = 136;
+
 export interface TeacherLibraryViewProps {
   session: Session;
   onStartLiveQuiz?: (quizId: number) => void;
@@ -454,11 +457,13 @@ export const TeacherLibraryView: React.FC<TeacherLibraryViewProps> = ({
                   paddingHorizontal: 8,
                   borderBottomWidth: 1,
                   borderBottomColor: c.vien,
+                  // cùng khoảng cách cột với dòng đề (gap: 8), để tiêu đề thẳng cột với ô bên dưới
+                  gap: 8,
                 }}
               >
                 <Txt f="bold" size={11} color={c.muc3} style={{ flex: 3 }}>TÊN</Txt>
                 <Txt f="bold" size={11} color={c.muc3} style={{ flex: 1.2 }}>NỘI DUNG</Txt>
-                <Txt f="bold" size={11} color={c.muc3} style={{ flex: 1 }}>GIAO BÀI</Txt>
+                <Txt f="bold" size={11} color={c.muc3} style={{ width: ASSIGN_COL_W }}>GIAO BÀI</Txt>
                 <Txt f="bold" size={11} color={c.muc3} style={{ width: 120, textAlign: 'right' }}>CẬP NHẬT</Txt>
               </View>
 
@@ -477,6 +482,7 @@ export const TeacherLibraryView: React.FC<TeacherLibraryViewProps> = ({
                           paddingHorizontal: 8,
                           borderBottomWidth: 1,
                           borderBottomColor: c.vien,
+                          gap: 8,
                           backgroundColor: pressed ? c.giay2 : 'transparent',
                         })}
                       >
@@ -486,7 +492,7 @@ export const TeacherLibraryView: React.FC<TeacherLibraryViewProps> = ({
                           {folder.isSystem ? <Txt f="bold" size={11} color={c.sonChu}>Hệ thống</Txt> : null}
                         </View>
                         <Txt size={12} color={c.muc2} style={{ flex: 1.2 }}>{countInFolder} đề thi</Txt>
-                        <Txt size={12} color={c.muc3} style={{ flex: 1 }}>—</Txt>
+                        <Txt size={12} color={c.muc3} style={{ width: ASSIGN_COL_W }}>—</Txt>
                         <Txt size={12} color={c.muc3} style={{ width: 120, textAlign: 'right' }}>
                           {formatLibraryDate(folder.createdAt)}
                         </Txt>
@@ -563,7 +569,7 @@ export const TeacherLibraryView: React.FC<TeacherLibraryViewProps> = ({
                     </View>
 
                     {/* Cột GIAO BÀI */}
-                    <View style={{ flex: 1, alignItems: 'flex-start' }}>
+                    <View style={{ width: ASSIGN_COL_W, alignItems: 'flex-start' }}>
                       {exam.backendQuizId && onStartLiveQuiz ? (
                         <Btn
                           icon={Play}
