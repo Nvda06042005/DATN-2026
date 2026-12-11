@@ -53,12 +53,34 @@ Kết quả ngày 03/12/2026, cùng độ trễ 95 ms, trước và sau:
 
 Rà ngày 11/12/2026 (người dùng: "tiếp tục"). Đo trang thật trên Vercel, lần đầu vào (chưa có bộ nhớ đệm): 4–13 giây mới thấy chữ, máy chậm gấp 4 lần thì 7–16 giây, suốt thời gian đó màn hình trắng trơn. Lý do: trình duyệt phải tải khoảng 1,2 MB mã (6 MB khi giải nén) và chạy xong mới biết cần 8 phông chữ; `app/_layout.tsx` chờ đủ phông mới vẽ.
 
-- `frontend/public/index.html` là mẫu HTML của Expo: giữ `%LANG_ISO_CODE%`, `%WEB_TITLE%`, `#root` và kiểu `expo-reset`; khi export Expo chèn mã, biểu tượng trang, màu chủ đề vào. Mẫu có **màn chờ** chỉ bằng HTML / CSS nên hiện ngay khi trang về (khoảng 0,04 giây): nền trời như `CloudSky` (bậc đầu `SKIES[0]` của `lib/cloud-sky.ts`), hai dải mây viền vàng, chữ "Hào Khí Đông A", ô "Đang tải…".
+- `frontend/public/index.html` là mẫu HTML của Expo: giữ `%LANG_ISO_CODE%`, `%WEB_TITLE%`, `#root` và kiểu `expo-reset`; khi export Expo chèn mã, biểu tượng trang, màu chủ đề vào. Mẫu có **màn chờ** chỉ bằng HTML / CSS nên hiện ngay khi trang về (khoảng 0,04 giây): nền trời như `CloudSky` (bậc đầu `SKIES[0]` của `lib/cloud-sky.ts`), hai dải mây viền vàng, tiêu đề "Hào Khí Đông A" giống tiêu đề bìa trang chủ (xem mục dưới), ô "Đang tải…".
 - Đoạn mã ES5 cuối trang bỏ màn chờ khi `#root` có chữ (ứng dụng đã vẽ): mờ dần 0,25 giây ngay lúc đó – khung hình đầu tiên có nội dung cũng là khung đầu của hiệu ứng mờ, nên không lộ khung trống. Không chờ thêm khung hình (`requestAnimationFrame`): không cần. Bản đầu có chờ 2 khung; quay phim với CPU chậm 4 lần thì cả hai cách đều đổi sang trang khoảng 0,3–0,7 giây sau khi có chữ (máy còn bận vẽ trang). Mốc gỡ hẳn khối màn chờ khỏi trang có lúc muộn gần 2 giây vì lệnh hẹn giờ phải chờ máy rảnh, nhưng lúc đó màn chờ đã trong suốt, không che gì (ghi sửa ngày 11/12/2026: trước đây ghi nhầm là màn chờ che trang gần 2 giây). Quá 20 giây chưa xong thì đổi thành "Mạng hơi chậm, em chờ chút nhé…" kèm nút "Tải lại trang". Màn chờ không chặn chuột / chạm (`pointer-events: none`); tắt JavaScript thì ẩn (`<noscript><style>`); bật giảm chuyển động thì vòng xoay đứng yên. CSS chỉ dùng thứ Chrome 80 / Safari 14.1 hiểu (không `inset`, không `gap` của flex).
 - Đo bằng Chrome riêng (`wt9_tmp/v65/s178_ab_may.cjs`), trang đăng nhập, trung vị lúc hiện nút Đăng nhập: có card đồ họa 1,22 giây có màn chờ so với 1,15 giây không có; tắt đồ họa (như máy yếu) 1,17 so với 1,08 giây. Màn chờ hiện từ 0,04 giây thay cho màn trắng. Trên trang thật, lần đầu vào: màn chờ hiện sau 0,2 giây (CPU chậm 4 lần: 0,3–0,6 giây) thay cho màn trắng tới lúc trang hiện (2–4 giây; CPU chậm 4 lần: 6–9 giây), đo bằng `s179_tai_that_man_cho.cjs`; quay chuyển cảnh bằng `s180_phim_chuyen.cjs` (không có khung trắng). Riêng Chrome SwiftShader của bộ thử `wt9_tmp/v65` thì chậm hẳn (3–6 giây); máy thật không vẽ bằng cách đó. Kịch bản trong bộ thử nên chờ `#donga-splash` biến mất thay vì đợi cố định.
 - **Không tải trước phông bằng `<link rel="preload">`.** Đã thử: lợi khoảng 0,2–0,4 giây, nhưng máy chủ / bộ nhớ đệm không cho dùng lại thì phông tải hai lần, và trên mạng chỉ có HTTP/1.1 (một số proxy ở trường) tám phông chiếm hết sáu kết nối làm mã chính chậm hơn.
-- Sửa màn chờ thì giữ nhẹ: không ảnh tải về, không bóng mờ lớn, không thêm hoạt ảnh. Sửa xong chạy `node --test tests/old-browser.test.cjs` và đo lại bằng `s178_ab_may.cjs` (`LOAI=card` và `LOAI=yeu`).
+- Sửa màn chờ thì giữ nhẹ: không ảnh tải về, không bóng mờ lớn, không thêm hoạt ảnh. Ngoại lệ duy nhất là vệt ánh kim của tiêu đề (11/12/2026, người dùng yêu cầu, mục dưới): lớp riêng, chỉ đổi `transform`, giảm chuyển động thì ẩn. Sửa xong chạy `node --test tests/old-browser.test.cjs` và đo lại bằng `s178_ab_may.cjs` (`LOAI=card` và `LOAI=yeu`).
 - Kiểu của màn chờ bỏ luôn lề 8 px mặc định của `body` (`body { margin: 0; }`). Trước đó lề này chỉ mất khi mã của react-native-web chạy, nên trang nào cũng xê dịch một lần (chỉ số 0,006) lúc mã chạy.
+
+## Lần đầu mở trang: tiêu đề màn chờ như tiêu đề bìa (11/12/2026)
+
+Người dùng gửi ảnh màn chờ (chữ "Hào Khí" phông hệ thống, "Đông A" nghiêng kiểu Georgia) và ảnh tiêu đề bìa trang chủ: "lúc load trang … chữ hiện giống như ảnh bìa, có hiệu ứng giống ảnh 2, phong cách chữ cũng vậy". Màn chờ hiện trước khi có mã và phông chữ, nên không dùng lại được `hero-title.web.tsx` (Manrope tải sau, hiệu ứng kim loại lỏng là WebGL chạy sau khi có mã).
+
+- Tiêu đề là **hình vector viết sẵn trong `public/index.html`**, sinh bằng `node frontend/scripts/build-splash-title.cjs` (cần `fontkit`, có trong `backend/node_modules`):
+  - "Hào Khí" là nét chữ thật của Manrope ExtraBold (`FONT.heavy`), cỡ 96, giãn chữ −3,6 như tiêu đề bìa ở màn rộng.
+  - "Đông A" là nét logo của `constants/brand.ts` (`BRAND_CORE_INK`, `BRAND_SWASH`), cao 106. Nét gốc dò theo điểm ảnh dài 14,6 KB, làm gọn còn 3,1 KB (sai lệch ≤ 0,4 px khi hiện).
+  - Vị trí đo trên trang chủ 1366 px (`wt9_tmp/v65/s198_do_tieu_de_bia.cjs`): logo cách đầu chữ 353,14, chân chữ "Hào Khí" thấp hơn đỉnh logo 93,53.
+  - Chữ có quầng trắng kem như bóng chữ của tiêu đề bìa, mép dưới nét ánh đồng; logo đỏ son có mép trên sáng, mép dưới tối.
+  - Cả khối là một hình có nhãn `aria-label="Hào Khí Đông A"`; co theo bề ngang (tối đa 680 px), điện thoại vẫn một dòng.
+  - **Đổi phông, logo hoặc chữ tiêu đề thì chạy lại script**; không sửa tay khối giữa hai dòng chú thích `dsp-title`. Chạy lại khi không đổi gì cho ra đúng tệp cũ.
+- **Vệt ánh kim** lướt qua "Hào Khí" rồi "Đông A" mỗi 3,4 giây, thay cho hiệu ứng kim loại lỏng của bìa. Vệt nằm ở thẻ svg riêng (`.dsp-glint`, `will-change: transform`), chỉ đổi `transform`, nên mỗi khung hình chỉ vẽ lại chỗ vệt đi qua, không vẽ lại quầng sáng. Bật giảm chuyển động thì không có vệt.
+- Đo, CPU chậm 4 lần, không bộ nhớ đệm, trang chủ của bản build, xen kẽ bản cũ / mới 5 lần mỗi bản (`s200_ab_man_cho.cjs`), trung vị:
+
+  | Máy | Chữ đầu của ứng dụng (cũ → mới) | Gỡ màn chờ (cũ → mới) |
+  |---|---|---|
+  | Có card đồ họa | 2672 → 2649 ms | 3815 → 3623 ms |
+  | Không card, 2 nhân CPU yếu (`LOAI=yeu NHAN=300`) | 1498 → 1518 ms | 1860 → 1848 ms |
+
+  Chênh lệch nằm trong mức dao động giữa các lần đo. Màn chờ đứng 6 giây trên máy không card (`s201_cpu_man_cho.cjs`): luồng chính bận 7–14 ms, bản cũ 7–9 ms. `index.html` từ 8,5 KB lên 17,6 KB; khi gửi qua mạng (nén gzip) từ 3,3 KB lên 6,4 KB, rất nhỏ so với 1,2 MB mã. Kiểm thử chặn tệp quá 24 KB.
+- Kiểm thử `tests/old-browser.test.cjs` ("tiêu đề màn chờ…"): có nhãn, không thẻ `text` / ảnh / địa chỉ ngoài, mọi `url(#…)` có chỗ khai báo, hai thẻ svg cùng khung, vệt chỉ đổi `transform`, giảm chuyển động thì ẩn. Chụp lại bằng `s199_man_cho_tieu_de.cjs` (`W`, `H`, `GIAM=1` cho giảm chuyển động).
 
 ## Lần đầu mở trang: khung đầu trang chủ không nhảy (11/12/2026)
 

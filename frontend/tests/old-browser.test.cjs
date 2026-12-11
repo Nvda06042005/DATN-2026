@@ -180,3 +180,45 @@ test('màn chờ của index.html: hiện ngay, không chặn chạm, bỏ khi �
   b.observer().cb();
   assert.equal(b.splash.style.opacity, '0');
 });
+
+/**
+ * 11/12/2026 (người dùng: "lúc load trang … chữ hiện giống như ảnh bìa, có hiệu ứng giống ảnh 2, phong cách chữ cũng vậy"):
+ * tiêu đề màn chờ là hình vector do `scripts/build-splash-title.cjs` sinh từ nét chữ Manrope ExtraBold và nét logo "Đông A" của tiêu đề bìa,
+ * nên hiện ngay, không chờ phông, không tải ảnh. Vệt ánh kim là thẻ svg riêng chỉ đổi `transform`; bật giảm chuyển động thì ẩn.
+ */
+test('tiêu đề màn chờ: hình vector như tiêu đề bìa, có nhãn cho trình đọc màn hình, vệt ánh kim nhẹ và tắt khi giảm chuyển động', () => {
+  const html = read('public', 'index.html');
+  // trang đầu phải nhỏ: nét logo đã làm gọn (bản gốc dò theo điểm ảnh dài 14,6 KB)
+  assert.ok(Buffer.byteLength(html) < 24 * 1024, `index.html ${Buffer.byteLength(html)} byte`);
+  const start = html.indexOf('<!-- dsp-title: tạo bằng scripts/build-splash-title.cjs, không sửa tay -->');
+  const end = html.indexOf('<!-- /dsp-title -->');
+  assert.ok(start > 0 && end > start, 'khối tiêu đề do script sinh');
+  const block = html.slice(start, end);
+  assert.ok(start > html.indexOf('<div id="donga-splash"') && start < html.indexOf('<div class="dsp-pill"'), 'tiêu đề nằm trong màn chờ, trên dòng Đang tải');
+  // một hình có nhãn đọc được; lớp vệt sáng ẩn với trình đọc màn hình và chồng đúng khung của chữ
+  assert.match(block, /<svg class="dsp-word" viewBox="([^"]+)" role="img" aria-label="Hào Khí Đông A" focusable="false">/);
+  assert.match(block, /<svg class="dsp-glint" viewBox="([^"]+)" aria-hidden="true" focusable="false">/);
+  const boxes = [...block.matchAll(/<svg class="dsp-(?:word|glint)" viewBox="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(boxes.length, 2);
+  assert.equal(boxes[0], boxes[1]);
+  // nét chữ và nét logo có sẵn trong trang: không thẻ text (cần phông), không ảnh, không địa chỉ ngoài
+  for (const id of ['dsp-hk', 'dsp-da', 'dsp-ds']) assert.match(block, new RegExp(`<path id="${id}"[^>]* d="M[^"]{200,}"`), id);
+  assert.doesNotMatch(block, /<text\b|<image\b|<foreignObject|https?:|@font-face/);
+  assert.doesNotMatch(html, /<link[^>]+rel="preload"/);
+  // mọi url(#…) trỏ tới phần đã khai báo trong trang
+  const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+  for (const [, ref] of block.matchAll(/(?:url\(#|href="#)([^)"]+)/g)) assert.ok(ids.has(ref), `thiếu #${ref}`);
+
+  const cssStart = html.indexOf('<style id="donga-splash-style">');
+  const css = html.slice(cssStart, html.indexOf('</style>', cssStart));
+  // vệt sáng chỉ dời bằng transform (chỉ vẽ lại chỗ vệt đi qua), lớp riêng; giảm chuyển động thì ẩn hẳn
+  assert.match(css, /\.dsp-glint \{[^}]*will-change: transform;/);
+  assert.match(css, /\.dsp-band \{\s*animation: dsp-gleam /);
+  const frames = css.slice(css.indexOf('@keyframes dsp-gleam'), css.indexOf('#donga-splash', css.indexOf('@keyframes dsp-gleam')));
+  const props = [...frames.matchAll(/([a-z-]+)\s*:\s*[^;{}]+;/g)].map((m) => m[1]);
+  assert.ok(props.length >= 2 && props.every((p) => p === 'transform'), props.join(', '));
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.dsp-glint \{\s*display: none;/);
+  // tiêu đề co theo bề ngang, không tràn điện thoại 320 px
+  assert.match(css, /#donga-splash \.dsp-title \{[^}]*width: 100%;[^}]*max-width: 680px;/);
+  assert.match(css, /#donga-splash \.dsp-word \{[^}]*width: 100%;[^}]*height: auto;/);
+});
