@@ -307,3 +307,16 @@ test('khung đầu trang chủ: đo chỗ trống của Hoàng thành trước l
   // onLayout vẫn giữ để theo kịp khi đổi cỡ cửa sổ
   assert.match(hero, /testID="home-hero-caption"\s+onLayout=/);
 });
+
+// 11/12/2026 (người dùng: "tiếp tục sửa đi", trang đăng nhập nhảy 0,005): Google vẽ nút tạm trong trang rồi chèn iframe nút thật xuống dưới,
+// trong một khung hình khung nút cao 64 px nên cả khung đăng nhập nhảy 10 px; đo trên trang thật sau khi sửa: 0
+test('nút Google không làm trang đăng nhập nhảy: khung cao đúng 44 px, nút tạm và iframe chồng trong một ô, nút rộng cố định', () => {
+  const g = code(read('components', 'google-sign-in.tsx'));
+  assert.match(g, /const BUTTON_WIDTH = 240;/);
+  assert.match(g, /const HOST_CSS = '\[data-google-host\] > div \{ display: grid; \} \[data-google-host\] > div > \* \{ grid-area: 1 \/ 1; \}';/);
+  assert.match(g, /renderButton\(host\.current, \{ theme: 'outline', size: 'medium', text: 'signin_with', locale: 'vi', width: BUTTON_WIDTH \}\)/);
+  assert.match(g, /<div ref=\{host\} data-google-host aria-label="Đăng nhập bằng Google" aria-disabled=\{disabled\} style=\{\{ height: 44, display: 'flex', alignItems: 'center',/);
+  assert.ok(!/minHeight: 44, display: 'flex'/.test(g), 'khung nút không được cao thêm khi Google chèn iframe');
+  // kiểu chồng lớp có trước khi Google vẽ nút, và chỉ chèn một lần
+  assert.ok(g.indexOf('if (!document.getElementById(HOST_STYLE_ID))') > -1 && g.indexOf('if (!document.getElementById(HOST_STYLE_ID))') < g.indexOf('const render = () =>'));
+});

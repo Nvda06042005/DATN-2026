@@ -83,3 +83,27 @@ Quay phim lúc màn chờ nhường chỗ cho trang chủ thì thấy: trang v�
 Các mục khác còn 0,01–0,06 (dưới ngưỡng "tốt" 0,1): chủ yếu dải mây của chân trang ló ở đáy màn khi trang còn ngắn rồi bị nội dung đẩy xuống, và cụm chỉ số trên thanh đầu rộng thêm 8 px khi số vàng về. Đây là cách chân trang được thiết kế (trang ngắn thì thấy chân trang) nên để nguyên. Trên điện thoại các mục đều dưới 0,035.
 
 Viết màn mới cho học sinh: lúc chờ dữ liệu giữ cùng bề rộng (`max`) và cùng chỗ với lúc đã tải; vòng quay đặt đúng chỗ nội dung sẽ hiện, không đặt riêng rồi biến mất; chữ phụ ở cuối danh sách hiện cùng danh sách. Kiểm thử ở `tests/student-nav.test.cjs`.
+
+## Trang đăng nhập: nút "Đăng nhập bằng Google" không làm khung nhảy (11/12/2026)
+
+Sau hai lần sửa trên, trang đăng nhập (`/portal`, đường dẫn riêng của trường, `/admin`) còn nhảy 0,005 mỗi lần mở. Đo trên trang thật (`wt9_tmp/v65/s188_nut_google_chitiet.cjs` ghi vị trí từng phần tử Google chèn vào, mỗi khung hình) thì thấy Google vẽ nút hai lần:
+
+1. Nút tạm vẽ ngay trong trang, cao 32 px, rộng theo chữ (202 px với phông của máy).
+2. Khi iframe nút thật tải về, Google chèn iframe **xuống dưới** nút tạm (iframe cao 44 px, lề âm 6 px nên chiếm 32 px), đồng thời nới nút tạm ra 209 px. Trong đúng một khung hình khung nút cao 64 px: cả khung đăng nhập (căn giữa theo chiều dọc) bị đẩy lên 10 px.
+3. Khung hình sau Google bỏ nút tạm, khung nút về 44 px, khung đăng nhập về chỗ cũ.
+
+Cách sửa (`components/google-sign-in.tsx`), thử trước ngay trên trang thật bằng cách chèn CSS và vá thư viện Google khi tải (`s189_thu_css_google.cjs`, `KIEU`, `RONG`):
+
+| Cách | Xê dịch |
+|---|---|
+| Như cũ (`minHeight: 44`) | 0,0051 (khung đăng nhập nhảy 10 px rồi về) |
+| Khung cao đúng 44 px | 0,0004 (khung đăng nhập yên, nhưng nút tạm nhảy 16 px, iframe nhảy theo) |
+| Khung 44 px, nút tạm và iframe chồng trong một ô lưới | 0,00003 (chỉ còn bề ngang nút 202 → 209 px) |
+| Thêm `width: 240` cho `renderButton` | **0**, ở cả `/portal`, `/admin`, máy tính và điện thoại 320 / 360 px |
+
+- Khung nút cao đúng 44 px (`height`, không phải `minHeight`): những gì Google chèn thêm không đẩy được phần còn lại của trang.
+- CSS `[data-google-host] > div { display: grid } … > * { grid-area: 1 / 1 }` (chèn một lần, trước khi Google vẽ): nút tạm và iframe nằm chồng trong cùng một ô, nên iframe hiện đúng chỗ của nút thật ngay khi được chèn, khung của Google luôn cao 32 px. Iframe vẽ sau nên nằm trên; lúc chưa tải xong iframe trong suốt, vẫn thấy nút tạm.
+- `width: 240`: Google vẽ cả nút tạm và nút thật cùng bề rộng (iframe 260 px gồm viền sáng 10 px mỗi bên), nên nút không rộng ra lúc thay. Ở màn 320 px nút rộng bằng nút Đăng nhập, vẫn nằm gọn trong khung.
+- Không đặt `overflow: hidden` cho khung nút: iframe tràn ra 10 px mỗi bên và 6 px trên dưới để vẽ viền sáng khi rê chuột / bấm Tab; cắt đi thì mất viền này.
+- Chụp ảnh nút Google bằng Chrome headless phải dùng `deviceScaleFactor: 1`: ở mật độ điểm ảnh 2 ảnh chụp chỉ hiện góc trên bên trái của iframe phóng to (lỗi khi chụp, trang thật không bị).
+- Đo lại: `MSYS_NO_PATHCONV=1 BASE=https://datn-2026-indol.vercel.app TRANG=portal,admin CPU=4 node s181_dich_chuyen.cjs` phải ra 0. Bản chạy cục bộ không có `EXPO_PUBLIC_GOOGLE_CLIENT_ID` nên không có nút Google, phải đo trên trang thật. Kiểm thử ở `tests/home-hall.test.cjs`.
