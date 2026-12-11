@@ -68,19 +68,30 @@ Người dùng gửi ảnh màn chờ (chữ "Hào Khí" phông hệ thống, "�
   - "Hào Khí" là nét chữ thật của Manrope ExtraBold (`FONT.heavy`), cỡ 96, giãn chữ −3,6 như tiêu đề bìa ở màn rộng.
   - "Đông A" là nét logo của `constants/brand.ts` (`BRAND_CORE_INK`, `BRAND_SWASH`), cao 106. Nét gốc dò theo điểm ảnh dài 14,6 KB, làm gọn còn 3,1 KB (sai lệch ≤ 0,4 px khi hiện).
   - Vị trí đo trên trang chủ 1366 px (`wt9_tmp/v65/s198_do_tieu_de_bia.cjs`): logo cách đầu chữ 353,14, chân chữ "Hào Khí" thấp hơn đỉnh logo 93,53.
-  - Chữ có quầng trắng kem như bóng chữ của tiêu đề bìa, mép dưới nét ánh đồng; logo đỏ son có mép trên sáng, mép dưới tối.
-  - Cả khối là một hình có nhãn `aria-label="Hào Khí Đông A"`; co theo bề ngang (tối đa 680 px), điện thoại vẫn một dòng.
+  - Màu đo trên 4 khung hình của tiêu đề bìa (`s198_do_tieu_de_bia.cjs`): "Hào Khí" mực gần đen (#110802) có quầng trắng và đường kem dưới chân nét; logo đỏ son tối ở mép trên, sáng dần xuống phần dưới nét, mép dưới hơi hồng, nét cong chữ A đỏ thẫm.
+  - Cả khối là một hình có nhãn `aria-label="Hào Khí Đông A"`; co theo bề ngang, tối đa 766 px để chữ cùng cỡ tiêu đề bìa ở màn 1366 px; điện thoại 320–390 px vẫn một dòng.
   - **Đổi phông, logo hoặc chữ tiêu đề thì chạy lại script**; không sửa tay khối giữa hai dòng chú thích `dsp-title`. Chạy lại khi không đổi gì cho ra đúng tệp cũ.
-- **Vệt ánh kim** lướt qua "Hào Khí" rồi "Đông A" mỗi 3,4 giây, thay cho hiệu ứng kim loại lỏng của bìa. Vệt nằm ở thẻ svg riêng (`.dsp-glint`, `will-change: transform`), chỉ đổi `transform`, nên mỗi khung hình chỉ vẽ lại chỗ vệt đi qua, không vẽ lại quầng sáng. Bật giảm chuyển động thì không có vệt.
-- Đo, CPU chậm 4 lần, không bộ nhớ đệm, trang chủ của bản build, xen kẽ bản cũ / mới 5 lần mỗi bản (`s200_ab_man_cho.cjs`), trung vị:
+- **Ánh kim** thay hiệu ứng kim loại lỏng (WebGL) của bìa, vốn chỉ chạy được khi đã có mã: các mảng ánh đồng ở nửa dưới nét "Hào Khí" (dồn nhiều ở "Hào" như bìa), vệt bóng hồng ở phần dưới nét logo và trong đỉnh chữ A. Ba nhóm trôi qua lại, mỗi nhóm 4,6–6,4 giây một lượt, nên ánh sáng đổi chỗ trong nét chữ như mặt kim loại. Lớp này là thẻ svg riêng (`.dsp-sheen`, `will-change: transform`), chỉ đổi `transform`, không vẽ lại quầng sáng. Bật giảm chuyển động thì các mảng đứng yên, vẫn thấy ánh kim.
+- Bản đầu cùng ngày (cc57a96) chỉ có một vệt sáng hẹp lướt qua mỗi 3,4 giây: trên màn thường (DPR 1) khó thấy. Chữ khi đó lại tô ngược với bìa (sáng ở trên, tối ở dưới) và nhỏ hơn bìa 11 %. Bản đầu được thay sau khi so từng khung với tiêu đề bìa.
+- Đo, CPU chậm 4 lần, không bộ nhớ đệm, trang chủ của bản build, xen kẽ bản cũ (chữ phông hệ thống) / mới 5–6 lần mỗi bản (`s200_ab_man_cho.cjs`), trung vị:
 
   | Máy | Chữ đầu của ứng dụng (cũ → mới) | Gỡ màn chờ (cũ → mới) |
   |---|---|---|
-  | Có card đồ họa | 2672 → 2649 ms | 3815 → 3623 ms |
-  | Không card, 2 nhân CPU yếu (`LOAI=yeu NHAN=300`) | 1498 → 1518 ms | 1860 → 1848 ms |
+  | Không card, 2 nhân CPU yếu (`LOAI=yeu NHAN=300`) | 1569 → 1607 ms | 1965 → 1922 ms |
+  | Có card đồ họa, máy đang bận (từng lượt dao động 4,4–8,6 giây) | 3916 → 4670 ms, đo lại 5478 → 5162 ms | 5962 → 6499 ms, đo lại 7226 → 6929 ms |
 
-  Chênh lệch nằm trong mức dao động giữa các lần đo. Màn chờ đứng 6 giây trên máy không card (`s201_cpu_man_cho.cjs`): luồng chính bận 7–14 ms, bản cũ 7–9 ms. `index.html` từ 8,5 KB lên 17,6 KB; khi gửi qua mạng (nén gzip) từ 3,3 KB lên 6,4 KB, rất nhỏ so với 1,2 MB mã. Kiểm thử chặn tệp quá 24 KB.
-- Kiểm thử `tests/old-browser.test.cjs` ("tiêu đề màn chờ…"): có nhãn, không thẻ `text` / ảnh / địa chỉ ngoài, mọi `url(#…)` có chỗ khai báo, hai thẻ svg cùng khung, vệt chỉ đổi `transform`, giảm chuyển động thì ẩn. Chụp lại bằng `s199_man_cho_tieu_de.cjs` (`W`, `H`, `GIAM=1` cho giảm chuyển động).
+  Chênh lệch nằm trong mức dao động giữa các lần đo (bản vệt sáng trước đó: 2672 → 2649 ms có card, 1498 → 1518 ms không card).
+- Lúc màn chờ đứng (mở thẳng tệp, không có mã ứng dụng):
+  - Luồng chính, nơi chạy mã của trang, gần như không đổi (`s201_cpu_man_cho.cjs`, 6 giây): bản mới bận 17–20 ms có card, 6–8 ms không card; bản chữ phông hệ thống 24–29 ms và 9–20 ms.
+  - CPU của cả Chrome (`s203_gia_man_cho.cjs`, tính trên một nhân): không card thì 38–47 % khi ánh kim trôi, ngang vệt sáng cũ (37–48 %); chữ không hiệu ứng là 26–28 %. Có card và màn 144 Hz thì ánh kim tốn thêm khoảng 0,4 nhân, ở luồng vẽ và card đồ họa.
+- `index.html` từ 8,5 KB lên 19,3 KB; khi gửi qua mạng (nén gzip) từ 3,3 KB lên 6,7 KB, rất nhỏ so với 1,2 MB mã. Kiểm thử chặn tệp quá 24 KB.
+- Kiểm thử `tests/old-browser.test.cjs` ("tiêu đề màn chờ…") kiểm:
+  - có nhãn; không thẻ `text`, ảnh hay địa chỉ ngoài; mọi `url(#…)` có chỗ khai báo;
+  - hai thẻ svg cùng khung;
+  - mỗi nhóm ánh kim có hoạt ảnh riêng và chỉ đổi `transform`;
+  - giảm chuyển động thì đứng yên;
+  - tiêu đề tối đa 766 px.
+- Chụp thử: `s199_man_cho_tieu_de.cjs` mở thẳng tệp (`W`, `H`, `DPR`, `GIAM=1` cho giảm chuyển động); `s202_man_cho_that.cjs` chụp trên trang thật, chặn gói mã để màn chờ đứng lại.
 
 ## Lần đầu mở trang: khung đầu trang chủ không nhảy (11/12/2026)
 
