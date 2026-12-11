@@ -11,7 +11,7 @@
  * (`SkyStage home` ở app/index.tsx và components/info-page.tsx). Mọi khối trong suốt (`SkyBand`): thẻ nằm thẳng trên mây, chữ rời nằm trên tấm trắng `SkyPlate`, khu trưng bày và lời mời cuối trang
  * là khung viền vàng `SkyFrame`. Không còn dải ngăn giữa các khối vì nền liền một mảnh.
  */
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { Animated, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -555,6 +555,19 @@ const HeroSection: React.FC<{ wide: boolean; go: (id: string) => void }> = ({ wi
   // Khung vừa một màn hình: phần chữ cao khoảng 300, nhân vật co theo chiều cao còn lại để ba mốc năm luôn thấy được (màn thấp hơn mức tối thiểu thì khung cao thêm)
   const minH = Math.min(Math.max(wide ? 640 : 600, height), wide ? 1000 : 900);
   const [box, setBox] = useState({ h: minH, text: 0 });
+  const heroRef = useRef<ComponentRef<typeof View>>(null);
+  const captionRef = useRef<ComponentRef<typeof View>>(null);
+  // Web: đo khung và đáy phần chữ ngay trước lần vẽ đầu. onLayout của react-native-web chỉ báo sau khi trang đã vẽ (máy chậm trễ cả giây),
+  // nên trước đây Hoàng thành hiện to đè lên tiêu đề rồi mới co lại và tụt xuống (11/12/2026, đo được chỉ số xê dịch bố cục 0,10). onLayout vẫn giữ để theo kịp khi đổi cỡ.
+  useLayoutEffect(() => {
+    if (!WEB) return;
+    const hero = heroRef.current as unknown as HTMLElement | null;
+    const cap = captionRef.current as unknown as HTMLElement | null;
+    if (!hero || !cap || typeof cap.offsetTop !== 'number') return;
+    const h = hero.offsetHeight;
+    const text = Math.round(cap.offsetTop + cap.offsetHeight);
+    if (h > 0 && text > 0) setBox((b) => (b.h === h && b.text === text ? b : { h, text }));
+  }, [width, height, wide, insets.top]);
   /** Đủ rộng để hai nhân vật và biển lớn đứng cùng hàng */
   const roomy = width >= 1100;
   const floor = wide ? 148 : 188;
@@ -590,6 +603,7 @@ const HeroSection: React.FC<{ wide: boolean; go: (id: string) => void }> = ({ wi
   );
   return (
     <View
+      ref={heroRef}
       testID="home-hero-section"
       onLayout={(e) => { const h = e.nativeEvent.layout.height; setBox((b) => (b.h === h ? b : { ...b, h })); }}
       style={{ width: '100%', minHeight: minH, backgroundColor: WEB ? undefined : COURT.sky, overflow: 'hidden' }}
@@ -604,6 +618,7 @@ const HeroSection: React.FC<{ wide: boolean; go: (id: string) => void }> = ({ wi
         <CornerSwirls width={wide ? fit(width * 0.2, 150, 320) : 120} />
       </View>
       <Animated.View
+        ref={captionRef}
         testID="home-hero-caption"
         onLayout={(e) => { const t = Math.round(e.nativeEvent.layout.y + e.nativeEvent.layout.height); setBox((b) => (b.text === t ? b : { ...b, text: t })); }}
         style={[{ width: '100%', maxWidth: MAX_W, alignSelf: 'center', paddingHorizontal: 16, paddingTop: insets.top + HEADER_SPACE + (wide ? 28 : 12), alignItems: 'center', gap: wide ? 16 : 12, zIndex: 2 }, textFx]}

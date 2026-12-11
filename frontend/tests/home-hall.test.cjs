@@ -292,3 +292,18 @@ test('hàng ảnh của khu trưng bày thẳng hàng; nút Phóng to bản đ�
   assert.match(home, /paddingHorizontal: 12, minHeight: 44, borderRadius: 22, backgroundColor: pressed \? K\.riverDeep : K\.river/);
   assert.match(home, /accessibilityLabel="Về đầu trang" onPress=\{onTop\} style=\{\(\{ pressed \}\) => \(\{ minHeight: 44,/);
 });
+
+/**
+ * 11/12/2026: onLayout của react-native-web chỉ báo cỡ sau khi trang đã vẽ (qua ResizeObserver rồi setTimeout), máy chậm trễ cả giây.
+ * Khung đầu trang chủ trước đây vẽ Hoàng thành theo chỗ trống "vô hạn" (chưa đo đáy phần chữ): tranh to đè lên tiêu đề rồi mới co lại, tụt xuống
+ * (chỉ số xê dịch bố cục 0,10 trên máy tính, CPU chậm 4 lần thì đè gần 2 giây). Giờ đo khung và đáy phần chữ trong useLayoutEffect, trước lần vẽ đầu.
+ */
+test('khung đầu trang chủ: đo chỗ trống của Hoàng thành trước lần vẽ đầu, tranh không đè tiêu đề rồi nhảy', () => {
+  const home = code(read('components', 'home.tsx'));
+  const hero = home.slice(home.indexOf('const HeroSection'), home.indexOf('const HeroSection') + 9000);
+  assert.match(hero, /useLayoutEffect\(\(\) => \{\s*if \(!WEB\) return;[\s\S]*?cap\.offsetTop \+ cap\.offsetHeight[\s\S]*?setBox\([\s\S]*?\}, \[width, height, wide, insets\.top\]\);/);
+  assert.match(hero, /<View\s+ref=\{heroRef\}\s+testID="home-hero-section"/);
+  assert.match(hero, /<Animated\.View\s+ref=\{captionRef\}\s+testID="home-hero-caption"/);
+  // onLayout vẫn giữ để theo kịp khi đổi cỡ cửa sổ
+  assert.match(hero, /testID="home-hero-caption"\s+onLayout=/);
+});

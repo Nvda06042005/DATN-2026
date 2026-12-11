@@ -31,6 +31,10 @@
       Chỉ dùng CSS mà Chrome 80 / Safari 14.1 hiểu: không dùng `inset`, không dùng `gap` của flex.
     -->
     <style id="donga-splash-style">
+      /* bỏ lề 8px mặc định ngay từ đầu (react-native-web chỉ bỏ khi mã đã chạy), để trang không xê dịch lúc mã chạy */
+      body {
+        margin: 0;
+      }
       #donga-splash {
         position: fixed;
         top: 0;
