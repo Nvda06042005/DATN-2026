@@ -29,6 +29,8 @@ const CAMPAIGN_NAMES: Record<number, string> = { 1: 'Kháng chiến lần I (125
 /** Năm nhân vật ứng với năm bậc trong RANKS (cùng hình với bản đồ chiến dịch) */
 const RANK_ART: readonly ImageSourcePropType[] = [HALL_ART.chibiHocTroNam, HALL_ART.chibiThaiHocNu, HALL_ART.chibiThamHoaNu, HALL_ART.chibiBangNhanNam, HALL_ART.chibiTrangNguyenNu];
 const BADGES_SHOWN = 8;
+/** Bề rộng tối đa của trang Hồ sơ, dùng cho cả lúc chờ dữ liệu */
+const PROFILE_MAX = 1180;
 const gray = (on: boolean): object => (Platform.OS === 'web' && on ? { filter: 'grayscale(1)' } : {});
 
 const BadgeEmblem: React.FC<{ badge: BadgeItem; size: number }> = ({ badge, size }) => {
@@ -55,7 +57,8 @@ export const StudentProfileScreen: React.FC<{ session: Session; nav: SagaNav; sc
   const loadProfile = useCallback(() => authApi.getProfile(session.token), [session.token]);
   const saveProfile = useCallback((patch: ProfilePatch) => authApi.updateProfile(session.token, patch), [session.token]);
   const uploadAvatar = useCallback((img: { data: string }) => authApi.uploadAvatar(session.token, img), [session.token]);
-  if (!home) return <SagaPage testID="saga-profile"><LoadState loading error={null} onRetry={nav.refresh} /></SagaPage>;
+  // lúc chờ dữ liệu cùng bề rộng với trang đã tải (11/12/2026: trước đây rộng 1120 rồi 1180, cả trang và nền mây xê dịch khi dữ liệu về)
+  if (!home) return <SagaPage testID="saga-profile" max={PROFILE_MAX}><LoadState loading error={null} onRetry={nav.refresh} /></SagaPage>;
 
   const name = session.user.full_name;
   const { level: lv } = home.hud;
@@ -73,7 +76,7 @@ export const StudentProfileScreen: React.FC<{ session: Session; nav: SagaNav; sc
   ];
 
   return (
-    <SagaPage testID="saga-profile" max={1180}>
+    <SagaPage testID="saga-profile" max={PROFILE_MAX}>
       <SagaHeader title="Hồ sơ" actions={(
         <View style={{ flexDirection: 'row', gap: 8 }} testID="profile-actions">
           <Btn title="Tài khoản" icon={User} tone="giay" onPress={() => setOpen('account')} testID="profile-account" />

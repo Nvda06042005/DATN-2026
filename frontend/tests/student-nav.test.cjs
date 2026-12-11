@@ -1262,3 +1262,29 @@ test('Khóa học: lời chào nằm trên tranh lớp học, kiểu chữ và �
   assert.match(read('components', 'hero-title.tsx'), /export function ClassWelcomeTitle\(\{ size \}: \{ size: number; shine: boolean \}\)/);
   assert.match(read('components', 'hero-title.tsx'), /export function ClassWelcomeSub\(\{ size, children \}: \{ size: number; children: string \}\)/);
 });
+
+/**
+ * 11/12/2026: đo xê dịch bố cục (Layout Instability API, CPU chậm 4 lần, wt9_tmp/v65/s184_dich_chuyen_hs.cjs) lúc mở từng mục của học sinh:
+ * Hồ sơ 0,28 (lúc chờ rộng 1120 rồi 1180), Tin nhắn 0,13 (vòng quay riêng phía trên rồi biến mất, chân trang bị giữ rồi thả), Trợ giúp 0,10
+ * (dòng "Không thấy câu trả lời?" hiện trước rồi bị danh sách đẩy xuống), Khóa học 0,08 (tranh lớp học co lại sau onLayout). Sau khi sửa: 0,04 / 0 / 0,05 / 0.
+ */
+test('mở mục của học sinh không xê dịch bố cục: Hồ sơ, Tin nhắn, Trợ giúp, Khóa học', () => {
+  const profile = read('components', 'portal', 'StudentProfile.tsx');
+  assert.match(profile, /const PROFILE_MAX = 1180;/);
+  assert.match(profile, /if \(!home\) return <SagaPage testID="saga-profile" max=\{PROFILE_MAX\}>/);
+  assert.match(profile, /<SagaPage testID="saga-profile" max=\{PROFILE_MAX\}>\s*<SagaHeader title="Hồ sơ"/);
+
+  const classes = read('components', 'portal', 'StudentClasses.tsx');
+  const inbox = classes.slice(classes.indexOf('export const StudentInbox'));
+  assert.match(inbox, /<BlockCard pad=\{0\} style=\{\{ overflow: 'hidden' \}\} testID="inbox-list">\s*\{list\.loading && !list\.data \? \(\s*<View style=\{\{ padding: 24, minHeight: 104,[^}]*\}\} testID="inbox-loading"><BusyContext\.Provider value=\{null\}><Spinner \/><\/BusyContext\.Provider><\/View>/);
+  assert.doesNotMatch(inbox, /<View style=\{\[PLATE, \{ alignSelf: 'center' \}\]\}><Spinner \/><\/View>/);
+
+  const help = read('components', 'portal', 'HelpCenter.tsx');
+  const faq = help.slice(help.indexOf('const Faq'), help.indexOf('export const HelpCenter'));
+  assert.match(faq, /\{data\.data \|\| data\.error \? <InfoNote><Txt size=\{13\}>Không thấy câu trả lời\?/);
+  assert.doesNotMatch(help.slice(help.indexOf('export const HelpCenter')), /Không thấy câu trả lời/);
+
+  const catalog = classes.slice(classes.indexOf('export const StudentCatalog'), classes.indexOf('export const StudentInbox'));
+  assert.match(catalog, /useLayoutEffect\(\(\) => \{\s*if \(Platform\.OS !== 'web'\) return;[\s\S]*?getScrollableNode[\s\S]*?offsetHeight[\s\S]*?offsetWidth[\s\S]*?\}, \[width, winH\]\);/);
+  assert.match(catalog, /<View ref=\{heroRef\} testID="catalog-hero" onLayout=/);
+});

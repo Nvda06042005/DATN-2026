@@ -5,7 +5,7 @@
  *   (mã thầy cô gửi trong Tin nhắn); đăng ký xong vào học ngay. Chưa vào lớp nào thì học sinh chưa có các menu học tập khác.
  * - Tin nhắn: hộp thư đến (thầy cô, quản trị trường gửi); tin nhắn kèm mã lớp có nút mở trang đăng ký lớp với mã điền sẵn.
  */
-import React, { useContext, useMemo, useRef, useState } from 'react';
+import React, { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import { ArrowLeft, Check, ChevronDown, ChevronRight, Inbox, KeyRound, LogIn, Mail, Play, Search } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
@@ -117,7 +117,7 @@ const EnrolPage: React.FC<{ session: Session; k: CatalogClass; code?: string; on
 
 /** Danh sách lớp của trường trên nền vách gỗ dọc với thẻ Khuê Văn Các – Bia Tiến Sĩ (lớp của em thì vào học, lớp khác đăng ký bằng mã) */
 export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null; onInbox?: () => void; unreadInbox?: number; prefill?: { classId: number; code: string } | null; onPrefillUsed?: () => void; onJoined: (k: CatalogClass) => void; onEnter: (k: CatalogClass) => void }> = ({ session, home: _home, onInbox, unreadInbox = 0, prefill, onPrefillUsed, onJoined, onEnter }) => {
-  const { width } = useWindowDimensions();
+  const { width, height: winH } = useWindowDimensions();
   const compact = width < 640;
   const cols = width >= 1020 ? 3 : width >= 660 ? 2 : 1;
   const gap = compact ? 18 : 26;
@@ -140,6 +140,17 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
   const [viewH, setViewH] = useState(0);
   const heroFull = heroW / 2;
   const heroH = Math.round(viewH > 0 ? Math.max(heroFull * 0.8, Math.min(heroFull, viewH - 12)) : heroFull);
+  const heroRef = useRef<React.ComponentRef<typeof View> | null>(null);
+  // Web: đo khung cuộn và bề ngang tranh ngay trước lần vẽ đầu. onLayout của react-native-web chỉ báo sau khi trang đã vẽ, nên trước đây
+  // tranh vẽ nguyên khổ (lời chào ở dưới mép màn) rồi mới co lại, lời chào nhảy lên (11/12/2026, chỉ số xê dịch bố cục 0,08). onLayout vẫn giữ để theo kịp khi đổi cỡ.
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const box = (scroll.current as unknown as { getScrollableNode?: () => HTMLElement | null } | null)?.getScrollableNode?.();
+    const pic = heroRef.current as unknown as HTMLElement | null;
+    const h = Math.round(box?.offsetHeight ?? 0), w = Math.round(pic?.offsetWidth ?? 0);
+    if (h) setViewH((old) => (Math.abs(h - old) > 1 ? h : old));
+    if (w) setHeroW((old) => (Math.abs(w - old) > 1 ? w : old));
+  }, [width, winH]);
   const heroCropTop = Math.min(Math.round(heroFull * 0.05), Math.max(0, Math.round(heroFull - heroH)));
   const titleSize = Math.round(Math.max(17, Math.min(44, heroW * 0.031)));
   const subSize = Math.round(Math.max(12.5, Math.min(21, heroW * 0.0148)) * 2) / 2;
@@ -174,7 +185,7 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
     <ScrollView ref={scroll} {...sky} testID="student-lobby" onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h && Math.abs(h - viewH) > 1) setViewH(h); }} style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
       {/* 07/12/2026 (người dùng: "hình ảnh này đang rất tối tăm, tôi muốn nó sáng và đẹp lên"): tranh lớp học để nguyên màu, không phủ tối, không làm mờ;
           bảng tên đặt ở mép trên, trên xà nhà, để thấy trọn bức tranh ba trận đánh */}
-      <View testID="catalog-hero" onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && Math.abs(w - heroW) > 1) setHeroW(w); }} style={{ width: '100%', height: heroH, backgroundColor: K.cream, position: 'relative', overflow: 'hidden' }}>
+      <View ref={heroRef} testID="catalog-hero" onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && Math.abs(w - heroW) > 1) setHeroW(w); }} style={{ width: '100%', height: heroH, backgroundColor: K.cream, position: 'relative', overflow: 'hidden' }}>
         <Image source={HALL_ART.classroomBanner} style={{ position: 'absolute', left: 0, top: -heroCropTop, width: '100%', height: Math.round(heroFull) }} resizeMode="cover"
           accessibilityLabel="Lớp học lịch sử Đông A với ba chiến dịch 1258, 1285 và 1288" />
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' }}>
@@ -331,9 +342,12 @@ export const StudentInbox: React.FC<{ session: Session; onJoinCode: (classId: nu
     <SagaPage testID="saga-inbox">
       <SagaHeader title="Tin nhắn" subtitle="Tin nhắn thầy cô và nhà trường gửi cho em." />
       <ErrorNote message={list.error} />
-      {list.loading && !list.data ? <View style={[PLATE, { alignSelf: 'center' }]}><Spinner /></View> : null}
+      {/* lúc chờ: vòng quay nằm trong khung danh sách, cao bằng ô "Chưa có tin nhắn nào." – không đặt riêng phía trên rồi biến mất làm danh sách nhảy lên.
+          Vòng quay này không giữ chân trang dưới mép màn (BusyContext rỗng): hộp thư của em thường ngắn, giữ rồi thả thì chân trang nhảy lên (11/12/2026) */}
       <BlockCard pad={0} style={{ overflow: 'hidden' }} testID="inbox-list">
-        {rows.length ? rows.map((m) => (
+        {list.loading && !list.data ? (
+          <View style={{ padding: 24, minHeight: 104, alignItems: 'center', justifyContent: 'center' }} testID="inbox-loading"><BusyContext.Provider value={null}><Spinner /></BusyContext.Provider></View>
+        ) : rows.length ? rows.map((m) => (
           <Pressable key={m.id} onPress={() => read(m)} accessibilityRole="button" accessibilityLabel={`${m.read_at ? '' : 'Chưa đọc. '}${m.subject}, từ ${m.sender ?? 'thầy cô'}`} testID={`inbox-row-${m.id}`}
             style={({ pressed }) => ({ flexDirection: 'row', gap: 12, padding: 14, minHeight: 64, borderBottomWidth: 1, borderBottomColor: c.adminLine, backgroundColor: pressed ? c.adminCanvas : m.read_at ? c.the : c.adminTint })}>
             <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: m.class_id ? c.sonNhat : c.thuyNhat, alignItems: 'center', justifyContent: 'center' }}>

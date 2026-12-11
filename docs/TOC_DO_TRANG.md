@@ -68,3 +68,18 @@ Quay phim lúc màn chờ nhường chỗ cho trang chủ thì thấy: trang v�
 - Cách sửa: trên web, `useLayoutEffect` đọc `offsetHeight` của khung và `offsetTop + offsetHeight` của phần chữ ngay sau khi React dựng xong, trước lần vẽ đầu; đặt lại `box` ở đây thì React vẽ lại ngay trong cùng lượt, nên trình duyệt vẽ lần đầu đã đúng cỡ. `onLayout` vẫn giữ để theo kịp khi đổi cỡ cửa sổ. Cách này giống `CloudSky` ("đo ngay lần đầu").
 - Kết quả (Chrome có card đồ họa, CPU chậm 4 lần, quay phim xen kẽ bản cũ / bản mới bằng `s183_phim_ab.cjs`, phân tích bằng `s183_phan_tich.py`): trang hiện ra trung vị 3,06 giây ở bản cũ, 3,14 giây ở bản mới; trang đứng yên ở hình cuối lúc 4,85 giây ở bản cũ, 3,36 giây ở bản mới. CLS trang chủ còn 0 ở 1366 px và 390 px. Bố cục cuối giữ nguyên như trước.
 - Khối mới ở màn đầu mà cỡ hay vị trí phụ thuộc số đo thì cũng đo trong `useLayoutEffect` (chỉ web), không để lần vẽ đầu dùng giá trị tạm. Đo lại bằng `s181_dich_chuyen.cjs` (`TRANG=home,portal,dieu-khoan`, `CPU=4`, `CO=dt` cho điện thoại): phải ra 0.
+
+## Mở các mục của học sinh: không xê dịch bố cục (11/12/2026)
+
+Đo cùng cách (`wt9_tmp/v65/s184_dich_chuyen_hs.cjs`: đăng nhập học sinh, tải lại từng mục, Chrome có card, CPU chậm 4 lần, 1366 × 657 và 390 × 844). Bốn mục xê dịch nhiều, đã sửa:
+
+| Mục | Trước | Sau | Lý do và cách sửa |
+|---|---|---|---|
+| Hồ sơ | 0,28 | 0,04 | Lúc chờ dữ liệu `SagaPage` rộng mặc định 1120 px, tải xong rộng 1180 px: cả trang và nền mây xê dịch. Hai lúc dùng chung `PROFILE_MAX`. |
+| Tin nhắn | 0,13 | 0 | Vòng quay nằm riêng phía trên danh sách rồi biến mất (danh sách nhảy lên 64 px), lúc đang tải còn hiện "Chưa có tin nhắn nào.". Vòng quay nằm trong khung danh sách, cao bằng ô hộp thư trống, và không giữ chân trang (hộp thư thường ngắn: giữ rồi thả thì chân trang nhảy lên). |
+| Trợ giúp | 0,10 | 0,05 | Dòng "Không thấy câu trả lời?" hiện ngay dưới vòng quay rồi bị danh sách hướng dẫn đẩy xuống. Dòng này hiện cùng lúc với danh sách (cả trang Trợ giúp của giáo viên, quản trị trường). |
+| Khóa học | 0,08 | 0 | Tranh lớp học cắt cho vừa màn theo `onLayout` nên lần vẽ đầu còn nguyên khổ, lời chào ở dưới mép màn rồi nhảy lên. Đo khung cuộn và bề ngang tranh trong `useLayoutEffect`. |
+
+Các mục khác còn 0,01–0,06 (dưới ngưỡng "tốt" 0,1): chủ yếu dải mây của chân trang ló ở đáy màn khi trang còn ngắn rồi bị nội dung đẩy xuống, và cụm chỉ số trên thanh đầu rộng thêm 8 px khi số vàng về. Đây là cách chân trang được thiết kế (trang ngắn thì thấy chân trang) nên để nguyên. Trên điện thoại các mục đều dưới 0,035.
+
+Viết màn mới cho học sinh: lúc chờ dữ liệu giữ cùng bề rộng (`max`) và cùng chỗ với lúc đã tải; vòng quay đặt đúng chỗ nội dung sẽ hiện, không đặt riêng rồi biến mất; chữ phụ ở cuối danh sách hiện cùng danh sách. Kiểm thử ở `tests/student-nav.test.cjs`.

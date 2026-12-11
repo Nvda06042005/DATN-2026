@@ -75,6 +75,8 @@ const Faq: React.FC<{ session: Session }> = ({ session }) => {
           })}
         </View>
       ))}
+      {/* hiện cùng lúc với danh sách: trước đây dòng này hiện ngay dưới vòng quay rồi bị danh sách đẩy xuống khỏi màn (11/12/2026) */}
+      {data.data || data.error ? <InfoNote><Txt size={13}>Không thấy câu trả lời? Chọn “Gửi phản hồi” để hỏi quản trị viên.</Txt></InfoNote> : null}
     </View>
   );
 };
@@ -205,7 +207,6 @@ export const HelpCenter: React.FC<{ session: Session }> = ({ session }) => {
       {part === 'faq' ? <Faq session={session} /> : null}
       {part === 'send' ? <SendForm session={session} onSent={() => { setKey((k) => k + 1); setPart('mine'); }} /> : null}
       {part === 'mine' ? <Mine session={session} reloadKey={key} /> : null}
-      {part === 'faq' ? <InfoNote><Txt size={13}>Không thấy câu trả lời? Chọn “Gửi phản hồi” để hỏi quản trị viên.</Txt></InfoNote> : null}
     </View>
   );
 };
