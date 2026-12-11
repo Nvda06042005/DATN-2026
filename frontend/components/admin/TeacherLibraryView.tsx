@@ -27,10 +27,10 @@ import {
   Trash2,
   Users,
 } from 'lucide-react-native';
-import { Pressable, ScrollView, Switch, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Switch, TextInput, View, useWindowDimensions } from 'react-native';
 import * as learningApi from '@/api/learningApi';
 import * as classroomApi from '@/api/classroomApi';
-import { useLoad } from '@/components/admin/kit';
+import { PAGE_SCROLL, useLoad } from '@/components/admin/kit';
 import { ExamRequests, OtherTeachersLibrary } from '@/components/admin/LibraryExams';
 import { SmartExamStudio, type SmartStudioMode } from '@/components/admin/SmartExamStudio';
 import type { Session } from '@/components/auth';
@@ -67,6 +67,8 @@ export const TeacherLibraryView: React.FC<TeacherLibraryViewProps> = ({
 }) => {
   const { c } = useTheme();
   const toast = useToast();
+  // màn hẹp (điện thoại): hai cột xếp chồng, cột Thư viện / Bộ sưu tập rộng hết khung thay vì 240 px lệch trái (11/12/2026)
+  const stacked = useWindowDimensions().width < 640;
   const userId = session.user.id;
   const authorName = session.user.full_name || session.user.username || 'Giáo viên';
 
@@ -225,7 +227,7 @@ export const TeacherLibraryView: React.FC<TeacherLibraryViewProps> = ({
     const ex = studioTarget.exam;
     return (
       <ScrollView
-        style={{ flex: 1 }}
+        style={PAGE_SCROLL}
         contentContainerStyle={{ padding: 20, paddingBottom: 60, gap: 16, maxWidth: 1180, alignSelf: 'center', width: '100%' }}
         keyboardShouldPersistTaps="handled"
       >
@@ -264,9 +266,10 @@ export const TeacherLibraryView: React.FC<TeacherLibraryViewProps> = ({
   const activeFolder = activeFolderId ? libState.folders.find((f) => f.id === activeFolderId) : null;
 
   return (
-    <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 18, padding: 20, alignItems: 'flex-start' }}>
+    // 11/12/2026: cả trang là vùng cuộn – trước đây là View thường nên đề nằm dưới đáy màn không cuộn tới được, chân trang đè lên dòng cuối
+    <ScrollView style={PAGE_SCROLL} contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', gap: 18, padding: 20, alignItems: 'flex-start' }} keyboardShouldPersistTaps="handled">
       {/* CỘT TRÁI: MENU THƯ VIỆN & BỘ SƯU TẬP */}
-      <View style={{ width: 240, flexGrow: 0, flexShrink: 0, gap: 14 }}>
+      <View style={{ width: stacked ? '100%' : 240, flexGrow: 0, flexShrink: 0, gap: 14 }}>
         <Card style={{ padding: 14, gap: 6, borderRadius: 16 }}>
           <Txt f="bold" size={11} color={c.muc3} style={{ letterSpacing: 0.6, paddingHorizontal: 8, marginBottom: 4 }}>
             THƯ VIỆN
@@ -396,14 +399,14 @@ export const TeacherLibraryView: React.FC<TeacherLibraryViewProps> = ({
         {section === 'folders' ? (
           <Card style={{ padding: 16, borderRadius: 18, gap: 14 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 1 }}>
                 {activeFolder ? (
                   <Btn icon={ArrowLeft} label="Về Thư mục của tôi" tone="giay" size="sm" onPress={() => setActiveFolderId(null)} />
                 ) : null}
                 <Chip text={activeFolder ? activeFolder.name : 'Thư mục của tôi'} bg={c.giay2} fg={c.muc} />
               </View>
 
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 1 }}>
                 <View
                   style={{
                     flexDirection: 'row',
@@ -439,8 +442,9 @@ export const TeacherLibraryView: React.FC<TeacherLibraryViewProps> = ({
               </View>
             </View>
 
-            {/* BẢNG DANH SÁCH THƯ MỤC & ĐỀ THI */}
-            <View style={{ borderTopWidth: 1, borderTopColor: c.vien }}>
+            {/* BẢNG DANH SÁCH THƯ MỤC & ĐỀ THI – khung hẹp (điện thoại) thì vuốt ngang trong thẻ, không đẩy cả trang rộng ra (11/12/2026) */}
+            <ScrollView horizontal contentContainerStyle={{ flexGrow: 1 }}>
+            <View style={{ borderTopWidth: 1, borderTopColor: c.vien, flexGrow: 1, minWidth: 720 }}>
               {/* Table Header */}
               <View
                 style={{
@@ -593,6 +597,7 @@ export const TeacherLibraryView: React.FC<TeacherLibraryViewProps> = ({
                 ))
               )}
             </View>
+            </ScrollView>
           </Card>
         ) : (
           /* CHẾ ĐỘ "TẠO BỞI TÔI" / "ĐÃ SỬ DỤNG" / "ĐÃ GIAO" / "BỘ SƯU TẬP" */
@@ -613,7 +618,7 @@ export const TeacherLibraryView: React.FC<TeacherLibraryViewProps> = ({
                 </Txt>
               </View>
 
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 1 }}>
                 <Chip text={`${filteredExams.length} đề thi`} bg={c.thuyNhat} fg={c.thuyChu} />
                 <Btn
                   title={sortOrder === 'newest' ? 'Sắp xếp: Mới nhất' : sortOrder === 'most_questions' ? 'Nhiều câu nhất' : 'Tên A–Z'}
@@ -720,7 +725,7 @@ export const TeacherLibraryView: React.FC<TeacherLibraryViewProps> = ({
                       </View>
                     </View>
 
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 1 }}>
                       <Btn
                         icon={Edit3}
                         title="Chỉnh sửa"
@@ -861,6 +866,6 @@ export const TeacherLibraryView: React.FC<TeacherLibraryViewProps> = ({
         onCancel={() => setConfirmDeleteExam(null)}
         onConfirm={handleDeleteExam}
       />
-    </View>
+    </ScrollView>
   );
 };

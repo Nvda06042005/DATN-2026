@@ -2,8 +2,8 @@
  * Bộ thành phần dùng chung của các cổng quản trị: tải dữ liệu, bảng/danh sách thích ứng, thanh lọc, phân trang, biểu mẫu từ mô tả,
  * chọn nhiều, hiển thị mật khẩu tạm một lần, nhập Excel có xem trước. Giao diện phẳng (AdminUiContext) theo bảng màu sáng của dự án.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Modal, Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Modal, Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { AlertTriangle, Check, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Download, FileUp, Funnel, Info, Search, SlidersHorizontal, Square, X } from 'lucide-react-native';
 import { ApiError, errorMessage, type PickedFile } from '@/api/client';
@@ -84,8 +84,29 @@ export const PageHeader: React.FC<{ title: string; subtitle?: string; actions?: 
   );
 };
 
+/**
+ * Vùng cuộn của cả trang (quản trị, giáo viên) chừa sẵn chỗ thanh cuộn (11/12/2026): trên Windows thanh cuộn rộng 15 px, bảng tải xong dài hơn
+ * màn hình thì thanh cuộn hiện ra, cả trang hẹp lại và xê dịch sang trái. `scrollbar-gutter: stable` có từ Chrome 94, Firefox 97; trình duyệt cũ bỏ qua.
+ */
+export const PAGE_SCROLL = (Platform.OS === 'web' ? { flex: 1, scrollbarGutter: 'stable' } : { flex: 1 }) as ViewStyle;
+
+/**
+ * Web: đo khung ngay trước lần vẽ đầu (11/12/2026). onLayout của react-native-web chỉ báo sau khi trang đã vẽ, nên khối có cỡ tính theo số đo
+ * (biểu đồ, đồng hồ, vùng biểu đồ của trang thống kê) vẽ cỡ tạm rồi mới đổi cỡ, bố cục xê dịch. Số đo giống hệt onLayout (offsetWidth / offsetHeight)
+ * nên lúc onLayout báo sau đó không phải vẽ lại. Vẫn giữ onLayout để theo kịp khi đổi cỡ cửa sổ.
+ */
+export function useSizeBeforePaint(ref: React.RefObject<unknown>, apply: (width: number, height: number) => void, deps: React.DependencyList) {
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = ref.current as HTMLElement | null;
+    if (!node || typeof node.offsetWidth !== 'number' || (!node.offsetWidth && !node.offsetHeight)) return;
+    apply(node.offsetWidth, node.offsetHeight);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+}
+
 export const Page: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 16, maxWidth: 1120, width: '100%', alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
+  <ScrollView style={PAGE_SCROLL} contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 16, maxWidth: 1120, width: '100%', alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
     {children}
   </ScrollView>
 );
@@ -178,7 +199,9 @@ export const SearchFilterBar: React.FC<{ placeholder: string; value: string; onC
             <Txt f="semibold" size={13} color={c.logoRed}>Xóa lọc ({active.length})</Txt>
           </Pressable>
         ) : null}
-        {extra}
+        {/* các ô chọn kèm theo (năm học, học kỳ, khối, lớp) xuống dòng trong bề ngang màn hình (11/12/2026): View của react-native-web mặc định
+            không co (flexShrink 0), nên trước đây cả hàng rộng bằng tổng các ô (766 px) và bị cắt ở mép phải điện thoại – không chọn được Khối, Lớp */}
+        {extra ? <View style={{ flexShrink: 1, maxWidth: '100%' }}>{extra}</View> : null}
       </View>
       {!inHeader && open && filters.length ? (
         <View testID="filter-panel" style={{ alignSelf: 'flex-start', width: '100%', maxWidth: 680, borderWidth: 1, borderColor: c.adminLine, borderRadius: 16, backgroundColor: c.the, padding: 12, gap: 10 }}>
@@ -684,11 +707,11 @@ export function saveBlob(blob: Blob, filename: string): boolean {
   return true;
 }
 
-export const DownloadButton: React.FC<{ title: string; fetchBlob: () => Promise<Blob>; filename: string; tone?: 'giay' | 'son' }> = ({ title, fetchBlob, filename, tone = 'giay' }) => {
+export const DownloadButton: React.FC<{ title: string; fetchBlob: () => Promise<Blob>; filename: string; tone?: 'giay' | 'son'; disabled?: boolean }> = ({ title, fetchBlob, filename, tone = 'giay', disabled }) => {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   return (
-    <Btn title={title} icon={Download} tone={tone} size="sm" loading={busy} onPress={async () => {
+    <Btn title={title} icon={Download} tone={tone} size="sm" loading={busy} disabled={disabled} onPress={async () => {
       setBusy(true);
       try {
         const blob = await fetchBlob();

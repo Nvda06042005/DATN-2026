@@ -55,18 +55,20 @@ type Tab = Extract<(typeof NAV)[number], { id: string }>['id'] | Extract<(typeof
 
 export const SchoolAdmin: React.FC<{ session: Session }> = ({ session }) => {
   const [tab, setTab] = usePortalTab<Tab>('stats', navLeaves<Tab>(NAV).map(item => item.id));
-  const { data: school, reload: reloadSchool } = useLoad(() => api.getMySchool(session.token), [session.token], session.expired);
-  const { data: years, reload: reloadYears } = useLoad(() => api.listYears(session.token), [session.token], session.expired);
+  const { data: school, loading: schoolLoading, reload: reloadSchool } = useLoad(() => api.getMySchool(session.token), [session.token], session.expired);
+  const { data: years, loading: yearsBusy, reload: reloadYears } = useLoad(() => api.listYears(session.token), [session.token], session.expired);
+  // lần tải đầu (11/12/2026): các mục dùng năm học chờ có dữ liệu rồi mới vẽ phần phụ thuộc, không vẽ tạm "Chưa có năm học" rồi nhảy
+  const yearsLoading = !years && yearsBusy;
   const reloadAll = () => { reloadSchool(); reloadYears(); };
   return (
     <AdminUiContext.Provider value>
       <AdminWorkspace session={session} nav={NAV} active={tab} onSelect={setTab} schoolName={school?.name} extra={<NoticeBell session={session} onGo={(n) => setTab(n.kind === 'survey' ? 'notices' : n.kind === 'support' ? 'help' : n.kind==='teacher_change'?'assign':'school')} />}>
         {tab === 'stats' ? <SchoolReports session={session} schoolName={school?.name} />
-          : tab === 'school' ? <SchoolPanel session={session} school={school} years={years ?? []} onChanged={reloadAll} />
+          : tab === 'school' ? <SchoolPanel session={session} school={school} years={years ?? []} loading={(!school && schoolLoading) || yearsLoading} onChanged={reloadAll} />
           : tab === 'teachers' ? <SchoolPeople session={session} kind="teachers" years={years ?? []} />
           : tab === 'students' ? <SchoolPeople session={session} kind="students" years={years ?? []} />
-          : tab === 'classes' ? <SchoolClasses session={session} years={years ?? []} onYearsChanged={reloadYears} />
-          : tab === 'assign' ? <SchoolClasses key="assign" mode="assign" session={session} years={years ?? []} onYearsChanged={reloadYears} />
+          : tab === 'classes' ? <SchoolClasses session={session} years={years ?? []} yearsLoading={yearsLoading} onYearsChanged={reloadYears} />
+          : tab === 'assign' ? <SchoolClasses key="assign" mode="assign" session={session} years={years ?? []} yearsLoading={yearsLoading} onYearsChanged={reloadYears} />
           : tab === 'passwords' ? <PasswordList session={session} />
           : tab === 'review' ? <ShareInbox session={session} />
           : tab === 'notices' ? <BroadcastManager session={session} /> : tab === 'logs' ? <LogsPanel session={session} />
@@ -95,7 +97,8 @@ const ContactNote: React.FC = () => {
   </Inset>;
 };
 
-const SchoolPanel: React.FC<{ session: Session; school: Awaited<ReturnType<typeof api.getMySchool>> | null; years: YearItem[]; onChanged: () => void }> = ({ session, school, years, onChanged }) => {
+/** loading: thông tin trường hoặc năm học còn đang tải – một vòng quay cho cả trang, hai phần hiện cùng lúc (trước đó bảng năm học hiện trước rồi bị thẻ trường đẩy xuống 196 px) */
+const SchoolPanel: React.FC<{ session: Session; school: Awaited<ReturnType<typeof api.getMySchool>> | null; years: YearItem[]; loading: boolean; onChanged: () => void }> = ({ session, school, years, loading, onChanged }) => {
   const { c } = useTheme();
   const { token } = session;
   const [editing, setEditing] = useState(false);
@@ -104,7 +107,7 @@ const SchoolPanel: React.FC<{ session: Session; school: Awaited<ReturnType<typeo
   return (
     <Page>
       <PageHeader title="Trường và năm học" subtitle="Thông tin hiển thị của trường và các năm học. Năm học tự có đủ khối 6, 7, 8, 9." />
-      {!school ? <Spinner label="Đang tải thông tin trường…" /> : (
+      {loading ? <Spinner label="Đang tải thông tin trường…" /> : !school ? null : (
         <Card flat pad={16} style={{ gap: 12 }}>
           <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
             <SchoolEmblem name={school.name} code={school.school_code} logoUrl={school.logo_url} size={64} />
@@ -124,7 +127,7 @@ const SchoolPanel: React.FC<{ session: Session; school: Awaited<ReturnType<typeo
         </Card>
       )}
 
-      <SchoolYears session={session} years={years} onChanged={onChanged} />
+      {loading ? null : <SchoolYears session={session} years={years} onChanged={onChanged} />}
 
 
       {editing && school ? (

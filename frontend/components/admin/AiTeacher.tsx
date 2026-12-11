@@ -9,7 +9,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { ArrowLeft, Bot, ChartColumn, History, ListChecks, MessageSquareText, RefreshCw, SquarePen } from 'lucide-react-native';
 import * as api from '@/api/aiApi';
-import { Cell, DataTable, ErrorNote, useLoad } from '@/components/admin/kit';
+import { Cell, DataTable, ErrorNote, PAGE_SCROLL, useLoad } from '@/components/admin/kit';
 import { SmartExamStudio } from '@/components/admin/SmartExamStudio';
 import type { Session } from '@/components/auth';
 import { DetailSheet } from '@/components/portal/Library';
@@ -55,7 +55,7 @@ const TeacherAsk: React.FC<{ session: Session; onBack: () => void }> = ({ sessio
     </View>
   );
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, paddingBottom: 80, gap: 16, maxWidth: 1240, alignSelf: 'center', width: '100%' }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={PAGE_SCROLL} contentContainerStyle={{ padding: 20, paddingBottom: 80, gap: 16, maxWidth: 1240, alignSelf: 'center', width: '100%' }} keyboardShouldPersistTaps="handled">
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <Btn icon={ArrowLeft} title="Quay lại Trợ lý AI" tone="giay" size="sm" onPress={onBack} />
         <Txt f="bold" size={18} color={c.muc} style={{ flex: 1 }}>Tra cứu Sử liệu</Txt>
@@ -364,7 +364,7 @@ export const AiTeacher: React.FC<{ session: Session; onGoLibrary?: () => void }>
   // ======================================================================
   return (
     <ScrollView
-      style={{ flex: 1 }}
+      style={PAGE_SCROLL}
       contentContainerStyle={{ padding: 20, paddingBottom: 80, gap: 16, maxWidth: 1020, alignSelf: 'center', width: '100%' }}
       keyboardShouldPersistTaps="handled"
     >

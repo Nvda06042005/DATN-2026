@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { Activity, CalendarDays, GraduationCap, RefreshCw, Route, UserRound, Users } from 'lucide-react-native';
 import * as api from '@/api/analyticsApi';
-import { ErrorNote, useLoad } from '@/components/admin/kit';
+import { ErrorNote, PAGE_SCROLL, useLoad, useSizeBeforePaint } from '@/components/admin/kit';
 import { DashboardGauge } from '@/components/admin/DashboardGauge';
 import { DashboardMetric as Metric } from '@/components/admin/DashboardMetric';
 import { BLUE, GOLD, GREEN, PURPLE } from '@/components/admin/DashboardPanels';
@@ -13,7 +13,7 @@ import { shortDay } from '@/components/charts';
 import { Btn, Card, Spinner, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { calendarBuckets } from '@/lib/dashboard-trend';
-import { ClassesCard, DashboardDetailSheet, type DetailKind } from '@/components/admin/DashboardDetail';
+import { ClassesCard, DashboardDetailSheet, dashboardDetails, type DetailKind } from '@/components/admin/DashboardDetail';
 import { fmt } from '@/lib/format';
 import { splitTitle } from '@/lib/title-split';
 
@@ -28,7 +28,7 @@ const todayVn = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0
  */
 export function SchoolDashboard({ session, schoolName }: { session: Session; schoolName?: string }) {
   const { c } = useTheme();
-  const { width } = useWindowDimensions();
+  const { width, height: winH } = useWindowDimensions();
   const wide = width >= 1240;
   const [days, setDays] = useState<7 | 14 | 30>(30);
   const [tab, setTab] = useState<Tab>('users');
@@ -41,7 +41,15 @@ export function SchoolDashboard({ session, schoolName }: { session: Session; sch
   const usage = useLoad(() => api.usage(token, 'day', days), [token, days, refreshKey], expired);
   const ai = useLoad(() => api.aiUsage(token, days), [token, days, refreshKey], expired);
   const results = useLoad(() => api.results(token, 'grade'), [token, refreshKey], expired);
+  const classes = useLoad(() => dashboardDetails(token, 'classes'), [token, refreshKey], expired);
   const o = overview.data;
+  // như Thống kê hệ thống (11/12/2026): chờ có bảng "Theo từng lớp" và số liệu của biểu đồ rồi mới vẽ, không để phần về sau đẩy hàng biểu đồ
+  const ready = !!o && (classes.data != null || !classes.loading) && (usage.data != null || !usage.loading);
+  // đo vùng biểu đồ và vùng đồng hồ trước lần vẽ đầu (11/12/2026): onLayout báo sau khi trang đã vẽ, nên trước đây biểu đồ vẽ cao 220 rồi mới co / giãn
+  const chartBox = useRef<ComponentRef<typeof View> | null>(null);
+  const gaugeBox = useRef<ComponentRef<typeof View> | null>(null);
+  useSizeBeforePaint(chartBox, (_w, h) => setChartArea(h), [ready, wide, width, winH]);
+  useSizeBeforePaint(gaugeBox, (_w, h) => setGaugeArea(h), [ready, wide, width, winH]);
   const people = o ? o.teachers + o.students : 0;
   const asOf = todayVn();
 
@@ -100,7 +108,7 @@ export function SchoolDashboard({ session, schoolName }: { session: Session; sch
   const moreGauges = wide && gaugeArea >= 360;
   const errors = [...new Set([overview.error, usage.error, ai.error, results.error].filter((m): m is string => !!m))];
   const refresh = () => setRefreshKey((key) => key + 1);
-  const busy = overview.loading || usage.loading || ai.loading || results.loading;
+  const busy = overview.loading || usage.loading || ai.loading || results.loading || classes.loading;
   const chartHeight = wide && chartArea ? Math.max(100, Math.min(380, chartArea - 66)) : 220;
   const chartTitle = tab === 'users' ? 'Người học hoạt động mỗi ngày' : tab === 'learning' ? 'Nhịp học tập' : 'Câu hỏi gửi Tiểu Tướng';
   const shown = tab === 'users' ? usersTrend : tab === 'learning' ? learningTrend : aiTrend;
@@ -108,7 +116,7 @@ export function SchoolDashboard({ session, schoolName }: { session: Session; sch
   const rowGap = 8;
   const [titleHead, titleTail] = splitTitle('Thống kê trường');
 
-  return <ScrollView testID="school-dashboard" style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, padding: 10, paddingBottom: 12, gap: rowGap, width: '100%', maxWidth: 1680, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
+  return <ScrollView testID="school-dashboard" style={PAGE_SCROLL} contentContainerStyle={{ flexGrow: 1, padding: 10, paddingBottom: 12, gap: rowGap, width: '100%', maxWidth: 1680, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
       <View style={{ flexShrink: 1, minWidth: 220 }}>
         <Txt f="displayHeavy" size={22} color={c.logoInk} accessibilityRole="header" style={{ lineHeight: 28 }}>{titleHead} <Txt f="serifItalic" size={22} color={c.logoRed} style={{ lineHeight: 28 }}>{titleTail}</Txt></Txt>
@@ -122,8 +130,8 @@ export function SchoolDashboard({ session, schoolName }: { session: Session; sch
       </View>
     </View>
     {errors.map((message) => <ErrorNote key={message} message={message} />)}
-    {overview.loading && !o ? <Spinner label="Đang tải thống kê trường…" /> : null}
-    {o ? <>
+    {(overview.loading && !o) || (o && !ready) ? <Spinner label="Đang tải thống kê trường…" /> : null}
+    {o && ready ? <>
       <View testID="school-metrics" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: rowGap }}>
         <Metric compact label="Lớp đang hoạt động" value={o.classes} hint="" icon={Users} color={c.son} background={c.sonNhat} onPress={() => setDetail('classes')} testID="metric-classes" />
         <Metric compact label="Giáo viên" value={o.teachers} hint="" icon={UserRound} color={c.thongChu} background={c.thongNhat} onPress={() => setDetail('teachers')} testID="metric-teachers" />
@@ -141,7 +149,7 @@ export function SchoolDashboard({ session, schoolName }: { session: Session; sch
               {TABS.map((t) => <Pill key={t.value} testID={`school-tab-${t.value}`} label={t.value === 'users' ? 'Người học' : t.label} on={tab === t.value} onPress={() => setTab(t.value)} accessibilityLabel={`Biểu đồ ${t.label}`} />)}
             </View>
           </View>
-          <View style={wide ? { flex: 1, minHeight: 0 } : undefined} onLayout={(event) => setChartArea(event.nativeEvent.layout.height)}>
+          <View ref={chartBox} style={wide ? { flex: 1, minHeight: 0 } : undefined} onLayout={(event) => setChartArea(event.nativeEvent.layout.height)}>
             {tab === 'users' ? (usage.data ? <TrendChart bars compact chartHeight={chartHeight} id="school-users-trend" data={usersTrend} unit="người" summary="Số người học hoạt động mỗi ngày"
               series={[{ key: 'users', label: 'Số người học hoạt động trong ngày', color: BLUE }]} /> : <Spinner label="Đang tải hoạt động…" />) : null}
             {tab === 'learning' ? (usage.data ? <TrendChart bars compact chartHeight={chartHeight} id="school-learning-trend" data={learningTrend} unit="lượt" summary="Hoạt động học tập theo ngày"
@@ -152,7 +160,7 @@ export function SchoolDashboard({ session, schoolName }: { session: Session; sch
         </Card>
         <Card flat pad={12} style={{ flex: wide ? 1.3 : undefined, minWidth: 0, borderRadius: 12, gap: 8 }} testID="school-gauges">
           <Txt f="bold" size={14} accessibilityRole="header">Chỉ số tổng quan</Txt>
-          <View style={wide ? { flex: 1, gap: 8 } : { gap: 8 }} onLayout={(event) => setGaugeArea(event.nativeEvent.layout.height)}>
+          <View ref={gaugeBox} style={wide ? { flex: 1, gap: 8 } : { gap: 8 }} onLayout={(event) => setGaugeArea(event.nativeEvent.layout.height)}>
             <View style={{ flex: wide ? 1 : undefined, flexDirection: 'row', flexWrap: wide ? 'nowrap' : 'wrap', alignItems: 'center', gap: 8 }}>{gauges.slice(0, 3).map(gaugeNode)}</View>
             {moreGauges || !wide ? <View style={{ flex: wide ? 1 : undefined, flexDirection: 'row', flexWrap: wide ? 'nowrap' : 'wrap', alignItems: 'center', gap: 8 }}>{gauges.slice(3).map(gaugeNode)}</View> : null}
           </View>
@@ -160,7 +168,7 @@ export function SchoolDashboard({ session, schoolName }: { session: Session; sch
       </View>
 
       {/* bảng theo từng lớp thay bốn thẻ tóm tắt (quá rối), như bảng theo từng trường của Thống kê hệ thống (18/11/2026) */}
-      <ClassesCard session={session} refreshKey={refreshKey} />
+      <ClassesCard list={classes} />
     </> : null}
     {detail ? <DashboardDetailSheet session={session} kind={detail} onClose={() => setDetail(null)} /> : null}
   </ScrollView>;

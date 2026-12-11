@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { useSizeBeforePaint } from '@/components/admin/kit';
 import { Btn, Txt } from '@/components/ui';
 import { FONT } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -24,6 +25,9 @@ export function TrendChart({ id, data, series, unit, summary, compact = false, c
   const [selected, setSelected] = useState(data.length - 1);
   const [hidden, setHidden] = useState<string[]>([]);
   useEffect(() => { setSelected(data.length - 1); }, [data.length, data.at(-1)?.key]);
+  // đo bề ngang trước lần vẽ đầu: trước đây biểu đồ vẽ theo bề ngang tạm 600 rồi mới giãn / co theo khung (11/12/2026)
+  const box = useRef<React.ComponentRef<typeof View> | null>(null);
+  useSizeBeforePaint(box, (w) => setWidth(Math.max(100, w)), [data.length > 0]);
   const shown = series.filter(s => !hidden.includes(s.key));
   const max = Math.max(1, ...data.flatMap(p => shown.map(s => p.values[s.key] ?? 0)));
   const magnitude = 10 ** Math.floor(Math.log10(max / 4));
@@ -47,7 +51,7 @@ export function TrendChart({ id, data, series, unit, summary, compact = false, c
       <Txt size={12} f="bold">{point.detail}</Txt>
       {shown.map(s => <View key={s.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: s.color }} /><Txt size={12} color={c.muc2}>{s.label}: <Txt f="bold" size={12}>{readout(point.values[s.key])}</Txt></Txt></View>)}
     </View> : null}
-    <View onLayout={event => setWidth(Math.max(100, event.nativeEvent.layout.width))} style={{ height, position: 'relative' }}>
+    <View ref={box} onLayout={event => setWidth(Math.max(100, event.nativeEvent.layout.width))} style={{ height, position: 'relative' }}>
       <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} accessible accessibilityRole="image" accessibilityLabel={`${summary}. ${data.length} mốc thời gian. Đơn vị: ${unit}.`}>
         {Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step).map(tick => <React.Fragment key={tick}>
           <Line x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} stroke={c.adminLine} strokeWidth={1} />

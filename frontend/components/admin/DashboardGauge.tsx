@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { Platform, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { useSizeBeforePaint } from '@/components/admin/kit';
 import { Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -31,13 +32,16 @@ export function DashboardGauge({ id, label, value, level, levelText, hint }: {
 }) {
   const { c } = useTheme();
   const [width, setWidth] = useState(140);
+  // đo bề ngang trước lần vẽ đầu: trước đây đồng hồ vẽ cỡ 140 rồi mới co / giãn theo ô (11/12/2026)
+  const box = useRef<ComponentRef<typeof View> | null>(null);
+  useSizeBeforePaint(box, (w) => setWidth(w), []);
   const size = Math.max(96, Math.min(190, width));
   const stroke = Math.round(size * 0.11), r = Math.round(size * 0.4), cx = size / 2, cy = r + stroke / 2 + 1;
   const tone = { good: [c.mocNhat, c.mocChu], ok: [c.vangNhat, c.vangChu], low: [c.sonNhat, c.sonChu], none: [c.dichNhat, c.dich] }[level];
   const pips = gaugePips(value);
   const text = value == null ? '—' : percent(value);
   return (
-    <View testID={id} accessible accessibilityRole="image" accessibilityLabel={`${label}: ${value == null ? 'chưa có dữ liệu' : `${text} phần trăm`}. ${levelText}.${hint ? ` ${hint}` : ''}`}
+    <View ref={box} testID={id} accessible accessibilityRole="image" accessibilityLabel={`${label}: ${value == null ? 'chưa có dữ liệu' : `${text} phần trăm`}. ${levelText}.${hint ? ` ${hint}` : ''}`}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ flex: 1, minWidth: 96, alignItems: 'center', gap: 4 }}>
       <Txt f="bold" size={10} color={c.muc3} center upper style={{ letterSpacing: 0.6 }} numberOfLines={2}>{label}</Txt>
       <Svg width={size} height={cy + stroke / 2 + 1} viewBox={`0 0 ${size} ${cy + stroke / 2 + 1}`}>

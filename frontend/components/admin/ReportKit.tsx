@@ -7,7 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { RefreshCw } from 'lucide-react-native';
 import type { Period } from '@/api/analyticsApi';
-import { CalendarInput, DownloadButton } from '@/components/admin/kit';
+import { CalendarInput, DownloadButton, PAGE_SCROLL } from '@/components/admin/kit';
 import { Pill } from '@/components/admin/SystemDashboard';
 import { Btn, Card, InfoNote, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -78,7 +78,7 @@ export function ReportShell({ testID, title, subtitle, actions, filters, childre
   const { c } = useTheme();
   const [head, tail] = splitTitle(title);
   return (
-    <ScrollView testID={testID} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, padding: 10, paddingBottom: 16, gap: 8, width: '100%', maxWidth: 1680, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
+    <ScrollView testID={testID} style={PAGE_SCROLL} contentContainerStyle={{ flexGrow: 1, padding: 10, paddingBottom: 16, gap: 8, width: '100%', maxWidth: 1680, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <View style={{ flexShrink: 1, minWidth: 220 }}>
           <Txt f="displayHeavy" size={22} color={c.logoInk} accessibilityRole="header" style={{ lineHeight: 28 }}>{head} {tail ? <Txt f="serifItalic" size={22} color={c.logoRed} style={{ lineHeight: 28 }}>{tail}</Txt> : null}</Txt>
@@ -92,10 +92,13 @@ export function ReportShell({ testID, title, subtitle, actions, filters, childre
   );
 }
 
-/** Nút xuất báo cáo PDF (thể thức văn bản như danh sách Giáo viên / Học sinh / Lớp học; 14/11/2026 bỏ xuất Excel) và nút làm mới */
-export function ReportActions({ pdf, filename, onRefresh, busy, idPrefix }: { pdf?: () => Promise<Blob>; filename: string; onRefresh: () => void; busy: boolean; idPrefix: string }) {
+/**
+ * Nút xuất báo cáo PDF (thể thức văn bản như danh sách Giáo viên / Học sinh / Lớp học; 14/11/2026 bỏ xuất Excel) và nút làm mới.
+ * pdfReady = false: nút có mặt nhưng tắt (dữ liệu chưa về), để hàng nút không đổi cỡ rồi nhảy xuống dòng khi dữ liệu về (11/12/2026).
+ */
+export function ReportActions({ pdf, pdfReady = true, filename, onRefresh, busy, idPrefix }: { pdf?: () => Promise<Blob>; pdfReady?: boolean; filename: string; onRefresh: () => void; busy: boolean; idPrefix: string }) {
   return <>
-    {pdf ? <DownloadButton title="Xuất PDF" fetchBlob={pdf} filename={`${filename}.pdf`} /> : null}
+    {pdf ? <DownloadButton title="Xuất PDF" fetchBlob={pdf} filename={`${filename}.pdf`} disabled={!pdfReady} /> : null}
     <Btn title="Làm mới" icon={RefreshCw} tone="giay" size="sm" onPress={onRefresh} loading={busy} testID={`${idPrefix}-refresh`} />
   </>;
 }

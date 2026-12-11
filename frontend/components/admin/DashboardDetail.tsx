@@ -21,6 +21,8 @@ export interface DetailRow {
   classes?: string; grade?: number | null; school_year?: string; events?: number;
 }
 export const dashboardDetails = (token: string, kind: DetailKind) => apiRequest<DetailRow[]>(`/api/analytics/details?kind=${kind}`, { token });
+/** Danh sách đã tải (kết quả `useLoad`) */
+export interface LoadedRows { data: DetailRow[] | null; error: string | null; loading: boolean }
 
 export const DETAIL_TITLE: Record<DetailKind, string> = {
   schools: 'Các trường', students: 'Học sinh', teachers: 'Giáo viên', classes: 'Lớp đang hoạt động',
@@ -86,10 +88,12 @@ export function DashboardDetailSheet({ session, kind, onClose }: { session: Sess
   </Sheet>;
 }
 
-/** Thẻ "Theo từng lớp" ở cuối Thống kê trường (thay bốn thẻ tóm tắt, 18/11/2026) */
-export function ClassesCard({ session, refreshKey }: { session: Session; refreshKey: number }) {
+/**
+ * Thẻ "Theo từng lớp" ở cuối Thống kê trường (thay bốn thẻ tóm tắt, 18/11/2026). Danh sách do trang tải (11/12/2026): trang chờ có danh sách
+ * rồi mới vẽ, vì bảng về sau làm hàng biểu đồ phía trên co lại.
+ */
+export function ClassesCard({ list }: { list: LoadedRows }) {
   const { c } = useTheme();
-  const list = useLoad(() => dashboardDetails(session.token, 'classes'), [session.token, refreshKey], session.expired);
   return <Card flat pad={12} style={{ borderRadius: 12, gap: 8 }} testID="dashboard-classes">
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
       <Txt f="bold" size={14} accessibilityRole="header">Theo từng lớp</Txt>
@@ -101,10 +105,9 @@ export function ClassesCard({ session, refreshKey }: { session: Session; refresh
   </Card>;
 }
 
-/** Thẻ "Theo từng trường" ở cuối Thống kê hệ thống (thay bốn thẻ tóm tắt) */
-export function SchoolsCard({ session, refreshKey }: { session: Session; refreshKey: number }) {
+/** Thẻ "Theo từng trường" ở cuối Thống kê hệ thống (thay bốn thẻ tóm tắt). Danh sách do trang tải, như `ClassesCard` (11/12/2026). */
+export function SchoolsCard({ list }: { list: LoadedRows }) {
   const { c } = useTheme();
-  const list = useLoad(() => dashboardDetails(session.token, 'schools'), [session.token, refreshKey], session.expired);
   return <Card flat pad={12} style={{ borderRadius: 12, gap: 8 }} testID="dashboard-schools">
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
       <Txt f="bold" size={14} accessibilityRole="header">Theo từng trường</Txt>

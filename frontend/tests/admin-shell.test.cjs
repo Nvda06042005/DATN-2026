@@ -142,7 +142,8 @@ test('thống kê hệ thống: một trang tổng quan vừa một màn hình, 
   assert.match(dash, /flexDirection: wide \? 'row' : 'column'/);
   // 18/11/2026: bốn thẻ tóm tắt cũ thay bằng bảng theo từng trường; bấm từng ô số liệu mở danh sách cụ thể; biểu đồ cột số nguyên, không còn trung bình trượt
   for (const card of ['RolesCard', 'ContentCard', 'UsageCard', 'AiCard']) assert.ok(!dash.includes(`<${card} `), card);
-  assert.match(dash, /<SchoolsCard session=\{session\} refreshKey=\{refreshKey\} \/>/);
+  // 11/12/2026: danh sách trường do trang tải, trang chờ có danh sách rồi mới vẽ (bảng về sau làm hàng biểu đồ co lại)
+  assert.match(dash, /<SchoolsCard list=\{schools\} \/>/);
   assert.match(dash, /onPress=\{\(\) => setDetail\('students'\)\}/);
   assert.match(dash, /<TrendChart bars compact[^\n]*id="dashboard-users-trend"/);
   assert.doesNotMatch(dash, /rollingAverage|Trung bình 7 ngày/);
@@ -207,7 +208,8 @@ test('Thống kê trường (14/11/2026): Lớp và học sinh, Kết quả, S�
   for (const id of ['usage-metrics', 'usage-trend-card', 'usage-gauges', 'usage-weekdays', 'usage-ai-quality', 'usage-range-${n}', 'usage-tab-${t.value}']) assert.ok(reports.includes(id), id);
   assert.match(reports, /<AiCard d=\{a\} days=\{days\} topN=\{5\} money=\{false\} \/>/); // quản trị trường không xem chi phí
   // xuất báo cáo: lớp, kết quả, sử dụng và AI — chỉ PDF (14/11/2026 bỏ xuất Excel ở cổng quản trị trường)
-  assert.match(teacher, /pdf=\{id \? \(\) => api\.exportClass\(token, id, 'pdf', p\) : undefined\}/);
+  // 11/12/2026: nút Xuất PDF có mặt (tắt) ngay lúc danh sách lớp còn đang tải, để hàng nút không nhảy xuống dòng khi lớp về
+  assert.match(teacher, /pdf=\{classes\.data && !list\.length \? undefined : \(\) => api\.exportClass\(token, id \?\? 0, 'pdf', p\)\} pdfReady=\{Boolean\(id\)\}/);
   assert.match(teacher, /pdf=\{\(\) => api\.exportResults\(token, by, 'pdf', p\)\}/);
   assert.match(reports, /pdf=\{\(\) => api\.exportUsage\(token, days, 'pdf'\)\}/);
   for (const src of [teacher, reports, kit]) assert.doesNotMatch(src, /'xlsx'|Xuất Excel/);
@@ -248,7 +250,7 @@ test('trang Thống kê trường: cùng bố cục một màn hình với Thố
   // bốn thẻ: cơ cấu người dùng (chỉ giáo viên và học sinh), kết quả theo khối, sử dụng, trợ lý AI không có chi phí
   // 18/11/2026: như Thống kê hệ thống – bốn thẻ tóm tắt thay bằng bảng theo từng lớp, bấm ô số liệu mở danh sách
   for (const card of ['RolesCard', 'ResultsCard', 'UsageCard', 'AiCard']) assert.ok(!dash.includes(`<${card} `), card);
-  assert.match(dash, /<ClassesCard session=\{session\} refreshKey=\{refreshKey\} \/>/);
+  assert.match(dash, /<ClassesCard list=\{classes\} \/>/);
   assert.match(dash, /onPress=\{\(\) => setDetail\('classes'\)\}/);
   assert.match(panels, /testID="school-results"/);
   assert.match(panels, /money \? \['Chi phí ước tính'/);
@@ -315,4 +317,77 @@ test('Hành trình Đông A chỉ có ở trang học sinh: quản trị tổng 
     assert.doesNotMatch(text, /SagaAdmin|SagaClassReport|Hành trình Đông A|'saga'/, file.join('/'));
   }
   assert.doesNotMatch(read('lib', 'saga-api.ts'), /\/api\/saga\/(admin|teacher)/);
+});
+
+// 11/12/2026 (người dùng: "tiếp tục"): đo dịch chuyển bố cục từng mục của giáo viên, quản trị trường, quản trị tổng (wt9_tmp/v65/s192_dich_chuyen_qt.cjs)
+test('mở các mục quản trị / giáo viên không xê dịch bố cục; Thư viện học liệu cuộn được và không tràn ngang trên điện thoại', () => {
+  const adminRead = (f) => read('components', 'admin', f);
+  // chừa sẵn chỗ thanh cuộn: bảng tải xong dài hơn màn hình thì trang không hẹp lại 15 px
+  assert.match(kit, /export const PAGE_SCROLL = \(Platform\.OS === 'web' \? \{ flex: 1, scrollbarGutter: 'stable' \} : \{ flex: 1 \}\) as ViewStyle;/);
+  assert.match(kit, /export const Page: React\.FC<\{ children: React\.ReactNode \}> = \(\{ children \}\) => \(\s*<ScrollView style=\{PAGE_SCROLL\}/);
+  for (const f of ['SystemDashboard.tsx', 'SchoolDashboard.tsx', 'ReportKit.tsx', 'AiTeacher.tsx', 'TeacherLibraryView.tsx']) assert.match(adminRead(f), /style=\{PAGE_SCROLL\}/, f);
+  // nút tải PDF tắt được, để luôn có mặt thay vì hiện ra sau
+  assert.match(kit, /export const DownloadButton: React\.FC<\{ title: string; fetchBlob: \(\) => Promise<Blob>; filename: string; tone\?: 'giay' \| 'son'; disabled\?: boolean \}>/);
+  assert.match(kit, /loading=\{busy\} disabled=\{disabled\}/);
+  // Trường và năm học: một vòng quay tới khi có cả thông tin trường và năm học (trước đây bảng năm học bị thẻ trường đẩy xuống 196 px)
+  const school = adminRead('SchoolAdmin.tsx');
+  assert.match(school, /const yearsLoading = !years && yearsBusy;/);
+  assert.match(school, /loading=\{\(!school && schoolLoading\) \|\| yearsLoading\}/);
+  assert.match(school, /\{loading \? <Spinner label="Đang tải thông tin trường…" \/> : !school \? null : \(/);
+  assert.match(school, /\{loading \? null : <SchoolYears session=\{session\} years=\{years\} onChanged=\{onChanged\} \/>\}/);
+  assert.equal((school.match(/yearsLoading=\{yearsLoading\}/g) || []).length, 2, 'Lớp học và Phân công giáo viên đều biết năm học còn đang tải');
+  // Lớp học / Phân công: không báo tạm "Chưa có năm học", nút Xuất PDF luôn có mặt, vòng quay giữ chỗ bảng lớp
+  const classes = adminRead('SchoolClasses.tsx');
+  assert.match(classes, /\{!years\.length && !yearsLoading \? <Inset><Txt size=\{14\}>Chưa có năm học nào\./);
+  assert.equal((classes.match(/<DownloadButton title="Xuất PDF[^\n]*\.pdf`\} disabled=\{!yearId\} \/>/g) || []).length, 2);
+  assert.ok(!/\{yearId \? <DownloadButton/.test(classes));
+  assert.match(classes, /\{yearsLoading \|\| \(yearId \? !data && !error : loading && !data\) \? <Spinner label="Đang tải danh sách lớp…" \/> : null\}/);
+  // Thư viện học liệu: cả trang là vùng cuộn (trước đây đề dưới đáy màn không tới được), bảng thư mục vuốt ngang trong thẻ, nhóm nút co lại để xuống dòng
+  const lib = adminRead('TeacherLibraryView.tsx');
+  assert.match(lib, /<ScrollView style=\{PAGE_SCROLL\} contentContainerStyle=\{\{ flexDirection: 'row', flexWrap: 'wrap', gap: 18, padding: 20, alignItems: 'flex-start' \}\} keyboardShouldPersistTaps="handled">/);
+  assert.match(lib, /onConfirm=\{handleDeleteExam\}\s*\/>\s*<\/ScrollView>\s*\);\s*\};/);
+  assert.match(lib, /<ScrollView horizontal contentContainerStyle=\{\{ flexGrow: 1 \}\}>\s*<View style=\{\{ borderTopWidth: 1, borderTopColor: c\.vien, flexGrow: 1, minWidth: 720 \}\}>/);
+  assert.ok(!lib.includes("<View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>"), 'nhóm nút phải co được (flexShrink: 1)');
+  assert.match(lib, /const stacked = useWindowDimensions\(\)\.width < 640;/);
+  assert.match(lib, /<View style=\{\{ width: stacked \? '100%' : 240, flexGrow: 0, flexShrink: 0, gap: 14 \}\}>/);
+  // Thống kê lớp: nút Xuất PDF có mặt (tắt) khi lớp chưa về
+  assert.match(adminRead('ReportKit.tsx'), /<DownloadButton title="Xuất PDF" fetchBlob=\{pdf\} filename=\{`\$\{filename\}\.pdf`\} disabled=\{!pdfReady\} \/>/);
+});
+
+// 11/12/2026: Thống kê hệ thống / Thống kê trường còn xê dịch 0,021: bảng theo từng trường về sau làm hàng biểu đồ co lại 65 px,
+// biểu đồ và đồng hồ vẽ cỡ tạm rồi mới đổi cỡ theo onLayout (react-native-web báo sau khi trang đã vẽ)
+test('trang thống kê chờ đủ bảng rồi mới vẽ; biểu đồ, đồng hồ, vùng biểu đồ đo cỡ trước lần vẽ đầu', () => {
+  const adminRead = (f) => read('components', 'admin', f);
+  assert.match(kit, /export function useSizeBeforePaint\(ref: React\.RefObject<unknown>, apply: \(width: number, height: number\) => void, deps: React\.DependencyList\) \{\s*useLayoutEffect\(\(\) => \{\s*if \(Platform\.OS !== 'web'\) return;/);
+  assert.match(kit, /apply\(node\.offsetWidth, node\.offsetHeight\);/, 'cùng số đo với onLayout của react-native-web (offsetWidth / offsetHeight)');
+  const system = adminRead('SystemDashboard.tsx');
+  assert.match(system, /const schools = useLoad\(\(\) => dashboardDetails\(token, 'schools'\), \[token, refreshKey\], expired\);/);
+  assert.match(system, /const ready = !!d && \(schools\.data != null \|\| !schools\.loading\);/);
+  assert.match(system, /\{`Số liệu đến \$\{dateText\(d\?\.as_of \?\? todayVn\(\)\)\} · Giờ Việt Nam · AI chỉ thống kê số lượng và chủ đề`\}/, 'câu dưới tiêu đề không đổi độ dài khi số liệu về');
+  assert.match(system, /\{\(overview\.loading && !d\) \|\| \(d && !ready\) \? <Spinner label="Đang tải dashboard…" \/> : null\}\s*\{d && ready \? <>/);
+  const school = adminRead('SchoolDashboard.tsx');
+  assert.match(school, /const classes = useLoad\(\(\) => dashboardDetails\(token, 'classes'\), \[token, refreshKey\], expired\);/);
+  assert.match(school, /const ready = !!o && \(classes\.data != null \|\| !classes\.loading\) && \(usage\.data != null \|\| !usage\.loading\);/);
+  assert.match(school, /\{\(overview\.loading && !o\) \|\| \(o && !ready\) \? <Spinner label="Đang tải thống kê trường…" \/> : null\}\s*\{o && ready \? <>/);
+  for (const [f, dash] of [['SystemDashboard.tsx', system], ['SchoolDashboard.tsx', school]]) {
+    assert.match(dash, /useSizeBeforePaint\(chartBox, \(_w, h\) => setChartArea\(h\), \[ready, wide, width, winH\]\);/, f);
+    assert.match(dash, /useSizeBeforePaint\(gaugeBox, \(_w, h\) => setGaugeArea\(h\), \[ready, wide, width, winH\]\);/, f);
+    assert.match(dash, /<View ref=\{chartBox\} style=\{wide \? \{ flex: 1, minHeight: 0 \} : undefined\} onLayout=/, f);
+    assert.match(dash, /<View ref=\{gaugeBox\} style=\{wide \? \{ flex: 1, gap: 8 \} : \{ gap: 8 \}\} onLayout=/, f);
+  }
+  const detail = adminRead('DashboardDetail.tsx');
+  assert.match(detail, /export function ClassesCard\(\{ list \}: \{ list: LoadedRows \}\)/);
+  assert.match(detail, /export function SchoolsCard\(\{ list \}: \{ list: LoadedRows \}\)/);
+  assert.match(adminRead('DashboardGauge.tsx'), /useSizeBeforePaint\(box, \(w\) => setWidth\(w\), \[\]\);[\s\S]*<View ref=\{box\} testID=\{id\}/);
+  assert.match(adminRead('TrendChart.tsx'), /useSizeBeforePaint\(box, \(w\) => setWidth\(Math\.max\(100, w\)\), \[data\.length > 0\]\);[\s\S]*<View ref=\{box\} onLayout=/);
+});
+
+// 11/12/2026: trên điện thoại hàng ô chọn Năm học / Học kỳ / Khối / Lớp (Giáo viên, Học sinh, Lớp học, Phân công giáo viên của quản trị trường)
+// rộng 766 px, bị cắt ở mép phải màn 390 px: không chọn được Khối, Lớp (wt9_tmp/v65/s197_cuon_toi_day.cjs)
+test('thanh tìm kiếm: các ô chọn kèm theo co lại và xuống dòng trong bề ngang màn hình', () => {
+  assert.match(kit, /\{extra \? <View style=\{\{ flexShrink: 1, maxWidth: '100%' \}\}>\{extra\}<\/View> : null\}/);
+  for (const f of ['SchoolPeople.tsx', 'SchoolClasses.tsx']) {
+    const src = read('components', 'admin', f);
+    assert.match(src, /extra=\{<View style=\{\{ ?flexDirection: ?'row', ?flexWrap: ?'wrap', ?gap: ?12 ?\}\}>/, f);
+  }
 });

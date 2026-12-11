@@ -107,3 +107,27 @@ Cách sửa (`components/google-sign-in.tsx`), thử trước ngay trên trang t
 - Không đặt `overflow: hidden` cho khung nút: iframe tràn ra 10 px mỗi bên và 6 px trên dưới để vẽ viền sáng khi rê chuột / bấm Tab; cắt đi thì mất viền này.
 - Chụp ảnh nút Google bằng Chrome headless phải dùng `deviceScaleFactor: 1`: ở mật độ điểm ảnh 2 ảnh chụp chỉ hiện góc trên bên trái của iframe phóng to (lỗi khi chụp, trang thật không bị).
 - Đo lại: `MSYS_NO_PATHCONV=1 BASE=https://datn-2026-indol.vercel.app TRANG=portal,admin CPU=4 node s181_dich_chuyen.cjs` phải ra 0. Bản chạy cục bộ không có `EXPO_PUBLIC_GOOGLE_CLIENT_ID` nên không có nút Google, phải đo trên trang thật. Kiểm thử ở `tests/home-hall.test.cjs`.
+
+## Trang giáo viên và quản trị: không xê dịch, cuộn tới được mọi chỗ (11/12/2026)
+
+Đo như trang học sinh (`wt9_tmp/v65/s192_dich_chuyen_qt.cjs`: `VAI=gv|qtt|qtg` là giáo viên, quản trị trường, quản trị tổng; tải lại từng mục, Chrome có card, CPU chậm 4 lần, 1366 × 657 và `CO=dt` 390 × 844; `MIN` là ngưỡng in từng lần xê dịch). Các mục đã sửa:
+
+| Mục | Trước (máy tính / điện thoại) | Sau | Lý do và cách sửa |
+|---|---|---|---|
+| Quản trị trường · Trường và năm học | 0,067 / 0,107 | 0 / 0 | Thẻ thông tin trường về sau bảng năm học, đẩy bảng xuống 196 px. Một vòng quay "Đang tải thông tin trường…" tới khi có cả thông tin trường và năm học. |
+| Quản trị trường · Lớp học | 0,011 / 0,042 | 0 / 0 | Lúc năm học chưa về, trang báo tạm "Chưa có năm học nào" (cao 60 px) rồi biến mất, nút "Xuất PDF" hiện ra sau. Nay chờ năm học (`yearsLoading`), vòng quay đứng sẵn chỗ bảng lớp, nút Xuất PDF luôn có mặt và tắt khi chưa có năm học. |
+| Quản trị trường · Phân công giáo viên | 0,031 / 0,055 | 0 / 0 | Như Lớp học (cùng `SchoolClasses`). |
+| Quản trị trường · Thống kê trường | 0,005 / 0 | 0,0001 / 0 | Như Thống kê hệ thống; chờ cả bảng "Theo từng lớp" và số liệu của biểu đồ. |
+| Quản trị tổng · Thống kê hệ thống | 0,026 / 0,001 | 0,0001 / 0 | (1) Bảng về sau dài hơn màn hình, thanh cuộn hiện ra, cả trang hẹp lại 15 px: `PAGE_SCROLL` chừa sẵn chỗ thanh cuộn (`scrollbar-gutter: stable`). (2) Bảng "Theo từng trường" về sau, hàng biểu đồ co lại 65 px: trang tải bảng cùng lúc và chờ có bảng rồi mới vẽ (`SchoolsCard` nhận `list`). (3) Biểu đồ vẽ cao 220 rồi mới co / giãn, đồng hồ vẽ rộng 140 rồi mới đổi: đo cỡ trước lần vẽ đầu (`useSizeBeforePaint`, cả `TrendChart`, `DashboardGauge` dùng ở bốn trang thống kê). (4) Trên điện thoại câu dưới tiêu đề dài thêm một dòng khi có số liệu, đẩy hàng nút xuống 17 px: dùng cùng một câu lúc chờ (ngày hôm nay, như Thống kê trường). |
+| Giáo viên · Thống kê lớp | 0,003 / 0,014 | 0 / 0 | Nút "Xuất PDF" hiện ra khi mã lớp về, đẩy nhóm "Xuất PDF / Làm mới" xuống dòng. Nút luôn có mặt, tắt khi chưa có lớp (`pdfReady` của `ReportActions`). |
+| Giáo viên · Thư viện học liệu | 0 / 0,086 | 0 / 0 | Trang tràn ngang 485 px trên điện thoại, màn chờ xê dịch theo. Xem dưới. |
+
+Các mục còn lại của ba cổng: 0 ở cả hai cỡ màn.
+
+**Thư viện học liệu không cuộn được.** `AdminWorkspace` không tự cuộn, mỗi mục phải có vùng cuộn riêng (`Page` hoặc `ScrollView style={PAGE_SCROLL}` trong `components/admin/kit.tsx`). Thư viện dựng bằng `View` `flex: 1`: trên máy tính phần cuối nằm tới y = 906 trong màn cao 657, trên điện thoại tới 1702; con lăn chuột không cuộn, đề ở dưới không tới được, chân trang đè lên hàng cuối. Nay cả trang là `ScrollView`, bảng thư mục vuốt ngang trong thẻ (`minWidth: 720`), cột trái rộng hết màn khi màn hẹp hơn 640 px, các nhóm nút có `flexShrink: 1` để xuống dòng.
+
+**Ô lọc bị cắt trên điện thoại.** Giáo viên, Học sinh, Lớp học, Phân công giáo viên của quản trị trường: hàng ô chọn Năm học / Học kỳ / Khối / Lớp có `flexWrap`, nhưng View của react-native-web mặc định không co (`flexShrink: 0`), nên cả hàng rộng 766 px và bị vùng cuộn của trang cắt ở mép phải: thấy nửa ô Học kỳ, không thấy Khối, Lớp, không lọc được. `SearchFilterBar` bọc phần `extra` trong khung `flexShrink: 1, maxWidth: '100%'`: các ô xuống dòng trong bề ngang màn, mọi trang dùng thanh tìm kiếm này đều được sửa.
+
+**Kiểm tra "cuộn tới được mọi chỗ"** (`wt9_tmp/v65/s197_cuon_toi_day.cjs`, cùng `VAI`, `CO=dt`, `TABS`; `CHUP=1` chụp màn): mở từng mục, cuộn mọi vùng cuộn tới đáy và mép phải, rồi tìm chữ, nút, ô nhập còn nằm ngoài màn hình mà không bị khung nào bên trong cắt có chủ ý (ngăn gập, thẻ cắt), và trang tràn ngang. Phải ra "0 mục có chỗ không tới được" ở cả ba cổng, hai cỡ màn. Chiều ngang xét cả khi ô đã bị cuộn lên khỏi màn (bản đầu bỏ sót mục Học sinh vì vậy). `GIA_LOI=1` tắt mọi vùng cuộn để thử độ nhạy: Thư viện học liệu phải báo vài chục chỗ (đã thử: 29, Ngân hàng câu hỏi 61). Lưu ý: muốn tắt một vùng cuộn phải đặt cả `overflowX` và `overflowY` là `visible` (một trục `hidden` thì trục kia `visible` vẫn tính là `auto`).
+
+Viết mục mới cho giáo viên / quản trị: dùng `Page` hoặc `PAGE_SCROLL`, không dựng mục bằng `View` `flex: 1`; hàng nút / ô chọn nằm trong hàng ngang cần `flexShrink: 1` (hoặc khung `maxWidth: '100%'`) mới xuống dòng được; bảng rộng thì vuốt ngang trong thẻ; phần phụ thuộc dữ liệu khác (năm học, bảng cuối trang thống kê) chờ dữ liệu đó rồi mới vẽ, không báo tạm "Chưa có…"; nút cần dữ liệu thì luôn có mặt và tắt (`disabled`); khối có cỡ tính theo số đo dùng `useSizeBeforePaint` (kit.tsx), không chỉ dựa vào `onLayout`. Kiểm thử ở `tests/admin-shell.test.cjs`.

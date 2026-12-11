@@ -337,7 +337,7 @@ export const ClassAnalytics: React.FC<{ session: Session; years?: YearItem[] | n
   return (
     <ReportShell testID="class-dashboard" title={title} subtitle={subtitle}
       actions={<ReportActions idPrefix="class-report" filename={`bao-cao-lop-${fileName(current?.name ?? String(id ?? ''))}`} onRefresh={reload} busy={busy}
-        pdf={id ? () => api.exportClass(token, id, 'pdf', p) : undefined} />}
+        pdf={classes.data && !list.length ? undefined : () => api.exportClass(token, id ?? 0, 'pdf', p)} pdfReady={Boolean(id)} />}
       filters={list.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexBasis: 300, flexGrow: 0, minWidth: 240 }}>

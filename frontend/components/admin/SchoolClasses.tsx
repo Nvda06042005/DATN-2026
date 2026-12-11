@@ -91,7 +91,8 @@ const StudentPicker: React.FC<{ session: Session; value: string[]; onChange: (id
   );
 };
 
-export const SchoolClasses: React.FC<{ session: Session; years: YearItem[]; onYearsChanged: () => void; mode?: 'classes' | 'assign' }> = ({ session, years, mode = 'classes' }) => {
+/** yearsLoading: danh sách năm học còn đang tải (11/12/2026) – chưa báo "Chưa có năm học", vòng quay giữ chỗ bảng lớp */
+export const SchoolClasses: React.FC<{ session: Session; years: YearItem[]; yearsLoading?: boolean; onYearsChanged: () => void; mode?: 'classes' | 'assign' }> = ({ session, years, yearsLoading = false, mode = 'classes' }) => {
   const { c } = useTheme();
   const { token } = session;
   const assign = mode === 'assign';
@@ -145,16 +146,17 @@ export const SchoolClasses: React.FC<{ session: Session; years: YearItem[]; onYe
         : 'Tạo lớp theo năm học: lớp, học kỳ, khối, sĩ số dự kiến (từng lớp hoặc từ file Excel). Phân công giáo viên và xếp học sinh ở mục Phân công giáo viên.'}
         actions={assign ? <>
           <Btn title={`Đề nghị đổi giáo viên${requests.data?.length ? ` (${requests.data.length})`:''}`} tone="giay" size="sm" testID="teacher-change-review" onPress={()=>{requests.reload();setReviewing(true);}}/>
-          {yearId ? <DownloadButton title="Xuất PDF danh sách học sinh theo lớp" fetchBlob={() => api.downloadFile(token, `/api/admin/classes/export?year_id=${yearId}&semester=${semester}&format=pdf`)} filename={`danh_sach_lop_${year?.label ?? 'nam-hoc'}_hoc-ky-${semester}.pdf`} /> : null}
+          {/* nút luôn có mặt (tắt khi chưa có năm học) để hàng nút không xê dịch lúc năm học tải xong */}
+          <DownloadButton title="Xuất PDF danh sách học sinh theo lớp" fetchBlob={() => api.downloadFile(token, `/api/admin/classes/export?year_id=${yearId}&semester=${semester}&format=pdf`)} filename={`danh_sach_lop_${year?.label ?? 'nam-hoc'}_hoc-ky-${semester}.pdf`} disabled={!yearId} />
           <Btn title="Xếp lớp từ Excel" icon={FileUp} tone="giay" size="sm" disabled={!yearId || ended} onPress={() => setImporting(true)} testID="class-import" />
           {/* nhập tay từng lớp (như nút Tạo lớp của mục Lớp học) */}
           <Btn title="Phân công lớp" icon={Plus} tone="son" size="sm" disabled={!yearId || ended} onPress={() => setAssigning(true)} testID="assign-add" />
         </> : <>
-          {yearId ? <DownloadButton title="Xuất PDF" fetchBlob={() => api.downloadFile(token, listPdf)} filename={`danh_sach_lop_hoc_${year?.label ?? 'nam-hoc'}.pdf`} /> : null}
+          <DownloadButton title="Xuất PDF" fetchBlob={() => api.downloadFile(token, listPdf)} filename={`danh_sach_lop_hoc_${year?.label ?? 'nam-hoc'}.pdf`} disabled={!yearId} />
           <Btn title="Nhập từ Excel" icon={FileUp} tone="giay" size="sm" disabled={!yearId || ended} onPress={() => setImporting(true)} testID="class-create-import" />
           <Btn title="Tạo lớp" icon={Plus} tone="son" size="sm" disabled={!yearId || ended} onPress={() => setCreating(true)} testID="class-add" />
         </>} />
-      {!years.length ? <Inset><Txt size={14}>Chưa có năm học nào. Hãy thêm và kích hoạt năm học ở mục “Trường và năm học” trước khi tạo lớp.</Txt></Inset> : null}
+      {!years.length && !yearsLoading ? <Inset><Txt size={14}>Chưa có năm học nào. Hãy thêm và kích hoạt năm học ở mục “Trường và năm học” trước khi tạo lớp.</Txt></Inset> : null}
       {reviewing?<TeacherChangeReview session={session} requests={requests.data??[]} loading={requests.loading} error={requests.error} onReload={()=>{requests.reload();reload();}} onClose={()=>{setReviewing(false);reload();}}/>:null}
       <SearchFilterBar placeholder="Tìm theo tên lớp" value={q} onChange={setQ} searchId="class-search" filters={assign ? [f_name, f_teacher, f_students, f_join, f_active] : [f_name, f_registration, f_students, f_active]}
         extra={<View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>
@@ -165,7 +167,8 @@ export const SchoolClasses: React.FC<{ session: Session; years: YearItem[]; onYe
         </View>} />
       {ended ? <Inset><Txt size={13}>Năm học đã kết thúc: chỉ xem được, không sửa lớp hay học sinh của năm này.</Txt></Inset> : null}
       <ErrorNote message={error} />
-      {loading && !data ? <Spinner label="Đang tải danh sách lớp…" /> : null}
+      {/* chờ năm học rồi chờ bảng lớp: vòng quay đứng sẵn chỗ bảng sẽ hiện (năm học vừa về thì bảng chưa kịp gọi, loading còn false) */}
+      {yearsLoading || (yearId ? !data && !error : loading && !data) ? <Spinner label="Đang tải danh sách lớp…" /> : null}
       {data ? (
         <DataTable rows={data.items} rowKey={(x) => x.id} empty="Chưa có lớp nào khớp bộ lọc." onRowPress={(x) => setOpen(x.id)}
           columns={assign ? [

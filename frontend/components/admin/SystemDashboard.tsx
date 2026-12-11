@@ -1,18 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Activity, Building2, CalendarDays, GraduationCap, RefreshCw, TrendingUp, UserRound } from 'lucide-react-native';
 import * as api from '@/api/analyticsApi';
-import { ErrorNote, useLoad } from '@/components/admin/kit';
+import { ErrorNote, PAGE_SCROLL, useLoad, useSizeBeforePaint } from '@/components/admin/kit';
 import { DashboardGauge, type GaugeLevel } from '@/components/admin/DashboardGauge';
 import { DashboardMetric as Metric } from '@/components/admin/DashboardMetric';
 import { BLUE, GOLD, GREEN, PURPLE, contentTotals } from '@/components/admin/DashboardPanels';
-import { DashboardDetailSheet, SchoolsCard, type DetailKind } from '@/components/admin/DashboardDetail';
+import { DashboardDetailSheet, SchoolsCard, dashboardDetails, type DetailKind } from '@/components/admin/DashboardDetail';
 import { TrendChart, type TrendPoint } from '@/components/admin/TrendChart';
 import type { Session } from '@/components/auth';
 import { shortDay } from '@/components/charts';
 import { Btn, Card, Spinner, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { calendarBuckets } from '@/lib/dashboard-trend';
+import { todayVn } from '@/lib/school-terms';
 import { fmt } from '@/lib/format';
 
 export const dateText = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`;
@@ -36,7 +37,7 @@ export function Pill({ testID, label, on, onPress, accessibilityLabel }: { testI
  */
 export function SystemDashboard({ session }: { session: Session }) {
   const { c } = useTheme();
-  const { width } = useWindowDimensions();
+  const { width, height: winH } = useWindowDimensions();
   const wide = width >= 1240;
   const [days, setDays] = useState<7 | 14 | 30>(30);
   const [tab, setTab] = useState<Tab>('users');
@@ -49,7 +50,15 @@ export function SystemDashboard({ session }: { session: Session }) {
   const content = useLoad(() => api.systemContent(token), [token, refreshKey], expired);
   const usage = useLoad(() => api.usage(token, 'day', days), [token, days, refreshKey], expired);
   const ai = useLoad(() => api.aiUsage(token, days), [token, days, refreshKey], expired);
+  const schools = useLoad(() => dashboardDetails(token, 'schools'), [token, refreshKey], expired);
   const d = overview.data;
+  // bảng "Theo từng trường" tải cùng lúc với số liệu tổng quan; trang chờ có bảng rồi mới vẽ: trước đây bảng về sau, hàng biểu đồ co lại 65 px (11/12/2026)
+  const ready = !!d && (schools.data != null || !schools.loading);
+  // đo vùng biểu đồ và vùng đồng hồ trước lần vẽ đầu (11/12/2026): onLayout báo sau khi trang đã vẽ, nên trước đây biểu đồ vẽ cao 220 rồi mới co / giãn
+  const chartBox = useRef<ComponentRef<typeof View> | null>(null);
+  const gaugeBox = useRef<ComponentRef<typeof View> | null>(null);
+  useSizeBeforePaint(chartBox, (_w, h) => setChartArea(h), [ready, wide, width, winH]);
+  useSizeBeforePaint(gaugeBox, (_w, h) => setGaugeArea(h), [ready, wide, width, winH]);
   const roles = d?.users_by_role ?? {};
   const totalUsers = Object.values(roles).reduce((sum, n) => sum + n, 0);
 
@@ -95,7 +104,7 @@ export function SystemDashboard({ session }: { session: Session }) {
   const moreGauges = wide && gaugeArea >= 360;
   const errors = [...new Set([overview.error, content.error, usage.error, ai.error].filter((m): m is string => !!m))];
   const refresh = () => setRefreshKey((key) => key + 1);
-  const busy = overview.loading || content.loading || usage.loading || ai.loading;
+  const busy = overview.loading || content.loading || usage.loading || ai.loading || schools.loading;
   // vùng chứa biểu đồ trừ dòng số liệu của mốc và hàng chú giải bên dưới
   const chartHeight = wide && chartArea ? Math.max(100, Math.min(380, chartArea - 66)) : 220;
   const chartTitle = tab === 'users' ? 'Người dùng hoạt động mỗi ngày' : tab === 'learning' ? 'Nhịp học tập' : 'Câu hỏi gửi Tiểu Tướng';
@@ -103,11 +112,12 @@ export function SystemDashboard({ session }: { session: Session }) {
   const range = shown.length ? `${dateText(shown[0].key)} – ${dateText(shown[shown.length - 1].key)}` : `${days} ngày gần nhất`;
   const rowGap = 8;
 
-  return <ScrollView testID="system-dashboard" style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, padding: 10, paddingBottom: 12, gap: rowGap, width: '100%', maxWidth: 1680, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
+  return <ScrollView testID="system-dashboard" style={PAGE_SCROLL} contentContainerStyle={{ flexGrow: 1, padding: 10, paddingBottom: 12, gap: rowGap, width: '100%', maxWidth: 1680, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
       <View style={{ flexShrink: 1, minWidth: 220 }}>
         <Txt f="displayHeavy" size={22} color={c.logoInk} accessibilityRole="header" style={{ lineHeight: 28 }}>Thống kê <Txt f="serifItalic" size={22} color={c.logoRed} style={{ lineHeight: 28 }}>hệ thống</Txt></Txt>
-        <Txt size={12} color={c.muc3}>{d?.as_of ? `Số liệu đến ${dateText(d.as_of)} · Giờ Việt Nam · AI chỉ thống kê số lượng và chủ đề` : 'Trường học, người dùng, nội dung, sử dụng và trợ lý AI'}</Txt>
+        {/* cùng một câu lúc chờ và lúc có số liệu, như Thống kê trường (11/12/2026): trước đây câu tạm ngắn hơn, trên điện thoại câu thật dài thêm một dòng, đẩy hàng nút xuống 17 px */}
+        <Txt size={12} color={c.muc3}>{`Số liệu đến ${dateText(d?.as_of ?? todayVn())} · Giờ Việt Nam · AI chỉ thống kê số lượng và chủ đề`}</Txt>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
         <View accessibilityRole="tablist" accessibilityLabel="Khoảng thời gian thống kê" style={{ flexDirection: 'row', gap: 6 }}>
@@ -117,8 +127,8 @@ export function SystemDashboard({ session }: { session: Session }) {
       </View>
     </View>
     {errors.map((message) => <ErrorNote key={message} message={message} />)}
-    {overview.loading && !d ? <Spinner label="Đang tải dashboard…" /> : null}
-    {d ? <>
+    {(overview.loading && !d) || (d && !ready) ? <Spinner label="Đang tải dashboard…" /> : null}
+    {d && ready ? <>
       <View testID="dashboard-metrics" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: rowGap }}>
         {/* bấm từng ô để xem danh sách cụ thể (18/11/2026) */}
         <Metric compact label="Trường hoạt động" value={d.schools} hint={`/ ${fmt(d.schools_total)}`} icon={Building2} color={c.son} background={c.sonNhat} onPress={() => setDetail('schools')} testID="metric-schools" />
@@ -137,7 +147,7 @@ export function SystemDashboard({ session }: { session: Session }) {
               {TABS.map((t) => <Pill key={t.value} testID={`dashboard-tab-${t.value}`} label={t.label} on={tab === t.value} onPress={() => setTab(t.value)} accessibilityLabel={`Biểu đồ ${t.label}`} />)}
             </View>
           </View>
-          <View style={wide ? { flex: 1, minHeight: 0 } : undefined} onLayout={(event) => setChartArea(event.nativeEvent.layout.height)}>
+          <View ref={chartBox} style={wide ? { flex: 1, minHeight: 0 } : undefined} onLayout={(event) => setChartArea(event.nativeEvent.layout.height)}>
             {tab === 'users' ? <TrendChart bars compact chartHeight={chartHeight} id="dashboard-users-trend" data={usersTrend} unit="người" summary="Số người hoạt động mỗi ngày"
               series={[{ key: 'users', label: 'Số người hoạt động trong ngày', color: BLUE }]} /> : null}
             {tab === 'learning' ? (usage.data ? <TrendChart bars compact chartHeight={chartHeight} id="dashboard-learning-trend" data={learningTrend} unit="lượt" summary="Hoạt động học tập theo ngày"
@@ -148,7 +158,7 @@ export function SystemDashboard({ session }: { session: Session }) {
         </Card>
         <Card flat pad={12} style={{ flex: wide ? 1.3 : undefined, minWidth: 0, borderRadius: 12, gap: 8 }} testID="dashboard-gauges">
           <Txt f="bold" size={14} accessibilityRole="header">Chỉ số tổng quan</Txt>
-          <View style={wide ? { flex: 1, gap: 8 } : { gap: 8 }} onLayout={(event) => setGaugeArea(event.nativeEvent.layout.height)}>
+          <View ref={gaugeBox} style={wide ? { flex: 1, gap: 8 } : { gap: 8 }} onLayout={(event) => setGaugeArea(event.nativeEvent.layout.height)}>
             <View style={{ flex: wide ? 1 : undefined, flexDirection: 'row', flexWrap: wide ? 'nowrap' : 'wrap', alignItems: 'center', gap: 8 }}>{gauges.slice(0, 3).map(gaugeNode)}</View>
             {moreGauges || !wide ? <View style={{ flex: wide ? 1 : undefined, flexDirection: 'row', flexWrap: wide ? 'nowrap' : 'wrap', alignItems: 'center', gap: 8 }}>{gauges.slice(3).map(gaugeNode)}</View> : null}
           </View>
@@ -156,7 +166,7 @@ export function SystemDashboard({ session }: { session: Session }) {
       </View>
 
       {/* thay bốn thẻ tóm tắt cũ (quá rối) bằng một bảng theo từng trường (18/11/2026) */}
-      <SchoolsCard session={session} refreshKey={refreshKey} />
+      <SchoolsCard list={schools} />
     </> : null}
     {detail ? <DashboardDetailSheet session={session} kind={detail} onClose={() => setDetail(null)} /> : null}
   </ScrollView>;
