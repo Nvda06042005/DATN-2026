@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
+const acorn = require('acorn');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 
@@ -102,4 +103,77 @@ test('lịch giữ máy chủ thức: GitHub Actions gọi /api/health?warm=ai m
   assert.match(wf, /https:\/\/dong-a-api\.onrender\.com\/api\/health\?warm=ai/);
   assert.match(wf, /permissions: \{\}/);
   assert.doesNotMatch(wf, /\$\{\{\s*secrets\.|Authorization:|-u\s+\S+:/);
+});
+
+/**
+ * 11/12/2026: lần đầu vào trang phải tải và chạy khoảng 1,2 MB mã rồi chờ đủ phông mới vẽ được ứng dụng – trước đây màn hình trắng trơn 2–10 giây.
+ * `public/index.html` (mẫu HTML của Expo) có màn chờ nền trời viết bằng HTML / CSS nên hiện ngay; đoạn mã nhỏ bỏ màn chờ khi ứng dụng vẽ chữ đầu tiên.
+ */
+test('màn chờ của index.html: hiện ngay, không chặn chạm, bỏ khi ứng dụng vẽ chữ, 20 giây báo mạng chậm, chạy được trên trình duyệt cũ', () => {
+  const html = read('public', 'index.html');
+  // vẫn là mẫu của Expo: còn chỗ điền tiêu đề, ngôn ngữ, khối #root và kiểu gốc của react-native-web
+  for (const s of ['<html lang="%LANG_ISO_CODE%">', '<title>%WEB_TITLE%</title>', '<div id="root"></div>', '<style id="expo-reset">', '</head>', '</body>']) assert.ok(html.includes(s), s);
+  const cssStart = html.indexOf('<style id="donga-splash-style">');
+  const css = html.slice(cssStart, html.indexOf('</style>', cssStart));
+  assert.match(css, /#donga-splash \{[^}]*position: fixed;[^}]*pointer-events: none;/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*animation: none;/);
+  // Chrome 80 / Safari 14.1: không dùng `inset`, không dùng `gap` của flex
+  assert.doesNotMatch(css, /\binset\s*:/);
+  assert.doesNotMatch(css, /(^|[\s;{])(row-|column-)?gap\s*:/);
+  assert.match(html, /<div class="dsp-pill" role="status" aria-live="polite">[\s\S]*?Đang tải…/);
+  assert.match(html, /<button type="button" class="dsp-reload" onclick="location\.reload\(\)">Tải lại trang<\/button>/);
+  // tắt JavaScript thì màn chờ không che câu nhắc bật JavaScript
+  assert.match(html, /<noscript>\s*<style>\s*#donga-splash \{\s*display: none;\s*\}\s*<\/style>/);
+
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.equal(scripts.length, 1);
+  acorn.parse(scripts[0], { ecmaVersion: 5 }); // chỉ cú pháp ES5
+
+  const run = () => {
+    const timers = [];
+    let observer = null;
+    function Observer(cb) { observer = this; this.cb = cb; this.disconnected = false; this.target = null; }
+    Observer.prototype.observe = function observe(target, opts) { this.target = target; this.opts = opts; };
+    Observer.prototype.disconnect = function disconnect() { this.disconnected = true; };
+    const body = { removeChild(el) { el.parentNode = null; } };
+    const splash = { style: {}, className: '', parentNode: body };
+    const root = { innerText: '', textContent: '' };
+    const ctx = vm.createContext({
+      document: { getElementById: (id) => ({ 'donga-splash': splash, root })[id] || null },
+      window: { MutationObserver: Observer, addEventListener() {} },
+      MutationObserver: Observer,
+      requestAnimationFrame: (f) => f(),
+      setTimeout: (f, ms) => timers.push({ f, ms }),
+      clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].cleared = true; },
+    });
+    vm.runInContext(scripts[0], ctx);
+    return { timers, observer: () => observer, splash, root };
+  };
+
+  // ứng dụng chưa vẽ chữ: màn chờ còn; vẽ chữ rồi: thôi theo dõi, mờ dần, 300 ms sau gỡ khỏi trang; quá 20 giây cũng không báo chậm nữa
+  const a = run();
+  const obs = a.observer();
+  assert.equal(obs.target, a.root);
+  assert.deepEqual({ ...obs.opts }, { childList: true, subtree: true, characterData: true });
+  obs.cb();
+  assert.equal(a.splash.style.opacity, undefined);
+  a.root.innerText = 'Đăng nhập';
+  obs.cb();
+  assert.equal(obs.disconnected, true);
+  assert.equal(a.splash.style.opacity, '0');
+  const removal = a.timers.find((t) => t.ms === 300);
+  removal.f();
+  assert.equal(a.splash.parentNode, null);
+  const slow = a.timers.find((t) => t.ms === 20000);
+  assert.equal(slow.cleared, true);
+  slow.f();
+  assert.equal(a.splash.className, '');
+
+  // 20 giây vẫn chưa có chữ: hiện câu mạng chậm và nút Tải lại trang; có chữ sau đó thì vẫn bỏ màn chờ
+  const b = run();
+  b.timers.find((t) => t.ms === 20000).f();
+  assert.match(b.splash.className, /\bdsp-slow\b/);
+  b.root.innerText = 'Bảng điều khiển';
+  b.observer().cb();
+  assert.equal(b.splash.style.opacity, '0');
 });

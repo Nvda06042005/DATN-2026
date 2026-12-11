@@ -48,3 +48,13 @@ Kết quả ngày 03/12/2026, cùng độ trễ 95 ms, trước và sau:
 Đợt 04/12/2026, số lượt hỏi nối đuôi của từng lệnh, trước và sau: Cửa hàng 26 → 5, hồ sơ học sinh ở trang giáo viên 18 → 5, thư nhận xét 18 → 3, hồ sơ học tập cho AI 17 → 7, lịch sử câu hỏi 13 → 4, trang lớp của học sinh 12 → 5, chi tiết câu hỏi 11 → 5, Tư liệu và Ôn tập 6 → 2.
 
 Đăng nhập trên bản thật còn thêm thời gian kiểm tra mật khẩu đã mã hóa (máy chủ miễn phí có ít CPU); phiên giữ 30 ngày nên hiếm khi gặp.
+
+## Lần đầu mở trang: màn chờ (11/12/2026)
+
+Rà ngày 11/12/2026 (người dùng: "tiếp tục"). Đo trang thật trên Vercel, lần đầu vào (chưa có bộ nhớ đệm): 4–13 giây mới thấy chữ, máy chậm gấp 4 lần thì 7–16 giây, suốt thời gian đó màn hình trắng trơn. Lý do: trình duyệt phải tải khoảng 1,2 MB mã (6 MB khi giải nén) và chạy xong mới biết cần 8 phông chữ; `app/_layout.tsx` chờ đủ phông mới vẽ.
+
+- `frontend/public/index.html` là mẫu HTML của Expo: giữ `%LANG_ISO_CODE%`, `%WEB_TITLE%`, `#root` và kiểu `expo-reset`; khi export Expo chèn mã, biểu tượng trang, màu chủ đề vào. Mẫu có **màn chờ** chỉ bằng HTML / CSS nên hiện ngay khi trang về (khoảng 0,04 giây): nền trời như `CloudSky` (bậc đầu `SKIES[0]` của `lib/cloud-sky.ts`), hai dải mây viền vàng, chữ "Hào Khí Đông A", ô "Đang tải…".
+- Đoạn mã ES5 cuối trang bỏ màn chờ khi `#root` có chữ (ứng dụng đã vẽ): chờ 2 khung hình rồi mờ dần 0,25 giây. Quá 20 giây chưa xong thì đổi thành "Mạng hơi chậm, em chờ chút nhé…" kèm nút "Tải lại trang". Màn chờ không chặn chuột / chạm (`pointer-events: none`); tắt JavaScript thì ẩn (`<noscript><style>`); bật giảm chuyển động thì vòng xoay đứng yên. CSS chỉ dùng thứ Chrome 80 / Safari 14.1 hiểu (không `inset`, không `gap` của flex).
+- Đo bằng Chrome riêng (`wt9_tmp/v65/s178_ab_may.cjs`), trang đăng nhập, trung vị lúc hiện nút Đăng nhập: có card đồ họa 1,22 giây có màn chờ so với 1,15 giây không có; tắt đồ họa (như máy yếu) 1,17 so với 1,08 giây. Màn chờ hiện từ 0,04 giây thay cho màn trắng. Riêng Chrome SwiftShader của bộ thử `wt9_tmp/v65` thì chậm hẳn (3–6 giây); máy thật không vẽ bằng cách đó. Kịch bản trong bộ thử nên chờ `#donga-splash` biến mất thay vì đợi cố định.
+- **Không tải trước phông bằng `<link rel="preload">`.** Đã thử: lợi khoảng 0,2–0,4 giây, nhưng máy chủ / bộ nhớ đệm không cho dùng lại thì phông tải hai lần, và trên mạng chỉ có HTTP/1.1 (một số proxy ở trường) tám phông chiếm hết sáu kết nối làm mã chính chậm hơn.
+- Sửa màn chờ thì giữ nhẹ: không ảnh tải về, không bóng mờ lớn, không thêm hoạt ảnh. Sửa xong chạy `node --test tests/old-browser.test.cjs` và đo lại bằng `s178_ab_may.cjs` (`LOAI=card` và `LOAI=yeu`).

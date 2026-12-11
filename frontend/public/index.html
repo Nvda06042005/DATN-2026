@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <title>%WEB_TITLE%</title>
+    <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <style id="expo-reset">
+      /* These styles make the body full-height */
+      html,
+      body {
+        height: 100%;
+      }
+      /* These styles disable body scrolling if you are using <ScrollView> */
+      body {
+        overflow: hidden;
+      }
+      /* These styles make the root element full-height */
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+    <!--
+      Màn chờ (11/12/2026): lần đầu vào trang, trình duyệt phải tải và chạy khoảng 1,2 MB mã rồi chờ đủ phông chữ mới vẽ được ứng dụng,
+      nên trước đây màn hình trắng trơn 2–10 giây. Màn chờ này chỉ dùng HTML và CSS có sẵn trong trang nên hiện ngay:
+      nền trời như CloudSky (bậc đầu của lib/cloud-sky.ts), tên Hào Khí Đông A và ô "Đang tải…".
+      Đoạn mã cuối trang bỏ màn chờ khi ứng dụng đã vẽ chữ đầu tiên. Màn chờ không chặn chuột / chạm (pointer-events: none).
+      Chỉ dùng CSS mà Chrome 80 / Safari 14.1 hiểu: không dùng `inset`, không dùng `gap` của flex.
+    -->
+    <style id="donga-splash-style">
+      #donga-splash {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 2147483000;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        overflow: hidden;
+        pointer-events: none;
+        background: radial-gradient(circle at 86% 12%, rgba(255, 246, 204, 0.95) 0, rgba(255, 246, 204, 0.55) 60px, rgba(255, 246, 204, 0) 150px),
+          linear-gradient(180deg, #3fa6dc 0%, #86cfee 46%, #cdebf8 74%, #f4fbff 100%);
+        font-family: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        color: #1f3328;
+        opacity: 1;
+        transition: opacity 0.25s ease;
+      }
+      #donga-splash .dsp-clouds {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        height: 26%;
+        min-height: 110px;
+      }
+      #donga-splash .dsp-title {
+        position: relative;
+        margin: 0 0 22px;
+        font-size: 40px;
+        font-size: clamp(34px, 7vw, 68px);
+        line-height: 1.1;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        text-align: center;
+        color: #2a1406;
+        text-shadow: 0 2px 0 rgba(255, 250, 235, 0.9), 0 0 3px #fffaeb, 0 0 16px rgba(255, 255, 255, 0.85);
+      }
+      #donga-splash .dsp-accent {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-style: italic;
+        font-weight: 700;
+        color: #b8261b;
+        white-space: nowrap;
+      }
+      #donga-splash .dsp-pill {
+        position: relative;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 20px 0 16px;
+        border: 1.5px solid #cfe5ef;
+        border-radius: 999px;
+        background: #ffffff;
+        box-shadow: 0 8px 22px rgba(31, 120, 168, 0.2);
+        font-size: 15px;
+        font-weight: 700;
+      }
+      #donga-splash .dsp-spin {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        margin-right: 10px;
+        border: 3px solid #d9f0fa;
+        border-top-color: #2c6334;
+        border-radius: 50%;
+        animation: dsp-spin 0.8s linear infinite;
+      }
+      #donga-splash .dsp-slow-text,
+      #donga-splash .dsp-reload {
+        display: none;
+      }
+      #donga-splash.dsp-slow .dsp-slow-text {
+        display: inline;
+      }
+      #donga-splash.dsp-slow .dsp-wait-text {
+        display: none;
+      }
+      #donga-splash.dsp-slow .dsp-reload {
+        position: relative;
+        display: block;
+        min-height: 44px;
+        margin-top: 14px;
+        padding: 0 22px;
+        border: 0;
+        border-radius: 999px;
+        background: #b8261b;
+        color: #ffffff;
+        font: inherit;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        pointer-events: auto;
+      }
+      @keyframes dsp-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #donga-splash {
+          transition: none;
+        }
+        #donga-splash .dsp-spin {
+          animation: none;
+          border-color: #2c6334;
+          border-right-color: #d9f0fa;
+          border-bottom-color: #d9f0fa;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <noscript>
+      <style>
+        #donga-splash {
+          display: none;
+        }
+      </style>
+      Em cần bật JavaScript trên trình duyệt để dùng Hào Khí Đông A.
+    </noscript>
+    <!-- The root element for your Expo app. -->
+    <div id="root"></div>
+    <div id="donga-splash">
+      <svg class="dsp-clouds" aria-hidden="true" focusable="false" viewBox="0 0 1200 200" preserveAspectRatio="xMidYMax slice">
+        <path fill="#cdecfa" stroke="#b5e2f5" stroke-width="3" d="M-40,230 L-40,92 A65,65 0 0 1 80,93 A52,52 0 0 1 176,85 A81,81 0 0 1 326,87 A59,59 0 0 1 436,91 A72,72 0 0 1 570,92 A54,54 0 0 1 670,84 A86,86 0 0 1 830,99 A64,64 0 0 1 948,94 A65,65 0 0 1 1068,90 A52,52 0 0 1 1164,88 A81,81 0 0 1 1314,97 L1314,230 Z" />
+        <path fill="#f4fbff" stroke="#f0c75e" stroke-width="3.5" d="M-40,230 L-40,139 A92,92 0 0 1 130,137 A70,70 0 0 1 260,149 A106,106 0 0 1 456,140 A81,81 0 0 1 606,145 A97,97 0 0 1 786,138 A76,76 0 0 1 926,149 A92,92 0 0 1 1096,141 A70,70 0 0 1 1226,140 A106,106 0 0 1 1422,142 L1422,230 Z" />
+      </svg>
+      <div class="dsp-title">Hào Khí <span class="dsp-accent">Đông A</span></div>
+      <div class="dsp-pill" role="status" aria-live="polite">
+        <span class="dsp-spin" aria-hidden="true"></span>
+        <span class="dsp-wait-text">Đang tải…</span>
+        <span class="dsp-slow-text">Mạng hơi chậm, em chờ chút nhé…</span>
+      </div>
+      <button type="button" class="dsp-reload" onclick="location.reload()">Tải lại trang</button>
+    </div>
+    <script>
+      // Bỏ màn chờ khi ứng dụng đã vẽ chữ đầu tiên vào #root; 20 giây vẫn chưa xong thì báo mạng chậm và hiện nút Tải lại trang.
+      (function () {
+        var splash = document.getElementById('donga-splash');
+        var root = document.getElementById('root');
+        if (!splash || !root) return;
+        var observer = null;
+        var gone = false;
+        var slowTimer = 0;
+        function hide() {
+          if (gone) return;
+          gone = true;
+          clearTimeout(slowTimer);
+          splash.style.opacity = '0';
+          setTimeout(function () {
+            if (splash.parentNode) splash.parentNode.removeChild(splash);
+          }, 300);
+        }
+        function check() {
+          // innerText bỏ qua chữ trong thẻ <style> / phần ẩn, nên chỉ tính chữ ứng dụng thật sự vẽ ra
+          if (gone || !/\S/.test(root.innerText || root.textContent || '')) return;
+          if (observer) {
+            observer.disconnect();
+            observer = null;
+          }
+          // đợi trình duyệt vẽ nội dung của ứng dụng rồi mới bỏ màn chờ, không để lộ khung trống
+          requestAnimationFrame(function () {
+            requestAnimationFrame(hide);
+          });
+        }
+        if (window.MutationObserver) {
+          observer = new MutationObserver(check);
+          observer.observe(root, { childList: true, subtree: true, characterData: true });
+        } else {
+          window.addEventListener('load', hide);
+        }
+        slowTimer = setTimeout(function () {
+          if (!gone) splash.className += ' dsp-slow';
+        }, 20000);
+      })();
+    </script>
+  </body>
+</html>
