@@ -1240,6 +1240,13 @@ test('Khóa học: lời chào nằm trên tranh lớp học, kiểu chữ và �
   assert.doesNotMatch(classes.slice(classes.indexOf('Dải thảm đỏ viền vàng')), /Chào mừng em đến với lớp học/);
   // tranh để nguyên màu: không phủ lớp màu lên tranh
   assert.doesNotMatch(hero, /rgba\(0, ?0, ?0|backgroundImage|blurRadius/);
+  // 11/12/2026: tranh co lại vừa phần trang nhìn thấy để lời chào ở đáy tranh hiện ngay ở màn đầu (cắt tối đa 20 %, trên tối đa 5 %)
+  assert.match(classes, /const heroH = Math\.round\(viewH > 0 \? Math\.max\(heroFull \* 0\.8, Math\.min\(heroFull, viewH - 12\)\) : heroFull\);/);
+  assert.match(classes, /const heroCropTop = Math\.min\(Math\.round\(heroFull \* 0\.05\), Math\.max\(0, Math\.round\(heroFull - heroH\)\)\);/);
+  assert.match(classes, /testID="student-lobby" onLayout=\{\(e\) => \{ const h = Math\.round\(e\.nativeEvent\.layout\.height\); if \(h && Math\.abs\(h - viewH\) > 1\) setViewH\(h\); \}\}/);
+  assert.match(hero, /style=\{\{ width: '100%', height: heroH,/);
+  assert.match(hero, /style=\{\{ position: 'absolute', left: 0, top: -heroCropTop, width: '100%', height: Math\.round\(heroFull\) \}\}/);
+  assert.doesNotMatch(hero, /aspectRatio: 2/);
   const web = read('components', 'hero-title.web.tsx');
   const fn = web.slice(web.indexOf('export function ClassWelcomeTitle'), web.indexOf('export function ClosingTitle'));
   assert.match(fn, /const enabled = shine && !reduce;/);

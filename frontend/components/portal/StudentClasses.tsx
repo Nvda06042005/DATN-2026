@@ -132,6 +132,15 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
   const { wait, hold } = useHoldFooter();
   /** Bề ngang tranh lớp học: cỡ chữ lời chào theo tranh */
   const [heroW, setHeroW] = useState(width);
+  /**
+   * 11/12/2026: tranh 2 : 1 cao gần bằng cả màn hình nên trên cửa sổ máy tính thường gặp (1366 × 657, 1536 × 730, 1920 × 940 – màn hình trừ thanh trình duyệt)
+   * lời chào ở đáy tranh nằm dưới mép màn, phải cuộn mới thấy. Tranh co lại cho vừa phần trang nhìn thấy (`viewH`, trừ dải thảm đỏ 12 px), cắt tối đa 20 %:
+   * bớt xà nhà ở trên (tối đa 5 % – biển "LỚP HỌC" không che thanh cuộn tranh ba trận đánh), phần còn lại bớt sàn ở dưới. Màn đủ cao thì để nguyên tranh.
+   */
+  const [viewH, setViewH] = useState(0);
+  const heroFull = heroW / 2;
+  const heroH = Math.round(viewH > 0 ? Math.max(heroFull * 0.8, Math.min(heroFull, viewH - 12)) : heroFull);
+  const heroCropTop = Math.min(Math.round(heroFull * 0.05), Math.max(0, Math.round(heroFull - heroH)));
   const titleSize = Math.round(Math.max(17, Math.min(44, heroW * 0.031)));
   const subSize = Math.round(Math.max(12.5, Math.min(21, heroW * 0.0148)) * 2) / 2;
   const [q, setQ] = useState('');
@@ -162,11 +171,11 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
     <BusyContext.Provider value={wait}>
     <View testID="catalog-sky" style={{ flex: 1 }}>
     {/* 06/12/2026: bỏ vách gỗ – nền mây của khung học sinh (StudentWorkspace) hiện qua */}
-    <ScrollView ref={scroll} {...sky} testID="student-lobby" style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+    <ScrollView ref={scroll} {...sky} testID="student-lobby" onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h && Math.abs(h - viewH) > 1) setViewH(h); }} style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
       {/* 07/12/2026 (người dùng: "hình ảnh này đang rất tối tăm, tôi muốn nó sáng và đẹp lên"): tranh lớp học để nguyên màu, không phủ tối, không làm mờ;
           bảng tên đặt ở mép trên, trên xà nhà, để thấy trọn bức tranh ba trận đánh */}
-      <View testID="catalog-hero" onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && Math.abs(w - heroW) > 1) setHeroW(w); }} style={{ width: '100%', aspectRatio: 2, backgroundColor: K.cream, position: 'relative', overflow: 'hidden' }}>
-        <Image source={HALL_ART.classroomBanner} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, width: '100%', height: '100%' }} resizeMode="cover"
+      <View testID="catalog-hero" onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && Math.abs(w - heroW) > 1) setHeroW(w); }} style={{ width: '100%', height: heroH, backgroundColor: K.cream, position: 'relative', overflow: 'hidden' }}>
+        <Image source={HALL_ART.classroomBanner} style={{ position: 'absolute', left: 0, top: -heroCropTop, width: '100%', height: Math.round(heroFull) }} resizeMode="cover"
           accessibilityLabel="Lớp học lịch sử Đông A với ba chiến dịch 1258, 1285 và 1288" />
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' }}>
           <View style={{ backgroundColor: K.red, borderWidth: 2, borderTopWidth: 0, borderColor: K.gold, paddingHorizontal: compact ? 22 : 38, paddingTop: compact ? 5 : 10, paddingBottom: compact ? 6 : 12, borderBottomLeftRadius: 16, borderBottomRightRadius: 16, boxShadow: '0 6px 16px rgba(80, 40, 10, 0.28)' } as object}>
