@@ -289,7 +289,8 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
     }).catch(() => undefined).finally(() => { seen.current = false; });
   }, [unseen, focused, midStep, session.token, toast, userId]);
 
-  const pick = (id: SagaTab): void => go(id, { c: null, s: null, v: null });
+  // chọn lại mục đang mở (bấm "Học" khi đang xem bản đồ, có / không bảng chặng): đổi ngay trên mục lịch sử hiện tại, không thêm mục bản đồ thứ hai (12/12/2026)
+  const pick = (id: SagaTab): void => go(id, { c: null, s: null, v: null }, id === route.tab && route.v === null ? 'params' : 'push');
   const openCourses = (): void => { setLeftClass(true); enter(null); pick('lop-hoc'); };
   const unread = (inbox.data ?? []).filter((m) => !m.read_at).length;
   const stage = route.s !== null && route.c !== null && route.v !== null ? { session, nav, stageId: route.s, campaignNo: route.c } : null;

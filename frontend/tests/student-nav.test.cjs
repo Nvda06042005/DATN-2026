@@ -257,6 +257,8 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   const stepsNav = read('components', 'portal', 'SagaSteps.tsx');
   assert.match(stepsNav, /testID="saga-back" onPress=\{\(\) => nav\.back\('chien-dich', \{ c: campaignNo, s: stageId, v: null \}\)\}/);
   assert.match(stepsNav, /hint="Về bảng thông tin chặng" disabled=\{false\} onPress=\{\(\) => nav\.back\('chien-dich', \{ c: campaignNo, s: stageId, v: null \}\)\}/);
+  // bấm lại mục đang mở ("Học" khi đang ở bản đồ) đổi ngay trên mục hiện tại, không đẩy thêm mục bản đồ
+  assert.match(appNav, /const pick = \(id: SagaTab\): void => go\(id, \{ c: null, s: null, v: null \}, id === route\.tab && route\.v === null \? 'params' : 'push'\);/);
   assert.match(read('constants', 'map-credits.ts'), /Chongquannguyenlan1\.svg/);
   // học sinh chưa vào lớp: mở được Bảng điều khiển, Hồ sơ, Tiểu Tướng, danh sách lớp (đăng ký bằng mã), Tin nhắn, Trợ giúp
   const app = read('components', 'portal', 'StudentApp.tsx');
