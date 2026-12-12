@@ -244,6 +244,9 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   assert.match(home, /onLayoutPart=\{landOn\}/);
   assert.match(home, /reveal\(`path-part-\$\{n\}`, 'start', true\)/);
   assert.match(read('components', 'portal', 'SagaKit.tsx'), /if \(dy < 0 \|\| \(how === 'start' && dy > 1\)\)/);
+  // lịch sử chỉ một mục bản đồ: sang bước thì bỏ ?s= khỏi mục bản đồ trước, "Về bản đồ" ở kết quả quay lại mục đó (đo: trước đây thoát trận rồi bấm quay lại vẫn gặp bản đồ kèm bảng chặng)
+  assert.match(home, /if \(nav\.route\.s === stageId && nav\.route\.v === null\) nav\.go\('chien-dich', \{ c: campaignNo, s: null, v: null \}, 'params'\);\n    nav\.go\('chien-dich', \{ c: campaignNo, s: stageId, v \}\);/);
+  assert.match(read('components', 'portal', 'SagaLearn.tsx'), /onPress=\{\(\) => nav\.back\('chien-dich', \{ c: campaignNo, s: null, v: null \}\)\} testID="summary-map"/);
   assert.match(read('constants', 'map-credits.ts'), /Chongquannguyenlan1\.svg/);
   // học sinh chưa vào lớp: mở được Bảng điều khiển, Hồ sơ, Tiểu Tướng, danh sách lớp (đăng ký bằng mã), Tin nhắn, Trợ giúp
   const app = read('components', 'portal', 'StudentApp.tsx');

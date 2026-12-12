@@ -1462,7 +1462,7 @@ export const SummaryScreen: React.FC<StageProps> = ({ session, nav, stageId, cam
           </Card>
 
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            <Btn title="Về bản đồ" icon={MapIcon} tone="giay" onPress={() => nav.go('chien-dich', { c: campaignNo, s: null, v: null }, 'replace')} testID="summary-map" style={{ flexGrow: 1 }} />
+            <Btn title="Về bản đồ" icon={MapIcon} tone="giay" onPress={() => nav.back('chien-dich', { c: campaignNo, s: null, v: null })} testID="summary-map" style={{ flexGrow: 1 }} />
             {sum.next ? <Btn title={`Chặng tiếp: ${sum.next.title}`} icon={Play} tone="son" onPress={() => nav.go('chien-dich', { c: sum.next!.campaign_no, s: sum.next!.id, v: null }, 'replace')} testID="summary-next" style={{ flexGrow: 1 }} /> : null}
           </View>
         </>

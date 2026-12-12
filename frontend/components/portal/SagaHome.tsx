@@ -803,7 +803,12 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
   const data = useLoad<StageDetail>(session, (t) => saga.stage(t, stageId), [stageId]);
   const d = data.data;
   const close = (): void => (onClose ? onClose() : nav.go('chien-dich', { c: campaignNo, s: null, v: null }, 'params'));
-  const open = (v: SagaStep): void => nav.go('chien-dich', { c: campaignNo, s: stageId, v });
+  // sang một bước: bỏ ?s= khỏi mục bản đồ trong lịch sử trước (12/12/2026, người dùng: "bị lặp lại") – thoát trận / "Bản đồ Phần n" / "Về bản đồ" quay về
+  // đúng mục bản đồ đó (nav.back → router.back), nút quay lại của trình duyệt sau đó rời bản đồ, không gặp lại bản đồ kèm bảng chặng lần nữa
+  const open = (v: SagaStep): void => {
+    if (nav.route.s === stageId && nav.route.v === null) nav.go('chien-dich', { c: campaignNo, s: null, v: null }, 'params');
+    nav.go('chien-dich', { c: campaignNo, s: stageId, v });
+  };
   const locked = d?.state === 'locked';
   const next = d?.steps.next ?? null;
   const loreTotal = d?.lore?.total ?? d?.cards_count ?? 0;
