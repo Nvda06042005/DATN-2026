@@ -33,7 +33,7 @@ import { HelpCenter } from '@/components/portal/HelpCenter';
 import { DetailSheet } from '@/components/portal/Library';
 import { NoticeBell, SettingsButton } from '@/components/portal/NoticeCenter';
 import { CollectionScreen, DuelScreen } from '@/components/portal/SagaExtras';
-import { CampaignScreen, HomeScreen } from '@/components/portal/SagaHome';
+import { HomeScreen } from '@/components/portal/SagaHome';
 import { Board, PageFooterContext, SagaHeader, SagaPage, type SagaNav, type SagaRoute, type SagaStep, type SagaTab } from '@/components/portal/SagaKit';
 import { QuizScreen, SummaryScreen } from '@/components/portal/SagaLearn';
 import { LessonScreen } from '@/components/portal/SagaSeal';
@@ -339,8 +339,8 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
       : stage && route.v === 'luyen' ? <QuizScreen key={`luyen${stage.stageId}`} {...stage} />
       : stage && route.v === 'tran' ? <BattleScreen key={`tran${stage.stageId}`} {...stage} />
       : stage && route.v === 'tong-ket' ? <SummaryScreen key={`tk${stage.stageId}`} {...stage} />
-      : route.c !== null ? <CampaignScreen key="campaign" session={session} nav={nav} no={route.c} />
-      : inClass ? <HomeScreen session={session} nav={nav} loading={home.loading} error={home.error} cls={cls} onLeave={() => { setLeftClass(true); enter(null); }} /> : catalog
+      // 12/12/2026: chỉ còn một trang bản đồ – ?c=phần (và ?s=chặng để mở bảng thông tin chặng) cũng mở trang chủ Hành trình, cuộn tới phần đó
+      : route.c !== null || inClass ? <HomeScreen session={session} nav={nav} loading={home.loading} error={home.error} cls={cls} onLeave={() => { setLeftClass(true); enter(null); }} /> : catalog
     : route.tab === 'nhiem-vu' ? <QuestsScreen session={session} nav={nav} />
     : <CollectionScreen session={session} nav={nav} />;
 

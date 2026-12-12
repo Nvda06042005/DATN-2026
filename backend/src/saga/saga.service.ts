@@ -1558,8 +1558,9 @@ export class SagaService {
     const [why] = await Promise.all([this.explain(q, item), this.recordAnswer(q, user, item, row.id, 'practice', correct)]);
     const right = st.slots.filter((s) => s.done && s.score >= 1).length;
     const outcome = { item_id: item.id, ...graded, correct, points: slot.points, right, total: st.slots.length, ...why };
-    if (st.slots.some((s) => !s.done)) return { outcome, finished: null };
-    return { outcome, finished: await this.finishQuiz(q, user, stage, p, st, false) };
+    // 12/12/2026 (người dùng chọn "Tóm tắt rồi mới nộp", ảnh Summary of attempt của Moodle): trả lời hết câu thì bài chưa tự nộp –
+    // em xem trang Tóm tắt bài làm rồi bấm "Nộp bài và kết thúc" (lệnh submit); hết giờ thì máy chủ vẫn tự nộp như trước
+    return { outcome, finished: null };
   }
 
   /** Chấm xong bài quiz tổng: câu chưa làm (hết giờ) tính là sai; đúng từ QUIZ_PASS câu là qua; nộp sớm được thưởng điểm theo thời gian còn lại */

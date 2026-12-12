@@ -45,8 +45,6 @@ export interface TopDownGameScreenProps {
   stageCode?: string | null;
   onExit: () => void;
   onStageSummary: () => void;
-  /** về bước 2 · Học thẻ và quiz tổng của chặng (thanh bước; 12/12/2026 chặng còn 4 bước); không có thì không hiện */
-  onPrevStep?: () => void;
 }
 
 const EMPTY_PROGRESS: TopDownProgress = { cleared: [], stars: {}, scores: {}, handbook: [], rank: { level: 0, name: '', next_name: null, cleared: 0, total: 12 } };
@@ -83,10 +81,12 @@ const Panel: React.FC<{ id: string; title: string; max?: number; onClose?: () =>
   </View>
 );
 
-const BarBtn: React.FC<{ icon: IconType; label: string; onPress: () => void; testID: string }> = ({ icon: Icon, label, onPress, testID }) => (
+/** Nút tròn trên thanh trận; có `text` thì thành nút dài có chữ cạnh biểu tượng (nút Bản đồ trên màn rộng) */
+const BarBtn: React.FC<{ icon: IconType; label: string; text?: string; onPress: () => void; testID: string }> = ({ icon: Icon, label, text, onPress, testID }) => (
   <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} testID={testID}
-    style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? '#5a3518' : 'rgba(36, 22, 10, 0.86)', borderWidth: 2, borderColor: '#e0b860' })}>
+    style={({ pressed }) => ({ minWidth: 44, height: 44, borderRadius: 22, flexDirection: 'row', gap: 4, paddingLeft: text ? 10 : 0, paddingRight: text ? 14 : 0, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? '#5a3518' : 'rgba(36, 22, 10, 0.86)', borderWidth: 2, borderColor: '#e0b860' })}>
     <Icon size={20} color="#ffe9b0" />
+    {text ? <Txt f="heavy" size={13.5} color="#ffe9b0">{text}</Txt> : null}
   </Pressable>
 );
 
@@ -187,7 +187,7 @@ const CountUp: React.FC<{ to: number; calm: boolean }> = ({ to, calm }) => {
   return <Txt f="heavy" size={26} color={INK}>{v.toLocaleString('vi-VN')} điểm</Txt>;
 };
 
-export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, nav, stageId, initialChapterId, stageCode, onExit, onStageSummary, onPrevStep }) => {
+export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, nav, stageId, initialChapterId, stageCode, onExit, onStageSummary }) => {
   const toast = useToast();
   const { width } = useWindowDimensions();
   const compact = width < 780;
@@ -346,15 +346,8 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
         cue={phase === 'intro' || phase === 'outro' ? `${phase}-${line}` : phase === 'tactic' || phase === 'battle' ? phase : null} onCastBusy={setCastBusy} onFinish={onFinish} onHudTick={setHud} />
 
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 10, right: 10, top: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <BarBtn icon={ChevronLeft} label="Về chặng" onPress={onExit} testID="topdown-exit" />
-        {onPrevStep && phase !== 'battle' ? (
-          // thanh bước của chặng (12/12/2026: 4 bước): em đang ở bước 3/4; bấm để về bước 2 Học thẻ và quiz tổng
-          <Pressable onPress={onPrevStep} accessibilityRole="button" accessibilityLabel="Em đang ở bước 3 trên 4: Vào trận đánh. Bấm để về bước 2, Học thẻ và quiz tổng" testID="topdown-step"
-            style={({ pressed }) => ({ height: 44, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, borderRadius: 22, backgroundColor: pressed ? '#5a3518' : 'rgba(36, 22, 10, 0.86)', borderWidth: 2, borderColor: '#e0b860' })}>
-            <ChevronLeft size={16} color="#ffe9b0" />
-            <Txt f="heavy" size={13} color="#ffe9b0">{compact ? 'Bước 3/4' : 'Bước 3/4 · Vào trận đánh'}</Txt>
-          </Pressable>
-        ) : null}
+        {/* 12/12/2026 (người dùng: "trong trận đánh quá trời chỗ quay lại"): một nút quay lại duy nhất – về bản đồ Hành trình; "Bước 3/4" chỉ là chữ trong ô tên trận */}
+        <BarBtn icon={ChevronLeft} label="Về bản đồ Hành trình" text={compact ? undefined : 'Bản đồ'} onPress={onExit} testID="topdown-exit" />
         <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', gap: 9, height: 44, paddingLeft: phase === 'battle' ? 8 : 14, paddingRight: 14, borderRadius: 22, backgroundColor: 'rgba(36, 22, 10, 0.88)', borderWidth: 2, borderColor: '#e0b860', flexShrink: 1, ...(WEB ? { boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)' } as object : {}) }}>
           {phase === 'battle' ? (
             <>
@@ -373,7 +366,13 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
               </View>
               {!compact ? <Txt f="semibold" size={14} color="#fff6df" numberOfLines={1} style={{ flexShrink: 1 }}>{scene.goal}</Txt> : null}
             </>
-          ) : <Txt f="bold" size={14.5} color="#fff6df" numberOfLines={1}>{chapter.shortTitle}</Txt>}
+          ) : compact ? (
+            // màn hẹp: hai dòng để tên trận không bị cắt ("Bước 3/4 · Bình Lệ Nguy…" trên điện thoại 390 px)
+            <View style={{ flexShrink: 1 }} accessible accessibilityLabel={`Bước 3 trên 4, Vào trận đánh: ${chapter.shortTitle}`} testID="topdown-step">
+              <Txt f="semibold" size={12} color="#ffe9b0" numberOfLines={1}>Bước 3/4</Txt>
+              <Txt f="bold" size={13.5} color="#fff6df" numberOfLines={1}>{chapter.shortTitle}</Txt>
+            </View>
+          ) : <Txt f="bold" size={14.5} color="#fff6df" numberOfLines={1} accessibilityLabel={`Bước 3 trên 4, Vào trận đánh: ${chapter.shortTitle}`} testID="topdown-step">Bước 3/4 · {chapter.shortTitle}</Txt>}
         </View>
         <View pointerEvents="none" style={{ flex: 1 }} />
         <BarBtn icon={Swords} label="Chọn vũ khí" onPress={() => setOpen('weapon')} testID="topdown-weapon-btn" />
@@ -469,7 +468,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
           {saving || saved?.stage_synced ? (
             <Btn title="Xem kết quả" iconRight={ChevronRight} full loading={saving} onPress={onStageSummary} testID="topdown-to-summary" />
           ) : (
-            <Btn title={chapter.id < 12 ? 'Trận tiếp theo' : 'Về chặng'} iconRight={ChevronRight} full onPress={() => (chapter.id < 12 ? startChapter(chapter.id + 1) : onExit())} testID="topdown-next-chapter" />
+            <Btn title={chapter.id < 12 ? 'Trận tiếp theo' : 'Về bản đồ'} iconRight={ChevronRight} full onPress={() => (chapter.id < 12 ? startChapter(chapter.id + 1) : onExit())} testID="topdown-next-chapter" />
           )}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
             <Btn title="Đánh lại" icon={RotateCcw} tone="giay" onPress={() => startChapter(chapter.id)} />
@@ -483,7 +482,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
           <Txt size={15.5} color={INK} style={{ lineHeight: 23 }}>{outcome?.failReason ?? 'Em thử lại nhé!'}</Txt>
           {outcome?.mistakes?.map((m) => <Txt key={m} size={14.5} color="#7f1d1d">• {m}</Txt>)}
           <Btn title="Đánh lại" icon={RotateCcw} full onPress={() => startChapter(chapter.id)} testID="topdown-retry-btn" />
-          <Btn title="Về chặng" tone="giay" full onPress={onExit} />
+          <Btn title="Về bản đồ" tone="giay" full onPress={onExit} />
         </Panel>
       ) : null}
 

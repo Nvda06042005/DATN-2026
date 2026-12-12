@@ -65,7 +65,8 @@ export const BattleScreen: React.FC<StageProps> = (p) => {
   }, [ctx, legacyMode, session.token, stageId, round]);
 
   const again = useCallback((fresh: boolean): void => { restart.current = fresh; setRound((n) => n + 1); }, []);
-  const backToStage = useCallback(() => nav.back('chien-dich', { c: campaignNo, s: stageId, v: null }), [campaignNo, nav, stageId]);
+  // 12/12/2026 (người dùng: "trong trận đánh quá trời chỗ quay lại"): trận chỉ còn một nút quay lại – về bản đồ Hành trình, cuộn tới phần của chặng
+  const backToMap = useCallback(() => nav.back('chien-dich', { c: campaignNo, s: null, v: null }), [campaignNo, nav]);
   const toSummary = useCallback(() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'tong-ket' }, 'replace'), [campaignNo, nav, stageId]);
 
   if (legacyMode && sess) {
@@ -94,9 +95,8 @@ export const BattleScreen: React.FC<StageProps> = (p) => {
       campaignNo={campaignNo}
       initialChapterId={chapter.id}
       stageCode={stageInfo.code}
-      onExit={backToStage}
+      onExit={backToMap}
       onStageSummary={toSummary}
-      onPrevStep={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: stageStepView(stageInfo, 2) }, 'replace')}
     />
   );
 };

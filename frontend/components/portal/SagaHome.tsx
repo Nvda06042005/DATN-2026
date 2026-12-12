@@ -2,7 +2,8 @@
  * Hành trình Đông A – các màn mở đầu của vòng chơi:
  *   1. "Học" (16/11/2026): danh sách lớp trước (StudentClasses), vào lớp rồi mới tới lộ trình ba phần theo ba cuộc kháng chiến 1258, 1285, 1287–1288,
  *      cột cấp độ – chuỗi ngày – vàng, nhiệm vụ hôm nay.
- *   2. Lộ trình chiến dịch: ba phần nối nhau khi cuộn, mỗi phần đặt các chặng, hòm báu và nhân vật chibi trên tranh minh họa chiến dịch.
+ *   2. Lộ trình chiến dịch: ba phần nối nhau khi cuộn, mỗi phần đặt các chặng, hòm báu và nhân vật chibi trên tranh minh họa chiến dịch
+ *      (12/12/2026: chỉ còn trên trang chủ ở mục 1 – đã bỏ trang "Lộ trình Hành trình" thứ hai, mọi đường về bản đồ đều về trang chủ này).
  *   3. Bảng thông tin chặng (12/12/2026): phần chính là trọng tâm em sẽ học (mục tiêu kèm thẻ kiến thức), bốn bước gọn, lý do còn khóa, phần thưởng và nút vào bước tiếp theo.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -14,7 +15,7 @@ import * as authApi from '@/api/authApi';
 import type { Session } from '@/components/auth';
 import { Loop } from '@/components/motion';
 import {
-  KIND_TEXT, LoadState, Portrait, RARITY, STATE, SagaHeader, SagaPage, StarRow, TONE, TOUCH, stageIcon, useLoad, type SagaNav, type SagaStep,
+  KIND_TEXT, LoadState, Portrait, RARITY, STATE, SagaPage, StarRow, TONE, TOUCH, reveal, stageIcon, useLoad, type SagaNav, type SagaStep,
 } from '@/components/portal/SagaKit';
 import { ChestArt, SagaRail } from '@/components/portal/SagaRail';
 import { STAGE_STEPS, stageStepState, stageStepView, type StageStepNo } from '@/components/portal/SagaSteps';
@@ -29,7 +30,7 @@ import { boxAt, freeSpot, lineCount, textWidth, touches, weigh, type Box } from 
 import { STAGE_SPOT } from '@/constants/campaigns';
 import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
 import { useReduceMotion } from '@/hooks/use-motion';
-import { Btn, Chip, Inset, Segmented, Sheet, Txt, useToast } from '@/components/ui';
+import { Btn, Chip, Inset, Sheet, Txt, useToast } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import type { IconType } from '@/types/game';
 import type { CampaignView, SagaCampaign, SagaChest, StageBrief, StageDetail } from '@/types/saga';
@@ -709,9 +710,29 @@ export const HomeScreen: React.FC<{ session: Session; nav: SagaNav; loading: boo
   const p2 = useLoad<CampaignView>(session, (t) => saga.campaign(t, 2), []);
   const p3 = useLoad<CampaignView>(session, (t) => saga.campaign(t, 3), []);
   const parts = [p1, p2, p3];
-  const [sheet, setSheet] = useState<{ id: number; no: number } | null>(null);
+  // 12/12/2026 (người dùng: thoát trận đánh ra thì "bị lặp lại này hay tạo mới gì á thì xóa đi"): đã bỏ trang "Lộ trình Hành trình" thứ hai (CampaignScreen) –
+  // mọi đường về bản đồ (thoát trận đánh, đường dẫn "Bản đồ Phần n", tên chặng, nút Về bản đồ ở kết quả) đều về trang này. Bảng thông tin chặng mở theo
+  // đường dẫn (?c=phần&s=chặng) nên từ một bước bấm tên chặng là về đúng bảng đó, nút quay lại của trình duyệt cũng đóng / mở lại bảng
+  const route = nav.route;
+  const open = route.s !== null && route.v === null ? route.s : null;
+  const openNo = open === null ? (route.c ?? 1) : (parts.findIndex((p) => p.data?.stages.some((st) => st.id === open)) + 1 || route.c || 1);
   const [opening, setOpening] = useState<{ box: SagaChest; part: number } | null>(null);
-  const [activeNo, setActiveNo] = useState<number>(next?.campaign_no ?? 1);
+  const [activeNo, setActiveNo] = useState<number>(route.c ?? next?.campaign_no ?? 1);
+  // về từ một chặng của Phần 2, 3 (?c=2, 3): đưa đầu phần đó lên sát mép trên ngay khi bản đồ hiện, cuộn lại mỗi lần một phần đổi cỡ trong lúc tải
+  // và tới 2 giây sau khi trang đầu cùng ba phần đã tải xong. Về sau em tự cuộn – mở / đóng bảng chặng hay mở hòm không cuộn trang
+  const land = useRef<number | null>(route.c !== null && route.c >= 2 ? route.c : null);
+  const settle = useRef(0);
+  const ready = Boolean(home && hud && level) && parts.every((p) => p.data || p.error);
+  const landOn = (): void => {
+    const n = land.current;
+    if (n === null || (settle.current && Date.now() > settle.current)) return;
+    reveal(`path-part-${n}`, 'start', true);
+  };
+  useEffect(() => {
+    if (!ready || land.current === null || settle.current) return undefined;
+    const t = setTimeout(() => { settle.current = Date.now() + 2000; landOn(); }, 80);
+    return () => clearTimeout(t);
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onChest = (box: SagaChest, part: number): void => {
     if (box.state === 'opened') { toast('Em đã mở hòm báu này rồi.'); return; }
@@ -727,9 +748,9 @@ export const HomeScreen: React.FC<{ session: Session; nav: SagaNav; loading: boo
       <View style={{ gap: 26 }} testID="duo-path">
         {parts.map((p, i) => (
           <PathPart key={i + 1} no={i + 1} camp={home.campaigns.find((x) => x.campaign_no === i + 1) ?? null} view={p.data} loading={p.loading} error={p.error} onRetry={p.reload}
-            currentId={next && next.campaign_no === i + 1 ? next.stage_id : null} selectedId={sheet?.id ?? null}
-            onPick={(st) => setSheet({ id: st.id, no: i + 1 })} onChest={(box) => onChest(box, i + 1)} active={activeNo === i + 1} onActivate={() => setActiveNo(i + 1)}
-            rankLevel={scholarRank(home.campaigns).level} />
+            currentId={next && next.campaign_no === i + 1 ? next.stage_id : null} selectedId={open}
+            onPick={(st) => nav.go('chien-dich', { c: i + 1, s: st.id, v: null }, 'params')} onChest={(box) => onChest(box, i + 1)} active={activeNo === i + 1} onActivate={() => setActiveNo(i + 1)}
+            onLayoutPart={landOn} rankLevel={scholarRank(home.campaigns).level} />
         ))}
       </View>
       <BlockCard pad={18} color="#cfe6c4" bg={S.greenSoft} style={{ gap: 12 }}>
@@ -752,7 +773,7 @@ export const HomeScreen: React.FC<{ session: Session; nav: SagaNav; loading: boo
           </View>
         </>
       )}
-      {sheet ? <StageSheet session={session} nav={nav} stageId={sheet.id} campaignNo={sheet.no} onClose={() => setSheet(null)} /> : null}
+      {open !== null ? <StageSheet session={session} nav={nav} stageId={open} campaignNo={openNo} /> : null}
       {opening ? (
         <ChestOpening session={session} chest={opening.box} look={nav.home?.look} open={() => saga.openChest(session.token, opening.box.key)}
           onClose={(opened) => { const part = opening.part; setOpening(null); if (opened) { parts[part - 1].reload(); nav.refresh(); } }} />
@@ -761,86 +782,10 @@ export const HomeScreen: React.FC<{ session: Session; nav: SagaNav; loading: boo
   );
 };
 
-// ---------------------------------------------------------------------- 2. màn lộ trình chiến dịch (cuộn tới phần đang chọn)
 /** Nảy nhẹ lên xuống rồi nghỉ (hòm báu đang chờ mở); đứng yên khi bật giảm chuyển động */
 const HOP: Keyframe[] = [{ transform: 'translateY(0px) scale(1)', easing: 'ease-out' }, { transform: 'translateY(-7px) scale(1.08)', offset: 0.24, easing: 'ease-in' }, { transform: 'translateY(0px) scale(1)', offset: 0.48 }, { transform: 'translateY(0px) scale(1)' }];
 const Bounce: React.FC<{ children: React.ReactNode }> = ({ children }) => <Loop frames={HOP} ms={1740} tick={30}>{children}</Loop>;
 
-/**
- * Trang Lộ trình Hành trình: hiển thị 3 phần kháng chiến (1258, 1285, 1287–1288) và tự cuộn tới phần đang chọn.
- * Bấm chặng mở bảng thông tin chặng; bấm hòm báu mở rương thưởng. Đã bỏ nút chuyển bản đồ phụ ở cả 3 phần theo yêu cầu.
- */
-export const CampaignScreen: React.FC<{ session: Session; nav: SagaNav; no: number }> = ({ session, nav, no }) => {
-  const toast = useToast();
-  const p1 = useLoad<CampaignView>(session, (t) => saga.campaign(t, 1), []);
-  const p2 = useLoad<CampaignView>(session, (t) => saga.campaign(t, 2), []);
-  const p3 = useLoad<CampaignView>(session, (t) => saga.campaign(t, 3), []);
-  // hòm báu: còn khóa / đã mở thì báo; sẵn sàng thì mở màn mở rương – chạm vào hòm mới gọi máy chủ (máy chủ tung độ hiếm, trao thưởng một lần)
-  const [opening, setOpening] = useState<{ box: SagaChest; part: number } | null>(null);
-  const onChest = (box: SagaChest, part: number): void => {
-    if (box.state === 'opened') { toast('Em đã mở hòm báu này rồi.'); return; }
-    if (box.state === 'locked') { toast(box.kind === 'part' ? 'Hoàn thành mọi chặng của phần này để mở hòm báu cuối phần.' : `Hoàn thành chặng ${box.after} để mở hòm báu này.`); return; }
-    setOpening({ box, part });
-  };
-  const parts = [p1, p2, p3];
-  const next = nav.home?.next ?? null;
-  const [activeNo, setActiveNo] = useState<number>(no);
-  useEffect(() => { setActiveNo(no); }, [no]);
-  const open = nav.route.s !== null && nav.route.v === null ? nav.route.s : null;
-  const openNo = open === null ? no : (parts.findIndex((p) => p.data?.stages.some((st) => st.id === open)) + 1 || no);
-  const pick = (st: StageBrief): void => nav.go('chien-dich', { c: no, s: st.id, v: null }, 'params');
-  const sum = (k: 'done' | 'stages' | 'stars' | 'max_stars') => parts.reduce((n, p) => n + (p.data?.totals[k] ?? 0), 0);
-  // cuộn tới phần đang chọn
-  const scroll = useRef<ScrollViewInstance | null>(null);
-  const lay = useRef<Record<number, { y: number; h: number }>>({});
-  const shown = useRef<number | null>(null);
-  const settle = useRef(0);
-  const target = useRef(no);
-  target.current = no;
-  const loaded = parts.every((p) => p.data || p.error);
-  const jump = useCallback((animated: boolean) => {
-    const n = target.current, first = lay.current[1];
-    if (!first) return;
-    let y = first.y;
-    for (let k = 1; k < n; k += 1) { const sec = lay.current[k]; if (!sec) return; y += sec.h + 16; }
-    scroll.current?.scrollTo({ y: n === 1 ? 0 : Math.max(0, y - 8), animated });
-  }, []);
-  useEffect(() => {
-    if (!loaded || shown.current === no) return undefined;
-    const animated = shown.current !== null;
-    shown.current = no;
-    settle.current = Date.now() + 2000;
-    const t = setTimeout(() => jump(animated), 120);
-    return () => clearTimeout(t);
-  }, [loaded, no, jump]);
-  const onLayoutPart = (n: number, y: number, h: number): void => {
-    lay.current[n] = { y, h };
-    if (shown.current !== null && Date.now() < settle.current) jump(false);
-  };
-  return (
-    <SagaPage testID="saga-campaign" max={1180} scrollRef={scroll}>
-      <SagaHeader title="Lộ trình Hành trình" subtitle={loaded ? `Ba lần kháng chiến chống quân Mông – Nguyên · đã xong ${sum('done')}/${sum('stages')} chặng · ${sum('stars')}/${sum('max_stars')} sao` : 'Ba lần kháng chiến chống quân Mông – Nguyên (1258, 1285, 1287–1288)'}
-        back={{ label: 'Chiến dịch', hint: 'Về ba phần của Hành trình', onPress: () => nav.back('chien-dich', { c: null, s: null, v: null }) }}
-        actions={next ? <Btn icon={Play} title={`${next.state === 'learning' ? 'Học tiếp' : 'Bắt đầu'}: ${next.title}`} tone="son" size="sm" onPress={() => nav.go('chien-dich', { c: next.campaign_no, s: next.stage_id, v: null }, 'params')} testID="unit-continue" /> : undefined} />
-      <Segmented<number> label="Chọn phần" value={no} onChange={(n) => nav.go('chien-dich', { c: n, s: null, v: null }, 'params')}
-        options={[1, 2, 3].map((n) => ({ value: n, label: `Phần ${n} · ${TONE[n].years}` }))} />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-        {(Object.keys(STATE) as Array<keyof typeof STATE>).map((k) => <StateChip key={k} state={k} />)}
-      </View>
-      {parts.map((p, i) => (
-        <PathPart key={i + 1} no={i + 1} camp={nav.home?.campaigns.find((x) => x.campaign_no === i + 1) ?? null} view={p.data} loading={p.loading} error={p.error} onRetry={p.reload}
-          currentId={next && next.campaign_no === i + 1 ? next.stage_id : null} selectedId={open} onPick={pick} onChest={(box) => onChest(box, i + 1)}
-          onLayoutPart={(y, h) => onLayoutPart(i + 1, y, h)} active={activeNo === i + 1} onActivate={() => setActiveNo(i + 1)}
-          rankLevel={scholarRank(nav.home?.campaigns).level} />
-      ))}
-      {open !== null ? <StageSheet session={session} nav={nav} stageId={open} campaignNo={openNo} /> : null}
-      {opening ? (
-        <ChestOpening session={session} chest={opening.box} look={nav.home?.look} open={() => saga.openChest(session.token, opening.box.key)}
-          onClose={(opened) => { const part = opening.part; setOpening(null); if (opened) { [p1, p2, p3][part - 1].reload(); nav.refresh(); } }} />
-      ) : null}
-    </SagaPage>
-  );
-};
 
 // ---------------------------------------------------------------------- 3. bảng thông tin chặng
 /** Bước đang chờ em (theo máy chủ) → số bước: bước 1 gồm cả Xếp diễn biến cuối video, bước 2 gồm học thẻ và quiz tổng (12/12/2026) */

@@ -440,9 +440,10 @@ export const TOUCH = Platform.OS !== 'web' || (typeof matchMedia === 'function' 
 /**
  * Trên web: đưa phần tử `testID` vào tầm nhìn của khung cuộn chứa nó khi nó đang khuất (điện thoại màn thấp; màn đủ cao thì không cuộn).
  * `top`: đầu phần tử khuất phía trên thì cuộn lên cho thấy đầu (sang trang đọc mới, sang câu quiz mới);
- * `near`: cuộn ít nhất để thấy trọn phần tử (câu hỏi hay lời giải vừa hiện ở dưới). Trả về false khi không có phần tử đó.
+ * `near`: cuộn ít nhất để thấy trọn phần tử (câu hỏi hay lời giải vừa hiện ở dưới);
+ * `start`: đưa đầu phần tử lên sát mép trên khung cuộn dù nó đang ở trên hay ở dưới (về bản đồ từ một chặng của Phần 2, 3). Trả về false khi không có phần tử đó.
  */
-export function reveal(testID: string, how: 'top' | 'near' = 'near', still = false): boolean {
+export function reveal(testID: string, how: 'top' | 'near' | 'start' = 'near', still = false): boolean {
   if (Platform.OS !== 'web' || typeof document === 'undefined') return false;
   const el = document.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
   if (!el) return false;
@@ -451,7 +452,7 @@ export function reveal(testID: string, how: 'top' | 'near' = 'near', still = fal
   let box: HTMLElement | null = el.parentElement;
   while (box && !(/(auto|scroll)/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight + 1)) box = box.parentElement;
   const dy = el.getBoundingClientRect().top - (box ? box.getBoundingClientRect().top : 0) - 12;
-  if (dy < 0) (box ?? document.scrollingElement ?? document.documentElement).scrollBy({ top: dy, behavior });
+  if (dy < 0 || (how === 'start' && dy > 1)) (box ?? document.scrollingElement ?? document.documentElement).scrollBy({ top: dy, behavior });
   return true;
 }
 

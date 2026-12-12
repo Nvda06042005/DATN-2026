@@ -180,6 +180,11 @@ async function playQuiz(view: any, token: string, wrong = 0): Promise<any> {
     v = res.body.view;
     if (res.body.finished) break;
   }
+  // 12/12/2026: trả lời hết câu thì bài chưa tự nộp (phiên vẫn mở) – em xem trang Tóm tắt bài làm rồi bấm "Nộp bài và kết thúc"
+  expect(res.body.finished).toBeNull();
+  expect([res.body.view.index, res.body.view.items.every((i: any) => i.done)]).toEqual([res.body.view.items.length, true]);
+  res = await act(v.session_id, seq, { type: 'submit' }, token);
+  expect([res.status, res.body.outcome]).toEqual([200, { submitted: true }]);
   return res.body;
 }
 async function practice(code: string, token: string, wrong = 0): Promise<any> {

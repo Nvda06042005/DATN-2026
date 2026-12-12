@@ -11,7 +11,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, Pressable, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import {
-  ArrowDown, ArrowUp, BookOpen, Check, ChevronLeft, ChevronRight, Coins, Heart, Lightbulb, ListOrdered, Map as MapIcon, Play, RotateCcw, Sparkles, Swords, Target, Timer, Trophy, X,
+  ArrowDown, ArrowUp, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Coins, Heart, Lightbulb, ListOrdered, Map as MapIcon, Play, RotateCcw, Sparkles, Swords, Target, Timer, Trophy, X,
 } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
@@ -669,6 +669,8 @@ type QuizPage = 'overview' | 'attempt' | 'summary' | 'review';
 type ItemLook = 'todo' | 'right' | 'half' | 'wrong' | 'blank';
 const itemLook = (x: PracticeItem): ItemLook => (!x.done ? 'todo' : x.blank ? 'blank' : (x.score ?? 0) >= 1 ? 'right' : (x.score ?? 0) > 0 ? 'half' : 'wrong');
 const LOOK_TEXT: Record<ItemLook, string> = { todo: 'Chưa trả lời', right: 'Đúng', half: 'Đúng một phần', wrong: 'Sai', blank: 'Để trống' };
+/** Điểm một câu trên thang 1 ở bảng xem lại (đúng: "1", đúng một phần: "0,5", sai / để trống: "0") */
+const markOf = (x: PracticeItem): string => String(Math.round(Math.max(0, Math.min(1, x.done && !x.blank ? x.score ?? 0 : 0)) * 100) / 100).replace('.', ',');
 /** Điểm thang 10 từ phần trăm câu đúng (70% → "7,0") */
 const grade10 = (percent: number): string => (Math.round(percent) / 10).toFixed(1).replace('.', ',');
 /** Câu chưa làm kế tiếp sau câu `from` (quay vòng); -1 khi đã làm hết */
@@ -756,6 +758,8 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useFlash();
+  /** dòng đang mở ở bảng xem lại sau khi nộp (bấm một câu mới hiện em chọn gì, đáp án đúng, lời giải) */
+  const [openRow, setOpenRow] = useState<number | null>(null);
   const [until, setUntil] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [completed, setCompleted] = useState(false);
@@ -773,9 +777,12 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
     saga.startPractice(session.token, stageId, round.restart).then((v) => {
       if (!live) return;
       setRun(v);
-      setAt(Math.min(v.index, Math.max(0, v.items.length - 1)));
+      setOpenRow(null);
+      // 12/12/2026: trả lời hết câu thì bài chưa tự nộp – vào lại lượt đã làm hết câu thì mở thẳng trang Tóm tắt bài làm để em nộp
+      const all = v.items.length > 0 && v.items.every((x) => x.done);
+      setAt(all ? 0 : Math.max(0, Math.min(v.index, v.items.length - 1)));
       if (v.timer) setUntil(Date.now() + v.timer.left_ms);
-      setPage('attempt');
+      setPage(all ? 'summary' : 'attempt');
     }).catch((e) => {
       if (!live) return;
       if ((e as { status?: number }).status === 401) expired.current();
@@ -832,7 +839,7 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
     if (open.kind !== 'pairs') play(o.correct ? 'right' : 'wrong');
   };
   const go = (i: number): void => { if (i < 0 || i >= items.length || busy) return; setOutcome(null); setStep(null); setAt(i); };
-  /** sau lời giải: sang câu chưa làm kế tiếp; làm hết thì máy chủ đã nộp bài → xem lại */
+  /** sau lời giải: sang câu chưa làm kế tiếp; làm hết thì sang trang Tóm tắt bài làm – em bấm "Nộp bài và kết thúc" mới có kết quả (12/12/2026) */
   const afterFeedback = (): void => {
     setOutcome(null); setStep(null);
     if (finished) { setPage('review'); play(finished.passed ? 'win' : 'lose'); return; }
@@ -1007,13 +1014,14 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
           </Pressable>
         ))}
       </View>
-      <Txt size={14} color={c.muc2} style={{ lineHeight: 21 }}>
-        Em đã trả lời {answered}/{items.length} câu.{answered < items.length ? ` Câu chưa trả lời tính là sai khi nộp bài.` : ''}
-      </Txt>
       <Flash text={flash} />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        <Btn title="Quay lại bài làm" icon={ChevronLeft} tone="giay" onPress={() => { const n = nextTodo(items, -1); if (n >= 0) setAt(n); setPage('attempt'); }} testID="quiz-back-attempt" />
-        <Btn title="Nộp bài và kết thúc" icon={Check} tone="son" disabled={busy} onPress={() => setConfirm(true)} testID="quiz-submit" />
+      {/* 12/12/2026 (ảnh Summary of attempt của Moodle): trả lời hết câu thì bài chưa tự nộp – em xem bảng trên, quay lại sửa nếu cần rồi mới nộp */}
+      <View style={{ alignItems: 'center', gap: 12, marginTop: 4 }} testID="quiz-summary-actions">
+        <Btn title="Quay lại bài làm" icon={ChevronLeft} tone="giay" onPress={() => { const n = nextTodo(items, -1); if (n >= 0) setAt(n); setPage('attempt'); }} testID="quiz-back-attempt" style={{ alignSelf: 'center' }} />
+        <Txt size={14} color={c.muc2} center style={{ lineHeight: 21, maxWidth: 560 }}>
+          Em đã trả lời {answered}/{items.length} câu.{answered < items.length ? ' Câu chưa trả lời tính là sai khi nộp bài.' : ' Em xem lại rồi bấm nộp bài nhé.'}{run.timer ? ' Hết giờ thì máy tự nộp bài.' : ''}
+        </Txt>
+        <Btn title="Nộp bài và kết thúc" icon={Check} tone="son" disabled={busy} onPress={() => setConfirm(true)} testID="quiz-submit" style={{ alignSelf: 'center' }} />
       </View>
     </Board>
   ) : null;
@@ -1045,32 +1053,57 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
         <Btn title="Về trang bài quiz" icon={ListOrdered} tone="giay" onPress={() => { setRun(null); setFinished(null); setPage('overview'); }} testID="practice-overview" />
       </View>
       <Txt f="bold" size={16} color={c.logoInk} accessibilityRole="header" style={{ marginTop: 4 }}>Xem lại từng câu</Txt>
-      {items.map((x, i) => {
-        const look = itemLook(x);
-        const r = x.review ?? {};
-        // 12/12/2026: như Moodle, câu nào cũng ghi đáp án đúng – kể cả câu để trống, câu chọn địa điểm, câu xếp thứ tự, câu ghép cặp
-        const choices = x.kind === 'quiz' || x.kind === 'tactic' ? x.options.map((o) => ({ id: o.id, text: o.text })) : (r.labels ?? []).map((o) => ({ id: o.id, text: o.label }));
-        const chosen = choices.find((o) => o.id === r.chosen)?.text ?? null;
-        const right = choices.find((o) => o.id === r.correct_id)?.text ?? null;
-        const order = x.kind === 'sequence' && look !== 'right' ? (r.order ?? []).map((o) => o.text) : [];
-        const pairs = x.kind === 'pairs' && look !== 'right' ? r.pairs ?? [] : [];
-        return (
-          <View key={x.id} style={{ gap: 6, borderRadius: 12, borderWidth: 1.5, borderColor: look === 'right' ? '#9fd4b2' : look === 'half' ? '#e8cf86' : '#f0b9b0', backgroundColor: '#ffffff', padding: 12 }} testID={`quiz-review-${i + 1}`}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              {look === 'right' ? <Check size={18} color="#1f8a4c" strokeWidth={3} /> : <X size={18} color={c.son} strokeWidth={3} />}
-              <Txt f="bold" size={14.5}>Câu {i + 1} · {LOOK_TEXT[look]}</Txt>
-              <View style={{ flex: 1 }} />
-              <Txt f="bold" size={13} color={c.muc2}>{x.points ?? 0} điểm</Txt>
+      <Txt size={13.5} color={c.muc2} style={{ marginTop: -6 }}>Bấm vào một câu để xem em chọn gì, đáp án đúng và lời giải.</Txt>
+      {/* 12/12/2026 (người dùng chọn "Kết quả thành bảng", ảnh Moodle): bảng gọn thay danh sách thẻ dài – mỗi câu một dòng, bấm mới mở chi tiết */}
+      <View style={{ borderWidth: 1.5, borderColor: '#cfe5ef', borderRadius: 12, overflow: 'hidden' }} testID="quiz-review-list">
+        <View style={{ flexDirection: 'row', backgroundColor: '#eef6fa' }}>
+          <Txt f="bold" size={13} style={[cell, { width: 56 }]}>Câu</Txt>
+          <Txt f="bold" size={13} style={[cell, { flex: 1 }]}>Trạng thái</Txt>
+          <Txt f="bold" size={13} style={[cell, { width: 64, textAlign: 'right' }]}>Điểm</Txt>
+          <View style={{ width: 40 }} />
+        </View>
+        {items.map((x, i) => {
+          const look = itemLook(x);
+          const r = x.review ?? {};
+          const opened = openRow === i;
+          const mark = markOf(x);
+          const tint = look === 'right' ? '#17683a' : look === 'half' ? '#8a5a00' : c.sonChu;
+          const RowIcon = look === 'right' || look === 'half' ? Check : X;
+          const Toggle = opened ? ChevronUp : ChevronDown;
+          // như Moodle, câu nào cũng ghi đáp án đúng – kể cả câu để trống, câu chọn địa điểm, câu xếp thứ tự, câu ghép cặp
+          const choices = x.kind === 'quiz' || x.kind === 'tactic' ? x.options.map((o) => ({ id: o.id, text: o.text })) : (r.labels ?? []).map((o) => ({ id: o.id, text: o.label }));
+          const chosen = choices.find((o) => o.id === r.chosen)?.text ?? null;
+          const right = choices.find((o) => o.id === r.correct_id)?.text ?? null;
+          const order = x.kind === 'sequence' && look !== 'right' ? (r.order ?? []).map((o) => o.text) : [];
+          const pairs = x.kind === 'pairs' && look !== 'right' ? r.pairs ?? [] : [];
+          return (
+            <View key={x.id} style={{ borderTopWidth: 1, borderTopColor: '#dde9ef', backgroundColor: opened ? '#f7fbfd' : '#ffffff' }}>
+              <Pressable onPress={() => setOpenRow(opened ? null : i)} accessibilityRole="button" accessibilityState={{ expanded: opened }} aria-expanded={opened}
+                accessibilityLabel={`Câu ${i + 1}: ${LOOK_TEXT[look]}, ${mark} trên 1 điểm. ${opened ? 'Bấm để thu gọn' : 'Bấm để xem em chọn gì, đáp án đúng và lời giải'}`} testID={`quiz-review-${i + 1}`}
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 44, backgroundColor: pressed ? '#eef6fa' : 'transparent' })}>
+                <Txt f="bold" size={14} style={[cell, { width: 56 }]}>{i + 1}</Txt>
+                <View style={[cell, { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                  <RowIcon size={16} color={tint} strokeWidth={3} />
+                  <Txt f="semibold" size={14} color={tint}>{LOOK_TEXT[look]}</Txt>
+                </View>
+                <Txt f="bold" size={14} style={[cell, { width: 64, textAlign: 'right' }]}>{mark}/1</Txt>
+                <View style={{ width: 40, alignItems: 'center' }}><Toggle size={18} color={c.muc2} /></View>
+              </Pressable>
+              {opened ? (
+                <View style={{ gap: 6, paddingHorizontal: 12, paddingBottom: 12 }} testID={`quiz-review-detail-${i + 1}`}>
+                  <Txt size={14.5} style={{ lineHeight: 21 }}>{x.prompt}</Txt>
+                  {chosen && look !== 'right' ? <Txt size={14} color={c.sonChu}>Em chọn: {chosen}</Txt> : null}
+                  {look === 'blank' || look === 'todo' ? <Txt size={14} color={c.sonChu}>Em chưa trả lời câu này.</Txt> : null}
+                  {right ? <Txt f="semibold" size={14} color="#17683a">Đáp án đúng: {right}</Txt> : null}
+                  {order.length ? <Txt f="semibold" size={14} color="#17683a" style={{ lineHeight: 20 }}>Thứ tự đúng: {order.join(' → ')}</Txt> : null}
+                  {pairs.length ? <Txt f="semibold" size={14} color="#17683a" style={{ lineHeight: 20 }}>Cặp đúng: {pairs.map((p) => `${p.left} – ${p.right}`).join('; ')}</Txt> : null}
+                  {typeof r.explanation === 'string' && r.explanation ? <Txt size={14} color={c.muc2} style={{ lineHeight: 20 }}>{r.explanation}</Txt> : null}
+                </View>
+              ) : null}
             </View>
-            <Txt size={14.5} style={{ lineHeight: 21 }}>{x.prompt}</Txt>
-            {chosen && look !== 'right' ? <Txt size={14} color={c.sonChu}>Em chọn: {chosen}</Txt> : null}
-            {right ? <Txt f="semibold" size={14} color="#17683a">Đáp án đúng: {right}</Txt> : null}
-            {order.length ? <Txt f="semibold" size={14} color="#17683a" style={{ lineHeight: 20 }}>Thứ tự đúng: {order.join(' → ')}</Txt> : null}
-            {pairs.length ? <Txt f="semibold" size={14} color="#17683a" style={{ lineHeight: 20 }}>Cặp đúng: {pairs.map((p) => `${p.left} – ${p.right}`).join('; ')}</Txt> : null}
-            {typeof r.explanation === 'string' && r.explanation ? <Txt size={14} color={c.muc2} style={{ lineHeight: 20 }}>{r.explanation}</Txt> : null}
-          </View>
-        );
-      })}
+          );
+        })}
+      </View>
     </Board>
   ) : null;
 
