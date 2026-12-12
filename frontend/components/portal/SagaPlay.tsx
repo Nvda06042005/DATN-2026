@@ -1,18 +1,18 @@
 /**
- * Hành trình Đông A – bước 4/5 · Vào trận đánh: mở TopDownGameScreen; bên dưới là trận đánh theo lượt và màn Bạch Đằng kiểu cũ (game Phaser).
+ * Hành trình Đông A – bước 3/4 · Vào trận đánh: mở TopDownGameScreen; bên dưới là trận đánh theo lượt và màn Bạch Đằng kiểu cũ (game Phaser).
  * Mỗi màn chỉ có một GameViewport (một game Phaser). Giao diện React giữ phần chữ, nút lệnh và hộp thoại (thẻ, nút và nhãn của các cổng quản trị);
  * cảnh game lo di chuyển, hoạt ảnh và chọn ô / chọn đơn vị. Hai bên trao đổi qua GameBridge theo sự kiện. Mọi lệnh đi tới máy chủ kèm mã lệnh và số thứ tự;
  * máy chủ quyết định kết quả, giao diện chỉ dựng lại từ sự kiện trả về.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
-import { Anchor, ArrowDown, ArrowUp, BookOpen, Check, Flag, Flame, Footprints, Lightbulb, Minus, Play, RotateCcw, Shield, SkipForward, Sparkles, Swords, Wheat, X } from 'lucide-react-native';
+import { Anchor, ArrowDown, ArrowUp, BookOpen, Check, Flag, Flame, GalleryHorizontalEnd, Lightbulb, Minus, Play, RotateCcw, Shield, SkipForward, Sparkles, Swords, Wheat, X } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
 import { GameViewport } from '@/components/portal/GameViewport';
 import { TopDownGameScreen } from '@/components/portal/TopDownGameScreen';
-import { StageSteps } from '@/components/portal/SagaSteps';
+import { StageBar, StepNav, stageStepView } from '@/components/portal/SagaSteps';
 import { BlockTitle, Flash, LoadState, Meter, OptionButton, PLATE, SagaHeader, SagaPage, StarRow, num, useFlash, useKeys, type SagaNav } from '@/components/portal/SagaKit';
 import { chapterForStageCode } from '@/lib/topdown-chapters';
 import { Btn, Card, Chip, Inset, Sheet, Txt } from '@/components/ui';
@@ -30,7 +30,7 @@ function useLatest<T>(value: T): React.MutableRefObject<T> { const ref = useRef(
 /** Thẻ viền mảnh của các trang quản trị */
 const Box: React.FC<{ children: React.ReactNode; pad?: number; style?: object; testID?: string }> = ({ children, pad = 12, style, testID }) => <Card flat pad={pad} style={{ borderRadius: 12, ...style }} testID={testID}>{children}</Card>;
 
-// ---------------------------------------------------------------------- bước 4/5 · Vào trận đánh
+// ---------------------------------------------------------------------- bước 3/4 · Vào trận đánh
 export const BattleScreen: React.FC<StageProps> = (p) => {
   const { session, nav, stageId, campaignNo } = p;
   const [stageInfo, setStageInfo] = useState<StageDetail | null>(null);
@@ -54,8 +54,9 @@ export const BattleScreen: React.FC<StageProps> = (p) => {
         setStageInfo(st);
         if (st.state === 'locked') {
           setError(st.lock_reason ?? 'Chặng này đang khóa. Hãy hoàn thành chặng trước để mở.');
-        } else if (st.has_battle && st.steps.timeline !== 'done') {
-          setError('Em xếp xong diễn biến ở bước 3 rồi mới vào trận nhé.');
+        } else if (st.has_battle && st.steps.battle === 'locked') {
+          // 12/12/2026: trận đánh mở sau khi qua quiz tổng ở bước 2 (máy chủ cũng kiểm tra như vậy)
+          setError('Em học hết thẻ và qua quiz tổng ở bước 2 rồi mới vào trận nhé.');
         }
         setLoading(false);
       }).catch((e) => { if (!live) return; if (statusOf(e) === 401) ctx.current.expired(); setError(errorMessage(e)); setLoading(false); });
@@ -76,10 +77,10 @@ export const BattleScreen: React.FC<StageProps> = (p) => {
   if (loading || error || !stageInfo) {
     return (
       <SagaPage testID="saga-battle" max={900}>
-        <SagaHeader title="Vào trận đánh" subtitle="Bước 4/5" back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: backToStage }} />
-        <StageSteps session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={4} detail={stageInfo} />
+        <StageBar session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={3} detail={loading ? null : stageInfo} />
         <LoadState loading={loading} error={error} onRetry={() => again(false)} />
-        {error ? <Btn title="Về bước 3: Xếp diễn biến" icon={Footprints} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'dien-bien' }, 'replace')} testID="battle-to-practice" /> : null}
+        {error && stageInfo && stageInfo.state !== 'locked' ? <Btn title="Về bước 2: Học thẻ và quiz tổng" icon={GalleryHorizontalEnd} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: stageStepView(stageInfo, 2) }, 'replace')} testID="battle-to-practice" /> : null}
+        <StepNav session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={3} detail={loading ? null : stageInfo} />
       </SagaPage>
     );
   }
@@ -95,7 +96,7 @@ export const BattleScreen: React.FC<StageProps> = (p) => {
       stageCode={stageInfo.code}
       onExit={backToStage}
       onStageSummary={toSummary}
-      onPrevStep={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'dien-bien' }, 'replace')}
+      onPrevStep={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: stageStepView(stageInfo, 2) }, 'replace')}
     />
   );
 };
@@ -321,7 +322,7 @@ const TacticsHost: React.FC<HostProps<TacticsView>> = ({ session, nav, stageId, 
   );
   return (
     <SagaPage testID="saga-battle" max={1320}>
-      <SagaHeader title={view.title} subtitle={`Bước 4/5 · Vào trận đánh · ${view.objective_text}`} back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.go('chien-dich', { ...stage, v: null }, 'replace') }} />
+      <SagaHeader title={view.title} subtitle={`Bước 3/4 · Vào trận đánh · ${view.objective_text}`} back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.go('chien-dich', { ...stage, v: null }, 'replace') }} />
       <View style={[PLATE, { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }]}>
         <Chip text={`Vòng ${view.round}/${view.max_rounds}`} bg={c.adminCanvas} fg={c.muc} />
         <Chip text={`Quân lương: ${view.supply.ally}`} icon={Wheat} bg={c.vangNhat} fg={c.vangChu} />
@@ -599,7 +600,7 @@ const BachDangHost: React.FC<HostProps<BdView>> = ({ session, nav, stageId, camp
   );
   return (
     <SagaPage testID="saga-bachdang" max={1320}>
-      <SagaHeader title={view.title} subtitle={view.stage ? `Bước 4/5 · Vào trận đánh · ${view.stage.place} · ${view.stage.date_label}` : 'Bước 4/5 · Vào trận đánh'} back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.go('chien-dich', { ...stage, v: null }, 'replace') }} />
+      <SagaHeader title={view.title} subtitle={view.stage ? `Bước 3/4 · Vào trận đánh · ${view.stage.place} · ${view.stage.date_label}` : 'Bước 3/4 · Vào trận đánh'} back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.go('chien-dich', { ...stage, v: null }, 'replace') }} />
       {wide ? (
         <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
           <View style={{ width: fieldW }}>{field}</View>

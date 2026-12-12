@@ -286,3 +286,9 @@ Rà trang chủ, ba trang công khai và khu trưng bày ở 320–1920 px (`wt9
   - `s158` ở 9 cỡ (360, 390, 430, 768, 962, 1024, 1280, 1366, 1920 px): Rồng Con đứng giữa ô, phím cách mở bảng, xong chặng tự đi tiếp. 0 lỗi.
   - `dbg167.cjs`: ảnh cận hai đầu bản đồ cuộn ngang.
   - 255 kiểm thử của trang web.
+
+## Cột "Mục học tập" kiểu bình minh, thanh bước gọn (12/12/2026)
+
+- Cột "MỤC HỌC TẬP" bên trái (`StudentWorkspace.tsx`; người dùng: "Đổi chỗ này cho màu sáng sủa đi và hiệu ứng khác với background tổng … na ná giống background tổng cũng ok"): nền `SIDE_BG` xanh trời nhạt → trắng → kem; `DawnGlow` = ba vầng sáng xanh trời / vàng / hồng đào trôi chậm (11 – 13 giây, `Loop`) và một dải nắng quét dọc 9 giây (kiểu nền aurora); vùng sáng tràn xuống dưới mục cuối rồi mờ dần nhờ mặt nạ `GLOW_FADE`. Tiêu đề trên tấm vàng nhạt, chữ `K.goldInk`; mục thường nền trắng, mục đang chọn có vệt ánh vàng lướt qua mỗi 6 giây. Máy yếu (`useDecorGear('student') < 2`) hoặc giảm chuyển động thì đứng yên. Không dùng `backdropFilter`; không đưa lại nền xanh tán cây. Tham khảo: nền aurora (vầng màu mờ trôi chậm 8 – 12 giây, tắt khi giảm chuyển động) và mục đang chọn rõ mà không gây rối mắt.
+- Thanh bước của chặng gọn kiểu trang khóa học Moodle (eLearning VLU): xem `docs/HANH_TRINH_DONG_A.md` mục 18.
+- Đã kiểm: `wt9_tmp/v65/s205_cot_binh_minh.cjs` (Chrome có card: 5 hiệu ứng + vệt ánh, 0,27 – 0,34 ms mỗi khung; Chrome không card: đứng yên), `s205b_khung.cjs` (6 khung hình), `s204_bon_buoc.cjs` ở 1366 và 390 px.

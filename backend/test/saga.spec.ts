@@ -100,9 +100,11 @@ async function sealAll(code: string, token?: string): Promise<any> {
   for (const c of (await content(code)).cards) res = await api('POST', `/api/saga/stages/${stageId[code]}/lore/${c.id}`, { answer: c.seal.correct }, token);
   return res;
 }
-/** Bước 1 · Nghe kể chuyện (09/12/2026): trả lời các câu hỏi trong video (đáp án đọc trong cơ sở dữ liệu) rồi báo đã xem xong */
+/** Bước 1 · Nghe kể chuyện (09/12/2026): trả lời các câu hỏi trong video (đáp án đọc trong cơ sở dữ liệu), xếp diễn biến ở cuối video (12/12/2026) rồi báo đã xem xong */
 async function watchStory(code: string, token: string, mode: 'video' | 'read' = 'video'): Promise<any> {
-  for (const c of (await content(code)).checks ?? []) expect((await api('POST', `/api/saga/stages/${stageId[code]}/story/check`, { check: c.id, choice: c.correct }, token)).status).toBe(200);
+  const c0 = await content(code);
+  for (const c of c0.checks ?? []) expect((await api('POST', `/api/saga/stages/${stageId[code]}/story/check`, { check: c.id, choice: c.correct }, token)).status).toBe(200);
+  if ((c0.timeline ?? []).length) expect((await arrange(code, token)).finished).toBeTruthy();
   const done = await api('POST', `/api/saga/stages/${stageId[code]}/story/done`, { mode }, token);
   expect(done.status).toBe(200);
   return done.body;
@@ -185,7 +187,7 @@ async function practice(code: string, token: string, wrong = 0): Promise<any> {
   expect(start.status).toBe(200);
   return playQuiz(start.body, token, wrong);
 }
-/** Bước 3 · Xếp diễn biến (09/12/2026): đặt các sự kiện theo thứ tự đúng (đọc trong trạng thái phiên); `swap` = lần đầu cố ý đổi chỗ hai sự kiện đầu */
+/** Xếp diễn biến (09/12/2026; từ 12/12/2026 ở cuối video của bước 1): đặt các sự kiện theo thứ tự đúng (đọc trong trạng thái phiên); `swap` = lần đầu cố ý đổi chỗ hai sự kiện đầu */
 async function arrange(code: string, token: string, swap = false): Promise<any> {
   const start = await api('POST', `/api/saga/stages/${stageId[code]}/timeline`, {}, token);
   expect(start.status).toBe(200);
@@ -231,14 +233,17 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     expect(detail.body.objectives).toHaveLength(2);
     expect(detail.body.practice.items).toBe(6);
     // 09/12/2026: quiz tổng 15 phút = 6 câu của chặng + 4 câu điền của thẻ; đúng từ 6 câu là qua; Xếp diễn biến 6 sự kiện
-    expect(detail.body.quiz).toEqual({ total: 10, pass: 6, limit_s: 900 });
+    expect(detail.body.quiz).toEqual({ total: 10, pass: 6, limit_s: 900, attempts: [], active: null });
+    // 12/12/2026: trọng tâm của chặng = các thẻ kiến thức theo loại (chỉ tên thẻ, không lộ nội dung)
+    expect(detail.body.focus).toHaveLength(4);
+    for (const x of detail.body.focus) expect(Object.keys(x).sort()).toEqual(['id', 'kind', 'kind_label', 'objective', 'title']);
     expect(detail.body.timeline).toEqual({ events: 6, best: 0, tries: 0, passed: false });
     expect(detail.body.quan_lenh.checks).toHaveLength(4);
     expect(detail.body.quan_lenh.watch).toMatchObject({ done: false, total: 4, answered: 0, right: 0, answers: {} });
     for (const secret of ['correct', 'explain', 'feedback', 'cards', 'explore_script', 'steps_script', 'when']) expect([secret, keysOf(detail.body).has(secret)]).toEqual([secret, false]);
   });
 
-  it('chặng khóa không mở được bằng cách gọi thẳng API; trong một chặng phải đi đúng thứ tự xem chuyện → câu cá → học thẻ → quiz tổng → xếp diễn biến → vào trận đánh', async () => {
+  it('chặng khóa không mở được bằng cách gọi thẳng API; trong một chặng phải đi đúng thứ tự xem chuyện (câu hỏi, xếp diễn biến) → câu cá → học thẻ → quiz tổng → vào trận đánh', async () => {
     const locked = stageId['vuon-khong-nha-trong'];
     expect((await api('GET', `/api/saga/stages/${locked}/lesson`)).status).toBe(409);
     expect((await api('POST', `/api/saga/stages/${locked}/lore/c1`, {})).status).toBe(409);
@@ -249,9 +254,45 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     expect((await api('GET', `/api/saga/stages/${locked}/summary`)).status).toBe(409);
     const open = stageId['binh-le-nguyen'];
     expect((await api('POST', `/api/saga/stages/${open}/practice`, {})).body.detail).toMatch(/bước 2/);
-    expect((await api('POST', `/api/saga/stages/${open}/timeline`, {})).body.detail).toMatch(/quiz tổng/);
-    expect((await api('POST', `/api/saga/stages/${open}/battle`, {})).body.detail).toMatch(/xếp xong diễn biến/);
+    expect((await api('POST', `/api/saga/stages/${open}/battle`, {})).body.detail).toMatch(/quiz tổng/);
     expect((await api('GET', `/api/saga/stages/999999`)).status).toBe(404);
+  });
+
+  it('Xếp diễn biến (cuối video của bước 1 từ 12/12/2026): làm được ngay khi chặng mở; kéo 6 sự kiện vào dòng thời gian, ô đúng được khóa và hiện mốc thời gian, đặt sai là một lỗi; xong thì có sao và thưởng một lần', async () => {
+    const id = stageId['binh-le-nguyen'];
+    const start = await api('POST', `/api/saga/stages/${id}/timeline`, {});
+    expect(start.body).toMatchObject({ kind: 'timeline', mode: 'timeline', total: 6, mistakes: 0, checks: 0, resumed: false });
+    expect(start.body.locked).toEqual([null, null, null, null, null, null]);
+    for (const secret of ['when', 'order', 'deck']) expect([secret, keysOf(start.body).has(secret)]).toEqual([secret, false]);
+    const order: string[] = (await sessionState(start.body.session_id)).order;
+    const ev = (await content('binh-le-nguyen')).timeline as Array<{ id: string; text: string; when: string | null }>;
+    expect(order).toEqual(ev.map((e) => e.id));
+    expect(start.body.items.map((e: any) => e.id)).not.toEqual(order); // đã xáo
+    expect(start.body.items.map((e: any) => e.text).sort()).toEqual(ev.map((e) => e.text).sort());
+    expect((await api('POST', `/api/saga/stages/${id}/timeline`, {})).body).toMatchObject({ session_id: start.body.session_id, resumed: true });
+    // lệnh sai dạng: thiếu ô, trùng sự kiện, sự kiện lạ, sai loại lệnh
+    const bad = async (action: Record<string, unknown>) => (await act(start.body.session_id, start.body.seq, action)).status;
+    expect(await bad({ type: 'check', placement: order.slice(0, 5) })).toBe(400);
+    expect(await bad({ type: 'check', placement: [order[0], order[0], ...order.slice(2)] })).toBe(400);
+    expect(await bad({ type: 'check', placement: ['x', ...order.slice(1)] })).toBe(400);
+    expect(await bad({ type: 'answer' })).toBe(400);
+    // đổi chỗ hai sự kiện đầu: 4 ô đúng được khóa và hiện mốc thời gian, 2 ô sai là 2 lỗi
+    const one = await act(start.body.session_id, start.body.seq, { type: 'check', placement: [order[1], order[0], ...order.slice(2)] });
+    expect(one.body.outcome).toMatchObject({ right: [2, 3, 4, 5], wrong: [0, 1], mistakes: 2 });
+    expect(one.body.outcome.placed[0]).toEqual({ slot: 2, id: order[2], when: ev[2].when });
+    expect(one.body.view.locked.map((x: any) => x?.id ?? null)).toEqual([null, null, ...order.slice(2)]);
+    expect(one.body.finished).toBeNull();
+    // ô đã khóa không cần gửi lại
+    const two = await act(start.body.session_id, one.body.seq, { type: 'check', placement: [order[0], order[1], null, null, null, null] });
+    expect(two.body.finished).toMatchObject({ mode: 'timeline', stars: 2, mistakes: 2, checks: 2, total: 6, accuracy: 75, first: true, xp: 20 });
+    expect(two.body.completion).toBeNull(); // chưa học thẻ, chưa làm quiz tổng
+    // Xếp diễn biến không còn là một bước riêng: bước tiếp theo vẫn là nghe kể chuyện / câu cá, trận đánh còn khóa
+    expect((await api('GET', `/api/saga/stages/${id}`)).body.steps).toMatchObject({ timeline: 'done', order: 'ready', battle: 'locked', summary: 'locked', next: 'order' });
+    // chơi lại không sai lần nào: 3 sao, không thưởng thêm
+    const again = await arrange('binh-le-nguyen', f.S1.token);
+    expect(again.finished).toMatchObject({ stars: 3, mistakes: 0, accuracy: 100, first: false, xp: 0 });
+    expect(await count('SELECT count(*) AS n FROM hk_points WHERE user_id = $1 AND ref_key = $2', [f.S1.id, `hq:timeline:${id}`])).toBe(1);
+    expect((await api('GET', `/api/saga/stages/${id}`)).body.timeline).toEqual({ events: 6, best: 100, tries: 2, passed: true });
   });
 
   it('Nghe kể chuyện: Rồng Con kể nguồn gốc (13 chặng có câu chuyện đầy đủ, chặng chưa có thì dùng tóm tắt); câu hỏi trong video, xem xong có sao; câu cá 3 lượt, mỗi lượt một gợi ý khác nhau; chưa câu đủ thì chưa học thẻ', async () => {
@@ -332,16 +373,29 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     expect((await check({ check: 'v1' })).status).toBe(422);
     const wrongChoice = story[0].options.find((o) => o.id !== story[0].correct)!.id;
     const first = await check({ check: 'v1', choice: wrongChoice });
-    expect(first.body).toMatchObject({ check: 'v1', chosen: wrongChoice, correct: false, correct_id: story[0].correct, explain: story[0].explain, first: true, right: 0, answered: 1, total: 4 });
-    // bấm lại (hai lần, tải lại trang): giữ lần trả lời đầu, không đổi kết quả
-    expect((await check({ check: 'v1', choice: story[0].correct })).body).toMatchObject({ chosen: wrongChoice, correct: false, first: false, answered: 1 });
-    for (const c of story.slice(1)) expect((await check({ check: c.id, choice: c.correct })).body).toMatchObject({ correct: true, first: true });
+    // 12/12/2026: chọn sai thì chưa lộ đáp án – trả về trang chứa câu trả lời để video tua lại, em nghe lại rồi chọn lại
+    expect(first.body).toMatchObject({ check: 'v1', chosen: wrongChoice, correct: false, first: true, first_try: false, tries: 1, wrong: [wrongChoice], page: (await content('binh-le-nguyen')).checks![0].page, right: 0, answered: 0, total: 4 });
+    for (const secret of ['correct_id', 'explain']) expect([secret, secret in first.body]).toEqual([secret, false]);
+    // câu của trang có đáp án (video tua về câu này, bản đọc tô vàng): nằm trong trang của câu hỏi, có tên người được nhường ngôi
+    const blnContent = await content('binh-le-nguyen');
+    const pageText: string = blnContent.story.pages[blnContent.checks[0].page - 1].text;
+    expect([typeof first.body.line, pageText.includes(first.body.line), first.body.line]).toEqual(['string', true, expect.stringMatching(/Lý Chiêu Hoàng/)]);
+    expect((await api('GET', `/api/saga/stages/${id}`)).body.quan_lenh.watch.answers.v1).toEqual({ chosen: wrongChoice, ok: false, first: false, tries: 1, wrong: [wrongChoice] });
+    const retry = await check({ check: 'v1', choice: story[0].correct });
+    expect(retry.body).toMatchObject({ chosen: story[0].correct, correct: true, first: false, first_try: false, tries: 2, correct_id: story[0].correct, explain: story[0].explain, answered: 1, right: 0 });
+    // bấm lại câu đã đúng (hai lần, tải lại trang): giữ kết quả, không đổi
+    expect((await check({ check: 'v1', choice: wrongChoice })).body).toMatchObject({ chosen: story[0].correct, correct: true, tries: 2, answered: 1 });
+    for (const c of story.slice(1)) expect((await check({ check: c.id, choice: c.correct })).body).toMatchObject({ correct: true, first: true, first_try: true, tries: 1 });
+    // học sinh khác trả lời đúng hết nhưng chưa xếp diễn biến ở cuối video: chưa được báo xem xong
+    for (const c of story) expect((await api('POST', `/api/saga/stages/${id}/story/check`, { check: c.id, choice: c.correct }, f.S3.token)).status).toBe(200);
+    const early3 = await api('POST', `/api/saga/stages/${id}/story/done`, { mode: 'video' }, f.S3.token);
+    expect([early3.status, early3.body.detail]).toEqual([409, expect.stringMatching(/xếp xong diễn biến/)]);
     const watched = await api('POST', `/api/saga/stages/${id}/story/done`, { mode: 'read' });
     expect(watched.body).toMatchObject({ done: true, mode: 'read', total: 4, answered: 4, right: 3, first: true, xp: 5 });
     expect((await api('POST', `/api/saga/stages/${id}/story/done`, { mode: 'video' })).body).toMatchObject({ done: true, mode: 'read', first: false, xp: 0 });
     expect((await api('POST', `/api/saga/stages/${id}/story/done`, { mode: 'nghe' })).status).toBe(422);
     expect(await count('SELECT count(*) AS n FROM hk_points WHERE user_id = $1 AND ref_key = $2', [f.S1.id, `hq:story:${id}`])).toBe(1);
-    expect((await api('GET', `/api/saga/stages/${id}`)).body.quan_lenh.watch).toMatchObject({ done: true, mode: 'read', right: 3, answers: { v1: { chosen: wrongChoice, ok: false, correct_id: story[0].correct } } });
+    expect((await api('GET', `/api/saga/stages/${id}`)).body.quan_lenh.watch).toMatchObject({ done: true, mode: 'read', right: 3, tries: 5, answers: { v1: { chosen: story[0].correct, ok: true, first: false, tries: 2, wrong: [wrongChoice], correct_id: story[0].correct } } });
     // chưa câu cá thì chưa học thẻ
     const ids0 = (await api('GET', `/api/saga/stages/${id}/lesson`)).body.cards.map((c: any) => c.id);
     const early = await api('POST', `/api/saga/stages/${id}/lore/${ids0[0]}`, {});
@@ -500,27 +554,33 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     }
     // còn giờ thì không báo hết giờ được
     expect((await act(view.session_id, view.seq, { type: 'timeout' })).status).toBe(409);
-    // làm hai câu (một đúng, một sai) rồi để quá giờ: máy chủ kết thúc bài, các câu còn lại tính là chưa làm, chưa qua
+    // trang tổng quan (kiểu Moodle) thấy lượt đang làm dở
+    expect((await api('GET', `/api/saga/stages/${id}`)).body.quiz).toMatchObject({ attempts: [], active: { session_id: view.session_id, answered: 0, total: 10 } });
+    // làm hai câu (một đúng, một sai; câu thứ hai chọn ở bảng số câu, bỏ qua câu 2) rồi để quá giờ: máy chủ kết thúc bài, các câu còn lại tính là để trống, chưa qua
     const a1 = await act(view.session_id, view.seq, { type: 'answer', item_id: view.items[0].id, answer: answerOf(view.items[0].id, true) });
     expect(a1.body.outcome).toMatchObject({ correct: true, points: 100, right: 1, total: 10 });
     expect(a1.body.finished).toBeNull();
-    const g1 = a1.body.view.items[1];
+    expect(a1.body.view.items[0].review).toMatchObject({ chosen: expect.any(String), correct_id: expect.any(String), explanation: expect.any(String) }); // xem lại câu đã làm
+    expect((await act(view.session_id, a1.body.seq, { type: 'answer', item_id: view.items[0].id, answer: answerOf(view.items[0].id, true) })).body.detail).toMatch(/đã trả lời rồi/);
+    const g1 = a1.body.view.items[3];
     const a2 = await act(view.session_id, a1.body.seq, { type: 'answer', item_id: g1.id, answer: await councilAnswer(view.session_id, g1, false) });
     expect(a2.body.outcome).toMatchObject({ correct: false, points: 0, right: 1 });
+    expect(a2.body.view.index).toBe(1); // câu đầu còn trống
     clock.advance(17 * 60_000);
     const late = await act(view.session_id, a2.body.seq, { type: 'answer', item_id: a2.body.view.items[2].id, answer: {} });
     clock.reset();
-    expect(late.body.finished).toMatchObject({ mode: 'quiz', passed: false, right: 1, total: 10, timeout: true, stars: 0, first_pass: false, xp: 0, bonus: 0 });
-    expect(late.body.view.items.slice(2).every((i: any) => i.timeout)).toBe(true);
-    expect((await api('GET', `/api/saga/stages/${id}`)).body.steps).toMatchObject({ lesson: 'done', practice: 'ready', timeline: 'locked', next: 'practice' });
+    expect(late.body.finished).toMatchObject({ mode: 'quiz', passed: false, right: 1, answered: 2, blank: 8, total: 10, timeout: true, stars: 0, first_pass: false, xp: 0, bonus: 0 });
+    expect(late.body.view.items.map((i: any) => i.blank)).toEqual([false, true, true, false, true, true, true, true, true, true]);
+    expect(late.body.view.items.filter((i: any) => i.blank).every((i: any) => i.timeout && i.review?.explanation)).toBe(true);
+    expect((await api('GET', `/api/saga/stages/${id}`)).body.steps).toMatchObject({ lesson: 'done', practice: 'ready', battle: 'locked', next: 'practice' });
     // làm lại: sai 2 câu vẫn qua (đúng 8/10), nộp sớm được thưởng điểm theo thời gian còn lại
     const done = await practice('binh-le-nguyen', f.S1.token, 2);
     expect(done.finished).toMatchObject({ mode: 'quiz', passed: true, right: 8, total: 10, accuracy: 80, stars: 2, first_pass: true, xp: 30, timeout: false });
     expect(done.finished.bonus).toBeGreaterThan(0);
     expect(done.finished.points).toBe(800 + done.finished.bonus);
-    expect(done.completion).toBeNull();
+    expect(done.completion).toBeNull(); // chặng còn trận đánh
     const d1 = (await api('GET', `/api/saga/stages/${id}`)).body;
-    expect(d1.steps).toMatchObject({ practice: 'done', timeline: 'ready', battle: 'locked', next: 'timeline' }); // qua quiz thì mở Xếp diễn biến
+    expect(d1.steps).toMatchObject({ practice: 'done', battle: 'ready', summary: 'locked', next: 'battle' }); // qua quiz thì vào trận đánh (bước 3)
     expect(d1.quan_lenh.bag).toEqual({}); // qua bài thì túi gợi ý câu cá được dùng hết
     const again = await practice('binh-le-nguyen', f.S1.token);
     expect(again.finished).toMatchObject({ accuracy: 100, passed: true, stars: 3, first_pass: false, xp: 0, best: 100, total: 10 });
@@ -528,6 +588,24 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     const detail = (await api('GET', `/api/saga/stages/${id}`)).body;
     expect(detail.practice).toMatchObject({ best: 100, tries: 3, passed: true });
     expect(detail.state).toBe('learning');
+    // "Nộp bài và kết thúc" khi còn giờ: câu để trống tính là sai; các lượt hiện ở trang tổng quan
+    const sub = (await api('POST', `/api/saga/stages/${id}/practice`, {})).body;
+    const s1 = await act(sub.session_id, sub.seq, { type: 'answer', item_id: sub.items[0].id, answer: answerOf(sub.items[0].id, true) });
+    const s2 = await act(sub.session_id, s1.body.seq, { type: 'submit' });
+    expect(s2.body.outcome).toEqual({ submitted: true });
+    expect(s2.body.finished).toMatchObject({ passed: false, right: 1, answered: 1, blank: 9, timeout: false, bonus: 0 });
+    expect(s2.body.view.items.slice(1).every((i: any) => i.blank && !i.timeout)).toBe(true);
+    // 12/12/2026: trang xem lại ghi đáp án đúng cả ở câu để trống (như Moodle): câu chọn có correct_id, câu xếp thứ tự có thứ tự đúng, câu ghép cặp có các cặp
+    for (const it of s2.body.view.items.slice(1) as any[]) {
+      if (it.kind === 'quiz' || it.kind === 'tactic' || it.kind === 'locate') expect(it.options?.some((o: any) => o.id === it.review.correct_id) ?? it.review.labels.some((l: any) => l.id === it.review.correct_id)).toBe(true);
+      if (it.kind === 'sequence') expect(it.review.order.length).toBe(it.items.length);
+      if (it.kind === 'pairs') expect(it.review.pairs.length).toBe(it.pairs_total);
+      expect(it.review.chosen ?? null).toBeNull();
+    }
+    const over =(await api('GET', `/api/saga/stages/${id}`)).body;
+    expect(over.quiz.active).toBeNull();
+    expect(over.quiz.attempts.map((a: any) => [a.no, a.right, a.total, a.percent, a.passed, a.timeout])).toEqual([[1, 1, 10, 10, false, true], [2, 8, 10, 80, true, false], [3, 10, 10, 100, true, false], [4, 1, 10, 10, false, false]]);
+    expect(over.practice).toMatchObject({ best: 100, tries: 4, passed: true });
   });
 
   it('gửi lặp một lệnh nhận lại kết quả cũ và không cộng thưởng lần hai; lệnh lệch thứ tự bị từ chối; phiên của người khác không chạm được', async () => {
@@ -562,45 +640,9 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     await playQuiz((await api('GET', `/api/saga/sessions/${start.session_id}`)).body, f.S1.token);
   });
 
-  it('Xếp diễn biến (bước 3, 09/12/2026): kéo 6 sự kiện vào dòng thời gian, ô đúng được khóa và hiện mốc thời gian, đặt sai là một lỗi; xong thì có sao và thưởng một lần', async () => {
+  it('vòng 4 bước của một chặng có trận đánh: qua quiz tổng thì vào trận, thắng là xong chặng (thưởng một lần, mở chặng sau); kết quả có cách tính điểm, mục tiêu đã nắm và lời nhận xét', async () => {
     const id = stageId['binh-le-nguyen'];
-    const start = await api('POST', `/api/saga/stages/${id}/timeline`, {});
-    expect(start.body).toMatchObject({ kind: 'timeline', mode: 'timeline', total: 6, mistakes: 0, checks: 0, resumed: false });
-    expect(start.body.locked).toEqual([null, null, null, null, null, null]);
-    for (const secret of ['when', 'order', 'deck']) expect([secret, keysOf(start.body).has(secret)]).toEqual([secret, false]);
-    const order: string[] = (await sessionState(start.body.session_id)).order;
-    const ev = (await content('binh-le-nguyen')).timeline as Array<{ id: string; text: string; when: string | null }>;
-    expect(order).toEqual(ev.map((e) => e.id));
-    expect(start.body.items.map((e: any) => e.id)).not.toEqual(order); // đã xáo
-    expect(start.body.items.map((e: any) => e.text).sort()).toEqual(ev.map((e) => e.text).sort());
-    expect((await api('POST', `/api/saga/stages/${id}/timeline`, {})).body).toMatchObject({ session_id: start.body.session_id, resumed: true });
-    // lệnh sai dạng: thiếu ô, trùng sự kiện, sự kiện lạ, sai loại lệnh
-    const bad = async (action: Record<string, unknown>) => (await act(start.body.session_id, start.body.seq, action)).status;
-    expect(await bad({ type: 'check', placement: order.slice(0, 5) })).toBe(400);
-    expect(await bad({ type: 'check', placement: [order[0], order[0], ...order.slice(2)] })).toBe(400);
-    expect(await bad({ type: 'check', placement: ['x', ...order.slice(1)] })).toBe(400);
-    expect(await bad({ type: 'answer' })).toBe(400);
-    // đổi chỗ hai sự kiện đầu: 4 ô đúng được khóa và hiện mốc thời gian, 2 ô sai là 2 lỗi
-    const one = await act(start.body.session_id, start.body.seq, { type: 'check', placement: [order[1], order[0], ...order.slice(2)] });
-    expect(one.body.outcome).toMatchObject({ right: [2, 3, 4, 5], wrong: [0, 1], mistakes: 2 });
-    expect(one.body.outcome.placed[0]).toEqual({ slot: 2, id: order[2], when: ev[2].when });
-    expect(one.body.view.locked.map((x: any) => x?.id ?? null)).toEqual([null, null, ...order.slice(2)]);
-    expect(one.body.finished).toBeNull();
-    // ô đã khóa không cần gửi lại
-    const two = await act(start.body.session_id, one.body.seq, { type: 'check', placement: [order[0], order[1], null, null, null, null] });
-    expect(two.body.finished).toMatchObject({ mode: 'timeline', stars: 2, mistakes: 2, checks: 2, total: 6, accuracy: 75, first: true, xp: 20 });
-    expect(two.body.completion).toBeNull(); // chặng còn trận đánh
-    expect((await api('GET', `/api/saga/stages/${id}`)).body.steps).toMatchObject({ timeline: 'done', battle: 'ready', next: 'battle' });
-    // chơi lại không sai lần nào: 3 sao, không thưởng thêm
-    const again = await arrange('binh-le-nguyen', f.S1.token);
-    expect(again.finished).toMatchObject({ stars: 3, mistakes: 0, accuracy: 100, first: false, xp: 0 });
-    expect(await count('SELECT count(*) AS n FROM hk_points WHERE user_id = $1 AND ref_key = $2', [f.S1.id, `hq:timeline:${id}`])).toBe(1);
-    expect((await api('GET', `/api/saga/stages/${id}`)).body.timeline).toEqual({ events: 6, best: 100, tries: 2, passed: true });
-  });
-
-  it('vòng 5 bước của một chặng có trận đánh: xếp xong diễn biến thì vào trận, thắng là xong chặng (thưởng một lần, mở chặng sau), kết quả gọn', async () => {
-    const id = stageId['binh-le-nguyen'];
-    // trận đánh mở ngay sau bước Xếp diễn biến: máy chủ giữ trạng thái; mở lại nhận đúng phiên; `restart` bỏ phiên cũ
+    // trận đánh mở ngay sau bài quiz tổng: máy chủ giữ trạng thái; mở lại nhận đúng phiên; `restart` bỏ phiên cũ
     const battle = await api('POST', `/api/saga/stages/${id}/battle`, {});
     expect(battle.body).toMatchObject({ kind: 'battle', mode: 'tactics', status: 'active', resumed: false });
     expect(keysOf(battle.body).has('correct')).toBe(false);
@@ -626,11 +668,35 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     expect(map.stages.map((x: any) => x.state)).toEqual(['done', 'ready', 'locked']);
     expect(map.stages[0]).toMatchObject({ stars: 3, knowledge_percent: 100 });
     expect(map.stages[0].battle_stars).toBeGreaterThanOrEqual(1);
-    // kết quả của chặng: chỉ sao, điểm từng phần và phần thưởng
+    // kết quả của chặng (12/12/2026): điểm và cách tính từng phần, mục tiêu đã nắm, điểm mạnh / phần cần ôn / việc nên làm
     const summary = (await api('GET', `/api/saga/stages/${id}/summary`)).body;
-    expect(Object.keys(summary).sort()).toEqual(['next', 'result', 'rewards', 'stage']);
-    expect(summary).toMatchObject({ rewards: { xp: 100, gold: 30 }, next: { id: stageId['vuon-khong-nha-trong'] }, result: { stars: 3, knowledge_percent: 100, battle: { tries: 2 }, timeline: { best: 100, tries: 2 } } });
-    expect(summary.result.total_points).toBeGreaterThan(summary.result.battle.score + 1600); // quiz tổng + Xếp diễn biến + trận đánh
+    expect(Object.keys(summary).sort()).toEqual(['analysis', 'completion', 'next', 'objectives', 'parts', 'result', 'rewards', 'rules', 'score', 'stage']);
+    expect(summary).toMatchObject({ rewards: { xp: 100, gold: 30 }, next: { id: stageId['vuon-khong-nha-trong'] }, completion: null, result: { stars: 3, knowledge_percent: 100, battle: { tries: 2 }, timeline: { best: 100, tries: 2 } } });
+    // câu hỏi trong video: 3 câu đúng ngay lần đầu (100 điểm), 1 câu đúng sau khi nghe lại (50 điểm); Xếp diễn biến lượt tốt nhất không sai: 600 điểm
+    expect(summary.parts.video).toMatchObject({ total: 4, first_right: 3, right: 4, points: 350 });
+    expect(summary.parts.timeline).toMatchObject({ total: 6, mistakes: 0, points: 600, tries: 2 });
+    expect(summary.parts.quiz).toMatchObject({ percent: 100, right: 10, total: 10 });
+    expect(summary.parts.quiz.items).toHaveLength(10);
+    expect(summary.parts.cards).toMatchObject({ total: 4 });
+    expect(summary.score.total).toBe(summary.score.video + summary.score.timeline + summary.score.quiz + summary.score.battle);
+    expect(summary.result.total_points).toBe(summary.score.total);
+    expect(summary.score.quiz).toBe(summary.parts.quiz.points);
+    expect(summary.objectives.every((o: any) => o.percent === 100 && o.total > 0)).toBe(true);
+    expect(summary.analysis.strengths.length).toBeGreaterThan(0);
+    expect(summary.analysis.weaknesses.join(' ')).toMatch(/nghe lại/);
+    expect(summary.analysis.tips[0]).toMatchObject({ step: 'lenh' });
+    // lời nhận xét: chưa bật mô hình AI thì ghép theo luật, mở lại không đổi
+    const ai = await api('POST', `/api/saga/stages/${id}/analysis`, {});
+    expect(ai.status).toBe(200);
+    expect(ai.body).toMatchObject({ mode: 'rules', text: expect.stringMatching(/Bình Lệ Nguyên/) });
+    // vài câu ngắn: số mục tiêu đã nắm, phần cần ôn, việc nên làm tiếp – không chép lại danh sách "Nắm chắc: …" ở trên (12/12/2026)
+    expect(ai.body.text).toMatch(/^Em đã hoàn thành chặng Bình Lệ Nguyên với \d sao, [\d.]+ điểm\.\nEm nắm chắc \d\/\d mục tiêu của chặng\./);
+    expect(ai.body.text).toMatch(/\nPhần cần ôn: /);
+    expect(ai.body.text).toMatch(/\nViệc nên làm tiếp: xem lại đoạn /);
+    expect(ai.body.text).not.toMatch(/Nắm chắc:|Em làm tốt:|: [^\n]*: /);
+    expect(ai.body.followups.length).toBeGreaterThan(0);
+    expect((await api('POST', `/api/saga/stages/${id}/analysis`, {})).body).toEqual(ai.body);
+    expect((await api('POST', `/api/saga/stages/${stageId['vuon-khong-nha-trong']}/analysis`, {})).status).toBe(409);
     // phiên của phần đã gỡ không mở lại được
     const old = (await sql<{ id: number }>(s.url, "INSERT INTO hk_saga_sessions (user_id, stage_id, kind, state) VALUES ($1, $2, 'explore', '{\"v\":1}') RETURNING id::int AS id", [f.S1.id, id]))[0].id;
     expect((await api('GET', `/api/saga/sessions/${old}`)).status).toBe(404);
@@ -787,15 +853,12 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     expect(hidden.intro).toBeUndefined(); // thẻ chưa mở không lộ phần giới thiệu
   });
 
-  it('chặng không có trận đánh hoàn thành ngay sau khi xếp xong diễn biến', async () => {
+  it('chặng không có trận đánh hoàn thành ngay sau khi qua quiz tổng (Xếp diễn biến đã làm ở cuối video)', async () => {
     const code = 'vuon-khong-nha-trong';
     await learn(code, f.S1.token);
     const pr = await practice(code, f.S1.token);
-    expect(pr.completion).toBeNull();
-    const tl = await arrange(code, f.S1.token, true);
-    expect(tl.finished).toMatchObject({ stars: 2, mistakes: 2 });
-    expect(tl.completion).toMatchObject({ first: true, battle: null });
-    expect(tl.completion.rewards).toMatchObject({ card: { code: 'tran-thu-do' }, bonus_card: null });
+    expect(pr.completion).toMatchObject({ first: true, battle: null });
+    expect(pr.completion.rewards).toMatchObject({ card: { code: 'tran-thu-do' }, bonus_card: null });
     expect((await api('POST', `/api/saga/stages/${stageId[code]}/battle`, {})).body.detail).toMatch(/không có trận đánh/);
     expect((await api('GET', `/api/saga/stages/${stageId[code]}/summary`)).body.result).toMatchObject({ battle: null, knowledge_percent: 100 });
   });
@@ -895,6 +958,22 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     expect(board.entries.find((e: any) => e.me).xp).toBeGreaterThanOrEqual(290);
     expect(board.entries).toHaveLength(2);
   }, 180_000);
+
+  it('em làm theo luật 5 bước cũ (đã thắng trận nhưng chưa xếp diễn biến): bước Xem kết quả mở, mở trang kết quả là hoàn thành chặng và nhận thưởng một lần', async () => {
+    const id = stageId['binh-le-nguyen'];
+    const t = f.S2.token;
+    await sql(s.url, `UPDATE hk_saga_progress SET practice_passed_at = COALESCE(practice_passed_at, now()), practice_best = GREATEST(practice_best, 90), battle_won_at = now(), battle_best = 500,
+      battle_stars = 2, timeline_passed_at = NULL, completed_at = NULL WHERE user_id = $1 AND stage_id = $2 AND lesson_done_at IS NOT NULL`, [f.S2.id, id]);
+    const d = (await api('GET', `/api/saga/stages/${id}`, undefined, t)).body;
+    expect(d.steps).toMatchObject({ lesson: 'done', practice: 'done', battle: 'done', timeline: 'ready', summary: 'ready', next: 'summary' });
+    const first = await api('GET', `/api/saga/stages/${id}/summary`, undefined, t);
+    expect(first.status).toBe(200);
+    expect(first.body.completion).toMatchObject({ first: true, rewards: { xp: 100, gold: 30 } });
+    expect(first.body.result).toMatchObject({ knowledge_percent: 90, stars: 2 });
+    expect((await api('GET', `/api/saga/stages/${id}/summary`, undefined, t)).body.completion).toBeNull();
+    expect((await api('GET', `/api/saga/stages/${id}`, undefined, t)).body.steps).toMatchObject({ summary: 'done' });
+    expect(await count('SELECT count(*) AS n FROM hk_gold_ledger WHERE user_id = $1 AND ref_key = $2', [f.S2.id, `hq:stage:${id}`])).toBe(1);
+  });
 
   it('chỉ học sinh dùng được /api/saga; mục Hành trình Đông A của quản trị tổng và báo cáo lớp của giáo viên đã xóa hẳn (404)', async () => {
     expect((await call(s.base, 'GET', '/api/saga/home')).status).toBe(401);

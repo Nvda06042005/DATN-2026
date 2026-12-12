@@ -1,9 +1,9 @@
-/** API Hành trình Đông A (/api/saga) của trang học sinh: bản đồ ba cuộc kháng chiến, năm bước của chặng, thách đấu và bộ sưu tập.
+/** API Hành trình Đông A (/api/saga) của trang học sinh: bản đồ ba cuộc kháng chiến, bốn bước của chặng (12/12/2026), thách đấu và bộ sưu tập.
  * Tệp nằm ở lib/ chứ không ở api/: Vercel coi mỗi tệp trong frontend/api/ là một Serverless Function và gói Hobby chỉ cho 12 hàm mỗi lần triển khai;
  * thư mục đó đã đủ 12 tệp nên thêm tệp thứ 13 làm bước triển khai thất bại (16/11/2026) dù bản dựng vẫn xong. */
 import { apiRequest } from '@/api/client';
 import type {
-  ActResult, BattleSession, BoosterBuyResult, CampaignView, CardAlbum, ChestOpen, CosmeticBuyResult, DuelSession, DuelsView, FishResult, LessonView, LoreCollect, QuizSession, SagaHome, StageDetail, StageSummary,
+  ActResult, BattleSession, BoosterBuyResult, CampaignView, CardAlbum, ChestOpen, CosmeticBuyResult, DuelSession, DuelsView, FishResult, LessonView, LoreCollect, QuizSession, SagaHome, StageAnalysis, StageDetail, StageSummary,
   StoryCheckResult, StoryDoneResult, StudyBoosterCode, StudyBoostersView, TimelineSession, TopDownCompleteResult, TopDownProgress, Wardrobe,
 } from '@/types/saga';
 
@@ -34,6 +34,8 @@ export const startPractice = (token: string, id: number, restart = false) => api
 export const startTimeline = (token: string, id: number, restart = false) => apiRequest<TimelineSession>(`/api/saga/stages/${id}/timeline`, { token, body: { restart } });
 export const startBattle = (token: string, id: number, restart = false) => apiRequest<BattleSession>(`/api/saga/stages/${id}/battle`, { token, body: { restart } });
 export const summary = (token: string, id: number) => apiRequest<StageSummary>(`/api/saga/stages/${id}/summary`, { token });
+/** Lời nhận xét của Tiểu Tướng về kết quả chặng (12/12/2026) */
+export const analysis = (token: string, id: number) => apiRequest<StageAnalysis>(`/api/saga/stages/${id}/analysis`, { token, body: {} });
 export const session = <V = QuizSession | TimelineSession | BattleSession>(token: string, id: number) => apiRequest<V>(`/api/saga/sessions/${id}`, { token });
 
 /** Mã riêng của mỗi lệnh: gửi lặp (bấm hai lần, mạng chập chờn) thì máy chủ trả lại kết quả cũ, không xử lý lần hai */

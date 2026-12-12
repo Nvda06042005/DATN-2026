@@ -1035,7 +1035,7 @@ export const PersonalizedRoadmapView: React.FC<PersonalizedRoadmapViewProps> = (
               <BtCard tone="gold" pad={16} style={{ gap: 8 }}>
                 <Eyebrow text="Hành trình Chiến dịch" color={t.goldInk} />
                 <Txt f="bold" size={14} color={t.ink}>Vừa học sử liệu vừa mở hòm báu</Txt>
-                <Txt size={12.5} color={t.soft}>Đi từng chặng 5 bước trên bản đồ Chiến dịch để ghi nhận điểm thật.</Txt>
+                <Txt size={12.5} color={t.soft}>Đi từng chặng 4 bước trên bản đồ Chiến dịch để ghi nhận điểm thật.</Txt>
                 <View style={{ alignSelf: 'flex-start' }}>
                   <BtButton iconRight={ArrowRight} title="Mở Chiến dịch" tone="gold" size="sm" onPress={() => onGoLearn()} />
                 </View>

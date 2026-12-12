@@ -904,4 +904,20 @@ describe('file migration', () => {
     expect(faq[3].answer).toBe('Câu trường tự soạn.');
     expect((await sql<{ answer: string }>(url, "SELECT answer FROM hk_faq WHERE audience = 'student' AND question = 'Hai chuỗi ngày tính thế nào?' AND updated_by IS NULL"))[0].answer).toContain('xem xong câu chuyện, học thẻ, làm quiz, xếp diễn biến hoặc đánh trận');
   });
+
+  test('108 vòng chặng 4 bước: mục Hướng dẫn "Bắt đầu học từ đâu?" và "Bài quiz tổng làm thế nào?" theo 4 bước; câu quản trị đã tự sửa giữ nguyên', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('108_'))!;
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 108)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    await sql(url, `INSERT INTO app_users(id,username,full_name,role,password_hash,is_active,created_at) VALUES (91080,'faq.editor8','Người sửa hướng dẫn','student','fixture-hash',1,'2026-01-01');
+      INSERT INTO hk_faq(audience,category,question,answer,updated_by) VALUES('student','Bắt đầu','Bắt đầu học từ đâu?','Câu trường tự soạn.',91080)`);
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    const faq = await sql<{ question: string; answer: string; own: boolean }>(url, "SELECT question, answer, updated_by IS NOT NULL AS own FROM hk_faq WHERE audience = 'student' AND question IN ('Bắt đầu học từ đâu?', 'Bài quiz tổng làm thế nào?') ORDER BY own, question");
+    expect(faq.map((r) => [r.question, r.own])).toEqual([['Bài quiz tổng làm thế nào?', false], ['Bắt đầu học từ đâu?', false], ['Bắt đầu học từ đâu?', true]]);
+    expect(faq[0].answer).toMatch(/Đồng hồ chỉ chạy khi em bấm "Bắt đầu".*câu bỏ trống tính là sai.*Đúng từ 6 câu là qua bước 2/);
+    expect(faq[1].answer).toContain('Mỗi chặng có 4 bước: 1. Nghe kể chuyện (trong video có câu hỏi, cuối video xếp diễn biến), 2. Học thẻ kiến thức và làm quiz tổng, 3. Vào trận đánh, 4. Xem kết quả');
+    expect(faq[1].answer).not.toContain('5 bước');
+    expect(faq[2].answer).toBe('Câu trường tự soạn.');
+  });
 });

@@ -1,5 +1,5 @@
 /**
- * Bước 4 · Vào trận đánh (toàn màn hình): nghe tướng sĩ nói → chọn kế → đánh trận trên tranh → xem điểm.
+ * Bước 3/4 · Vào trận đánh (toàn màn hình): nghe tướng sĩ nói → chọn kế → đánh trận trên tranh → xem điểm.
  * Có thêm: chọn vũ khí, chọn trận khác trong 12 trận, sổ tay lịch sử. Điểm, sao, phần thưởng do máy chủ lưu.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -45,7 +45,7 @@ export interface TopDownGameScreenProps {
   stageCode?: string | null;
   onExit: () => void;
   onStageSummary: () => void;
-  /** về bước 3 · Xếp diễn biến của chặng (thanh bước, 09/12/2026); không có thì không hiện */
+  /** về bước 2 · Học thẻ và quiz tổng của chặng (thanh bước; 12/12/2026 chặng còn 4 bước); không có thì không hiện */
   onPrevStep?: () => void;
 }
 
@@ -264,7 +264,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
     setOutcome(res);
     if (!res.won) { setPhase('defeat'); return; }
     setLine(0); setPhase('outro'); setSaving(true);
-    // đúng trận của chặng đang học thì tính luôn là xong bước 4
+    // đúng trận của chặng đang học thì tính luôn là xong bước 3 (Vào trận đánh)
     const ofStage = Boolean(stageCode && chapter.stageCodes.includes(stageCode)) || chapter.id === initialChapterId;
     saga.completeTopDown(session.token, {
       chapter: chapter.id, stars: Math.max(1, Math.min(3, res.stars)), score: res.score, tactic_ok: tacticBuff,
@@ -348,11 +348,11 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 10, right: 10, top: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <BarBtn icon={ChevronLeft} label="Về chặng" onPress={onExit} testID="topdown-exit" />
         {onPrevStep && phase !== 'battle' ? (
-          // thanh bước của chặng (09/12/2026): em đang ở bước 4/5; bấm để về bước 3 Xếp diễn biến
-          <Pressable onPress={onPrevStep} accessibilityRole="button" accessibilityLabel="Em đang ở bước 4 trên 5: Vào trận đánh. Bấm để về bước 3, Xếp diễn biến" testID="topdown-step"
+          // thanh bước của chặng (12/12/2026: 4 bước): em đang ở bước 3/4; bấm để về bước 2 Học thẻ và quiz tổng
+          <Pressable onPress={onPrevStep} accessibilityRole="button" accessibilityLabel="Em đang ở bước 3 trên 4: Vào trận đánh. Bấm để về bước 2, Học thẻ và quiz tổng" testID="topdown-step"
             style={({ pressed }) => ({ height: 44, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, borderRadius: 22, backgroundColor: pressed ? '#5a3518' : 'rgba(36, 22, 10, 0.86)', borderWidth: 2, borderColor: '#e0b860' })}>
             <ChevronLeft size={16} color="#ffe9b0" />
-            <Txt f="heavy" size={13} color="#ffe9b0">{compact ? 'Bước 4/5' : 'Bước 4/5 · Vào trận đánh'}</Txt>
+            <Txt f="heavy" size={13} color="#ffe9b0">{compact ? 'Bước 3/4' : 'Bước 3/4 · Vào trận đánh'}</Txt>
           </Pressable>
         ) : null}
         <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', gap: 9, height: 44, paddingLeft: phase === 'battle' ? 8 : 14, paddingRight: 14, borderRadius: 22, backgroundColor: 'rgba(36, 22, 10, 0.88)', borderWidth: 2, borderColor: '#e0b860', flexShrink: 1, ...(WEB ? { boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)' } as object : {}) }}>

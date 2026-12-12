@@ -59,7 +59,7 @@ class TopDownCompleteDto {
 }
 
 /**
- * /api/saga – Hành trình Đông A của trang học sinh: bản đồ ba cuộc kháng chiến, 13 chặng (nghe kể chuyện có câu hỏi, học thẻ và quiz tổng, xếp diễn biến, trận đánh), thách đấu
+ * /api/saga – Hành trình Đông A của trang học sinh: bản đồ ba cuộc kháng chiến, 13 chặng (nghe kể chuyện có câu hỏi và xếp diễn biến, học thẻ và quiz tổng, trận đánh, kết quả), thách đấu
  * giữa các bạn cùng lớp và thẻ nhân vật. Chỉ dành cho học sinh: mục Hành trình Đông A của quản trị tổng và giáo viên đã xóa theo yêu cầu ngày 16/11/2026;
  * phần khám phá 3D, Câu hỏi ôn tập và Tư liệu đã xóa theo yêu cầu ngày 04/12/2026.
  * Đường dẫn tĩnh khai báo trước đường dẫn có :id.
@@ -109,6 +109,8 @@ export class SagaController {
   @Post('stages/:id/battle') @Roles('student') @HttpCode(200)
   battle(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Body() body: StartDto) { return this.saga.start(user, id, 'battle', Boolean(body.restart)); }
   @Get('stages/:id/summary') @Roles('student') summary(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.saga.summary(user, id); }
+  /** Lời nhận xét của Tiểu Tướng về kết quả chặng (12/12/2026): mô hình AI viết từ số liệu của trang kết quả, chưa bật mô hình thì ghép theo luật */
+  @Post('stages/:id/analysis') @Roles('student') @HttpCode(200) analysis(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.saga.analysis(user, id); }
 
   @Get('sessions/:id') @Roles('student') session(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.saga.session(user, id); }
   @Post('sessions/:id/actions') @Roles('student') @HttpCode(200)

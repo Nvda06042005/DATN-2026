@@ -155,6 +155,33 @@ export function checksView(c: StageContent): Array<Pick<StoryCheck, 'id' | 'page
   return (Array.isArray(c.checks) ? c.checks : []).map((x) => ({ id: x.id, page: x.page, prompt: x.prompt, options: x.options.map((o) => ({ id: o.id, text: o.text })) }));
 }
 
+/** Từ quá thông dụng, không dùng để dò câu có đáp án */
+const LINE_STOP = new Set(['và', 'của', 'là', 'có', 'các', 'những', 'một', 'được', 'cho', 'với', 'đã', 'thì', 'mà', 'để', 'trong', 'khi', 'này', 'đó', 'em', 'ai', 'gì', 'nào', 'sao', 'vì', 'ra', 'vào', 'lên', 'không', 'làm', 'thế', 'bằng', 'cách', 'như', 'từ', 'đến', 'tới', 'ở', 'ta']);
+const lineWords = (s: string): Set<string> => new Set(s.toLowerCase().normalize('NFC').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !LINE_STOP.has(w)));
+
+/**
+ * Câu của câu chuyện chứa đáp án một câu hỏi trong video (12/12/2026, người dùng: "chọn sai thì tua lại câu nào sai cho người dùng nghe lại và làm lại"):
+ * câu trong trang `check.page` có nhiều từ chung nhất với đáp án đúng (nặng gấp đôi) và với câu hỏi. Video tua về câu này, bản đọc tô vàng câu này.
+ * Tách câu giống phụ đề của video (`splitSentences` trong frontend/lib/story-voice.ts). Không tìm được thì trả null (video phát lại cả trang).
+ */
+export function answerLine(c: StageContent, check: StoryCheck): string | null {
+  const page = c.story?.pages[check.page - 1];
+  if (!page) return null;
+  const sentences = (page.text.match(/[^.!?…]+(?:[.!?…]+["”’)\]]*|$)\s*/g) ?? [page.text]).map((s) => s.trim()).filter(Boolean);
+  const want = lineWords(check.options.find((o) => o.id === check.correct)?.text ?? '');
+  const ask = lineWords(check.prompt);
+  let best: string | null = null;
+  let top = 0;
+  for (const s of sentences) {
+    const w = lineWords(s);
+    let score = 0;
+    want.forEach((x) => { if (w.has(x)) score += 2; });
+    ask.forEach((x) => { if (w.has(x)) score += 1; });
+    if (score > top) { top = score; best = s; }
+  }
+  return best;
+}
+
 /** Câu chuyện gửi cho bước 1: chặng có `story` thì dùng nguyên văn, chưa có thì Rồng Con kể tóm tắt của chặng */
 export function storyView(c: StageContent, stage: { title: string; summary: string; date_label: string }): StageStory & { fallback: boolean } {
   if (c.story) return { ...c.story, fallback: false };

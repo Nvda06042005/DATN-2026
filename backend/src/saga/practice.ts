@@ -157,6 +157,26 @@ const PAIR_FREE_MISSES = 2;
 const PAIR_HALF_MISSES = 5;
 
 /** Chấm một câu trả lời và cập nhật trạng thái câu. Dữ liệu sai cấu trúc tính là sai, không báo lỗi để không lộ đáp án. */
+/**
+ * 12/12/2026 (bài làm kiểu Moodle): đáp án đúng của một câu mà không chấm – trang xem lại sau khi nộp ghi "Đáp án đúng"
+ * cả ở câu em để trống, giống Moodle; cùng khóa với `detail` của gradeItem.
+ */
+export function solutionOf(item: ItemRow): Record<string, unknown> {
+  const d = item.data as Record<string, any>;
+  if (item.kind === 'quiz') return { correct_id: (d as QuizData).correct, chosen: null };
+  if (item.kind === 'tactic') {
+    const best = (d as TacticData).options.find((o) => o.score === 2);
+    return { correct_id: best?.id ?? null, chosen: null, best_feedback: best?.feedback ?? null };
+  }
+  if (item.kind === 'sequence') return { order: (d as SequenceData).items.map((o) => ({ id: o.id, text: o.text, when: o.when ?? null })) };
+  if (item.kind === 'locate') {
+    const l = d as LocateData;
+    return { correct_id: l.correct, chosen: null, labels: l.spots.map((s) => ({ id: s.id, label: s.label })) };
+  }
+  if (item.kind === 'pairs') return { pairs: (d as PairsData).pairs };
+  return {};
+}
+
 export function gradeItem(item: ItemRow, slot: SlotState, answer: unknown): AnswerOutcome {
   if (slot.done) return bad('Câu này đã được trả lời rồi');
   const a = isObj(answer) ? answer : {};

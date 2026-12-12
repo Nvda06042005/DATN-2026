@@ -1,22 +1,23 @@
 /**
- * Bước 2/5 · Học thẻ kiến thức – trò đóng dấu thẻ (03/12/2026; tên cũ: "Khắc ấn Binh thư"). Người dùng xem bản phác ba phương án và chọn áp dụng theo phương án đề xuất;
+ * Bước 2/4 · Học thẻ kiến thức – trò đóng dấu thẻ (03/12/2026; tên cũ: "Khắc ấn Binh thư"). Người dùng xem bản phác ba phương án và chọn áp dụng theo phương án đề xuất;
  * thay thẻ lật tự bấm "Đã nhớ" (không biết em nhớ thật hay không, học xong thì không mở lại thẻ được).
  *   Đọc thẻ → thẻ úp lại (giấu cả tiêu đề vì tiêu đề có thể lộ đáp án) → điền một chỗ trống, không tính giờ.
  *   Đúng ngay lần đầu: dấu vàng. Sai: thẻ mở lại để đọc rồi chọn tiếp, đúng thì được dấu đỏ. Máy chủ chấm và nhớ dấu; đáp án không gửi về trình duyệt.
  *   Đủ thẻ: màn hoàn thành có sao, phần thưởng, các thẻ mở lại được, chơi lại để lấy dấu vàng, và đường sang bài quiz tổng 15 phút (09/12/2026: quiz tổng
- *   là phần thứ hai của bước 2, thay phần trả lời câu hỏi ở bước 3 cũ); qua quiz rồi thì sang bước 3 Xếp diễn biến.
+ *   là phần thứ hai của bước 2, thay phần trả lời câu hỏi ở bước 3 cũ); qua quiz rồi thì sang bước 3 Vào trận đánh (chặng không có trận: bước 4 Xem kết quả).
+ *   12/12/2026: Xếp diễn biến chuyển vào cuối video của bước 1, chặng còn bốn bước; đầu trang là `StageBar`, cuối trang `StepNav`.
  *   Chơi lại thẻ đã có dấu là trò "Bắt lỗi Rồng Con" (04/12/2026, phương án 2 của bản phác): Rồng Con kể lại thẻ bằng ba câu, em chỉ ra câu kể sai.
  * Chỉ học được sau khi nhận nhiệm vụ và câu đủ 3 gợi ý ở bước 1.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, Linking, Pressable, View, useWindowDimensions } from 'react-native';
-import { ArrowRight, Check, ExternalLink, Heart, ListOrdered, RotateCcw, ScrollText, Star, Timer } from 'lucide-react-native';
+import { ArrowRight, Check, ExternalLink, Heart, RotateCcw, ScrollText, Star, Swords, Timer, Trophy } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
-import { Flash, LoadState, SagaHeader, SagaPage, reveal, useFlash, useKeys, useLoad, type SagaNav } from '@/components/portal/SagaKit';
+import { Flash, LoadState, SagaPage, reveal, useFlash, useKeys, useLoad, type SagaNav } from '@/components/portal/SagaKit';
 import { storyArt } from '@/components/portal/SagaOrder';
-import { StageSteps } from '@/components/portal/SagaSteps';
+import { StageBar, StepNav } from '@/components/portal/SagaSteps';
 import { BlockCard, GameButton, HEART, STUDENT as S } from '@/components/portal/StudentDesign';
 import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
 import { Btn, Chip, Txt } from '@/components/ui';
@@ -234,10 +235,8 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
 
   return (
     <SagaPage testID="saga-lesson" max={1120}>
-      <SagaHeader title={view ? view.stage.title : 'Học thẻ kiến thức'} subtitle={view ? `Bước 2/5 · Học thẻ kiến thức · ${view.stage.date_label}` : 'Bước 2/5 · Học thẻ kiến thức'}
-        back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.back('chien-dich', { c: campaignNo, s: stageId, v: null }) }}
-        actions={view ? <View style={{ flexDirection: 'row', gap: 8 }}>{cards.map((x, i) => <SealMark key={x.id} no={i + 1} mark={marks[x.id] ?? null} active={card?.id === x.id} />)}</View> : undefined} />
-      <StageSteps session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={2} detail={detail.data} />
+      <StageBar session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={2} detail={detail.data} note={view ? `${cards.length} thẻ · rồi quiz tổng` : undefined}
+        actions={view ? <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }} testID="seal-marks">{cards.map((x, i) => <SealMark key={x.id} no={i + 1} mark={marks[x.id] ?? null} active={card?.id === x.id} />)}</View> : undefined} />
       {!view ? <LoadState loading={data.loading} error={data.error} onRetry={data.reload} /> : !ordered && !view.done ? (
         <BlockCard style={{ gap: 10 }} testID="lesson-need-order">
           <Txt f="displayHeavy" size={20} color={S.ink}>Em nghe kể chuyện trước nhé!</Txt>
@@ -293,14 +292,16 @@ export const LessonScreen: React.FC<StageProps> = ({ session, nav, stageId, camp
         </View>
       ) : (
         <Finish view={view} marks={marks} detail={detail.data} campaignNo={campaignNo} wide={wide} hearts={nav.home?.hud.hearts} onAgain={again}
-          onQuiz={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'luyen' }, 'replace')} onTimeline={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'dien-bien' }, 'replace')} />
+          onQuiz={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'luyen' }, 'replace')}
+          onNext={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: detail.data?.steps.battle === 'none' ? 'tong-ket' : 'tran' }, 'replace')} />
       )}
+      <StepNav session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={2} detail={detail.data} />
     </SagaPage>
   );
 };
 
 /** Màn hoàn thành: sao, phần thưởng, các thẻ mở lại được */
-const Finish: React.FC<{ view: LessonView; marks: Record<string, CardSealMark | null>; detail: StageDetail | null; campaignNo: number; wide: boolean; hearts?: SagaHome['hud']['hearts']; onAgain: () => void; onQuiz: () => void; onTimeline: () => void }> = ({ view, marks, detail, campaignNo, wide, hearts, onAgain, onQuiz, onTimeline }) => {
+const Finish: React.FC<{ view: LessonView; marks: Record<string, CardSealMark | null>; detail: StageDetail | null; campaignNo: number; wide: boolean; hearts?: SagaHome['hud']['hearts']; onAgain: () => void; onQuiz: () => void; onNext: () => void }> = ({ view, marks, detail, campaignNo, wide, hearts, onAgain, onQuiz, onNext }) => {
   const { width } = useWindowDimensions();
   const [open, setOpen] = useState(view.cards[0]?.id ?? '');
   const n = view.cards.length;
@@ -356,7 +357,9 @@ const Finish: React.FC<{ view: LessonView; marks: Record<string, CardSealMark | 
             <Check size={18} color="#ffe08a" strokeWidth={3} />
             <Txt f="bold" size={14.5} color="#ffffff" style={{ flex: 1 }}>Em đã qua bài quiz tổng · cao nhất {detail?.practice.best ?? 0}%</Txt>
           </View>
-          <GameButton title="Sang bước 3: Xếp diễn biến" icon={ListOrdered} tone="gold" size="lg" onPress={onTimeline} testID="lesson-to-timeline" style={{ alignSelf: 'stretch' }} />
+          {detail?.steps.battle === 'none'
+            ? <GameButton title="Sang bước 4: Xem kết quả" icon={Trophy} tone="gold" size="lg" onPress={onNext} testID="lesson-to-next" style={{ alignSelf: 'stretch' }} />
+            : <GameButton title="Sang bước 3: Vào trận đánh" icon={Swords} tone="gold" size="lg" onPress={onNext} testID="lesson-to-next" style={{ alignSelf: 'stretch' }} />}
           <GameButton title="Làm lại quiz tổng" icon={RotateCcw} tone="paper" size="sm" onPress={onQuiz} testID="lesson-finish" style={{ alignSelf: 'stretch' }} />
         </>
       ) : (

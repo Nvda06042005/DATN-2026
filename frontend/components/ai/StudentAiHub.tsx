@@ -3,7 +3,7 @@
  * - "Năng lực & Lộ trình ôn tập": vòng 4 bước (Mục tiêu → Test đầu vào → Lộ trình Yếu→Mạnh nối thẳng Chiến dịch → Test đầu ra + Spider Chart).
  * - "Hỏi đáp & Lịch sử chat": trò chuyện trực tiếp cùng Tiểu Tướng kèm lịch sử cuộc trò chuyện.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { SegTabs } from '@/components/ai/AiDesignKit';
 import { AiHubDashboard } from '@/components/ai/AiHubDashboard';
@@ -12,6 +12,13 @@ import { TieuTuongTab, type OpenSource } from '@/components/portal/TieuTuong';
 import type { SagaCampaign } from '@/types/saga';
 
 export type StudentAiMode = 'hub' | 'tieu-tuong';
+
+/**
+ * Câu hỏi gửi sẵn cho Tiểu Tướng từ trang khác (12/12/2026: câu hỏi gợi ý ở trang Kết quả của chặng): lần mở Trợ lý học tập tiếp theo vào thẳng
+ * Hỏi đáp và gửi câu này. Chỉ giữ trong bộ nhớ của trang, không lưu.
+ */
+let queuedQuestion: string | null = null;
+export const queueTutorQuestion = (question: string): void => { queuedQuestion = question.trim() || null; };
 
 export interface StudentAiHubProps {
   session: Session;
@@ -34,8 +41,9 @@ export const StudentAiHub: React.FC<StudentAiHubProps> = ({
   onChanged,
   initialMode = 'hub',
 }) => {
-  const [mode, setMode] = useState<StudentAiMode>(initialMode);
-  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
+  const [mode, setMode] = useState<StudentAiMode>(() => (queuedQuestion ? 'tieu-tuong' : initialMode));
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(() => queuedQuestion);
+  useEffect(() => { queuedQuestion = null; }, []);
 
   const handleAskTutor = (question: string) => {
     setPendingQuestion(question);

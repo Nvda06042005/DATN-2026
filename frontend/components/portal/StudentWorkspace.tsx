@@ -10,7 +10,7 @@
  *    nằm cuối mọi trang cuộn, tràn hết bề ngang kể cả dưới cột mục học tập, trên có viền mây; nền của mọi mục là các tầng mây (CloudSky.tsx).
  */
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Image, Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance, type ViewStyle } from 'react-native';
 import { ArrowUp, BookOpen, KeyRound, LayoutDashboard, LifeBuoy, LogOut, Sparkles, Store, Swords, User } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
 import { BrandLogo } from '@/components/art';
@@ -20,7 +20,8 @@ import { ProfileSheet } from '@/components/profile';
 import { Avatar, Btn, Txt } from '@/components/ui';
 import { SKY_COURT as K } from '@/constants/theme';
 import { useSystemBrand } from '@/hooks/use-system-brand';
-import { CloudEdge, cloudEdgeHeight, CloudGate, SkyContext, SkyStage } from '@/components/portal/CloudSky';
+import { CloudEdge, cloudEdgeHeight, CloudGate, SkyContext, SkyStage, useDecorGear } from '@/components/portal/CloudSky';
+import { Loop } from '@/components/motion';
 import { PageSideContext } from '@/components/portal/SagaKit';
 import { LearnerStats, STUDENT as S } from '@/components/portal/StudentDesign';
 import { NAV_3D_ICON, PRIMARY_3D_ICON } from '@/components/portal/StudentPackMedia';
@@ -94,6 +95,48 @@ export function StudentFooter({ onPrimary, onInfo, onTop }: { onPrimary: (id: Pr
 /** Khoảng trống nhỏ nhất giữa hai mục (và ở hai đầu) khi dàn đều */
 const NAV_GAP = 10;
 
+/**
+ * Cột Mục học tập kiểu "bình minh" (12/12/2026, người dùng: "đổi chỗ này cho màu sáng sủa đi và hiệu ứng khác với background tổng"; trước đó là màu tán cây):
+ * nền xanh trời nhạt chuyển dần sang kem nắng; quanh các mục có ba vầng sáng màu trời, vàng nắng, hồng đào trôi rất chậm và thở nhẹ (kiểu aurora, vòng 11–13 giây),
+ * thỉnh thoảng một vệt nắng lướt từ trên xuống – khác mây trôi ngang của nền. Chỉ đổi transform / opacity, cùng nhịp 100 ms với mây (`sync`).
+ * Máy không có card đồ họa (mức chuyển động dưới 2) hoặc bật giảm chuyển động thì các vầng sáng đứng yên, không có vệt nắng.
+ */
+const SIDE_BG = [
+  'radial-gradient(130% 38% at 0% 0%, rgba(143, 211, 236, 0.5) 0%, rgba(143, 211, 236, 0) 72%)',
+  'radial-gradient(120% 32% at 100% 58%, rgba(243, 197, 82, 0.24) 0%, rgba(243, 197, 82, 0) 72%)',
+  'linear-gradient(180deg, #e2f3fb 0%, #f6fbfe 38%, #fff9ea 78%, #fff1d4 100%)',
+].join(', ');
+const GLOWS = [
+  { color: 'rgba(120, 200, 236, 0.85)', top: '-18%', left: -90, ms: 11000, dx: 48, dy: 40 },
+  { color: 'rgba(243, 190, 70, 0.72)', top: '20%', left: 96, ms: 13000, dx: -50, dy: 36 },
+  { color: 'rgba(246, 160, 140, 0.62)', top: '46%', left: -76, ms: 12000, dx: 44, dy: -40 },
+] as const;
+const SUN_SWEEP: Keyframe[] = [{ transform: 'translateY(0%)' }, { transform: 'translateY(480%)', offset: 0.3 }, { transform: 'translateY(480%)' }];
+/** vùng vầng sáng mờ dần ở mép dưới: vầng sáng không bị cắt thành một đường ngang dưới mục cuối */
+const GLOW_FADE = 'linear-gradient(180deg, #000 0%, #000 58%, rgba(0, 0, 0, 0) 100%)';
+const DawnGlow: React.FC<{ still: boolean }> = ({ still }) => (
+  <View pointerEvents="none" testID="student-subnav-glow"
+    style={{ position: 'absolute', left: -11, right: -11, top: -14, bottom: -120, overflow: 'hidden', WebkitMaskImage: GLOW_FADE, maskImage: GLOW_FADE } as ViewStyle}>
+    {GLOWS.map((g, i) => (
+      <Loop key={i} off={still} sync tick={100} ms={g.ms}
+        frames={[
+          { transform: 'translate(0px, 0px) scale(1)', opacity: 1, easing: 'ease-in-out' },
+          { transform: `translate(${g.dx}px, ${g.dy}px) scale(1.22)`, opacity: 0.6, offset: 0.5, easing: 'ease-in-out' },
+          { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
+        ]}
+        style={{ position: 'absolute', top: g.top, left: g.left, width: 250, height: 250, borderRadius: 125, opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }],
+          backgroundImage: `radial-gradient(circle, ${g.color} 0%, rgba(255, 255, 255, 0) 70%)` } as ViewStyle} />
+    ))}
+    {still ? null : (
+      <Loop sync tick={100} ms={9000} frames={SUN_SWEEP}
+        style={{ position: 'absolute', left: 0, right: 0, top: '-26%', height: '26%',
+          backgroundImage: 'linear-gradient(180deg, rgba(255, 238, 180, 0) 0%, rgba(255, 238, 180, 0.9) 50%, rgba(255, 238, 180, 0) 100%)' } as ViewStyle} />
+    )}
+  </View>
+);
+/** Vệt sáng lướt qua mục đang chọn như ruy-băng của sân khấu vinh danh ở trang chủ: lướt 1,6 giây rồi nghỉ */
+const ITEM_SHINE: Keyframe[] = [{ transform: 'translateX(0%)' }, { transform: 'translateX(360%)', offset: 0.27 }, { transform: 'translateX(360%)' }];
+
 /** Số đo thanh đầu ở màn trước. Mỗi lần chuyển mục là một màn mới: có sẵn số đo thì không xếp tạm hai hàng rồi mới về một hàng (máy yếu thấy cả trang giật lên xuống) */
 let lastFit = { row: 0, logo: 0, right: 0, need: 0 };
 /** Chỗ của từng mục trên dải đầu trang (điện thoại vuốt ngang): màn mới cuộn sẵn tới mục đang mở, dải không nhảy về đầu */
@@ -111,6 +154,8 @@ export function StudentWorkspace<T extends string>({
   const wide = width >= 1080;
   const phone = width < 760;
   const sideW = wide ? 264 : 232;
+  // hiệu ứng của cột Mục học tập theo mức chuyển động của trang trí trên nền mây: dưới mức 2 (máy không có card đồ họa, giảm chuyển động) thì đứng yên
+  const sideStill = useDecorGear('student') < 2;
   const sky = useContext(SkyContext);
   const brand = useSystemBrand(session.token);
   const [profile, setProfile] = useState(false);
@@ -195,24 +240,26 @@ export function StudentWorkspace<T extends string>({
     </ScrollView>
   );
 
-  // cột Mục học tập màu tán cây khi đã vào lớp (màn máy tính). Trên web cột nằm trong phần cuộn của trang (PageSideContext) để chân trang tràn hết bề ngang;
-  // khung xanh kéo dài hết nội dung, tên mục dính ở đầu màn hình khi cuộn
+  // cột Mục học tập kiểu bình minh khi đã vào lớp (màn máy tính; 12/12/2026 thay màu tán cây). Trên web cột nằm trong phần cuộn của trang (PageSideContext)
+  // để chân trang tràn hết bề ngang; khung kéo dài hết nội dung, tên mục dính ở đầu màn hình khi cuộn
   const column = showSubNav && !phone ? (
     <View
       testID="student-class-subnav"
       style={[{
-        width: sideW, flexShrink: 0, backgroundColor: K.forest,
+        width: sideW, flexShrink: 0, backgroundColor: '#eef8fc',
         borderRightWidth: 3, borderRightColor: K.brick,
         paddingTop: 14, paddingBottom: WEB ? 28 + cloudEdgeHeight(width) : 14, paddingHorizontal: 11, // chừa chỗ cho viền mây và thuyền chèo của chân trang để không che nút cuối
-      }, WEB ? ({ backgroundImage: `linear-gradient(180deg, ${K.forestLight} 0%, ${K.forest} 46%, ${K.forestDeep} 100%)` } as object) : null]}>
+      }, WEB ? ({ backgroundImage: SIDE_BG } as object) : null]}>
       <View style={[{ gap: 11 }, WEB ? ({ position: 'sticky', top: 14, maxHeight: Math.max(220, height - 170) } as object) : { flex: 1 }]}>
+        {WEB ? <DawnGlow still={sideStill} /> : null}
         <View
           style={{
-            backgroundColor: K.creamSoft,
+            backgroundColor: K.goldSoft,
             borderRadius: 11, borderWidth: 2, borderColor: K.gold,
             paddingHorizontal: 12, paddingVertical: 7,
+            ...(WEB ? ({ boxShadow: '0 2px 8px rgba(160, 110, 20, 0.16)' } as object) : {}),
           }}>
-          <Txt f="heavy" size={13} color={K.forestDeep} style={{ letterSpacing: 1.3 }}>MỤC HỌC TẬP</Txt>
+          <Txt f="heavy" size={13} color={K.goldInk} style={{ letterSpacing: 1.3 }}>MỤC HỌC TẬP</Txt>
         </View>
         <ScrollView ref={strip} showsVerticalScrollIndicator={false} testID="student-tabs" accessibilityRole="tablist" accessibilityLabel="Các mục học tập trong lớp"
           style={WEB ? { flexGrow: 0, flexShrink: 1 } : { flex: 1 }} contentContainerStyle={{ gap: 7, paddingBottom: 14 }}>
@@ -229,14 +276,21 @@ export function StudentWorkspace<T extends string>({
                   borderWidth: selected ? 2 : 1.5,
                   borderBottomWidth: selected ? 4 : 3,
                   borderLeftWidth: selected ? 5 : 1.5,
-                  borderColor: selected ? color : 'rgba(15, 45, 22, 0.35)',
-                  borderLeftColor: selected ? color : 'rgba(15, 45, 22, 0.35)',
-                  backgroundColor: selected ? '#ffffff' : pressed ? K.skySoft : 'rgba(255, 255, 255, 0.93)',
+                  borderColor: selected ? color : K.line,
+                  borderBottomColor: selected ? color : K.line2,
+                  borderLeftColor: selected ? color : K.line,
+                  backgroundColor: selected ? '#ffffff' : pressed ? K.skySoft : 'rgba(255, 255, 255, 0.8)',
                   transform: [{ translateY: pressed ? 1 : 0 }],
+                  overflow: 'hidden',
                   ...(Platform.OS === 'web'
-                    ? ({ boxShadow: selected ? '0 5px 14px rgba(8, 30, 14, 0.32)' : '0 2px 6px rgba(8, 30, 14, 0.2)' } as object)
+                    ? ({ boxShadow: selected ? '0 6px 16px rgba(28, 93, 122, 0.24)' : '0 2px 6px rgba(28, 93, 122, 0.12)' } as object)
                     : {}),
                 })}>
+                {/* vẽ trước biểu tượng và chữ nên nằm dưới */}
+                {WEB && selected && !sideStill ? (
+                  <Loop sync tick={100} ms={6000} frames={ITEM_SHINE} pointerEvents="none" testID="student-nav-shine"
+                    style={{ position: 'absolute', top: 0, bottom: 0, left: '-40%', width: '40%', backgroundImage: 'linear-gradient(100deg, rgba(255, 236, 170, 0) 0%, rgba(255, 236, 170, 0.6) 50%, rgba(255, 236, 170, 0) 100%)' } as ViewStyle} />
+                ) : null}
                 {icon3d ? (
                   <View style={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     <Image

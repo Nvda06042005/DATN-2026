@@ -36,7 +36,6 @@ import { CollectionScreen, DuelScreen } from '@/components/portal/SagaExtras';
 import { CampaignScreen, HomeScreen } from '@/components/portal/SagaHome';
 import { Board, PageFooterContext, SagaHeader, SagaPage, type SagaNav, type SagaRoute, type SagaStep, type SagaTab } from '@/components/portal/SagaKit';
 import { QuizScreen, SummaryScreen } from '@/components/portal/SagaLearn';
-import { TimelineScreen } from '@/components/portal/SagaTimeline';
 import { LessonScreen } from '@/components/portal/SagaSeal';
 import { BattleScreen } from '@/components/portal/SagaPlay';
 import { QuanLenhScreen } from '@/components/portal/SagaOrder';
@@ -334,10 +333,10 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
     : route.tab === 'tin-nhan' ? <StudentInbox session={session} onRead={() => setInboxTick((n) => n + 1)} onJoinCode={(classId, code) => { setPrefill({ classId, code }); enter(null); pick('lop-hoc'); }} />
     : route.tab === 'chien-dich'
     ? gated ? catalog
-      : stage && route.v === 'lenh' ? <QuanLenhScreen key={`lenh${stage.stageId}`} {...stage} />
+      // 12/12/2026: Xếp diễn biến nằm cuối video của bước 1 – đường dẫn cũ v=dien-bien mở bước 1
+      : stage && (route.v === 'lenh' || route.v === 'dien-bien') ? <QuanLenhScreen key={`lenh${stage.stageId}`} {...stage} />
       : stage && route.v === 'hoc' ? <LessonScreen key={`hoc${stage.stageId}`} {...stage} />
       : stage && route.v === 'luyen' ? <QuizScreen key={`luyen${stage.stageId}`} {...stage} />
-      : stage && route.v === 'dien-bien' ? <TimelineScreen key={`db${stage.stageId}`} {...stage} />
       : stage && route.v === 'tran' ? <BattleScreen key={`tran${stage.stageId}`} {...stage} />
       : stage && route.v === 'tong-ket' ? <SummaryScreen key={`tk${stage.stageId}`} {...stage} />
       : route.c !== null ? <CampaignScreen key="campaign" session={session} nav={nav} no={route.c} />

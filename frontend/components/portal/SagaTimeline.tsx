@@ -1,26 +1,26 @@
 /**
- * Bước 3/5 · Xếp diễn biến (09/12/2026, người dùng chọn: "bước 3 không còn trắc nghiệm: em kéo các sự kiện của chặng vào đúng thứ tự trên dòng thời gian").
+ * Xếp diễn biến (09/12/2026, người dùng chọn: "em kéo các sự kiện của chặng vào đúng thứ tự trên dòng thời gian"). Từ 12/12/2026 (người dùng: "xếp diễn biến
+ * cho nó vô chung video luôn, xóa mục số 3") đây không còn là bước riêng: `TimelineBoard` nằm ở cuối video / bản đọc của bước 1 (`StoryFinale` trong
+ * `SagaStoryVideo.tsx`), xếp xong mới tới bảng tổng kết và nút Kết thúc.
  * Dòng thời gian có một ô cho mỗi sự kiện, ô 1 là sớm nhất. Em kéo thẻ sự kiện từ khay vào ô (hoặc bấm thẻ rồi bấm ô), đủ ô thì bấm Kiểm tra.
  * Máy chủ chấm: ô đúng được khóa lại, thắp lửa hiệu và hiện mốc thời gian; thẻ đặt sai rung lên rồi quay về khay, mỗi thẻ sai là một lỗi.
- * Thắp đủ lửa hiệu là xong bước: không sai lần nào 3 sao, sai tối đa 2 lần 2 sao. Thứ tự đúng chỉ máy chủ biết; mốc thời gian chỉ gửi khi em đã đặt đúng.
+ * Thắp đủ lửa hiệu là xong: không sai lần nào 3 sao, sai tối đa 2 lần 2 sao. Thứ tự đúng chỉ máy chủ biết; mốc thời gian chỉ gửi khi em đã đặt đúng.
  * Bật giảm chuyển động: thẻ không rung, lửa không bập bùng.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, PanResponder, Platform, Pressable, View, useWindowDimensions } from 'react-native';
-import { Check, Flame, GripVertical, RotateCcw, Sparkles, Swords, Trophy, Undo2 } from 'lucide-react-native';
+import { Animated, Image, PanResponder, Platform, Pressable, View } from 'react-native';
+import { Check, Flame, GripVertical, Undo2 } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
-import { Board, Flash, LoadState, PLATE, SagaHeader, SagaPage, StarRow, num, useFlash, useLoad, type SagaNav } from '@/components/portal/SagaKit';
-import { StageSteps } from '@/components/portal/SagaSteps';
-import { BlockCard, GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
+import { Flash, LoadState, useFlash } from '@/components/portal/SagaKit';
+import { GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
 import { Txt } from '@/components/ui';
 import { useReduceMotion, useShake } from '@/hooks/use-motion';
 import { play } from '@/lib/saga-sound';
-import type { Choice, StageDetail, TimelineFinished, TimelineOutcome, TimelineSession } from '@/types/saga';
+import type { Choice, Completion, TimelineFinished, TimelineOutcome, TimelineSession } from '@/types/saga';
 
-type StageProps = { session: Session; nav: SagaNav; stageId: number; campaignNo: number };
 type Rect = { x: number; y: number; w: number; h: number };
 /** Ô của dòng thời gian đo được vị trí trên màn hình (để biết thẻ kéo được thả vào ô nào) */
 type Measurable = { measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void };
@@ -183,12 +183,21 @@ const Beacon: React.FC<{ lit: boolean; still: boolean }> = ({ lit, still }) => {
   );
 };
 
-export const TimelineScreen: React.FC<StageProps> = ({ session, nav, stageId, campaignNo }) => {
+/** Một sự kiện đã đặt đúng (để xem lại thứ tự đúng ở bảng tổng kết) */
+export type TimelineLine = { id: string; text: string; when: string | null };
+
+/**
+ * Trò Xếp diễn biến nhúng trong video / bản đọc của bước 1: tự mở lượt (hoặc nối lượt đang dở), xếp xong thì báo `onFinished` kèm thứ tự đúng.
+ * `narrow`: khung hẹp (điện thoại) – dòng thời gian và khay xếp chồng lên nhau.
+ */
+export const TimelineBoard: React.FC<{
+  session: Session; stageId: number; narrow: boolean;
+  onFinished: (f: TimelineFinished, order: TimelineLine[]) => void;
+  /** chặng vừa hoàn thành nhờ lần xếp này (luật cũ) */
+  onCompleted?: (c: Completion) => void;
+}> = ({ session, stageId, narrow, onFinished, onCompleted }) => {
   const still = useReduceMotion();
-  const { width } = useWindowDimensions();
-  const wide = width >= 900;
-  const detail = useLoad<StageDetail>(session, (t) => saga.stage(t, stageId), [stageId]);
-  const [round, setRound] = useState({ n: 0, restart: false });
+  const [round, setRound] = useState(0);
   const [run, setRun] = useState<TimelineSession | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** ô → sự kiện em đang đặt (chưa kiểm tra); ô đã khóa lấy từ máy chủ */
@@ -197,19 +206,18 @@ export const TimelineScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
   const [wrong, setWrong] = useState<string[]>([]);
   const [shakeKey, setShakeKey] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [finished, setFinished] = useState<TimelineFinished | null>(null);
-  const [completed, setCompleted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useFlash();
-  const [stepsTick, setStepsTick] = useState(0);
   const slots = useRef<Array<Measurable | null>>([]);
   const expired = useRef(session.expired);
   expired.current = session.expired;
+  const done = useRef(onFinished);
+  done.current = onFinished;
 
   useEffect(() => {
     let live = true;
-    setRun(null); setError(null); setFinished(null); setPicked(null); setWrong([]); setNote(null);
-    saga.startTimeline(session.token, stageId, round.restart).then((v) => {
+    setRun(null); setError(null); setPicked(null); setWrong([]); setNote(null);
+    saga.startTimeline(session.token, stageId, false).then((v) => {
       if (!live) return;
       setRun(v);
       setPlace(v.locked.map((x) => x?.id ?? null));
@@ -229,7 +237,7 @@ export const TimelineScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
   const lit = locked.filter(Boolean).length;
 
   const putAt = (slot: number, id: string): void => {
-    if (locked[slot] || finished) return;
+    if (locked[slot]) return;
     setPlace((p) => {
       const next = p.map((x) => (x === id ? null : x)); // thẻ đang ở ô khác thì rời ô đó
       next[slot] = id;
@@ -258,7 +266,7 @@ export const TimelineScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
     });
   };
   const tapSlot = (slot: number): void => {
-    if (locked[slot] || finished) return;
+    if (locked[slot]) return;
     if (picked) putAt(slot, picked);
     else if (place[slot]) takeBack(slot);
   };
@@ -275,25 +283,24 @@ export const TimelineScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
       setShakeKey(bad.length ? `${res.seq}` : null);
       setNote(res.outcome.wrong.length ? `Đúng ${res.outcome.right.length} ô, thắp thêm ${res.outcome.right.length} lửa hiệu! ${bad.length} sự kiện chưa đúng chỗ đã về khay, em xếp lại nhé.` : null);
       play(res.outcome.wrong.length ? 'wrong' : 'right');
+      if (res.completion?.first) onCompleted?.(res.completion);
       if (res.finished) {
-        setFinished(res.finished);
-        setStepsTick((k) => k + 1);
-        detail.reload();
-        if (res.finished.xp) nav.refresh();
         play('win');
+        const order = res.view.locked.map((x) => (x ? { id: x.id, text: text.get(x.id) ?? '', when: x.when } : null)).filter((x): x is TimelineLine => Boolean(x));
+        done.current(res.finished, order);
       }
-      if (res.completion) { setCompleted(true); if (res.completion.first) nav.setReward({ stageId, completion: res.completion }); }
     } catch (e) {
       const status = (e as { status?: number }).status;
       if (status === 401) expired.current();
-      else if (status === 409) setRound((r) => ({ n: r.n + 1, restart: false }));
+      else if (status === 409) setRound((r) => r + 1);
       setFlash(errorMessage(e));
     } finally { setBusy(false); }
   };
 
-  const battle = detail.data?.battle ?? null;
-  const timeline = (
-    <View style={{ gap: 0, flex: wide ? 1.15 : undefined, alignSelf: wide ? undefined : 'stretch' }} testID="tl-line">
+  if (!run) return <LoadState loading={!error} error={error} onRetry={() => setRound((r) => r + 1)} />;
+
+  const line = (
+    <View style={{ gap: 0, flex: narrow ? undefined : 1.15, alignSelf: narrow ? 'stretch' : undefined }} testID="tl-line">
       {Array.from({ length: n }).map((_, i) => {
         const lock = locked[i];
         const id = lock?.id ?? place[i];
@@ -306,7 +313,7 @@ export const TimelineScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
               <View style={{ width: 4, flex: 1, backgroundColor: i === n - 1 ? 'transparent' : lock && locked[i + 1] ? S.gold : '#d6e4ea' }} />
             </View>
             <View ref={(v) => { slots.current[i] = v as unknown as Measurable | null; }} collapsable={false} style={{ flex: 1, paddingVertical: 5 }}>
-              <Pressable onPress={() => tapSlot(i)} disabled={Boolean(lock) || Boolean(finished)} accessibilityRole="button" testID={`tl-slot-${i}`}
+              <Pressable onPress={() => tapSlot(i)} disabled={Boolean(lock)} accessibilityRole="button" testID={`tl-slot-${i}`}
                 accessibilityLabel={lock ? `Ô ${i + 1}: ${text.get(lock.id) ?? ''}${lock.when ? `, ${lock.when}` : ''} – đã đặt đúng` : id ? `Ô ${i + 1}: ${text.get(id) ?? ''}. Bấm để bỏ ra` : `Ô ${i + 1} trống${picked ? ': bấm để đặt sự kiện đang chọn' : ''}`}
                 style={({ pressed }) => ({
                   minHeight: 58, borderRadius: 14, borderWidth: 2, borderStyle: id ? 'solid' : 'dashed', paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center', gap: 4,
@@ -330,71 +337,33 @@ export const TimelineScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
   );
 
   return (
-    <SagaPage testID="saga-timeline" max={1080}>
-      <SagaHeader title={detail.data ? detail.data.title : 'Xếp diễn biến'} subtitle={detail.data ? `Bước 3/5 · Xếp diễn biến · ${detail.data.date_label}` : 'Bước 3/5 · Xếp diễn biến'}
-        back={{ label: 'Thông tin chặng', hint: 'Về bảng thông tin chặng', onPress: () => nav.back('chien-dich', { c: campaignNo, s: stageId, v: null }) }} />
-      <StageSteps session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={3} detail={detail.data} reload={stepsTick} />
-      {!run ? (
-        <View style={{ gap: 12 }}>
-          <LoadState loading={!error} error={error} onRetry={() => setRound((r) => ({ n: r.n + 1, restart: false }))} />
-          {error && detail.data && detail.data.steps.practice !== 'done' ? (
-            <GameButton title="Về bài quiz tổng" icon={RotateCcw} onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'luyen' }, 'replace')} testID="tl-to-quiz" />
-          ) : null}
+    <View style={{ gap: 14 }} testID="tl-board">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <Image source={AVATAR_ART['rong-con-hoc-gia']} style={{ width: 60, height: 60 }} resizeMode="contain" accessibilityLabel="Rồng Con" />
+        <View style={{ flex: 1, minWidth: 200, gap: 3 }}>
+          <Txt f="heavy" size={12} color={S.red} style={{ letterSpacing: 1.2 }}>CUỐI CÂU CHUYỆN</Txt>
+          <Txt f="displayHeavy" size={19} color={S.ink} accessibilityRole="header">Xếp diễn biến: thắp lửa hiệu theo dòng thời gian</Txt>
+          <Txt size={14} color={S.muted} style={{ lineHeight: 20 }} testID="tl-howto">{TOUCH ? 'Giữ một thẻ rồi kéo vào ô' : 'Kéo từng sự kiện vào một ô'}, từ sớm nhất (ô 1) đến muộn nhất (ô {n}). Cũng có thể bấm thẻ rồi bấm ô.</Txt>
         </View>
-      ) : finished ? (
-        <BlockCard pad={22} color={S.goldDeep} bg="#fffaf0" style={{ alignItems: 'center', gap: 12 }} testID="tl-result">
-          <Image source={AVATAR_ART['rong-con-dang-yeu']} style={{ width: 120, height: 120 }} resizeMode="contain" accessibilityLabel="Rồng Con vui mừng" />
-          <Txt f="displayHeavy" size={25} color={S.ink} center accessibilityRole="header">Em đã thắp sáng cả {finished.total} lửa hiệu!</Txt>
-          <StarRow n={finished.stars} size={32} />
-          <Txt f="bold" size={16} color={S.muted} center>{finished.mistakes ? `Sai ${finished.mistakes} lần · ${finished.checks} lần kiểm tra` : 'Không sai lần nào!'}</Txt>
-          <Txt f="displayHeavy" size={30} color={S.ink}>{num(finished.points)} điểm</Txt>
-          {finished.xp ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: S.goldSoft, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 4 }}><Sparkles size={16} color={S.goldInk} /><Txt f="heavy" size={14} color={S.goldInk}>+{finished.xp} kinh nghiệm</Txt></View> : null}
-          {/* thứ tự đúng để em xem lại */}
-          <View style={[PLATE, { alignSelf: 'stretch', gap: 6 }]} testID="tl-answer">
-            {locked.map((x, i) => (x ? (
-              <View key={x.id} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
-                <Txt f="heavy" size={14} color={S.greenInk} style={{ width: 22 }}>{i + 1}.</Txt>
-                <Txt size={14.5} color={S.ink} style={{ flex: 1, lineHeight: 21 }}>{text.get(x.id)}{x.when ? <Txt f="bold" size={13.5} color={S.muted}>{` · ${x.when}`}</Txt> : null}</Txt>
-              </View>
-            ) : null))}
-          </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center', alignSelf: 'stretch' }}>
-            {completed || !battle
-              ? <GameButton title="Xem kết quả" icon={Trophy} size="lg" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'tong-ket' }, 'replace')} testID="tl-to-summary" style={{ flexGrow: 1 }} />
-              : <GameButton title="Sang bước 4: Vào trận đánh" icon={Swords} size="lg" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'tran' }, 'replace')} testID="tl-to-battle" style={{ flexGrow: 1 }} />}
-            <GameButton title="Xếp lại" icon={RotateCcw} tone="paper" size="lg" onPress={() => { setCompleted(false); setRound((r) => ({ n: r.n + 1, restart: true })); }} testID="tl-retry" />
-          </View>
-        </BlockCard>
-      ) : (
-        <Board>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <Image source={AVATAR_ART['rong-con-hoc-gia']} style={{ width: 72, height: 72 }} resizeMode="contain" accessibilityLabel="Rồng Con" />
-            <View style={{ flex: 1, minWidth: 220, gap: 4 }}>
-              <Txt f="displayHeavy" size={20} color={S.ink} accessibilityRole="header">Thắp lửa hiệu theo dòng thời gian</Txt>
-              <Txt size={14.5} color={S.muted} style={{ lineHeight: 21 }} testID="tl-howto">{TOUCH ? 'Giữ một thẻ rồi kéo vào ô' : 'Kéo từng sự kiện vào một ô'}, từ sớm nhất (ô 1) đến muộn nhất (ô {n}). Cũng có thể bấm thẻ rồi bấm ô. Đặt đủ thì bấm Kiểm tra.</Txt>
-            </View>
-            {/* điện thoại: hai số đếm nằm cùng một hàng dưới lời hướng dẫn, không lệch phải */}
-            <View style={width < 600 ? { flexDirection: 'row', alignItems: 'center', gap: 16, width: '100%' } : { alignItems: 'flex-end', gap: 4 }}>
-              <Txt f="heavy" size={14} color={S.ink} testID="tl-lit">Lửa hiệu: {lit}/{n}</Txt>
-              <Txt f="bold" size={13} color={run.mistakes ? S.red : S.muted} testID="tl-mistakes">Sai: {run.mistakes} lần</Txt>
-            </View>
-          </View>
-          {note ? <View style={{ borderRadius: 12, padding: 10, backgroundColor: S.goldSoft, borderWidth: 1.5, borderColor: S.goldDeep }} accessibilityLiveRegion="polite"><Txt f="semibold" size={14.5} color={S.goldInk}>{note}</Txt></View> : null}
-          <View style={{ flexDirection: wide ? 'row' : 'column', gap: 18, alignItems: 'flex-start' }}>
-            {timeline}
-            <View style={{ gap: 10, flex: wide ? 1 : undefined, alignSelf: 'stretch' }} testID="tl-tray">
-              <Txt f="heavy" size={14} color={S.ink}>{tray.length ? `Khay sự kiện (${tray.length})` : 'Đã đặt hết sự kiện'}</Txt>
-              {tray.map((ev) => (
-                <EventCard key={ev.id} ev={ev} selected={picked === ev.id} shake={wrong.includes(ev.id) ? shakeKey : null} disabled={busy} still={still}
-                  onTap={() => { setPicked((p) => (p === ev.id ? null : ev.id)); play('tap'); }} onDrop={(x, y) => dropAt(ev.id, x, y)} />
-              ))}
-              {!tray.length ? <Txt size={13.5} color={S.muted}>Bấm vào một ô để bỏ thẻ ra nếu muốn đổi chỗ.</Txt> : null}
-            </View>
-          </View>
-          <Flash text={flash} />
-          <GameButton title={busy ? 'Đang kiểm tra…' : full ? 'Kiểm tra' : `Còn ${place.filter((x) => !x).length} ô trống`} icon={Check} size="lg" disabled={!full || busy} onPress={() => { void check(); }} testID="tl-check" style={{ alignSelf: 'stretch' }} />
-        </Board>
-      )}
-    </SagaPage>
+        <View style={narrow ? { flexDirection: 'row', alignItems: 'center', gap: 16, width: '100%' } : { alignItems: 'flex-end', gap: 4 }}>
+          <Txt f="heavy" size={14} color={S.ink} testID="tl-lit">Lửa hiệu: {lit}/{n}</Txt>
+          <Txt f="bold" size={13} color={run.mistakes ? S.red : S.muted} testID="tl-mistakes">Sai: {run.mistakes} lần</Txt>
+        </View>
+      </View>
+      {note ? <View style={{ borderRadius: 12, padding: 10, backgroundColor: S.goldSoft, borderWidth: 1.5, borderColor: S.goldDeep }} accessibilityLiveRegion="polite"><Txt f="semibold" size={14.5} color={S.goldInk}>{note}</Txt></View> : null}
+      <View style={{ flexDirection: narrow ? 'column' : 'row', gap: 18, alignItems: 'flex-start' }}>
+        {line}
+        <View style={{ gap: 10, flex: narrow ? undefined : 1, alignSelf: 'stretch' }} testID="tl-tray">
+          <Txt f="heavy" size={14} color={S.ink}>{tray.length ? `Khay sự kiện (${tray.length})` : 'Đã đặt hết sự kiện'}</Txt>
+          {tray.map((ev) => (
+            <EventCard key={ev.id} ev={ev} selected={picked === ev.id} shake={wrong.includes(ev.id) ? shakeKey : null} disabled={busy} still={still}
+              onTap={() => { setPicked((p) => (p === ev.id ? null : ev.id)); play('tap'); }} onDrop={(x, y) => dropAt(ev.id, x, y)} />
+          ))}
+          {!tray.length ? <Txt size={13.5} color={S.muted}>Bấm vào một ô để bỏ thẻ ra nếu muốn đổi chỗ.</Txt> : null}
+        </View>
+      </View>
+      <Flash text={flash} />
+      <GameButton title={busy ? 'Đang kiểm tra…' : full ? 'Kiểm tra' : `Còn ${place.filter((x) => !x).length} ô trống`} icon={Check} size="lg" disabled={!full || busy} onPress={() => { void check(); }} testID="tl-check" style={{ alignSelf: 'stretch' }} />
+    </View>
   );
 };

@@ -138,13 +138,12 @@ export const FAQ_GROUPS: FaqGroup[] = [
             id: 'hanh-trinh',
             q: 'Một chặng học gồm những bước nào?',
             a: [
-              'Mỗi chặng có năm bước:',
+              'Mỗi chặng có bốn bước:',
               [
-                'Nghe kể chuyện: Rồng Con kể lại trận đánh bằng tranh, có giọng đọc và vài câu hỏi xen giữa; xem hoặc đọc xong được một ngôi sao.',
+                'Nghe kể chuyện: Rồng Con kể lại trận đánh bằng tranh, có giọng đọc. Câu hỏi hiện ngay trong video; chọn sai thì video tua lại đoạn có đáp án để em nghe lại rồi chọn lại. Cuối video em xếp các sự kiện theo đúng thứ tự.',
                 'Học thẻ kiến thức: đọc thẻ rồi điền chỗ trống, sau đó làm bài quiz tổng 15 phút (trả lời sai thì mất tim).',
-                'Xếp diễn biến: kéo các sự kiện vào đúng thứ tự trên dòng thời gian.',
                 'Vào trận đánh: đánh trận ngay trên tranh của trận đó.',
-                'Xem kết quả: nhận sao, điểm và vàng.',
+                'Xem kết quả: điểm từng phần và cách tính, biểu đồ, điều em đã nắm, điều cần ôn và nhận xét của trợ lý.',
               ],
               'Xong chặng này thì mở chặng tiếp theo.',
             ],

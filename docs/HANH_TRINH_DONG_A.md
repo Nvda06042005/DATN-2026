@@ -1,6 +1,8 @@
 # Hành trình Đông A – trang học sinh (xây dựng lại 15–16/11/2026)
 
 > **Từ 04/12/2026 xem mục 16 trước.** Trang học sinh đã đổi menu, tên năm bước, tên danh hiệu và bỏ phần khám phá 3D. Chỗ nào ở các mục cũ khác mục 16 thì theo mục 16.
+>
+> **Từ 12/12/2026 vòng chặng còn bốn bước – xem mục 18.** Chỗ nào ở mục 15 – 17 khác mục 18 thì theo mục 18.
 
 Trang học sinh (`/hoc-sinh` và đường dẫn riêng của trường với `role=student`) là một vòng chơi học lịch sử về ba lần kháng chiến chống quân Mông – Nguyên (1258, 1285, 1287–1288):
 
@@ -319,3 +321,15 @@ Người dùng gửi ảnh từng màn và chọn qua câu hỏi. Migration 107 
 - **Hoàn thành chặng** cần: học đủ thẻ, qua quiz tổng, xếp xong diễn biến và (nếu có) thắng trận. Học sinh đã qua phần trả lời câu hỏi cũ coi như đã qua quiz tổng; chặng đã hoàn thành coi như xong mọi bước.
 - **Thanh bước** (`SagaSteps.tsx`) ở cả năm màn: năm vòng tròn nối nhau, Bước trước / Bước sau; Bước sau chỉ mở khi máy chủ báo đã mở. Màn trận đánh toàn màn hình có nút "Bước 4/5" về bước 3.
 - **Bản đồ**: một lần bấm phím → / ↓ (hoặc nút "Chặng sau", hoặc bấm thẳng ô đã mở) là Rồng Con tự đi tới chặng kế; tới nơi đứng giữa ô chặng, vẽ trên cùng. Từ 10/12/2026 phím cách như Enter: mở bảng chặng nơi Rồng Con đang đứng (đang đi thì tới nơi mới mở); xong chặng quay lại bản đồ thì Rồng Con tự đi tới chặng học tiếp.
+
+## 18. Vòng chặng bốn bước, video kiểu H5P, quiz kiểu Moodle, trang kết quả chi tiết (12/12/2026)
+
+Người dùng gửi 14 ảnh (ảnh mẫu H5P, ảnh quiz và trang khóa học eLearning VLU, trang Năng lực & Lộ trình ôn tập). Migration 108 chỉ sửa hai câu Hướng dẫn của học sinh; bốn bước do máy chủ tính từ tiến độ đã lưu (`steps()` trong `saga.service.ts`: `next` ∈ order | lesson | practice | battle | summary).
+
+- **Bước 1 · Nghe kể chuyện** (`SagaOrder.tsx`, `SagaStoryVideo.tsx`): câu hỏi hiện trong khung video; chọn sai → "Nghe lại câu này" tua về đúng câu có đáp án (`lineCues`), phụ đề tô vàng câu đó, nghe xong hỏi lại; đúng mới có sao của câu. Bản đọc: chọn sai thì tô vàng câu có đáp án (`story-line-hl`) rồi hỏi lại. Máy chủ lưu từng lần chọn (`saga_story.a[câu]`: `c`, `ok`, `f` = đúng ngay lần đầu, `x` = các lựa chọn sai). Hết video là `StoryFinale`: Xếp diễn biến (`TimelineBoard` của `SagaTimeline.tsx`, phiên `timeline` như cũ) → bảng tổng kết (đúng ngay 100, đúng sau khi nghe lại 50; xếp diễn biến max(n·20, n·100 − lỗi·20)) → hộp "Kết thúc?" → `story/done` (máy chủ từ chối khi còn câu sai hoặc chưa xếp xong) → ngôi sao, rồi nhận nhiệm vụ và câu cá như trước.
+- **Bước 2 · Học thẻ kiến thức rồi quiz tổng kiểu Moodle** (`SagaSeal.tsx`, `QuizScreen` trong `SagaLearn.tsx`): tổng quan (luật, các lượt, điểm cao nhất thang 10) → bài làm có khung "Điều hướng bài làm" (đồng hồ, ô số câu) → "Tóm tắt bài làm" → "Nộp bài và kết thúc" (`type: 'submit'`, câu để trống tính sai) → trang xem lại từng câu (Em chọn / Đáp án đúng / lời giải; câu để trống cũng có đáp án đúng nhờ `solutionOf`). Trả lời hết câu thì bài tự nộp. Qua từ 6/10 câu.
+- **Bước 3 · Vào trận đánh** (`SagaPlay.tsx`, `TopDownGameScreen.tsx`): mở khi qua quiz tổng (máy chủ kiểm `practice_passed_at`); chưa qua thì có nút "Về bước 2: Học thẻ và quiz tổng".
+- **Bước 4 · Xem kết quả** (`SummaryScreen` trong `SagaLearn.tsx`, `GET /api/saga/stages/:id/summary`, `POST …/analysis`): bảng cách tính điểm (quiz: điểm câu đúng / tối đa, thưởng nộp sớm ghi riêng), biểu đồ từng phần (≤ 100 %), mức nắm từng mục tiêu theo lượt quiz tốt nhất, việc đã làm ở bước 1 – 3, điểm mạnh / phần cần ôn / việc nên làm (nút mở đúng bước), Tiểu Tướng nhận xét (AI chỉ dùng số liệu của trang; chưa bật thì vài câu ngắn), so với bài kiểm tra đầu vào của Năng lực & Lộ trình ôn tập (`loadAdaptiveState`), phần thưởng.
+- **Thanh bước** (`StageBar` / `StepNav` trong `SagaSteps.tsx`): đường dẫn Bản đồ Phần › chặng › Bước n/4, tên bước + trạng thái, bốn thẻ bước; cuối trang Bước trước / Bước sau. Bước 1 có thêm dòng bước nhỏ (Xem chuyện · Xếp diễn biến · Nhận nhiệm vụ · Câu gợi ý).
+- **Bảng chặng trên bản đồ** (`StageSheet` trong `SagaHome.tsx`): "Trọng tâm: em sẽ học được gì" – mục tiêu đánh số, dưới mỗi mục tiêu là các thẻ kiến thức của nó; tóm tắt; bốn bước gọn; một dòng thưởng lần đầu; nút "Bước n: …" theo bước học tiếp.
+- Kiểm thử: `backend/test/saga.spec.ts` (28), `backend/test/migrations.spec.ts` (108), `frontend/tests/student-nav.test.cjs`. Chạy thử trên trình duyệt: `wt9_tmp/v65/s204_bon_buoc.cjs` [video | doc | quiz | ketqua | bang | tran] ở 1366 × 768 và 390 × 844.

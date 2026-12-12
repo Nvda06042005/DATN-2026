@@ -3,18 +3,18 @@
  *   1. "Học" (16/11/2026): danh sách lớp trước (StudentClasses), vào lớp rồi mới tới lộ trình ba phần theo ba cuộc kháng chiến 1258, 1285, 1287–1288,
  *      cột cấp độ – chuỗi ngày – vàng, nhiệm vụ hôm nay.
  *   2. Lộ trình chiến dịch: ba phần nối nhau khi cuộn, mỗi phần đặt các chặng, hòm báu và nhân vật chibi trên tranh minh họa chiến dịch.
- *   3. Bảng thông tin chặng: mục tiêu học, năm bước, lý do còn khóa, kết quả cũ và nút vào bước tiếp theo.
+ *   3. Bảng thông tin chặng (12/12/2026): phần chính là trọng tâm em sẽ học (mục tiêu kèm thẻ kiến thức), bốn bước gọn, lý do còn khóa, phần thưởng và nút vào bước tiếp theo.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, Platform, Pressable, ScrollView, View, useWindowDimensions, type ImageSourcePropType, type ScrollViewInstance } from 'react-native';
 import Svg, { Path as SvgPath } from 'react-native-svg';
-import { Award, BookOpen, Check, ChevronLeft, ChevronRight, GalleryHorizontalEnd, Lock, Play, Swords, Target } from 'lucide-react-native';
+import { Award, BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, GalleryHorizontalEnd, Lightbulb, Lock, MapPin, Play, Route, Swords, Target, UserRound } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import * as authApi from '@/api/authApi';
 import type { Session } from '@/components/auth';
 import { Loop } from '@/components/motion';
 import {
-  BlockTitle, KIND_TEXT, LoadState, Portrait, RARITY, STATE, SagaHeader, SagaPage, StarRow, TONE, TOUCH, stageIcon, useLoad, type SagaNav, type SagaStep,
+  KIND_TEXT, LoadState, Portrait, RARITY, STATE, SagaHeader, SagaPage, StarRow, TONE, TOUCH, stageIcon, useLoad, type SagaNav, type SagaStep,
 } from '@/components/portal/SagaKit';
 import { ChestArt, SagaRail } from '@/components/portal/SagaRail';
 import { STAGE_STEPS, stageStepState, stageStepView, type StageStepNo } from '@/components/portal/SagaSteps';
@@ -843,11 +843,18 @@ export const CampaignScreen: React.FC<{ session: Session; nav: SagaNav; no: numb
 };
 
 // ---------------------------------------------------------------------- 3. bảng thông tin chặng
-/** Bước đang chờ em (theo máy chủ) → số bước: bước 2 gồm học thẻ và quiz tổng (09/12/2026) */
-const NEXT_STEP: Record<string, StageStepNo> = { order: 1, lesson: 2, practice: 2, timeline: 3, battle: 4, summary: 5, replay: 5 };
+/** Bước đang chờ em (theo máy chủ) → số bước: bước 1 gồm cả Xếp diễn biến cuối video, bước 2 gồm học thẻ và quiz tổng (12/12/2026) */
+const NEXT_STEP: Record<string, StageStepNo> = { order: 1, timeline: 1, lesson: 2, practice: 2, battle: 3, summary: 4, replay: 4 };
+/** Biểu tượng theo loại thẻ kiến thức trong phần trọng tâm */
+const FOCUS_ICON: Record<'who' | 'where' | 'when' | 'why' | 'how', IconType> = { who: UserRound, where: MapPin, when: CalendarDays, why: Lightbulb, how: Route };
 
+/**
+ * Bảng thông tin chặng (12/12/2026, người dùng: "ghi nằm trọng tâm sẽ học được gì"): phần chính là "Em sẽ học được gì" – từng mục tiêu của chặng
+ * kèm các thẻ kiến thức của mục tiêu đó (nhân vật, địa điểm, mốc thời gian…); bên dưới là bốn bước gọn và phần thưởng một hàng.
+ */
 const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; campaignNo: number; onClose?: () => void }> = ({ session, nav, stageId, campaignNo, onClose }) => {
   const { c } = useTheme();
+  const { width } = useWindowDimensions();
   const data = useLoad<StageDetail>(session, (t) => saga.stage(t, stageId), [stageId]);
   const d = data.data;
   const close = (): void => (onClose ? onClose() : nav.go('chien-dich', { c: campaignNo, s: null, v: null }, 'params'));
@@ -856,6 +863,8 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
   const next = d?.steps.next ?? null;
   const loreTotal = d?.lore?.total ?? d?.cards_count ?? 0;
   const loreHave = d?.lore?.have ?? (d?.steps.lesson === 'done' ? loreTotal : 0);
+  // bốn bước xếp hai cột khi bảng đủ rộng (bảng rộng tối đa 880 px)
+  const twoCol = width >= 760;
 
   const topDownChapter = d ? chapterForStageCode(d.code, campaignNo) : null;
 
@@ -864,90 +873,132 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
     switch (n) {
       case 1: {
         const w = d.quan_lenh?.watch;
-        return `Xem chuyện${w?.total ? ` (${w.total} câu hỏi xen giữa)` : ''}${w?.done ? ' · đã có sao' : ''}, rồi câu ${d.quan_lenh?.total ?? 3} gợi ý`;
+        const tl = d.timeline && d.timeline.events >= 3 ? ` · xếp ${d.timeline.events} sự kiện` : '';
+        return `Video${w?.total ? ` có ${w.total} câu hỏi` : ''}${tl}${w?.done ? ' · đã có sao' : ''}`;
       }
-      case 2: return `Đã học ${loreHave}/${loreTotal} thẻ · quiz tổng ${d.quiz?.total ?? 10} câu trong ${Math.round((d.quiz?.limit_s ?? 900) / 60)} phút${d.practice.passed ? ` · cao nhất ${d.practice.best}%` : ''}`;
-      case 3: return `Xếp ${d.timeline?.events ?? 6} sự kiện theo thứ tự thời gian${d.timeline?.passed ? ` · cao nhất ${d.timeline.best}%` : ''}`;
-      case 4: return `${topDownChapter?.shortTitle ?? d.battle?.title ?? ''}${d.battle?.won ? ` · ${d.battle.stars} sao` : d.battle ? '' : ' · không bắt buộc'}`;
-      default: return 'Sao, điểm và phần thưởng';
+      case 2: return `${loreHave}/${loreTotal} thẻ · quiz ${d.quiz?.total ?? 10} câu${d.practice.passed ? ` · cao nhất ${d.practice.best}%` : ''}`;
+      case 3: return `${topDownChapter?.shortTitle ?? d.battle?.title ?? 'Trận đánh'}${d.battle?.won ? ` · ${d.battle.stars} sao` : d.battle ? '' : ' · không bắt buộc'}`;
+      default: return 'Điểm, biểu đồ và nhận xét';
     }
   };
 
   const ctaInfo: { title: string; v: SagaStep } | null = !d || locked ? null
-    : next === 'order' ? { title: 'Nghe kể chuyện', v: 'lenh' }
-    : next === 'lesson' ? { title: 'Học thẻ kiến thức', v: 'hoc' }
-    : next === 'practice' ? { title: 'Làm bài quiz tổng', v: 'luyen' }
-    : next === 'timeline' ? { title: 'Xếp diễn biến', v: 'dien-bien' }
-    : next === 'battle' ? { title: 'Vào trận đánh', v: 'tran' }
-    : { title: 'Xem kết quả', v: 'tong-ket' };
+    : next === 'order' ? { title: 'Bước 1: Nghe kể chuyện', v: 'lenh' }
+    : next === 'lesson' ? { title: 'Bước 2: Học thẻ kiến thức', v: 'hoc' }
+    : next === 'practice' ? { title: 'Bước 2: Làm bài quiz tổng', v: 'luyen' }
+    : next === 'battle' ? { title: 'Bước 3: Vào trận đánh', v: 'tran' }
+    : { title: 'Bước 4: Xem kết quả', v: 'tong-ket' };
 
   const cta = ctaInfo
     ? <Btn title={ctaInfo.title} iconRight={ChevronRight} tone="son" full onPress={() => open(ctaInfo.v)} testID="stage-cta" />
     : undefined;
 
+  // thẻ kiến thức theo mục tiêu; thẻ trỏ tới mục tiêu không có trong danh sách thì gom vào mục tiêu cuối
+  const focus = d?.focus ?? [];
+  const goals = d ? d.objectives.map((o, i) => ({
+    ...o,
+    cards: focus.filter((f) => f.objective === o.id || (i === d.objectives.length - 1 && !d.objectives.some((x) => x.id === f.objective))),
+  })) : [];
+
   return (
     <Sheet open onClose={close} wide title={d ? d.title : 'Chặng'} subtitle={d ? `${d.place} · ${d.date_label}` : undefined} footer={cta}>
       {!d ? <LoadState loading={data.loading} error={data.error} onRetry={data.reload} /> : (
-        <View style={{ gap: 14 }} testID="stage-sheet">
+        <View style={{ gap: 12 }} testID="stage-sheet">
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
             <StateChip state={d.state} />
             <Chip text={KIND_TEXT[d.kind] ?? d.kind} icon={stageIcon(d.icon)} bg={c.adminCanvas} fg={c.muc2} />
             {d.stars > 0 ? <StarRow n={d.stars} /> : null}
           </View>
-          <Txt size={14.5} style={{ lineHeight: 21 }}>{d.summary}</Txt>
           {d.lock_reason ? (
             <Inset style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
               <Lock size={18} color={c.muc2} /><Txt f="semibold" size={14} style={{ flex: 1 }} accessibilityRole="alert">{d.lock_reason}</Txt>
             </Inset>
           ) : null}
 
-          <View style={{ gap: 6 }}>
-            <BlockTitle title="Sau chặng này em sẽ" />
-            {d.objectives.map((o) => (
-              <View key={o.id} style={{ flexDirection: 'row', gap: 8 }}><Target size={15} color={c.son} style={{ marginTop: 3 }} /><Txt size={14} style={{ flex: 1, lineHeight: 20 }}>{o.text}</Txt></View>
+          {/* phần chính: trọng tâm của chặng – em sẽ học được gì */}
+          <View testID="stage-focus" style={{ backgroundColor: '#fffaf0', borderRadius: 16, borderWidth: 1.5, borderColor: '#efd48c', padding: 14, gap: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: c.son }}>
+                <Target size={18} color="#ffffff" />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Txt f="heavy" size={16.5} color={c.logoInk} accessibilityRole="header">Trọng tâm: em sẽ học được gì</Txt>
+                <Txt size={12.5} color={c.muc2}>{goals.length} điều cần nắm{focus.length ? ` · ${focus.length} thẻ kiến thức` : ''}</Txt>
+              </View>
+            </View>
+            {goals.map((g, i) => (
+              <View key={g.id} testID={`focus-${g.id}`} style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff', borderWidth: 1.5, borderColor: c.son, marginTop: 1 }}>
+                  <Txt f="heavy" size={13} color={c.son}>{i + 1}</Txt>
+                </View>
+                <View style={{ flex: 1, minWidth: 0, gap: 7 }}>
+                  <Txt f="bold" size={15} color={c.logoInk} style={{ lineHeight: 21 }}>{g.text}</Txt>
+                  {g.cards.length ? (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                      {g.cards.map((f) => {
+                        const Icon = FOCUS_ICON[f.kind] ?? BookOpen;
+                        return (
+                          <View key={f.id} testID={`focus-card-${f.id}`} accessible accessibilityLabel={`${f.kind_label}: ${f.title}`}
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99, backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#ead7a2' }}>
+                            <Icon size={14} color="#8a5a00" />
+                            <Txt size={13} color={c.muc2} style={{ flexShrink: 1 }}>{f.kind_label}: <Txt f="bold" size={13} color={c.logoInk}>{f.title}</Txt></Txt>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ) : null}
+                </View>
+              </View>
             ))}
           </View>
 
-          <View testID="order-steps" style={{ backgroundColor: '#ffffff', borderRadius: 16, borderWidth: 1, borderColor: '#cfe5ef', padding: 14, gap: 10 }}>
-            <Txt f="bold" size={15} color={c.logoInk}>Năm bước của chặng</Txt>
-            {STAGE_STEPS.map((r) => {
-              const s0 = d ? stageStepState(d, r.n) : 'locked';
-              const isNow = !locked && next !== null && NEXT_STEP[next] === r.n;
-              const can = !locked && s0 !== 'locked' && s0 !== 'none' && (r.n !== 5 || s0 === 'done');
-              const Icon = r.icon;
-              const word = s0 === 'done' ? 'đã xong' : s0 === 'locked' ? 'chưa mở' : s0 === 'optional' ? 'tự chọn' : 'sẵn sàng';
-              return (
-                <Pressable key={r.n} disabled={!can} onPress={() => { if (d) open(stageStepView(d, r.n)); }} accessibilityRole="button" testID={`step-${r.n}`}
-                  accessibilityLabel={`Bước ${r.n}, ${r.title}: ${word}. ${stepNote(r.n)}`}
-                  style={({ pressed }) => ({
-                    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 11, borderRadius: 12,
-                    borderWidth: isNow ? 2 : 1, borderColor: isNow ? c.son : '#cfe5ef',
-                    backgroundColor: s0 === 'locked' ? '#eef8fc' : '#ffffff',
-                    opacity: pressed && can ? 0.86 : 1,
-                  })}>
-                  <View style={{
-                    width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
-                    backgroundColor: s0 === 'done' ? '#e1f2e6' : isNow ? c.son : '#dceef5',
-                  }}>
-                    {s0 === 'done'
-                      ? <Check size={18} color="#1f7a3e" strokeWidth={3} />
-                      : s0 === 'locked'
-                        ? <Lock size={16} color="#5c7064" />
-                        : <Icon size={18} color={isNow ? '#ffffff' : c.muc2} />}
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-                    <Txt f="bold" size={14.5} color={s0 === 'locked' ? '#5c7064' : c.logoInk}>{r.n}. {r.title}</Txt>
-                    <Txt size={12.5} color={c.muc2}>{stepNote(r.n)}</Txt>
-                  </View>
-                  {can ? <ChevronRight size={17} color={c.muc2} /> : null}
-                </Pressable>
-              );
-            })}
+          <Txt size={13.5} color={c.muc2} style={{ lineHeight: 20 }} testID="stage-summary">{d.summary}</Txt>
+
+          {/* bốn bước gọn: bấm để mở bước */}
+          <View testID="order-steps" style={{ gap: 8 }}>
+            <Txt f="bold" size={14.5} color={c.logoInk} accessibilityRole="header">Bốn bước của chặng</Txt>
+            <View style={{ flexDirection: twoCol ? 'row' : 'column', flexWrap: twoCol ? 'wrap' : 'nowrap', gap: 8 }}>
+              {STAGE_STEPS.map((r) => {
+                const s0 = stageStepState(d, r.n);
+                const isNow = !locked && next !== null && NEXT_STEP[next] === r.n;
+                const can = !locked && s0 !== 'locked' && s0 !== 'none' && (r.n !== 4 || s0 === 'done' || s0 === 'ready');
+                const Icon = r.icon;
+                const word = s0 === 'done' ? 'đã xong' : s0 === 'locked' ? 'chưa mở' : s0 === 'optional' ? 'tự chọn' : isNow ? 'làm tiếp' : 'sẵn sàng';
+                return (
+                  <Pressable key={r.n} disabled={!can} onPress={() => open(stageStepView(d, r.n))} accessibilityRole="button" testID={`step-${r.n}`}
+                    accessibilityLabel={`Bước ${r.n}, ${r.title}: ${word}. ${stepNote(r.n)}`} accessibilityState={{ disabled: !can }}
+                    style={({ pressed }) => ({
+                      flexBasis: twoCol ? '48%' : undefined, flexGrow: 1, minHeight: 52,
+                      flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 12,
+                      borderWidth: isNow ? 2 : 1, borderColor: isNow ? c.son : '#cfe5ef',
+                      backgroundColor: s0 === 'locked' ? '#eef8fc' : '#ffffff',
+                      opacity: pressed && can ? 0.86 : 1,
+                    })}>
+                    <View style={{
+                      width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center',
+                      backgroundColor: s0 === 'done' ? '#e1f2e6' : isNow ? c.son : '#dceef5',
+                    }}>
+                      {s0 === 'done'
+                        ? <Check size={17} color="#1f7a3e" strokeWidth={3} />
+                        : s0 === 'locked'
+                          ? <Lock size={15} color="#5c7064" />
+                          : <Icon size={17} color={isNow ? '#ffffff' : c.muc2} />}
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Txt f="bold" size={14} color={s0 === 'locked' ? '#5c7064' : c.logoInk} numberOfLines={1}>{r.n}. {r.title}</Txt>
+                      <Txt size={12.5} color={c.muc2} numberOfLines={1}>{stepNote(r.n)}</Txt>
+                    </View>
+                    {can ? <ChevronRight size={16} color={c.muc2} /> : null}
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
 
-          <View testID="order-rewards" style={{ backgroundColor: '#eef8fc', borderRadius: 16, borderWidth: 1, borderColor: '#cfe5ef', padding: 14, gap: 10 }}>
-            <Txt f="bold" size={14.5} color={c.logoInk}>Phần thưởng lần đầu</Txt>
+          {/* phần thưởng lần đầu: một hàng */}
+          <View testID="order-rewards" style={{ backgroundColor: '#eef8fc', borderRadius: 14, borderWidth: 1, borderColor: '#cfe5ef', paddingVertical: 10, paddingHorizontal: 12, gap: 8 }}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              <Txt f="bold" size={13.5} color={c.logoInk}>Thưởng lần đầu:</Txt>
               <View style={{ backgroundColor: '#faede8', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 }}>
                 <Txt f="bold" size={12.5} color={c.son}>+{d.rewards.xp} KN</Txt>
               </View>
@@ -957,17 +1008,16 @@ const StageSheet: React.FC<{ session: Session; nav: SagaNav; stageId: number; ca
               {d.rewards.has_badge ? <Chip text="Huy hiệu" icon={Award} bg={c.sonNhat} fg={c.sonChu} /> : null}
             </View>
             {[d.rewards.card, d.rewards.bonus_card].map((card) => (card ? (
-              <View key={card.code} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <Portrait code={card.portrait} size={48} locked={Boolean(card.hidden)} />
+              <View key={card.code} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Portrait code={card.portrait} size={40} locked={Boolean(card.hidden)} />
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Txt f="bold" size={14} color={c.logoInk}>Thẻ nhân vật: {card.name}</Txt>
+                  <Txt f="bold" size={13.5} color={c.logoInk}>Thẻ nhân vật: {card.name}</Txt>
                   <Txt size={12.5} color={c.muc2}>{RARITY[card.rarity]?.label ?? ''} · {card.hidden ? 'xong chặng để mở' : card.title}</Txt>
                 </View>
               </View>
             ) : null))}
-            {d.unlocks_next ? <Txt size={13} color={c.muc2}>Xong chặng mở: {d.unlocks_next.title}</Txt> : null}
+            {d.unlocks_next ? <Txt size={12.5} color={c.muc2}>Xong chặng mở: {d.unlocks_next.title}</Txt> : null}
           </View>
-
         </View>
       )}
     </Sheet>
