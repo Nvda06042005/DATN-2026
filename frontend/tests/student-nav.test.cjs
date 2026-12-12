@@ -247,6 +247,16 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   // lịch sử chỉ một mục bản đồ: sang bước thì bỏ ?s= khỏi mục bản đồ trước, "Về bản đồ" ở kết quả quay lại mục đó (đo: trước đây thoát trận rồi bấm quay lại vẫn gặp bản đồ kèm bảng chặng)
   assert.match(home, /if \(nav\.route\.s === stageId && nav\.route\.v === null\) nav\.go\('chien-dich', \{ c: campaignNo, s: null, v: null \}, 'params'\);\n    nav\.go\('chien-dich', \{ c: campaignNo, s: stageId, v \}\);/);
   assert.match(read('components', 'portal', 'SagaLearn.tsx'), /onPress=\{\(\) => nav\.back\('chien-dich', \{ c: campaignNo, s: null, v: null \}\)\} testID="summary-map"/);
+  // tên chặng ở thanh bước, "Thông tin chặng" ở bước 1, "Chặng tiếp" ở bước 4: về bảng chặng trên chính mục bản đồ liền trước – đổi tham số
+  // mục đó (theo khóa) rồi lùi về, không thay bước bằng mục bản đồ thứ hai (đo 12/12/2026: trước đây đóng bảng rồi bấm quay lại vẫn gặp bản đồ)
+  const appNav = read('components', 'portal', 'StudentApp.tsx');
+  assert.match(appNav, /const toMap = near && tabTo === 'chien-dich' && to\.c != null && \(to\.v \?\? null\) === null && !one\(p\.v\) && idOf\(one\(p\.c\)\) !== null;/);
+  assert.match(appNav, /navigation\.dispatch\(\{ type: 'SET_PARAMS', payload: \{ params: \{ c: String\(to\.c\), s: to\.s != null \? String\(to\.s\) : undefined \} \}, source: prev!\.key \}\);\r?\n\s+router\.back\(\);/);
+  assert.match(read('components', 'portal', 'SagaLearn.tsx'), /onPress=\{\(\) => nav\.back\('chien-dich', \{ c: sum\.next!\.campaign_no, s: sum\.next!\.id, v: null \}\)\} testID="summary-next"/);
+  assert.doesNotMatch(read('components', 'portal', 'SagaLearn.tsx'), /nav\.go\('chien-dich', \{ c: sum\.next/);
+  const stepsNav = read('components', 'portal', 'SagaSteps.tsx');
+  assert.match(stepsNav, /testID="saga-back" onPress=\{\(\) => nav\.back\('chien-dich', \{ c: campaignNo, s: stageId, v: null \}\)\}/);
+  assert.match(stepsNav, /hint="Về bảng thông tin chặng" disabled=\{false\} onPress=\{\(\) => nav\.back\('chien-dich', \{ c: campaignNo, s: stageId, v: null \}\)\}/);
   assert.match(read('constants', 'map-credits.ts'), /Chongquannguyenlan1\.svg/);
   // học sinh chưa vào lớp: mở được Bảng điều khiển, Hồ sơ, Tiểu Tướng, danh sách lớp (đăng ký bằng mã), Tin nhắn, Trợ giúp
   const app = read('components', 'portal', 'StudentApp.tsx');

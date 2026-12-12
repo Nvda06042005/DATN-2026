@@ -251,13 +251,23 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   }, [params, pathname, route, router, setTab]);
 
   const back = useCallback<SagaNav['back']>((tabTo, to = {}) => {
-    const st = navigation.getState() as { index: number; routes: Array<{ name: string; params?: Record<string, string | string[] | undefined> }> } | undefined;
+    const st = navigation.getState() as { index: number; routes: Array<{ key: string; name: string; params?: Record<string, string | string[] | undefined> }> } | undefined;
     const cur = st?.routes[st.index], prev = st && st.index > 0 ? st.routes[st.index - 1] : undefined;
     const p = prev?.params ?? {}, q = cur?.params ?? {};
     const prevTab = TABS.includes(one(p.tab) as SagaTab) ? one(p.tab) : 'chien-dich';
-    const same = Boolean(prev && cur) && prev!.name === cur!.name && one(p.school) === one(q.school) && one(p.role) === one(q.role) && prevTab === tabTo
-      && idOf(one(p.c)) === (to.c ?? null) && idOf(one(p.s)) === (to.s ?? null) && (one(p.v) || null) === (to.v ?? null);
-    if (same && router.canGoBack()) router.back(); else go(tabTo, to, 'replace');
+    const near = Boolean(prev && cur) && prev!.name === cur!.name && one(p.school) === one(q.school) && one(p.role) === one(q.role) && prevTab === tabTo;
+    const same = near && idOf(one(p.c)) === (to.c ?? null) && idOf(one(p.s)) === (to.s ?? null) && (one(p.v) || null) === (to.v ?? null);
+    if (same && router.canGoBack()) { router.back(); return; }
+    // 12/12/2026: về bản đồ Hành trình (có hay không bảng chặng, cùng hay khác phần) khi mục liền trước là bản đồ: ghi phần / chặng vào chính
+    // mục bản đồ đó rồi lùi về nó. Không thay bước bằng một mục bản đồ thứ hai – đóng bảng chặng rồi bấm quay lại sẽ gặp lại bản đồ.
+    // Hai lệnh cùng vào hàng đợi điều hướng của expo-router nên chạy đúng thứ tự: đổi tham số mục cũ (theo khóa) rồi mới lùi.
+    const toMap = near && tabTo === 'chien-dich' && to.c != null && (to.v ?? null) === null && !one(p.v) && idOf(one(p.c)) !== null;
+    if (toMap && router.canGoBack()) {
+      navigation.dispatch({ type: 'SET_PARAMS', payload: { params: { c: String(to.c), s: to.s != null ? String(to.s) : undefined } }, source: prev!.key });
+      router.back();
+      return;
+    }
+    go(tabTo, to, 'replace');
   }, [go, navigation, router]);
 
   const nav: SagaNav = useMemo(() => ({ route, go, back, home: home.data, refresh: home.reload, patchHud: home.patchHud, reward, setReward }), [route, go, back, home.data, home.reload, home.patchHud, reward, setReward]);

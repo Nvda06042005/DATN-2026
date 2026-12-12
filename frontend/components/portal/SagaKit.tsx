@@ -378,7 +378,11 @@ export type NavMode = 'push' | 'replace' | 'params';
 export interface SagaNav {
   route: SagaRoute;
   go: (tab: SagaTab, to?: SagaTarget, mode?: NavMode) => void;
-  /** Quay về màn cha: lùi một bước nếu bước liền trước trong lịch sử đúng là màn đó, nếu không thì thay màn hiện tại bằng màn cha */
+  /**
+   * Quay về màn cha: lùi một bước nếu bước liền trước trong lịch sử đúng là màn đó, nếu không thì thay màn hiện tại bằng màn cha.
+   * Về bản đồ Hành trình (`v` trống) mà mục liền trước là bản đồ: lùi về mục đó và đặt lại phần / bảng chặng trên nó (12/12/2026),
+   * nên lịch sử chỉ có một mục bản đồ dù về bản đồ trống, mở bảng chặng này hay bảng chặng tiếp theo.
+   */
   back: (tab: SagaTab, to?: SagaTarget) => void;
   /** Dữ liệu trang chủ (cấp độ, vàng, chuỗi ngày, ba cuộc kháng chiến) và hàm tải lại sau khi có thưởng */
   home: SagaHome | null;
