@@ -37,10 +37,15 @@ export const HALL_ART = {
   vuaTran: require('@/assets/student-hall/vua-tran.png') as ImageSourcePropType,
   tranNhanTong: require('@/assets/student-hall/tran-nhan-tong.png') as ImageSourcePropType,
   tranThuDo: require('@/assets/student-hall/tran-thu-do.png') as ImageSourcePropType,
-  tranQuangKhai: require('@/assets/student-hall/tran-quang-khai.png') as ImageSourcePropType,
+  // 13/12/2026: ba ảnh tên cũ đặt nhầm đã đổi tên đúng người theo ảnh gốc (Trần Thánh Tông, Thoát Hoan, Ô Mã Nhi); Trần Quang Khải, Trần Nhật Duật, Yết Kiêu
+  // là ảnh người dùng gửi cùng ngày (Downloads/12_nhan_vat_chibi_3D)
+  tranQuangKhai: require('@/assets/student-hall/tran-quang-khai.webp') as ImageSourcePropType,
+  tranThanhTong: require('@/assets/student-hall/tran-thanh-tong.png') as ImageSourcePropType,
   tranKhanhDu: require('@/assets/student-hall/tran-khanh-du.png') as ImageSourcePropType,
-  tranNhatDuat: require('@/assets/student-hall/tran-nhat-duat.png') as ImageSourcePropType,
-  yetKieu: require('@/assets/student-hall/yet-kieu.png') as ImageSourcePropType,
+  tranNhatDuat: require('@/assets/student-hall/tran-nhat-duat.webp') as ImageSourcePropType,
+  yetKieu: require('@/assets/student-hall/yet-kieu.webp') as ImageSourcePropType,
+  thoatHoan: require('@/assets/student-hall/thoat-hoan.png') as ImageSourcePropType,
+  oMaNhi: require('@/assets/student-hall/o-ma-nhi.png') as ImageSourcePropType,
   tuongNguyenMong: require('@/assets/student-hall/tuong-nguyen-mong.png') as ImageSourcePropType,
 } as const;
 
@@ -54,13 +59,12 @@ export const HALL_RANK_ART: ReadonlyArray<ImageSourcePropType> = [
 ];
 
 /**
- * Ảnh chibi 2D của người dùng theo từng nhân vật (13/12/2026, người dùng: "sử dụng ảnh của tôi á là chibi 2D … chứ này đang 3D"). Đúng người theo tên ảnh gốc
- * người dùng gửi (`assets/<tên nhân vật>-<số>.png`): ba ảnh toàn thân ở `student-hall` mang tên tệp cũ đặt nhầm – `tran-nhat-duat.png` là Thoát Hoan,
- * `tran-quang-khai.png` là Trần Thánh Tông, `yet-kieu.png` là Ô Mã Nhi – nên các nhân vật Trần Nhật Duật, Trần Quang Khải, Yết Kiêu chưa có ảnh chibi.
- *   - `CHIBI_HEAD`: đầu chân dung tròn (cắt từ ảnh gốc, `assets/cast/`; Trần Bình Trọng, Trần Quốc Toản, các bô lão dùng ảnh đại diện có sẵn) – `Portrait` ở mọi chỗ
+ * Ảnh chibi của người dùng theo từng nhân vật (13/12/2026, người dùng: "sử dụng ảnh của tôi á là chibi 2D … chứ này đang 3D"; cùng ngày gửi thêm 12 nhân vật
+ * "để cho hoàn thiện hết toàn bộ"). Đúng người theo tên ảnh gốc: 9 ảnh `assets/<tên nhân vật>-<số>.png` và 12 ảnh `Downloads/12_nhan_vat_chibi_3D/<số>_<Tên>.png`.
+ *   - `CHIBI_HEAD`: đầu chân dung tròn (cắt từ ảnh gốc vào `assets/cast/`; Trần Bình Trọng, Trần Quốc Toản, các bô lão dùng ảnh đại diện có sẵn) – `Portrait` ở mọi chỗ
  *     (ô nhân vật trong video, Bộ thẻ, thẻ thưởng, lời thoại trận đánh); nhân vật chưa có ảnh vẫn là hình vẽ cũ, riêng video thì không hiện ô cho họ.
- *   - `CHIBI_FULL`: ảnh toàn thân – nhân vật đứng trong trang chân dung của video / bản đọc.
- * Thêm ảnh của nhân vật mới: cắt đầu bằng `wt9_tmp/cast/crop_heads.py` rồi thêm vào hai bảng này.
+ *   - `CHIBI_FULL`: ảnh toàn thân 480 × 720 (`assets/student-hall/`, ảnh mới là WebP nền trong) – nhân vật đứng trong trang chân dung của video / bản đọc.
+ * Thêm ảnh của nhân vật mới: `wt9_tmp/cast/process12.py` (toàn thân + đầu; khung đầu chỉnh tay khi máy nhận nhầm tay là mặt) rồi thêm vào hai bảng này.
  */
 export const CHIBI_HEAD: Readonly<Partial<Record<string, ImageSourcePropType>>> = {
   'tran-thu-do': require('@/assets/cast/tran-thu-do.png') as ImageSourcePropType,
@@ -72,6 +76,18 @@ export const CHIBI_HEAD: Readonly<Partial<Record<string, ImageSourcePropType>>> 
   'ngot-luong-hop-thai': require('@/assets/cast/ngot-luong-hop-thai.png') as ImageSourcePropType,
   'thoat-hoan': require('@/assets/cast/thoat-hoan.png') as ImageSourcePropType,
   'o-ma-nhi': require('@/assets/cast/o-ma-nhi.png') as ImageSourcePropType,
+  'ly-hue-tong': require('@/assets/cast/ly-hue-tong.png') as ImageSourcePropType,
+  'ly-chieu-hoang': require('@/assets/cast/ly-chieu-hoang.png') as ImageSourcePropType,
+  'le-phu-tran': require('@/assets/cast/le-phu-tran.png') as ImageSourcePropType,
+  'tran-quang-khai': require('@/assets/cast/tran-quang-khai.png') as ImageSourcePropType,
+  'tran-nhat-duat': require('@/assets/cast/tran-nhat-duat.png') as ImageSourcePropType,
+  'yet-kieu': require('@/assets/cast/yet-kieu.png') as ImageSourcePropType,
+  'pham-ngu-lao': require('@/assets/cast/pham-ngu-lao.png') as ImageSourcePropType,
+  'nguyen-khoai': require('@/assets/cast/nguyen-khoai.png') as ImageSourcePropType,
+  'ngo-quyen': require('@/assets/cast/ngo-quyen.png') as ImageSourcePropType,
+  'a-truat': require('@/assets/cast/a-truat.png') as ImageSourcePropType,
+  'toa-do': require('@/assets/cast/toa-do.png') as ImageSourcePropType,
+  'hot-tat-liet': require('@/assets/cast/hot-tat-liet.png') as ImageSourcePropType,
   'tran-binh-trong': require('@/assets/student-pack/avatars/tran-binh-trong.png') as ImageSourcePropType,
   'tran-quoc-toan': require('@/assets/student-pack/avatars/tran-quoc-toan.png') as ImageSourcePropType,
   'bo-lao': require('@/assets/student-pack/avatars/bo-lao-dien-hong.png') as ImageSourcePropType,
@@ -79,11 +95,23 @@ export const CHIBI_HEAD: Readonly<Partial<Record<string, ImageSourcePropType>>> 
 export const CHIBI_FULL: Readonly<Partial<Record<string, ImageSourcePropType>>> = {
   'tran-thu-do': HALL_ART.tranThuDo,
   'tran-thai-tong': HALL_ART.vuaTran,
-  'tran-thanh-tong': HALL_ART.tranQuangKhai,
+  'tran-thanh-tong': HALL_ART.tranThanhTong,
   'tran-nhan-tong': HALL_ART.tranNhanTong,
   'tran-hung-dao': HALL_ART.tranHungDao,
   'tran-khanh-du': HALL_ART.tranKhanhDu,
   'ngot-luong-hop-thai': HALL_ART.tuongNguyenMong,
-  'thoat-hoan': HALL_ART.tranNhatDuat,
-  'o-ma-nhi': HALL_ART.yetKieu,
+  'thoat-hoan': HALL_ART.thoatHoan,
+  'o-ma-nhi': HALL_ART.oMaNhi,
+  'tran-quang-khai': HALL_ART.tranQuangKhai,
+  'tran-nhat-duat': HALL_ART.tranNhatDuat,
+  'yet-kieu': HALL_ART.yetKieu,
+  'ly-hue-tong': require('@/assets/student-hall/ly-hue-tong.webp') as ImageSourcePropType,
+  'ly-chieu-hoang': require('@/assets/student-hall/ly-chieu-hoang.webp') as ImageSourcePropType,
+  'le-phu-tran': require('@/assets/student-hall/le-phu-tran.webp') as ImageSourcePropType,
+  'pham-ngu-lao': require('@/assets/student-hall/pham-ngu-lao.webp') as ImageSourcePropType,
+  'nguyen-khoai': require('@/assets/student-hall/nguyen-khoai.webp') as ImageSourcePropType,
+  'ngo-quyen': require('@/assets/student-hall/ngo-quyen.webp') as ImageSourcePropType,
+  'a-truat': require('@/assets/student-hall/a-truat.webp') as ImageSourcePropType,
+  'toa-do': require('@/assets/student-hall/toa-do.webp') as ImageSourcePropType,
+  'hot-tat-liet': require('@/assets/student-hall/hot-tat-liet.webp') as ImageSourcePropType,
 };

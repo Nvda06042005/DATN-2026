@@ -42,19 +42,18 @@ type StageProps = { session: Session; nav: SagaNav; stageId: number; campaignNo:
 export const RONG_CON_ART: ImageSourcePropType = AVATAR_ART['rong-con-vui'];
 
 /**
- * Mã tranh của câu chuyện (content.story.pages[].art) → tranh của website. 13/12/2026: ảnh `tran-quang-khai.png`, `tran-nhat-duat.png`, `yet-kieu.png` thật ra là
- * Trần Thánh Tông, Thoát Hoan, Ô Mã Nhi (tên ảnh gốc người dùng gửi, xem `CHIBI_FULL`) nên trang về Trần Quang Khải, Trần Nhật Duật, Yết Kiêu dùng tranh cảnh
- * (chưa có ảnh chibi của ba người này) – không để trang nói về tướng nhà Trần lại hiện ảnh tướng giặc.
+ * Mã tranh của câu chuyện (content.story.pages[].art) → tranh của website. 13/12/2026: ba ảnh tên cũ đặt nhầm (thật ra là Trần Thánh Tông, Thoát Hoan, Ô Mã Nhi)
+ * đã đổi tên; trang về Trần Quang Khải, Trần Nhật Duật, Yết Kiêu dùng ảnh chibi đúng người người dùng gửi cùng ngày (`HALL_ART.tranQuangKhai`…).
  */
 const STORY_ART: Record<string, ImageSourcePropType> = {
   citadel: HALL_ART.citadel, 'tran-thu-do': HALL_ART.tranThuDo, 'vua-tran': HALL_ART.vuaTran, 'tran-hung-dao': HALL_ART.tranHungDao,
-  'tran-nhan-tong': HALL_ART.tranNhanTong, 'tran-quang-khai': HALL_ART.sceneRiver, 'tran-khanh-du': HALL_ART.tranKhanhDu, 'tran-nhat-duat': HALL_ART.sceneMarch,
-  'yet-kieu': HALL_ART.sceneRiver, 'tuong-nguyen-mong': HALL_ART.tuongNguyenMong, 'bach-dang': HALL_ART.sceneBachDang, river: HALL_ART.sceneRiver, march: HALL_ART.sceneMarch,
+  'tran-nhan-tong': HALL_ART.tranNhanTong, 'tran-quang-khai': HALL_ART.tranQuangKhai, 'tran-khanh-du': HALL_ART.tranKhanhDu, 'tran-nhat-duat': HALL_ART.tranNhatDuat,
+  'yet-kieu': HALL_ART.yetKieu, 'tuong-nguyen-mong': HALL_ART.tuongNguyenMong, 'bach-dang': HALL_ART.sceneBachDang, river: HALL_ART.sceneRiver, march: HALL_ART.sceneMarch,
   fleet: HALL_ART.sceneFleet, 'map-1': HALL_ART.map1, 'map-2': HALL_ART.map2, 'map-3': HALL_ART.map3,
 };
 const MAP_ART: Record<number, ImageSourcePropType> = { 1: HALL_ART.map1, 2: HALL_ART.map2, 3: HALL_ART.map3 };
 /** Tranh chân dung (dọc): hiện trọn hình trên nền giấy thay vì cắt khung ngang */
-const PORTRAIT_ART = new Set(['tran-thu-do', 'vua-tran', 'tran-hung-dao', 'tran-nhan-tong', 'tran-khanh-du', 'tuong-nguyen-mong', 'map-1', 'map-2', 'map-3']); // chân dung và bản đồ: hiện trọn hình
+const PORTRAIT_ART = new Set(['tran-thu-do', 'vua-tran', 'tran-hung-dao', 'tran-nhan-tong', 'tran-quang-khai', 'tran-khanh-du', 'tran-nhat-duat', 'yet-kieu', 'tuong-nguyen-mong', 'map-1', 'map-2', 'map-3']); // chân dung và bản đồ: hiện trọn hình
 /** Tỉ lệ rộng / cao của tranh (đo từ tệp ảnh) – video dùng để lia máy: tranh cảnh dọc 4:5, tranh Hoàng thành toàn cảnh 3:1, chân dung 2:3 */
 const STORY_ASPECT: Record<string, number> = { citadel: 3.003, 'bach-dang': 0.8, river: 0.8, march: 0.8, fleet: 0.8, 'map-1': 1.427, 'map-2': 0.675, 'map-3': 1.336 };
 const MAP_ASPECT: Record<number, number> = { 1: 1.427, 2: 0.675, 3: 1.336 };

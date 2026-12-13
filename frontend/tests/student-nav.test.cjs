@@ -1480,16 +1480,29 @@ test('13/12/2026: nhân vật đi theo câu đang đọc – nhận ra người 
   const media = read('components', 'portal', 'HallMedia.ts');
   for (const m of read('lib', 'story-cast.ts').matchAll(/P\('([a-z-]+)'/g)) assert.ok(kit.includes(`'${m[1]}': { hat:`) || media.includes(`'${m[1]}': require(`), m[1]);
   // 13/12/2026 (người dùng: "sử dụng ảnh của tôi á là chibi 2D … chứ này đang 3D"): Portrait hiện ảnh chibi khi có; ô nhân vật trong video chỉ cho người có ảnh;
-  // ảnh đúng người theo tên ảnh gốc (ba tệp student-hall cũ đặt nhầm tên: tran-nhat-duat = Thoát Hoan, tran-quang-khai = Trần Thánh Tông, yet-kieu = Ô Mã Nhi)
+  // ảnh đúng người theo tên ảnh gốc: ba tệp student-hall cũ đặt nhầm tên đã đổi (Thoát Hoan, Trần Thánh Tông, Ô Mã Nhi); 12 nhân vật người dùng gửi thêm cùng ngày
   assert.match(kit, /const chibi = locked \? null : CHIBI_HEAD\[code\];/);
-  for (const [code, file] of [['thoat-hoan', 'tranNhatDuat'], ['tran-thanh-tong', 'tranQuangKhai'], ['o-ma-nhi', 'yetKieu'], ['tran-thai-tong', 'vuaTran'], ['ngot-luong-hop-thai', 'tuongNguyenMong']]) assert.ok(media.includes(`'${code}': HALL_ART.${file},`), code);
-  for (const code of ['tran-thu-do', 'tran-thai-tong', 'tran-thanh-tong', 'tran-nhan-tong', 'tran-hung-dao', 'tran-khanh-du', 'ngot-luong-hop-thai', 'thoat-hoan', 'o-ma-nhi']) assert.ok(fs.existsSync(path.join(root, 'assets', 'cast', `${code}.png`)), code);
+  for (const [code, file] of [['thoat-hoan', 'thoatHoan'], ['tran-thanh-tong', 'tranThanhTong'], ['o-ma-nhi', 'oMaNhi'], ['tran-thai-tong', 'vuaTran'], ['ngot-luong-hop-thai', 'tuongNguyenMong'], ['tran-quang-khai', 'tranQuangKhai'], ['tran-nhat-duat', 'tranNhatDuat'], ['yet-kieu', 'yetKieu']]) assert.ok(media.includes(`'${code}': HALL_ART.${file},`), code);
+  for (const [key, file] of [['tranThanhTong', 'tran-thanh-tong.png'], ['thoatHoan', 'thoat-hoan.png'], ['oMaNhi', 'o-ma-nhi.png'], ['tranQuangKhai', 'tran-quang-khai.webp'], ['tranNhatDuat', 'tran-nhat-duat.webp'], ['yetKieu', 'yet-kieu.webp']]) {
+    assert.ok(media.includes(`${key}: require('@/assets/student-hall/${file}')`), key);
+    assert.ok(fs.existsSync(path.join(root, 'assets', 'student-hall', file)), file);
+  }
+  for (const old of ['tran-quang-khai.png', 'tran-nhat-duat.png', 'yet-kieu.png']) assert.ok(!fs.existsSync(path.join(root, 'assets', 'student-hall', old)), old);
+  const twelve = ['ly-hue-tong', 'ly-chieu-hoang', 'le-phu-tran', 'tran-quang-khai', 'tran-nhat-duat', 'yet-kieu', 'pham-ngu-lao', 'nguyen-khoai', 'ngo-quyen', 'a-truat', 'toa-do', 'hot-tat-liet'];
+  for (const code of ['tran-thu-do', 'tran-thai-tong', 'tran-thanh-tong', 'tran-nhan-tong', 'tran-hung-dao', 'tran-khanh-du', 'ngot-luong-hop-thai', 'thoat-hoan', 'o-ma-nhi', ...twelve]) {
+    assert.ok(fs.existsSync(path.join(root, 'assets', 'cast', `${code}.png`)), code);
+    assert.ok(media.includes(`'${code}': require('@/assets/cast/${code}.png')`), code);
+  }
+  for (const code of twelve) assert.ok(new RegExp(`'${code}': (HALL_ART\\.[a-zA-Z]+|require\\('@/assets/student-hall/${code}\\.webp'\\))`).test(media.slice(media.indexOf('export const CHIBI_FULL'))), code);
+  // 14 thẻ của Bộ thẻ đều có ảnh chibi
+  for (const code of ['le-phu-tran', 'tran-thu-do', 'tran-thai-tong', 'tran-quoc-toan', 'tran-thanh-tong', 'tran-binh-trong', 'tran-nhat-duat', 'tran-quang-khai', 'tran-nhan-tong', 'pham-ngu-lao', 'tran-khanh-du', 'nguyen-khoai', 'tran-hung-dao', 'ngo-quyen']) assert.ok(media.includes(`'${code}': require(`), code);
   assert.doesNotMatch(read('lib', 'story-cast.ts'), /'tuongNguyenMong'|'tranNhatDuat'|'yetKieu'/);
   const castSrc = read('components', 'portal', 'SagaCast.tsx');
   assert.match(castSrc, /peopleIn\(text\)\.filter\(\(p\) => p\.code !== skip && hasHead\(p\)\)\.slice\(0, 2\)/);
-  // trang về Trần Quang Khải / Trần Nhật Duật / Yết Kiêu không hiện ảnh người khác: dùng tranh cảnh
+  // trang về Trần Quang Khải / Trần Nhật Duật / Yết Kiêu hiện ảnh đúng người (ảnh người dùng gửi thêm)
   const orderSrc = read('components', 'portal', 'SagaOrder.tsx');
-  assert.match(orderSrc, /'tran-quang-khai': HALL_ART\.sceneRiver, 'tran-khanh-du': HALL_ART\.tranKhanhDu, 'tran-nhat-duat': HALL_ART\.sceneMarch,/);
+  assert.match(orderSrc, /'tran-quang-khai': HALL_ART\.tranQuangKhai, 'tran-khanh-du': HALL_ART\.tranKhanhDu, 'tran-nhat-duat': HALL_ART\.tranNhatDuat,/);
+  assert.match(orderSrc, /'yet-kieu': HALL_ART\.yetKieu,/);
   // trang chân dung: Rồng Con sát mép phải, chân dung tròn xếp cột ở khoảng trống giữa nhân vật và Rồng Con – không bị che
   const videoSrc = read('components', 'portal', 'SagaStoryVideo.tsx');
   assert.match(videoSrc, /dragonBox = \{ left: W - size - Math\.round\(W \* 0\.015\), top: Math\.max\(Math\.round\(H \* 0\.16\), 54\), size \};\n      const bandL = figLeft \+ cw \+ 8, bandW = Math\.max\(0, dragonBox\.left - 8 - bandL\);/);
