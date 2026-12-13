@@ -4,7 +4,8 @@
  * `SagaStoryVideo.tsx`), xếp xong mới tới bảng tổng kết và nút Kết thúc.
  * Dòng thời gian có một ô cho mỗi sự kiện, ô 1 là sớm nhất. Em kéo thẻ sự kiện từ khay vào ô (hoặc bấm thẻ rồi bấm ô), đủ ô thì bấm Kiểm tra.
  * Máy chủ chấm: ô đúng được khóa lại, thắp lửa hiệu và hiện mốc thời gian; thẻ đặt sai rung lên rồi quay về khay, mỗi thẻ sai là một lỗi.
- * Thắp đủ lửa hiệu là xong: không sai lần nào 3 sao, sai tối đa 2 lần 2 sao. Thứ tự đúng chỉ máy chủ biết; mốc thời gian chỉ gửi khi em đã đặt đúng.
+ * Thắp đủ lửa hiệu là xong: không sai lần nào 3 sao, sai 1 – 2 lần 2 sao. Thứ tự đúng chỉ máy chủ biết; mốc thời gian chỉ gửi khi em đã đặt đúng.
+ * 12/12/2026 (người dùng: "chỉ cho phép sai 3 lần thui. Sai đúng 3 lần thì học lại"): tới lỗi thứ 3 thì lượt dừng (`onFailed`), em xem lại câu chuyện rồi xếp lại.
  * Bật giảm chuyển động: thẻ không rung, lửa không bập bùng.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -183,6 +184,9 @@ const Beacon: React.FC<{ lit: boolean; still: boolean }> = ({ lit, still }) => {
   );
 };
 
+/** Sai đủ số lần này thì lượt dừng, em học lại (máy chủ cũng dừng ở lỗi thứ 3) */
+export const TIMELINE_MAX = 3;
+
 /** Một sự kiện đã đặt đúng (để xem lại thứ tự đúng ở bảng tổng kết) */
 export type TimelineLine = { id: string; text: string; when: string | null };
 
@@ -193,9 +197,11 @@ export type TimelineLine = { id: string; text: string; when: string | null };
 export const TimelineBoard: React.FC<{
   session: Session; stageId: number; narrow: boolean;
   onFinished: (f: TimelineFinished, order: TimelineLine[]) => void;
+  /** sai đủ 3 lần: lượt dừng, em phải học lại */
+  onFailed?: (f: TimelineFinished) => void;
   /** chặng vừa hoàn thành nhờ lần xếp này (luật cũ) */
   onCompleted?: (c: Completion) => void;
-}> = ({ session, stageId, narrow, onFinished, onCompleted }) => {
+}> = ({ session, stageId, narrow, onFinished, onFailed, onCompleted }) => {
   const still = useReduceMotion();
   const [round, setRound] = useState(0);
   const [run, setRun] = useState<TimelineSession | null>(null);
@@ -213,6 +219,8 @@ export const TimelineBoard: React.FC<{
   expired.current = session.expired;
   const done = useRef(onFinished);
   done.current = onFinished;
+  const failed = useRef(onFailed);
+  failed.current = onFailed;
 
   useEffect(() => {
     let live = true;
@@ -281,9 +289,11 @@ export const TimelineBoard: React.FC<{
       setPlace(res.view.locked.map((x) => x?.id ?? null));
       setWrong(bad);
       setShakeKey(bad.length ? `${res.seq}` : null);
-      setNote(res.outcome.wrong.length ? `Đúng ${res.outcome.right.length} ô, thắp thêm ${res.outcome.right.length} lửa hiệu! ${bad.length} sự kiện chưa đúng chỗ đã về khay, em xếp lại nhé.` : null);
+      const left = TIMELINE_MAX - res.outcome.mistakes;
+      setNote(res.outcome.wrong.length ? `Đúng ${res.outcome.right.length} ô, thắp thêm ${res.outcome.right.length} lửa hiệu! ${bad.length} sự kiện chưa đúng chỗ đã về khay.${left > 0 ? ` Em còn sai được ${left} lần nữa, xếp lại cẩn thận nhé.` : ''}` : null);
       play(res.outcome.wrong.length ? 'wrong' : 'right');
       if (res.completion?.first) onCompleted?.(res.completion);
+      if (res.finished?.failed) { play('lose'); failed.current?.(res.finished); return; }
       if (res.finished) {
         play('win');
         const order = res.view.locked.map((x) => (x ? { id: x.id, text: text.get(x.id) ?? '', when: x.when } : null)).filter((x): x is TimelineLine => Boolean(x));
@@ -347,7 +357,7 @@ export const TimelineBoard: React.FC<{
         </View>
         <View style={narrow ? { flexDirection: 'row', alignItems: 'center', gap: 16, width: '100%' } : { alignItems: 'flex-end', gap: 4 }}>
           <Txt f="heavy" size={14} color={S.ink} testID="tl-lit">Lửa hiệu: {lit}/{n}</Txt>
-          <Txt f="bold" size={13} color={run.mistakes ? S.red : S.muted} testID="tl-mistakes">Sai: {run.mistakes} lần</Txt>
+          <Txt f="bold" size={13} color={run.mistakes ? S.red : S.muted} testID="tl-mistakes">Sai: {run.mistakes}/{TIMELINE_MAX} lần</Txt>
         </View>
       </View>
       {note ? <View style={{ borderRadius: 12, padding: 10, backgroundColor: S.goldSoft, borderWidth: 1.5, borderColor: S.goldDeep }} accessibilityLiveRegion="polite"><Txt f="semibold" size={14.5} color={S.goldInk}>{note}</Txt></View> : null}

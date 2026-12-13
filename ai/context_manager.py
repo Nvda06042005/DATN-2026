@@ -161,7 +161,7 @@ SPECIAL_GROUNDED_RESPONSES: Dict[str, Dict[str, Any]] = {
         "answer": (
             "Trong các tài liệu lịch sử chính thống hiện có (bao gồm SGK Lịch sử 7 và Đại Việt Sử Ký Toàn Thư), **hoàn toàn không có số liệu ghi chép chính xác con số bao nhiêu binh sĩ nhà Trần tham gia trận Bình Lệ Nguyên**.\n\n"
             "• **Số liệu được sử liệu ghi nhận**: Tài liệu chỉ ghi nhận rõ lực lượng của quân xâm lược Mông Cổ là khoảng **3 vạn kỵ binh** do chủ tướng Ngột Lương Hợp Thai chỉ huy tiến vào Đại Việt.\n"
-            "• **Phía nhà Trần**: Sử liệu chỉ ghi nhận Vua Trần Thái Tông trực tiếp đốc chiến chỉ huy đại quân chủ lực chặn giặc tại phòng tuyến Bình Lệ Nguyên (Vĩnh Phúc), sau đó nghe lời khuyên của danh tướng Lê Tần (Lê Phụ Trần) chủ động rút quân về xuôi để bảo toàn lực lượng chuẩn bị phản công."
+            "• **Phía nhà Trần**: Sử liệu chỉ ghi nhận Vua Trần Thái Tông trực tiếp đốc chiến chỉ huy đại quân chủ lực chặn giặc tại phòng tuyến Bình Lệ Nguyên, sau đó nghe lời khuyên của danh tướng Lê Tần (Lê Phụ Trần) chủ động rút quân về xuôi để bảo toàn lực lượng chuẩn bị phản công."
         ),
         "grounding_source": {
             "doc_name": "SGK Lịch sử 7 (KNTT) - Bài 13 & Đại Việt Sử Ký Toàn Thư",

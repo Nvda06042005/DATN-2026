@@ -23,7 +23,7 @@ import { useIsFocused } from 'expo-router';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { WORKSPACE_BG } from '@/components/portal/StudentPackMedia';
 import { useReduceMotion } from '@/hooks/use-motion';
-import { MARKS, SKIES, TIERS, TIER_SPEED, TIER_TOP, inkOf, isSlow, islandPaths, liftAt, paintIsland, paintLock, paintPearls, paintRibbon, paintStrip, paintTiers, saveCap, saveGpu, saveSky, savedCap, savedGpu, savedSky, tierRise, tierStart, weakGpu, type CloudInk, type Gear, type Pen, type Place, type StepState } from '@/lib/cloud-sky';
+import { DAY_LIGHT, MARKS, SKIES, TIERS, TIER_SPEED, TIER_TOP, inkOf, isSlow, skyClock, islandPaths, liftAt, paintIsland, paintLock, paintPearls, paintRibbon, paintStrip, paintTiers, saveCap, saveGpu, saveSky, savedCap, savedGpu, savedSky, tierRise, tierStart, weakGpu, type CloudInk, type Gear, type Pen, type Place, type StepState } from '@/lib/cloud-sky';
 import { RANKS } from '@/lib/scholar-rank';
 
 const WEB = Platform.OS === 'web';
@@ -313,6 +313,69 @@ const Pearls = ({ at, dx, from, to, walked, k }: { at: string; dx: number; from:
 };
 
 // ---------------------------------------------------------------------- bầu trời
+/** Giờ của máy cho mặt trời / mặt trăng: một đồng hồ chung cho cả trang, đổi mỗi phút (không chạy hoạt ảnh nên máy yếu, điện thoại đều nhẹ) */
+const dayClock = (() => {
+  let now = skyClock(new Date());
+  const subs = new Set<() => void>();
+  let timer: ReturnType<typeof setInterval> | null = null;
+  const tick = (): void => {
+    const next = skyClock(new Date());
+    if (next.part !== now.part || next.side !== now.side || Math.abs(next.rise - now.rise) >= 0.01) { now = next; subs.forEach((f) => f()); }
+  };
+  return {
+    get: () => now,
+    on: (f: () => void) => {
+      subs.add(f);
+      if (!timer) { tick(); timer = setInterval(tick, 60_000); }
+      return () => { subs.delete(f); if (!subs.size && timer) { clearInterval(timer); timer = null; } };
+    },
+  };
+})();
+const useDayClock = () => useSyncExternalStore(dayClock.on, dayClock.get, dayClock.get);
+
+const SIDE_STARS = [[0.12, 0.16, 1.6], [0.3, 0.06, 1.2], [0.52, 0.2, 1.4], [0.7, 0.08, 1.8], [0.88, 0.22, 1.2], [0.2, 0.42, 1.1], [0.62, 0.4, 1.3], [0.92, 0.5, 1.5]] as const;
+const CRATERS = [[-0.32, -0.18, 0.2], [0.26, 0.12, 0.15], [-0.05, 0.36, 0.11], [0.34, -0.3, 0.08]] as const;
+/** cụm mây của khoảng trời trong cột: tâm (phần bề ngang, phần chiều cao dải mây) và bán kính (phần bề ngang) */
+const SIDE_CLOUDS = [[0.06, 0.95, 0.16], [0.24, 0.78, 0.17], [0.46, 0.9, 0.2], [0.68, 0.74, 0.15], [0.88, 0.92, 0.19]] as const;
+const SIDE_CLOUD_FADE = 'linear-gradient(180deg, #000 0%, #000 52%, rgba(0, 0, 0, 0) 100%)';
+/** lề trong của cột Mục học tập: mây chạm sát hai mép cột (không đè viền đỏ bên phải) */
+const SIDE_PAD = 11;
+/**
+ * Mặt trời / trăng trong cột Mục học tập (13/12/2026): trang có cột thì nội dung rộng che gần hết bầu trời phía sau (trang bản đồ), nên mặt trời theo giờ
+ * nằm ở khoảng trời trống dưới các mục của cột – luôn nhìn thấy. Buổi sáng ở bên trái (đông) lên dần, chiều ở bên phải (tây) hạ dần, đêm là trăng tròn có
+ * sao. Chỉ là các ô tròn đứng yên (không hoạt ảnh, không SVG) nên máy yếu và điện thoại đều nhẹ.
+ */
+export function SideSky({ width, height }: { width: number; height: number }) {
+  const clock = useDayClock(), light = DAY_LIGHT[clock.part], night = clock.body === 'moon';
+  const r = Math.min(34, height * 0.2), cx = width * (clock.side === 'left' ? 0.3 : 0.7), cy = height * (0.7 - 0.42 * clock.rise);
+  const halo = r * light.halo, topFade = `linear-gradient(180deg, rgba(0, 0, 0, 0) ${Math.round(halo - cy)}px, #000 ${Math.round(halo - cy + 28)}px)`;
+  const say = night ? 'Đêm trăng tròn' : clock.part === 'sang' ? 'Buổi sáng: mặt trời mọc ở phía đông' : clock.part === 'trua' ? 'Buổi trưa: mặt trời lên cao' : 'Buổi chiều: mặt trời ngả về phía tây';
+  const dot = (x: number, y: number, rr: number, style: ViewStyle = {}): ViewStyle => ({ position: 'absolute', left: x - rr, top: y - rr, width: rr * 2, height: rr * 2, borderRadius: rr, ...style });
+  return (
+    <View pointerEvents="none" testID="side-sky" accessible accessibilityRole="image" accessibilityLabel={say} style={{ width, height, flexShrink: 0 }}>
+      {/* quầng sáng không phủ lên mục cuối của cột: mờ dần ở mép trên khoảng trời */}
+      <View style={[dot(cx, cy, halo), css({ backgroundImage: `radial-gradient(closest-side, ${light.glow} 0%, ${light.glow}${night ? 'aa' : '88'} 36%, ${light.glow}00 100%)`,
+        ...(halo > cy ? { WebkitMaskImage: topFade, maskImage: topFade } : {}) })]} />
+      {night ? SIDE_STARS.map(([x, y, rr], i) => <View key={i} style={dot(x * width, y * height, rr + 0.6, { backgroundColor: '#ffd75e', opacity: 0.95 })} />) : null}
+      {night ? (
+        <View testID="side-moon">
+          <View style={dot(cx, cy, r * 1.12, { backgroundColor: '#fffaf0', opacity: 0.5 })} />
+          <View style={dot(cx, cy, r, { backgroundColor: light.disc })} />
+          {CRATERS.map(([dx, dy, rr], i) => <View key={i} style={dot(cx + dx * r, cy + dy * r, rr * r, { backgroundColor: '#efe6cc', opacity: 0.6 })} />)}
+        </View>
+      ) : (
+        <View testID="side-sun">
+          {[[1.57, 0.26], [1.22, 0.45], [1, 1]].map(([z, o]) => <View key={z} style={dot(cx, cy, r * z, { backgroundColor: light.disc, opacity: o })} />)}
+        </View>
+      )}
+      {/* cụm mây trắng ở dưới, mờ dần xuống chân: mặt trời buổi sớm / buổi tối mọc lên từ sau mây */}
+      <View style={[{ position: 'absolute', left: -SIDE_PAD, right: -SIDE_PAD, bottom: 0, height: height * 0.42, overflow: 'hidden' }, css({ WebkitMaskImage: SIDE_CLOUD_FADE, maskImage: SIDE_CLOUD_FADE })]}>
+        {SIDE_CLOUDS.map(([x, y, rr], i) => <View key={i} style={dot(x * (width + 2 * SIDE_PAD), y * height * 0.42, rr * width, { backgroundColor: '#ffffff', opacity: 0.94 })} />)}
+      </View>
+    </View>
+  );
+}
+
 interface SkyProps { level: number; inset: number; bus: SkyBus; home?: boolean; hero?: boolean }
 /** Chiều cao cảnh ở màn trước: màn mới dựng đúng ngay, không phải dựng hai lần */
 let lastTall = 0;
@@ -340,7 +403,12 @@ const CloudSky = memo(function CloudSky({ level, inset, bus, home = false, hero 
   const over = (i: number): number => (i === seat ? boatW * 0.57 : MEDAL * 0.96 * m) + 8 * m, under = (i: number): number => (i === seat ? boatW * 0.06 : 0) + 17 * m + 13 * band;
   const spire = phone ? 80 : 112;
   const townW = roomy ? 430 * k : 250, townAt = roomy ? 1 : 0, townX = roomy ? room / 2 : 60 + townW / 2;
-  const sun = { cx: phone ? width * 0.88 : width - BAR - townX, cy: h * (roomy ? 0.13 : 0.08), r: (roomy || phone ? 88 : 66) * k };
+  // mặt trời / mặt trăng theo giờ: buổi sáng và đầu đêm ở lề trái (hướng đông), chiều và sau nửa đêm ở lề phải (hướng tây); lên cao nhất lúc trưa / nửa đêm
+  const clock = useDayClock(), light = DAY_LIGHT[clock.part], night = clock.body === 'moon';
+  // 13/12/2026: nằm cao, trên tầng mây xa (trước đây thấp quá, mây và huy chương che gần hết); trang có cột Mục học tập thì mặt trời / trăng ở trong cột (SideSky)
+  const sunX = clock.side === 'left' ? (phone ? width * 0.13 : inset + (roomy ? room / 2 : 60)) : (phone ? width * 0.87 : width - BAR - townX);
+  const sun = { cx: sunX, cy: h * (0.115 - 0.055 * clock.rise), r: (roomy || phone ? 64 : 52) * k * (night ? 0.9 : 1) };
+  const disc = inset === 0;
 
   // năm tầng mây, rồi những thứ đi cùng tầng của mình: Hoàng thành, thuyền, voi, thuyền giặc, tháp, bốn mốc huy chương (9 + i)
   const layers = useRef<Array<ViewInstance | null>>([]);
@@ -365,9 +433,25 @@ const CloudSky = memo(function CloudSky({ level, inset, bus, home = false, hero 
       onLayout={(e) => { const tall = e.nativeEvent.layout.height; if (settle.current) clearTimeout(settle.current); if (h) settle.current = setTimeout(() => fit(tall), 250); else fit(tall); }}>
       {h ? (
         <View style={[{ position: 'absolute', left: 0, right: 0, top: 0, height: h }, css({ backgroundImage: `linear-gradient(180deg, ${tone.sky[0]} 0%, ${tone.sky[1]} 26%, ${tone.sky[2]} 60%)` })]}>
-          <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-            {tone.stars ? Array.from({ length: 70 }, (_, i) => <Circle key={i} cx={`${(i * 137.5) % 100}%`} cy={`${(i * 53.7) % 40}%`} r={1 + (i % 3) * 0.8} fill="#fff6d8" opacity={0.5 + (i % 5) * 0.1} />) : null}
-            <G fill={tone.sun}>{[[2.16, 0.14], [1.57, 0.24], [1, 1]].map(([z, o]) => <Circle key={z} cx={sun.cx} cy={sun.cy} r={sun.r * z} opacity={o} />)}</G>
+          {/* đêm: trời phía trên ngả xanh đêm nhẹ, tầng mây vẫn sáng – trang không tối đi */}
+          {night && !tone.stars ? <View testID="sky-night" style={[StyleSheet.absoluteFill, css({ backgroundImage: 'linear-gradient(180deg, rgba(29, 50, 119, 0.4) 0%, rgba(29, 50, 119, 0) 62%)' })]} /> : null}
+          {/* quầng sáng lớn quanh mặt trời / trăng: trăng đêm rọi sáng cả góc trời */}
+          {disc ? <View style={[{ position: 'absolute', left: sun.cx - sun.r * light.halo, top: sun.cy - sun.r * light.halo, width: sun.r * light.halo * 2, height: sun.r * light.halo * 2, borderRadius: sun.r * light.halo },
+            css({ backgroundImage: `radial-gradient(closest-side, ${light.glow} 0%, ${light.glow}${night ? 'aa' : '88'} 34%, ${light.glow}00 100%)` })]} /> : null}
+          <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} testID="sky-sun" accessibilityLabel={night ? 'Trăng tròn' : 'Mặt trời'}>
+            {tone.stars || night ? Array.from({ length: tone.stars ? 70 : 46 }, (_, i) => <Circle key={i} cx={`${(i * 137.5) % 100}%`} cy={`${(i * 53.7) % (tone.stars ? 40 : 30)}%`} r={1 + (i % 3) * 0.8} fill="#fff6d8" opacity={0.5 + (i % 5) * 0.1} />) : null}
+            {!disc ? null : night ? (
+              <G testID="sky-moon">
+                <Circle cx={sun.cx} cy={sun.cy} r={sun.r * 1.12} fill="#fffaf0" opacity={0.5} />
+                <Circle cx={sun.cx} cy={sun.cy} r={sun.r} fill={light.disc} />
+                {/* vết trên mặt trăng (nhạt), trăng luôn tròn */}
+                {[[-0.32, -0.18, 0.2], [0.26, 0.12, 0.15], [-0.05, 0.36, 0.11], [0.34, -0.3, 0.08]].map(([dx, dy, rr], i) => (
+                  <Circle key={i} cx={sun.cx + dx * sun.r} cy={sun.cy + dy * sun.r} r={rr * sun.r} fill="#efe6cc" opacity={0.55} />
+                ))}
+              </G>
+            ) : (
+              <G fill={light.disc}>{[[1.57, 0.26], [1.22, 0.45], [1, 1]].map(([z, o]) => <Circle key={z} cx={sun.cx} cy={sun.cy} r={sun.r * z} opacity={o} />)}</G>
+            )}
           </Svg>
           {gear === 2 ? TIERS.map((_, i) => <Tier key={i} i={i} level={level} k={k} hold={hold(i)} />) : <Picture id={`tang${level}`} w={span(width)} h={h} most={1.5} paint={(c, s) => paintTiers(c, tone, span(width), h, k, s)} />}
           {/* hai đám thấp chỉ dành cho mức 1, khi các tầng mây đứng yên; màn hẹp thì thẻ nội dung che gần hết nên bỏ */}

@@ -20,7 +20,8 @@ import { ProfileSheet } from '@/components/profile';
 import { Avatar, Btn, Txt } from '@/components/ui';
 import { SKY_COURT as K } from '@/constants/theme';
 import { useSystemBrand } from '@/hooks/use-system-brand';
-import { CloudEdge, cloudEdgeHeight, CloudGate, SkyContext, SkyStage, useDecorGear } from '@/components/portal/CloudSky';
+import { CloudEdge, cloudEdgeHeight, CloudGate, SideSky, SkyContext, SkyStage, useDecorGear } from '@/components/portal/CloudSky';
+import { SKIES } from '@/lib/cloud-sky';
 import { Loop } from '@/components/motion';
 import { PageSideContext } from '@/components/portal/SagaKit';
 import { LearnerStats, STUDENT as S } from '@/components/portal/StudentDesign';
@@ -96,20 +97,26 @@ export function StudentFooter({ onPrimary, onInfo, onTop }: { onPrimary: (id: Pr
 const NAV_GAP = 10;
 
 /**
- * Cột Mục học tập kiểu "bình minh" (12/12/2026, người dùng: "đổi chỗ này cho màu sáng sủa đi và hiệu ứng khác với background tổng"; trước đó là màu tán cây):
- * nền xanh trời nhạt chuyển dần sang kem nắng; quanh các mục có ba vầng sáng màu trời, vàng nắng, hồng đào trôi rất chậm và thở nhẹ (kiểu aurora, vòng 11–13 giây),
- * thỉnh thoảng một vệt nắng lướt từ trên xuống – khác mây trôi ngang của nền. Chỉ đổi transform / opacity, cùng nhịp 100 ms với mây (`sync`).
- * Máy không có card đồ họa (mức chuyển động dưới 2) hoặc bật giảm chuyển động thì các vầng sáng đứng yên, không có vệt nắng.
+ * Cột Mục học tập (13/12/2026, người dùng: "đổi lại này đi quá nhạt chưa phù hợp với background tổng"; 12/12 là nền bình minh nhạt, trước đó màu tán cây):
+ * nền là chính bầu trời của nền mây phía sau (đổi theo bậc danh hiệu như nền – trời xanh đậm ở trên, nhạt dần xuống, chân cột có mây trắng), viền phải đỏ son
+ * chỉ vàng, tên cột là băng đỏ chữ vàng như thanh đầu, các mục là thẻ trắng đậm viền trên nền trời. Quanh các mục có vầng nắng trắng / vàng trôi rất chậm và
+ * thỉnh thoảng một vệt nắng lướt từ trên xuống. Chỉ đổi transform / opacity, cùng nhịp 100 ms với mây (`sync`). Máy không có card đồ họa (mức chuyển động dưới 2)
+ * hoặc bật giảm chuyển động thì các vầng sáng đứng yên, không có vệt nắng.
  */
-const SIDE_BG = [
-  'radial-gradient(130% 38% at 0% 0%, rgba(143, 211, 236, 0.5) 0%, rgba(143, 211, 236, 0) 72%)',
-  'radial-gradient(120% 32% at 100% 58%, rgba(243, 197, 82, 0.24) 0%, rgba(243, 197, 82, 0) 72%)',
-  'linear-gradient(180deg, #e2f3fb 0%, #f6fbfe 38%, #fff9ea 78%, #fff1d4 100%)',
-].join(', ');
+const sideBg = (level: number): string => {
+  const t = SKIES[Math.max(0, Math.min(SKIES.length - 1, level))];
+  return [
+    // mây trắng ở chân cột, như các tầng mây của nền
+    'radial-gradient(62% 9% at 18% 100%, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.96) 62%, rgba(255, 255, 255, 0) 64%)',
+    'radial-gradient(70% 12% at 86% 100%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.9) 62%, rgba(255, 255, 255, 0) 64%)',
+    'radial-gradient(120% 30% at 100% 0%, rgba(255, 236, 170, 0.55) 0%, rgba(255, 236, 170, 0) 70%)',
+    `linear-gradient(180deg, ${t.sky[0]} 0%, ${t.sky[1]} 30%, ${t.tiers[1]} 66%, ${t.tiers[3]} 100%)`,
+  ].join(', ');
+};
 const GLOWS = [
-  { color: 'rgba(120, 200, 236, 0.85)', top: '-18%', left: -90, ms: 11000, dx: 48, dy: 40 },
-  { color: 'rgba(243, 190, 70, 0.72)', top: '20%', left: 96, ms: 13000, dx: -50, dy: 36 },
-  { color: 'rgba(246, 160, 140, 0.62)', top: '46%', left: -76, ms: 12000, dx: 44, dy: -40 },
+  { color: 'rgba(255, 255, 255, 0.72)', top: '-18%', left: -90, ms: 11000, dx: 48, dy: 40 },
+  { color: 'rgba(255, 214, 120, 0.6)', top: '20%', left: 96, ms: 13000, dx: -50, dy: 36 },
+  { color: 'rgba(255, 255, 255, 0.6)', top: '46%', left: -76, ms: 12000, dx: 44, dy: -40 },
 ] as const;
 const SUN_SWEEP: Keyframe[] = [{ transform: 'translateY(0%)' }, { transform: 'translateY(480%)', offset: 0.3 }, { transform: 'translateY(480%)' }];
 /** vùng vầng sáng mờ dần ở mép dưới: vầng sáng không bị cắt thành một đường ngang dưới mục cuối */
@@ -134,6 +141,8 @@ const DawnGlow: React.FC<{ still: boolean }> = ({ still }) => (
     )}
   </View>
 );
+/** Chiều cao khoảng trời có mặt trời / trăng ở cột Mục học tập */
+const SIDE_SKY_H = 150;
 /** Vệt sáng lướt qua mục đang chọn như ruy-băng của sân khấu vinh danh ở trang chủ: lướt 1,6 giây rồi nghỉ */
 const ITEM_SHINE: Keyframe[] = [{ transform: 'translateX(0%)' }, { transform: 'translateX(360%)', offset: 0.27 }, { transform: 'translateX(360%)' }];
 
@@ -246,20 +255,20 @@ export function StudentWorkspace<T extends string>({
     <View
       testID="student-class-subnav"
       style={[{
-        width: sideW, flexShrink: 0, backgroundColor: '#eef8fc',
-        borderRightWidth: 3, borderRightColor: K.brick,
+        width: sideW, flexShrink: 0, backgroundColor: SKIES[sky?.level ?? 0].sky[1],
+        borderRightWidth: 4, borderRightColor: K.red,
         paddingTop: 14, paddingBottom: WEB ? 28 + cloudEdgeHeight(width) : 14, paddingHorizontal: 11, // chừa chỗ cho viền mây và thuyền chèo của chân trang để không che nút cuối
-      }, WEB ? ({ backgroundImage: SIDE_BG } as object) : null]}>
+      }, WEB ? ({ backgroundImage: sideBg(sky?.level ?? 0), boxShadow: `inset -3px 0 0 ${K.gold}` } as object) : null]}>
       <View style={[{ gap: 11 }, WEB ? ({ position: 'sticky', top: 14, maxHeight: Math.max(220, height - 170) } as object) : { flex: 1 }]}>
         {WEB ? <DawnGlow still={sideStill} /> : null}
         <View
           style={{
-            backgroundColor: K.goldSoft,
-            borderRadius: 11, borderWidth: 2, borderColor: K.gold,
+            backgroundColor: K.red,
+            borderRadius: 11, borderWidth: 2, borderColor: K.gold, borderBottomWidth: 4, borderBottomColor: K.redDeep,
             paddingHorizontal: 12, paddingVertical: 7,
-            ...(WEB ? ({ boxShadow: '0 2px 8px rgba(160, 110, 20, 0.16)' } as object) : {}),
+            ...(WEB ? ({ boxShadow: '0 3px 10px rgba(110, 20, 10, 0.28)' } as object) : {}),
           }}>
-          <Txt f="heavy" size={13} color={K.goldInk} style={{ letterSpacing: 1.3 }}>MỤC HỌC TẬP</Txt>
+          <Txt f="heavy" size={13} color="#ffe39a" style={{ letterSpacing: 1.3 }}>MỤC HỌC TẬP</Txt>
         </View>
         <ScrollView ref={strip} showsVerticalScrollIndicator={false} testID="student-tabs" accessibilityRole="tablist" accessibilityLabel="Các mục học tập trong lớp"
           style={WEB ? { flexGrow: 0, flexShrink: 1 } : { flex: 1 }} contentContainerStyle={{ gap: 7, paddingBottom: 14 }}>
@@ -276,14 +285,14 @@ export function StudentWorkspace<T extends string>({
                   borderWidth: selected ? 2 : 1.5,
                   borderBottomWidth: selected ? 4 : 3,
                   borderLeftWidth: selected ? 5 : 1.5,
-                  borderColor: selected ? color : K.line,
-                  borderBottomColor: selected ? color : K.line2,
-                  borderLeftColor: selected ? color : K.line,
-                  backgroundColor: selected ? '#ffffff' : pressed ? K.skySoft : 'rgba(255, 255, 255, 0.8)',
+                  borderColor: selected ? color : '#ffffff',
+                  borderBottomColor: selected ? color : K.skyDeep,
+                  borderLeftColor: selected ? color : '#ffffff',
+                  backgroundColor: selected ? '#fffaf0' : pressed ? K.skySoft : '#ffffff',
                   transform: [{ translateY: pressed ? 1 : 0 }],
                   overflow: 'hidden',
                   ...(Platform.OS === 'web'
-                    ? ({ boxShadow: selected ? '0 6px 16px rgba(28, 93, 122, 0.24)' : '0 2px 6px rgba(28, 93, 122, 0.12)' } as object)
+                    ? ({ boxShadow: selected ? '0 6px 16px rgba(20, 70, 100, 0.34)' : '0 3px 8px rgba(20, 70, 100, 0.22)' } as object)
                     : {}),
                 })}>
                 {/* vẽ trước biểu tượng và chữ nên nằm dưới */}
@@ -315,6 +324,8 @@ export function StudentWorkspace<T extends string>({
             );
           })}
         </ScrollView>
+        {/* mặt trời / trăng theo giờ (13/12/2026): chỉ khi còn đủ chỗ dưới các mục, không bao giờ làm các mục phải cuộn */}
+        {WEB && Math.max(220, height - 170) >= 50 + nav.length * 63 + 25 + SIDE_SKY_H ? <SideSky width={sideW - 22} height={SIDE_SKY_H} /> : null}
       </View>
     </View>
   ) : null;

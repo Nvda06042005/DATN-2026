@@ -80,7 +80,7 @@ export const BattleScreen: React.FC<StageProps> = (p) => {
       <SagaPage testID="saga-battle" max={900}>
         <StageBar session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={3} detail={loading ? null : stageInfo} />
         <LoadState loading={loading} error={error} onRetry={() => again(false)} />
-        {error && stageInfo && stageInfo.state !== 'locked' ? <Btn title="Về bước 2: Học thẻ và quiz tổng" icon={GalleryHorizontalEnd} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: stageStepView(stageInfo, 2) }, 'replace')} testID="battle-to-practice" /> : null}
+        {error && stageInfo && stageInfo.state !== 'locked' ? <Btn title="Về bước 2: Học thẻ và quiz tổng" icon={GalleryHorizontalEnd} tone="son" onPress={() => nav.go('chien-dich', { c: campaignNo, s: stageId, v: stageStepView(stageInfo, 2) }, 'push')} testID="battle-to-practice" /> : null}
         <StepNav session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={3} detail={loading ? null : stageInfo} />
       </SagaPage>
     );

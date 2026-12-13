@@ -60,6 +60,8 @@ type QuizSlot = SlotState & {
   key: string; gen?: CardQuiz | null; points?: number; timeout?: boolean;
   /** 12/12/2026 (bài làm kiểu Moodle): `blank` = nộp bài khi câu còn để trống, `detail` = kết quả chấm (em chọn gì, đáp án đúng) để xem lại sau khi nộp */
   blank?: boolean; detail?: Record<string, unknown>;
+  /** 12/12/2026 lần 3 (mọi câu trên một trang như Moodle): câu trả lời em đang chọn, chưa chấm – đổi được tới khi nộp bài; nộp bài mới chấm */
+  draft?: Record<string, unknown> | null;
 };
 interface QuizState { v: 3; slots: QuizSlot[]; started_at: number; limit_ms: number }
 /**
@@ -73,7 +75,13 @@ interface TimelineState { v: 1; order: string[]; deck: string[]; locked: Array<s
  * `c` = lựa chọn gần nhất, `ok` = đã đúng, `f` = đúng ngay lần đầu (tính điểm ở màn kết quả), `x` = các lựa chọn sai đã thử. Dòng cũ chỉ có `c`, `ok` thì `f` = `ok`.
  */
 interface StoryAnswer { c: string; ok: boolean; f: boolean; x: string[] }
-interface StoryRun { a: Record<string, StoryAnswer>; done?: string; mode?: 'video' | 'read' }
+/**
+ * 12/12/2026 (người dùng: "Xếp diễn biến chỉ cho phép sai 3 lần thui. Sai đúng 3 lần thì học lại"; bài kiểm tra bước 2 "tối đa 3 lần làm lại"):
+ * `relearn` = em phải học lại – xem lại câu chuyện và trả lời lại đúng mọi câu hỏi xen giữa (`r`: câu đã trả lời lại lần này) – trước khi xếp lại
+ * diễn biến (`timeline`) hoặc có thêm 3 lượt làm bài kiểm tra (`quiz`). `qw` = lúc bắt đầu 3 lượt làm bài kiểm tra hiện tại (chưa có: từ đầu).
+ */
+interface StoryRelearn { timeline?: boolean; quiz?: boolean }
+interface StoryRun { a: Record<string, StoryAnswer>; done?: string; mode?: 'video' | 'read'; relearn?: StoryRelearn; r?: Record<string, { ok: boolean; x: string[] }>; qw?: string }
 /** Câu cá ở bước 1: lượt câu gần nhất và túi gợi ý dùng khi trả lời câu hỏi của chặng (hk_players.appearance.saga_fish) */
 interface FishRun { casts: FishCode[]; bag: Partial<Record<FishCode, number>>; at: string }
 /** Thách đấu: hai em làm cùng một bộ câu, mỗi em một phiên riêng */
@@ -101,6 +109,10 @@ const READ_MAX_MS = 90_000;
 /** Quiz tổng: 15 phút cho cả bài, đúng từ 6 câu là qua, Đồng Hồ Cát +1 phút, câu tới trễ vì mạng vẫn chấm trong 3 giây */
 const QUIZ_LIMIT_MS = 15 * 60_000;
 const QUIZ_PASS = 6;
+/** Bài kiểm tra bước 2 (12/12/2026, theo Moodle người dùng gửi): tối đa 3 lượt, lấy điểm cao nhất; dùng hết mà muốn làm thêm thì học lại bước 1 */
+const QUIZ_ATTEMPTS = 3;
+/** Xếp diễn biến: tới lỗi thứ 3 thì học lại (12/12/2026) */
+const TIMELINE_MAX_MISTAKES = 3;
 const QUIZ_ADD_MS = 60_000;
 const QUIZ_GRACE_MS = 3000;
 /** Thách đấu: số câu mỗi ván, số ván có thưởng mỗi ngày, vàng khi thắng bạn, số ngày một lời thách còn hiện */
@@ -343,6 +355,41 @@ const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' &&
 /** Số trong kết quả phiên đã lưu (JSON): không phải số thì là 0 */
 const num0 = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
+const DRAFT_ID = /^[a-z0-9_]{1,12}$/;
+/**
+ * Câu trả lời nháp của một câu bài kiểm tra (12/12/2026 lần 3, mọi câu trên một trang): chỉ giữ đúng dạng của loại câu, dữ liệu lạ thì coi như chưa chọn.
+ * Trắc nghiệm / chiến thuật / bản đồ: `choice`; xếp trình tự: `order`; ghép cặp: `map` (thẻ vế trái → thẻ vế phải, như câu ghép đôi bằng ô chọn của Moodle).
+ */
+function draftOf(slot: SlotState, answer: unknown): Record<string, unknown> | null {
+  if (!isObj(answer)) return null;
+  if (slot.kind === 'quiz' || slot.kind === 'tactic' || slot.kind === 'locate') return typeof answer.choice === 'string' && DRAFT_ID.test(answer.choice) ? { choice: answer.choice } : null;
+  if (slot.kind === 'sequence') {
+    const order = Array.isArray(answer.order) ? answer.order.filter((x: unknown): x is string => typeof x === 'string' && DRAFT_ID.test(x)).slice(0, 12) : [];
+    return order.length && new Set(order).size === order.length ? { order } : null;
+  }
+  const tokens = slot.tokens ?? {};
+  if (!isObj(answer.map)) return null;
+  const map: Record<string, string> = {};
+  for (const [l, r] of Object.entries(answer.map)) {
+    if (/^l\d{1,2}$/.test(l) && typeof r === 'string' && /^r\d{1,2}$/.test(r) && tokens[l] && tokens[r] && !Object.values(map).includes(r)) map[l] = r;
+  }
+  return Object.keys(map).length ? { map } : null;
+}
+
+/** Chấm câu ghép cặp làm bằng ô chọn: đúng hết được trọn điểm, sai một cặp (từ 3 cặp trở lên) được nửa điểm */
+function gradePairsMap(item: ItemRow, slot: SlotState, map: Record<string, string>): { done: true; correct: boolean; score: number; detail: Record<string, unknown> } {
+  const tokens = slot.tokens ?? {};
+  const pairs = Array.isArray(item.data?.pairs) ? item.data.pairs as Array<{ id: string; left: string; right: string }> : [];
+  const lefts = Object.keys(tokens).filter((t) => t.startsWith('l'));
+  const right = lefts.filter((l) => map[l] && tokens[map[l]] === tokens[l]);
+  const n = lefts.length;
+  const score = n && right.length === n ? 1 : n >= 3 && right.length === n - 1 ? 0.5 : 0;
+  slot.done = true;
+  slot.score = score;
+  slot.matched = right.map((l) => tokens[l]);
+  return { done: true, correct: score >= 1, score, detail: { map, right_count: right.length, pairs_total: n, pairs } };
+}
+
 @Injectable()
 export class SagaService {
   constructor(private readonly db: DatabaseService, private readonly game: GameService, @Optional() private readonly tutor?: AiTutorService) {}
@@ -441,7 +488,8 @@ export class SagaService {
     // bước 1 = xem / đọc câu chuyện (trả lời các câu hỏi xen giữa, xếp diễn biến), nhận nhiệm vụ rồi câu đủ 3 gợi ý; xong mới học thẻ (chặng đã học trước đó coi như đã xong bước 1)
     const order = locked ? 'locked' : fished || p?.lesson_done_at || done ? 'done' : 'ready';
     const lesson = p?.lesson_done_at || done ? 'done' : locked || order !== 'done' ? 'locked' : 'ready';
-    const practice = p?.practice_passed_at || done ? 'done' : lesson === 'done' ? 'ready' : 'locked';
+    // 12/12/2026: bước 2 chỉ còn bài kiểm tra – mở ngay khi xong bước 1 (vào bài lần đầu là xong phần học thẻ)
+    const practice = p?.practice_passed_at || done ? 'done' : lesson !== 'locked' ? 'ready' : 'locked';
     const timeline = p?.timeline_passed_at || done ? 'done' : locked ? 'locked' : 'ready';
     const battle = !stage.has_battle ? 'none' : p?.battle_won_at ? 'done' : practice === 'done' ? 'ready' : 'locked';
     // đủ điều kiện mà chưa ghi hoàn thành (em làm theo luật 5 bước cũ, còn thiếu Xếp diễn biến): mở trang kết quả là hoàn thành
@@ -1003,8 +1051,8 @@ export class SagaService {
         `SELECT c.code, c.name, c.title, c.rarity, c.portrait, (uc.user_id IS NOT NULL) AS owned FROM hk_saga_stages s JOIN hk_saga_cards c ON c.code = s.card_code OR c.bonus_stage = s.code
          LEFT JOIN hk_saga_user_cards uc ON uc.card_code = c.code AND uc.user_id = $2 WHERE s.id = $1 ORDER BY c.sort_order`, [stageId, user.id]),
       // các lượt quiz tổng đã nộp (kiểu 15 phút từ 09/12/2026) và lượt đang làm dở
-      q<{ result: Record<string, any> | null; finished_at: string | null }>(
-        "SELECT result, finished_at FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = 'practice' AND status = 'done' AND state->>'v' = '3' ORDER BY id LIMIT 30", [user.id, stageId]),
+      q<{ id: number; result: Record<string, any> | null; finished_at: string | null }>(
+        "SELECT id::int AS id, result, finished_at FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = 'practice' AND status = 'done' AND state->>'v' = '3' ORDER BY id LIMIT 30", [user.id, stageId]),
       q<SessionRow>(`SELECT ${SESSION_COLS} FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = 'practice' AND status = 'active' LIMIT 1`, [user.id, stageId]),
     ]);
     const look = player?.appearance;
@@ -1028,9 +1076,14 @@ export class SagaService {
       quiz: {
         total: quizTotal, pass: QUIZ_PASS, limit_s: QUIZ_LIMIT_MS / 1000,
         attempts: attempts.map((a, i) => ({
-          no: i + 1, finished_at: a.finished_at, right: num0(a.result?.right), total: num0(a.result?.total) || quizTotal, percent: num0(a.result?.percent),
-          points: num0(a.result?.points), passed: a.result?.passed === true, timeout: a.result?.timeout === true,
+          no: i + 1, session_id: a.id, finished_at: a.finished_at, right: num0(a.result?.right), total: num0(a.result?.total) || quizTotal, percent: num0(a.result?.percent),
+          points: a.result && typeof a.result.points === 'number' ? a.result.points : num0(a.result?.right) * 100, passed: a.result?.passed === true, timeout: a.result?.timeout === true,
+          // lượt nằm trong 3 lượt hiện tại (sau lần học lại gần nhất)
+          current: !story.qw || (a.finished_at !== null && new Date(a.finished_at).getTime() > new Date(story.qw).getTime()),
         })),
+        // 12/12/2026 (Moodle): tối đa 3 lượt, lấy điểm cao nhất; hết lượt thì học lại bước 1 để có thêm 3 lượt
+        allowed: QUIZ_ATTEMPTS, grading: 'highest',
+        used: attempts.filter((a) => !story.qw || (a.finished_at !== null && new Date(a.finished_at).getTime() > new Date(story.qw).getTime())).length,
         active: active && (active.state as { v?: number }).v === 3 ? {
           session_id: active.id, answered: (active.state as QuizState).slots.filter((s) => s.done).length, total: (active.state as QuizState).slots.length,
           left_s: Math.floor(this.quizTimer(active.state as QuizState).left_ms / 1000),
@@ -1069,7 +1122,23 @@ export class SagaService {
         a[k] = { c: v.c, ok, f: typeof v.f === 'boolean' ? v.f : ok, x };
       }
     }
-    return { a, ...(isObj(raw) && typeof raw.done === 'string' ? { done: raw.done } : {}), ...(isObj(raw) && (raw.mode === 'video' || raw.mode === 'read') ? { mode: raw.mode } : {}) };
+    const out: StoryRun = { a, ...(isObj(raw) && typeof raw.done === 'string' ? { done: raw.done } : {}), ...(isObj(raw) && (raw.mode === 'video' || raw.mode === 'read') ? { mode: raw.mode } : {}) };
+    if (isObj(raw) && isObj(raw.relearn) && (raw.relearn.timeline === true || raw.relearn.quiz === true)) {
+      out.relearn = { ...(raw.relearn.timeline === true ? { timeline: true } : {}), ...(raw.relearn.quiz === true ? { quiz: true } : {}) };
+      out.r = {};
+      if (isObj(raw.r)) {
+        for (const [k, v] of Object.entries(raw.r)) {
+          if (isObj(v)) out.r[k] = { ok: v.ok === true, x: Array.isArray(v.x) ? v.x.filter((y: unknown): y is string => typeof y === 'string').slice(0, 8) : [] };
+        }
+      }
+    }
+    if (isObj(raw) && typeof raw.qw === 'string') out.qw = raw.qw;
+    return out;
+  }
+
+  /** Còn bao nhiêu câu hỏi trong video em phải trả lời lại khi đang học lại */
+  private relearnLeft(checks: StoryCheck[], run: StoryRun): number {
+    return run.relearn ? checks.filter((c) => !run.r?.[c.id]?.ok).length : 0;
   }
 
   /**
@@ -1084,9 +1153,15 @@ export class SagaService {
         : { chosen: a.c, ok: false, first: false, tries: a.x.length, wrong: a.x }];
     }));
     const list = Object.values(answers);
+    // học lại: các câu em đã trả lời lại trong lần xem này (câu đúng kèm lời giải) – tải lại trang vẫn giữ chỗ đang làm
+    const replay = run.relearn ? Object.fromEntries(checks.filter((c) => run.r?.[c.id]).map((c) => {
+      const r = run.r![c.id];
+      return [c.id, r.ok ? { chosen: c.correct, ok: true, first: false, tries: r.x.length + 1, wrong: r.x, correct_id: c.correct, explain: c.explain } : { chosen: r.x[r.x.length - 1] ?? '', ok: false, first: false, tries: r.x.length, wrong: r.x }];
+    })) : null;
     return {
       done: Boolean(run.done), mode: run.mode ?? null, total: checks.length, answered: list.filter((x) => x.ok).length, right: list.filter((x) => x.first).length,
       tries: list.reduce((n, x) => n + x.tries, 0), answers,
+      relearn: run.relearn ? { timeline: Boolean(run.relearn.timeline), quiz: Boolean(run.relearn.quiz), left: this.relearnLeft(checks, run), replay } : null,
     };
   }
 
@@ -1111,12 +1186,46 @@ export class SagaService {
       const look: Record<string, any> = isObj(player.appearance) ? player.appearance : {};
       const run = this.storyIn(look, stage.id);
       const old = run.a[check.id];
+      // câu em đã trả lời đúng ở lần xem trước: xem lại / học lại vẫn hỏi lại (12/12/2026, người dùng: "dù mới học hay học lại thì cũng có sự tương tác
+      // trả lời quiz"). Máy chủ chấm lại nhưng không đổi kết quả lần đầu (điểm ở trang kết quả); đang học lại thì nhớ câu đã trả lời lại.
+      if (old?.ok) {
+        if (!check.options.some((o) => o.id === choice)) throw new BadRequestException('Lựa chọn không hợp lệ. Em tải lại trang rồi chọn lại nhé.');
+        const ok = choice === check.correct;
+        let relearnDone = false;
+        if (run.relearn) {
+          const prev = run.r?.[check.id];
+          if (!prev?.ok) {
+            run.r = { ...(run.r ?? {}), [check.id]: { ok, x: ok ? (prev?.x ?? []) : [...new Set([...(prev?.x ?? []), choice])].slice(0, 8) } };
+            if (!this.relearnLeft(checks, run)) {
+              // học lại xong: được xếp lại diễn biến, bài kiểm tra có thêm 3 lượt mới
+              if (run.relearn.quiz) run.qw = this.game.clock.now().toISOString();
+              delete run.relearn; delete run.r;
+              relearnDone = true;
+              await logEvent(null, user, 'story_relearn', 'saga_stage', stage.id, null, null, null, q);
+            }
+            await this.saveStory(q, user, look, stage.id, run);
+          }
+        }
+        const r = run.r?.[check.id];
+        const wrong = ok ? (r?.x ?? []) : r?.x ?? [choice];
+        const view = this.watchView(checks, run);
+        return {
+          check: check.id, chosen: choice, correct: ok, first: false, first_try: false, tries: wrong.length + (ok ? 1 : 0), wrong, page: check.page, replay: true, relearn_done: relearnDone,
+          ...(ok ? { correct_id: check.correct, explain: check.explain } : { line: answerLine(stage.content, check) }), right: view.right, answered: view.answered, total: view.total,
+          relearn: view.relearn, ...(ok ? await this.heartBack(q, user) : {}),
+        };
+      }
       if (!old?.ok) {
         if (!check.options.some((o) => o.id === choice)) throw new BadRequestException('Lựa chọn không hợp lệ. Em tải lại trang rồi chọn lại nhé.');
         const ok = choice === check.correct;
         run.a[check.id] = old
           ? { c: choice, ok, f: false, x: ok ? old.x : [...new Set([...old.x, choice])] }
           : { c: choice, ok, f: ok, x: ok ? [] : [choice] };
+        // đang học lại mà câu này chưa từng đúng (chặng học trước khi có câu hỏi): trả lời đúng cũng tính là đã trả lời lại
+        if (run.relearn && ok) {
+          run.r = { ...(run.r ?? {}), [check.id]: { ok: true, x: run.a[check.id].x } };
+          if (!this.relearnLeft(checks, run)) { if (run.relearn.quiz) run.qw = this.game.clock.now().toISOString(); delete run.relearn; delete run.r; }
+        }
         await this.saveStory(q, user, look, stage.id, run);
       }
       const a = run.a[check.id];
@@ -1125,6 +1234,7 @@ export class SagaService {
         check: check.id, chosen: a.c, correct: a.ok, first: !old, first_try: a.f, tries: a.x.length + (a.ok ? 1 : 0), wrong: a.x, page: check.page,
         // chưa đúng: câu của câu chuyện có đáp án (video tua về câu đó, bản đọc tô vàng) – không gửi đáp án
         ...(a.ok ? { correct_id: check.correct, explain: check.explain } : { line: answerLine(stage.content, check) }), right: view.right, answered: view.answered, total: view.total,
+        relearn: view.relearn, ...(a.ok ? await this.heartBack(q, user) : {}),
       };
     });
   }
@@ -1330,11 +1440,27 @@ export class SagaService {
       let state: Record<string, any>;
       let events: unknown[] = [];
       if (kind === 'practice') {
-        if (!p.lesson_done_at) throw new ConflictException('Em học hết thẻ kiến thức ở bước 2 trước nhé.');
+        const player = await this.game.fresh(q, user);
+        const look: Record<string, any> = isObj(player.appearance) ? player.appearance : {};
+        // 12/12/2026 (người dùng: bỏ 4 ô thẻ ở bước 2, thay bằng bài kiểm tra kiểu Moodle): bước 2 mở khi xong bước 1; vào bài kiểm tra lần đầu là xong phần học thẻ
+        if (!p.lesson_done_at) {
+          this.assertOrdered(stage.id, p, look);
+          await this.finishLesson(q, user, stage, p);
+          p.lesson_done_at = this.game.clock.now().toISOString();
+        }
+        const run = this.storyIn(look, stage.id);
+        const used = await this.quizUsed(q, user.id, stage.id, run);
+        if (used >= QUIZ_ATTEMPTS) {
+          throw new ConflictException(p.practice_passed_at
+            ? `Em đã làm đủ ${QUIZ_ATTEMPTS} lượt (lấy điểm cao nhất). Muốn làm thêm, em xem lại video ở Bước 1 và trả lời lại các câu hỏi nhé.`
+            : `Em đã làm hết ${QUIZ_ATTEMPTS} lượt mà chưa qua bài. Em xem lại video ở Bước 1 và trả lời lại các câu hỏi để có thêm ${QUIZ_ATTEMPTS} lượt nhé.`);
+        }
         await this.assertHearts(q, user);
         state = await this.newQuiz(q, stage) satisfies QuizState;
       } else if (kind === 'timeline') {
-        // 12/12/2026: Xếp diễn biến nằm cuối video của bước 1, làm được ngay khi chặng mở
+        // 12/12/2026: Xếp diễn biến nằm cuối video của bước 1, làm được ngay khi chặng mở; sai đủ 3 lần thì học lại rồi mới xếp lại
+        const look: unknown = (await this.game.fresh(q, user)).appearance;
+        if (this.storyIn(look, stage.id).relearn?.timeline) throw new ConflictException('Em sai 3 lần rồi. Xem lại câu chuyện và trả lời lại các câu hỏi rồi xếp lại nhé.');
         state = this.newTimeline(stage) satisfies TimelineState;
       } else {
         if (!stage.content.battle) throw new ConflictException('Chặng này không có trận đánh');
@@ -1352,7 +1478,18 @@ export class SagaService {
   /** Tim nối với vật phẩm "Hồi đầy tim" (07/12/2026): hết tim thì chưa mở được lượt quiz tổng mới; lượt đang làm dở vẫn làm tiếp được */
   private async assertHearts(q: Q, user: UserRow): Promise<void> {
     const h = await this.game.heartsInfo(q, user, await this.game.fresh(q, user));
-    if (h.enabled && h.current <= 0) throw new ConflictException('Em hết tim rồi. Học lại thẻ kiến thức: mỗi thẻ đúng được 1 tim. Hoặc mua "Hồi đầy tim" ở Cửa hàng.');
+    if (h.enabled && h.current <= 0) throw new ConflictException('Em hết tim rồi. Xem lại video ở Bước 1: mỗi câu hỏi trả lời đúng được 1 tim. Hoặc mua "Hồi đầy tim" ở Cửa hàng.');
+  }
+
+  /**
+   * Trả lời đúng một câu hỏi trong video thì hồi tim. Từ 13/12/2026 đây là đường lấy lại tim miễn phí khi em hết tim ở quiz tổng (ô thẻ kiến thức của
+   * bước 2 đã bỏ); tim không vượt tối đa nên trả lời lại khi còn đủ tim không được thêm. Ngày học vẫn tính khi em xem xong câu chuyện (`storyDone`),
+   * không tính ở từng câu hỏi.
+   */
+  private async heartBack(q: Q, user: UserRow): Promise<{ hearts: Awaited<ReturnType<GameService['heartsInfo']>>; heart_gain: number }> {
+    const gained = await this.game.gainHearts(q, user, (await this.game.cfg()).hearts.per_practice_correct);
+    const hearts = await this.game.heartsInfo(q, user, await this.game.peek(q, user));
+    return { hearts, heart_gain: hearts.enabled ? gained : 0 };
   }
 
   private async owned(q: Q, user: UserRow, sessionId: number, lock: boolean): Promise<SessionRow> {
@@ -1488,6 +1625,14 @@ export class SagaService {
     return { v: 3, slots, started_at: this.game.clock.now().getTime(), limit_ms: QUIZ_LIMIT_MS };
   }
 
+  /** Số lượt bài kiểm tra em đã nộp trong 3 lượt hiện tại (từ lần học lại gần nhất, `qw`) */
+  private async quizUsed(q: Q, userId: number, stageId: number, run: StoryRun): Promise<number> {
+    const [row] = await q<{ n: number }>(
+      `SELECT count(*)::int AS n FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = 'practice' AND status = 'done' AND state->>'v' = '3'
+         AND ($3::timestamptz IS NULL OR finished_at > $3::timestamptz)`, [userId, stageId, run.qw ?? null]);
+    return row?.n ?? 0;
+  }
+
   private quizTimer(st: QuizState): { limit_s: number; left_ms: number } {
     return { limit_s: Math.round(st.limit_ms / 1000), left_ms: Math.max(0, st.started_at + st.limit_ms - this.game.clock.now().getTime()) };
   }
@@ -1504,7 +1649,8 @@ export class SagaService {
         // câu đã chấm: em chọn gì, đáp án đúng và lời giải (giống lúc em vừa trả lời) để xem lại trong bài làm và sau khi nộp
         // câu để trống (nộp bài khi chưa trả lời): vẫn ghi đáp án đúng, giống trang xem lại của Moodle
         const review = slot.done && !slot.blank ? { ...(slot.detail ?? {}), ...this.explainLocal(stage, item) } : slot.done ? { ...solutionOf(item), ...this.explainLocal(stage, item) } : null;
-        return { ...publicItem(item, slot), score: slot.done ? slot.score : null, points: slot.points ?? null, timeout: Boolean(slot.timeout), blank: Boolean(slot.blank), generated: Boolean(slot.gen), read_s: 0, limit_s: 0, review };
+        return { ...publicItem(item, slot), score: slot.done ? slot.score : null, points: slot.points ?? null, timeout: Boolean(slot.timeout), blank: Boolean(slot.blank), generated: Boolean(slot.gen), read_s: 0, limit_s: 0, review,
+          draft: slot.done ? null : slot.draft ?? null };
       }),
     ]);
     return {
@@ -1523,11 +1669,18 @@ export class SagaService {
     const over = now > st.started_at + st.limit_ms + QUIZ_GRACE_MS;
     if (action.type === 'timeout') {
       if (now < st.started_at + st.limit_ms - QUIZ_GRACE_MS) throw new ConflictException('Bài quiz vẫn còn thời gian, em làm tiếp nhé.');
-      return { outcome: { timeout: true }, finished: await this.finishQuiz(q, user, stage, p, st, true) };
+      return { outcome: { timeout: true }, finished: await this.finishQuiz(q, user, row.id, stage, p, st, true) };
     }
-    if (over) return { outcome: { timeout: true }, finished: await this.finishQuiz(q, user, stage, p, st, true) };
+    if (over) return { outcome: { timeout: true }, finished: await this.finishQuiz(q, user, row.id, stage, p, st, true) };
     // 12/12/2026 (bài làm kiểu Moodle): "Nộp bài và kết thúc" khi còn giờ – câu để trống tính là sai
-    if (action.type === 'submit') return { outcome: { submitted: true }, finished: await this.finishQuiz(q, user, stage, p, st, false) };
+    if (action.type === 'submit') return { outcome: { submitted: true }, finished: await this.finishQuiz(q, user, row.id, stage, p, st, false) };
+    // 12/12/2026 lần 3 (mọi câu trên một trang): em chọn / đổi câu trả lời thì chỉ lưu nháp, chưa chấm, chưa mất tim – nộp bài mới chấm
+    if (action.type === 'save') {
+      const slot = st.slots.find((s) => !s.done && s.item_id === Number(action.item_id));
+      if (!slot) throw new BadRequestException(st.slots.some((s) => s.item_id === Number(action.item_id)) ? 'Câu này đã chấm rồi' : 'Hãy trả lời một câu của bài');
+      slot.draft = draftOf(slot, action.answer);
+      return { outcome: { saved: true, item_id: slot.item_id, draft: slot.draft, answered: st.slots.filter((s) => s.done || s.draft).length }, finished: null };
+    }
     // em đi lại giữa các câu bằng bảng số câu: trả lời câu nào chưa làm cũng được
     const slot = st.slots.find((s) => !s.done && s.item_id === Number(action.item_id));
     if (!slot) throw new BadRequestException(st.slots.some((s) => s.item_id === Number(action.item_id)) ? 'Câu này em đã trả lời rồi' : 'Hãy trả lời một câu của bài');
@@ -1563,8 +1716,26 @@ export class SagaService {
     return { outcome, finished: null };
   }
 
-  /** Chấm xong bài quiz tổng: câu chưa làm (hết giờ) tính là sai; đúng từ QUIZ_PASS câu là qua; nộp sớm được thưởng điểm theo thời gian còn lại */
-  private async finishQuiz(q: Q, user: UserRow, stage: StageRow, p: ProgressRow, st: QuizState, timedOut: boolean) {
+  /**
+   * Chấm xong bài quiz tổng: câu em đã chọn (nháp, 12/12/2026 lần 3) được chấm lúc nộp; câu chưa chọn tính là sai; đúng từ QUIZ_PASS câu là qua;
+   * nộp sớm được thưởng điểm theo thời gian còn lại. Dùng hết 3 lượt thì em học lại bước 1 để có thêm lượt.
+   */
+  private async finishQuiz(q: Q, user: UserRow, sessionId: number, stage: StageRow, p: ProgressRow, st: QuizState, timedOut: boolean) {
+    const drafted = st.slots.filter((s) => !s.done && s.draft);
+    if (drafted.length) {
+      const bank = await this.items(q, drafted.filter((s) => !s.gen).map((s) => s.item_id));
+      const graded: Array<{ item: ItemRow & { stage_id: number }; correct: boolean }> = [];
+      for (const s of drafted) {
+        const item = s.gen ? await this.slotItem(q, stage.id, s) : bank.get(s.item_id);
+        if (!item) continue;
+        const g = s.kind === 'pairs' && isObj(s.draft) && isObj(s.draft.map) ? gradePairsMap(item, s, s.draft.map as Record<string, string>) : gradeItem(item, s, s.draft);
+        if (!g.done) continue;
+        s.points = g.score >= 1 ? 100 : g.score > 0 ? 50 : 0;
+        s.detail = g.detail;
+        graded.push({ item, correct: g.score >= 1 });
+      }
+      for (const g of graded) await this.recordAnswer(q, user, g.item, sessionId, 'practice', g.correct);
+    }
     const blank = st.slots.filter((s) => !s.done).length;
     for (const s of st.slots) if (!s.done) { s.done = true; s.score = 0; s.points = 0; s.blank = true; s.timeout = timedOut; }
     const total = st.slots.length;
@@ -1584,10 +1755,21 @@ export class SagaService {
     if (passed && accuracy === 100) await this.game.bumpQuests(q, user, 'perfect_quizzes', 1);
     // túi gợi ý câu cá dùng cho một lượt: qua bài thì bỏ phần còn thừa (nghe kể chuyện lại để câu túi mới)
     if (passed) await this.clearBag(q, user, stage.id);
-    await logEvent(null, user, 'attempt_finish', 'saga_stage', stage.id, null, { percent: accuracy, passed, right, total, points, timeout: timedOut }, null, q);
+    // đây là lượt thứ mấy trong 3 lượt hiện tại (phiên này chưa ghi "xong" nên cộng 1); hết lượt thì phải học lại mới có thêm 3 lượt
+    const player = await this.game.fresh(q, user);
+    const look: Record<string, any> = isObj(player.appearance) ? player.appearance : {};
+    const run = this.storyIn(look, stage.id);
+    const used = (await this.quizUsed(q, user.id, stage.id, run)) + 1;
+    if (used >= QUIZ_ATTEMPTS && this.checksOf(stage.content).length && !run.relearn?.quiz) {
+      run.relearn = { ...(run.relearn ?? {}), quiz: true };
+      run.r = run.r ?? {};
+      await this.saveStory(q, user, look, stage.id, run);
+    }
+    await logEvent(null, user, 'attempt_finish', 'saga_stage', stage.id, null, { percent: accuracy, passed, right, total, points, timeout: timedOut, attempt: used }, null, q);
     return {
       mode: 'quiz', passed, right, answered: total - blank, blank, wrong: total - right, total, pass, percent: accuracy, accuracy, points, bonus, timeout: timedOut,
       stars: passed ? councilStars(accuracy) : 0, best: passed ? Math.max(p.practice_best, accuracy) : p.practice_best, first_pass: firstPass, xp, pass_percent: null,
+      attempt: used, attempts_allowed: QUIZ_ATTEMPTS,
     };
   }
 
@@ -1640,10 +1822,26 @@ export class SagaService {
     st.mistakes += wrong.length;
     st.checks += 1;
     const events = new Map(this.timelineOf(stage.content).map((e) => [e.id, e]));
-    const outcome = { right, wrong, mistakes: st.mistakes, placed: right.map((i) => ({ slot: i, id: st.order[i], when: events.get(st.order[i])?.when ?? null })) };
-    if (st.locked.some((id) => !id)) return { outcome, finished: null };
+    const outcome = { right, wrong, mistakes: st.mistakes, max_mistakes: TIMELINE_MAX_MISTAKES, placed: right.map((i) => ({ slot: i, id: st.order[i], when: events.get(st.order[i])?.when ?? null })) };
     const n = st.order.length;
-    const stars = st.mistakes === 0 ? 3 : st.mistakes <= 2 ? 2 : 1;
+    // 12/12/2026 (người dùng: "chỉ cho phép sai 3 lần thui. Sai đúng 3 lần thì học lại"): tới lỗi thứ 3 thì lượt này dừng, không có điểm;
+    // em xem lại câu chuyện và trả lời lại các câu hỏi xen giữa rồi mới được xếp lượt mới
+    if (st.mistakes >= TIMELINE_MAX_MISTAKES) {
+      const checks = this.checksOf(stage.content);
+      if (checks.length) {
+        const player = await this.game.fresh(q, user);
+        const look: Record<string, any> = isObj(player.appearance) ? player.appearance : {};
+        const run = this.storyIn(look, stage.id);
+        run.relearn = { ...(run.relearn ?? {}), timeline: true };
+        run.r = {};
+        await this.saveStory(q, user, look, stage.id, run);
+      }
+      await q('UPDATE hk_saga_progress SET timeline_tries = timeline_tries + 1, updated_at = now() WHERE user_id = $1 AND stage_id = $2', [user.id, stage.id]);
+      await logEvent(null, user, 'timeline_fail', 'saga_stage', stage.id, null, { mistakes: st.mistakes, checks: st.checks }, null, q);
+      return { outcome, finished: { mode: 'timeline', failed: true, stars: 0, accuracy: 0, mistakes: st.mistakes, checks: st.checks, total: n, points: 0, first: false, xp: 0, best: p.timeline_best, max_mistakes: TIMELINE_MAX_MISTAKES } };
+    }
+    if (st.locked.some((id) => !id)) return { outcome, finished: null };
+    const stars = st.mistakes === 0 ? 3 : 2;
     const accuracy = Math.round((n / (n + st.mistakes)) * 100);
     const points = Math.max(n * 20, n * 100 - st.mistakes * 20);
     const first = !p.timeline_passed_at;
@@ -1744,15 +1942,19 @@ export class SagaService {
       completion = await this.db.tx(async (t) => this.maybeComplete(t, user, (await this.openStage(t, user, stageId)).stage));
       if (!completion) throw new ConflictException('Em chưa hoàn thành chặng này');
     }
-    const [stage, all, progress, [player], [quizBest], [tlBest], bank, seals] = await Promise.all([
+    const [stage, all, progress, [player], [quizBest], [tlBest], [quizV3], bank, seals] = await Promise.all([
       this.stage(q, stageId), this.stages(q), this.progressMap(q, user.id), q<{ appearance: unknown }>('SELECT appearance FROM hk_players WHERE user_id = $1', [user.id]),
       // lượt quiz tổng qua bài có phần trăm cao nhất (bằng nhau thì nhiều điểm hơn, rồi lượt mới hơn) và lượt Xếp diễn biến nhiều điểm nhất
       q<{ state: Record<string, any>; result: Record<string, any> }>(
         `SELECT state, result FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = 'practice' AND status = 'done' AND result->>'passed' = 'true'
          ORDER BY (result->>'percent')::numeric DESC NULLS LAST, (result->>'points')::numeric DESC NULLS LAST, id DESC LIMIT 1`, [user.id, stageId]),
       q<{ result: Record<string, any> }>(
-        `SELECT result FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = 'timeline' AND status = 'done'
+        `SELECT result FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = 'timeline' AND status = 'done' AND coalesce(result->>'failed', 'false') <> 'true'
          ORDER BY (result->>'points')::numeric DESC NULLS LAST, id DESC LIMIT 1`, [user.id, stageId]),
+      // lượt bài kiểm tra kiểu mới (từng câu có mục tiêu) có phần trăm cao nhất – dùng cho mức nắm từng mục tiêu khi lượt tốt nhất là kiểu cũ
+      q<{ state: Record<string, any> }>(
+        `SELECT state FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = 'practice' AND status = 'done' AND state->>'v' = '3'
+         ORDER BY (result->>'percent')::numeric DESC NULLS LAST, id DESC LIMIT 1`, [user.id, stageId]),
       q<{ id: number; kind: ItemKind; prompt: string; objective: string }>('SELECT id, kind, prompt, objective FROM hk_saga_items WHERE stage_id = $1', [stageId]),
       this.sealMarks(q, user.id, stageId),
     ]);
@@ -1783,23 +1985,42 @@ export class SagaService {
     const marks = Object.values(seals);
     const cards = { total: stage.content.cards.length, gold: marks.filter((m) => m?.s === 'vang').length, red: marks.filter((m) => m?.s === 'son').length };
     const byId = new Map(bank.map((b) => [b.id, b]));
-    const slots: QuizSlot[] = quizBest && (quizBest.state as { v?: number }).v === 3 ? (quizBest.state as QuizState).slots : [];
+    const slots: QuizSlot[] = quizBest && (quizBest.state as { v?: number }).v === 3 ? (quizBest.state as QuizState).slots : quizV3 ? (quizV3.state as QuizState).slots ?? [] : [];
     const quizItems = slots.map((sl, i) => {
       const it = sl.gen ? { prompt: sl.gen.prompt, objective: sl.gen.objective, kind: 'quiz' as ItemKind } : byId.get(sl.item_id);
       return { no: i + 1, prompt: short(it?.prompt ?? ''), kind_label: KIND_LABEL[it?.kind ?? 'quiz'], objective: it?.objective ?? null, ok: sl.score >= 1, half: sl.score > 0 && sl.score < 1, blank: Boolean(sl.blank), points: sl.points ?? 0 };
     });
     const r = quizBest?.result ?? null;
     const quiz = r ? {
-      percent: num0(r.percent), right: num0(r.right), total: num0(r.total), points: num0(r.points), bonus: num0(r.bonus), tries: p.practice_tries, pass: num0(r.pass) || QUIZ_PASS,
+      // lượt làm trước 12/12/2026 không lưu điểm: tính lại 100 điểm mỗi câu đúng (trước đây trang kết quả ghi 0 điểm – người dùng: "tính có sự nhầm lẫn")
+      percent: num0(r.percent), right: num0(r.right), total: num0(r.total), points: typeof r.points === 'number' ? r.points : num0(r.right) * 100 + num0(r.bonus), bonus: num0(r.bonus), tries: p.practice_tries, pass: num0(r.pass) || QUIZ_PASS,
       items: quizItems,
     } : null;
     const battle = stage.content.battle ? { title: stage.content.battle.title, stars: p.battle_stars, score: p.battle_best, tries: p.battle_tries } : null;
 
-    // mục tiêu bài học: tỉ lệ câu đúng trong lượt quiz tốt nhất theo mục tiêu của từng câu
+    // mục tiêu bài học (12/12/2026, người dùng: "Em học được gì quá lan man ... đưa ra bản đồ đánh giá"): mức nắm mỗi mục tiêu gộp mọi bằng chứng của nó –
+    // câu hỏi trong video (đúng ngay 1, đúng sau khi nghe lại ½), Xếp diễn biến (mục tiêu về diễn biến, theo độ chính xác), câu bài kiểm tra (đúng 1, đúng một phần ½)
+    const checkObj = new Map(checks.map((c) => [c.id, typeof (c as { objective?: unknown }).objective === 'string' ? String((c as { objective?: unknown }).objective) : null]));
+    const tlObj = typeof stage.content.timeline_objective === 'string' ? stage.content.timeline_objective : stage.content.objectives[0]?.id ?? null;
     const objectives = stage.content.objectives.map((o) => {
       const mine = quizItems.filter((i) => i.objective === o.id);
       const right = mine.filter((i) => i.ok).length;
-      return { id: o.id, text: o.text, right, total: mine.length, percent: mine.length ? Math.round((right / mine.length) * 100) : null };
+      const vids = videoItems.filter((i) => checkObj.get(i.id) === o.id);
+      const vScore = vids.reduce((n, i) => n + (i.first ? 1 : i.ok ? 0.5 : 0), 0);
+      const qScore = mine.reduce((n, i) => n + (i.ok ? 1 : i.half ? 0.5 : 0), 0);
+      const tl = timeline && tlObj === o.id ? Math.max(0, timeline.total ? (timeline.total - timeline.mistakes * 0.5) / timeline.total : 0) : null;
+      const count = vids.length + mine.length + (tl === null ? 0 : 1);
+      const percent = count ? Math.round(((vScore + qScore + (tl ?? 0)) / count) * 100) : null;
+      return {
+        id: o.id, text: o.text, right, total: mine.length, percent,
+        // thẻ kiến thức của mục tiêu (13/12/2026: em bấm tên thẻ ở mục "Em học được gì" của trang kết quả để đọc lại)
+        cards: stage.content.cards.filter((x) => x.objective === o.id).map((x) => x.title),
+        evidence: {
+          video: vids.length ? { right: vids.filter((i) => i.first).length, later: vids.filter((i) => i.ok && !i.first).length, total: vids.length } : null,
+          timeline: tl === null ? null : { percent: Math.round(tl * 100), mistakes: timeline!.mistakes, total: timeline!.total },
+          quiz: mine.length ? { right, half: mine.filter((i) => i.half).length, total: mine.length } : null,
+        },
+      };
     });
 
     const score = {
@@ -1832,8 +2053,8 @@ export class SagaService {
     const tips: Array<{ text: string; step: 'lenh' | 'hoc' | 'luyen' | 'tran' }> = [];
     for (const o of d.objectives) {
       if (o.percent === null) continue;
-      if (o.percent >= 80) strengths.push(`Nắm chắc: ${o.text} (${o.right}/${o.total} câu đúng).`);
-      else if (o.percent < 60) weaknesses.push(`Chưa chắc: ${o.text} (${o.right}/${o.total} câu đúng).`);
+      if (o.percent >= 80) strengths.push(`Nắm chắc: ${o.text.replace(/[.。]\s*$/, '')} (${o.percent}%).`);
+      else if (o.percent < 60) weaknesses.push(`Chưa chắc: ${o.text.replace(/[.。]\s*$/, '')} (${o.percent}%).`);
     }
     if (d.video) {
       if (d.video.first_right === d.video.total) strengths.push(`Nghe kể chuyện chăm chú, đúng cả ${d.video.total} câu hỏi ngay lần đầu.`);
@@ -1845,11 +2066,12 @@ export class SagaService {
     }
     if (d.timeline) {
       if (d.timeline.mistakes === 0) strengths.push(`Nhớ đúng trình tự ${d.timeline.total} sự kiện, không đặt sai lần nào.`);
-      else if (d.timeline.mistakes >= 3) weaknesses.push(`Xếp diễn biến còn đặt nhầm ${d.timeline.mistakes} lần.`);
+      // 13/12/2026: sai 3 lần là phải học lại nên lượt xếp xong có nhiều nhất 2 lần sai
+      else if (d.timeline.mistakes >= 2) weaknesses.push(`Xếp diễn biến còn đặt nhầm ${d.timeline.mistakes} lần.`);
     }
-    if (d.cards.total && d.cards.gold === d.cards.total) strengths.push(`Khắc ấn vàng cả ${d.cards.total} thẻ kiến thức.`);
+    // 12/12/2026: bước 2 không còn trò đóng ấn thẻ – thẻ đọc lại ngay ở trang kết quả (mục "Em học được gì", bấm tên thẻ), rồi làm lại bài kiểm tra
     const weakCards = stage.content.cards.filter((c) => d.objectives.some((o) => o.id === c.objective && o.percent !== null && o.percent < 60));
-    if (weakCards.length) tips.push({ text: `Đọc lại thẻ ${weakCards.slice(0, 3).map((c) => `“${c.title}”`).join(', ')} ở bước 2.`, step: 'hoc' });
+    if (weakCards.length) tips.push({ text: `Đọc lại thẻ ${weakCards.slice(0, 3).map((c) => `“${c.title}”`).join(', ')} (bấm tên thẻ ở mục Em học được gì) rồi làm lại quiz tổng.`, step: 'luyen' });
     const blanks = d.quiz?.items.filter((i) => i.blank).length ?? 0;
     if (blanks) weaknesses.push(`Còn ${blanks} câu để trống khi nộp bài quiz tổng.`);
     if (d.knowledge < 95) {
@@ -1877,7 +2099,7 @@ export class SagaService {
       `Thẻ kiến thức: ấn vàng ${sum.parts.cards.gold}/${sum.parts.cards.total} thẻ.`,
       sum.parts.quiz ? `Quiz tổng (lượt tốt nhất): đúng ${sum.parts.quiz.right}/${sum.parts.quiz.total} câu = ${sum.parts.quiz.percent}%, làm ${sum.parts.quiz.tries} lượt.` : '',
       sum.parts.battle ? `Trận “${sum.parts.battle.title}”: ${sum.parts.battle.stars} sao, ${sum.parts.battle.score} điểm.` : '',
-      ...sum.objectives.filter((o) => o.percent !== null).map((o) => `Mục tiêu “${o.text}”: đúng ${o.right}/${o.total} câu.`),
+      ...sum.objectives.filter((o) => o.percent !== null).map((o) => `Mục tiêu “${o.text}”: nắm ${o.percent}%.`),
       `Điểm mạnh: ${sum.analysis.strengths.join(' ')}`, `Cần ôn: ${sum.analysis.weaknesses.join(' ')}`, `Việc nên làm: ${sum.analysis.tips.map((t) => t.text).join(' ')}`,
     ].filter(Boolean);
     const facts = lines.join('\n');
@@ -1893,7 +2115,7 @@ export class SagaService {
       `Em đã hoàn thành chặng ${sum.stage.title} với ${sum.result.stars} sao, ${String(sum.score.total).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} điểm.`,
       graded.length ? `Em nắm chắc ${good.length}/${graded.length} mục tiêu của chặng.` : '',
       otherGood ? `Điểm sáng: ${lower(otherGood)}` : '',
-      weakObj ? `Phần cần ôn: mục tiêu “${noDot(weakObj.text)}” (đúng ${weakObj.right}/${weakObj.total} câu).`
+      weakObj ? `Phần cần ôn: mục tiêu “${noDot(weakObj.text)}” (nắm ${weakObj.percent}%).`
         : otherWeak ? `Phần cần ôn: ${lower(otherWeak)}` : 'Chưa thấy phần nào yếu ở chặng này, em giữ phong độ nhé!',
       sum.analysis.tips.length ? `Việc nên làm tiếp: ${lower(sum.analysis.tips[0].text)}` : '',
     ].filter(Boolean).join('\n');

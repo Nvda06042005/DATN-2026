@@ -1,7 +1,7 @@
 /**
  * Phần thuần của RAG (Sprint 9, HK.SYS.009–011): tách từ không dấu, chia đoạn, BM25 + độ phủ, cosine, trộn thứ hạng, lọc nội dung, mã hóa khóa API. Không cần CSDL.
  */
-import { buildCorpus, chunkText, citedNumbers, cosine, decryptSecret, encryptSecret, fuse, rank, sentences, tokens, unsafeReason, words } from '../src/ai/ai-text';
+import { buildCorpus, chunkText, citedNumbers, cosine, decryptSecret, encryptSecret, fuse, rank, sentences, stripModernPlaces, tokens, unsafeReason, words } from '../src/ai/ai-text';
 import { templateDrafts, toDraft } from '../src/ai/ai-tools.service';
 
 const CORPUS = [
@@ -86,5 +86,34 @@ describe('Sprint 9 – RAG thuần', () => {
     expect(drafts.map((d) => d.qtype)).toEqual(['fill', 'truefalse']);
     expect(drafts[0].prompt).toContain('____');
     expect(templateDrafts('Không có mốc năm nào trong đoạn văn bản dài dài dài dài dài dài này cả.', 3)).toEqual([]);
+  });
+});
+
+// 13/12/2026 (người dùng: "Tiểu tướng nói gì liên quan đến địa điểm hiện nay vậy ví dụ như Vĩnh Phúc á. Kiếm chỗ nào tương tự xóa địa điểm hiện nay đi")
+describe('Tiểu Tướng không chú thích địa danh hiện nay', () => {
+  test('bỏ tên tỉnh / thành / huyện hiện nay trong ngoặc, giữ ngày tháng', () => {
+    expect(stripModernPlaces('Tại trận **Bình Lệ Nguyên** (Vĩnh Phúc, tháng 1/1258), vua Trần Thái Tông đốc chiến.')).toBe('Tại trận **Bình Lệ Nguyên** (tháng 1/1258), vua Trần Thái Tông đốc chiến.');
+    expect(stripModernPlaces('Trận **Vân Đồn** (Quảng Ninh, đầu năm 1288)')).toBe('Trận **Vân Đồn** (đầu năm 1288)');
+    expect(stripModernPlaces('tại bến Đông Bộ Đầu (Hà Nội).')).toBe('tại bến Đông Bộ Đầu.');
+    expect(stripModernPlaces('Thăng Long (Hà Nội ngày nay) là kinh đô.')).toBe('Thăng Long là kinh đô.');
+    expect(stripModernPlaces('Trận Đông Bộ Đầu (nay thuộc khu vực bến sông Hồng gần cầu Long Biên, Hà Nội) diễn ra ngày 29/1/1258.')).toBe('Trận Đông Bộ Đầu diễn ra ngày 29/1/1258.');
+    expect(stripModernPlaces('Thiên Trường (Nam Định), Trường Yên (Ninh Bình) và Thanh Hóa.')).toBe('Thiên Trường, Trường Yên và Thanh Hóa.');
+    expect(stripModernPlaces('vùng núi Đà Giang (Phú Thọ – Hòa Bình) làm hình người cỏ')).toBe('vùng núi Đà Giang làm hình người cỏ');
+    expect(stripModernPlaces('Vạn Kiếp (Chí Linh, Hải Dương) là căn cứ.')).toBe('Vạn Kiếp là căn cứ.');
+    expect(stripModernPlaces('qua vùng Quy Hóa (Yên Bái - Lào Cai) lại bị chặn đánh')).toBe('qua vùng Quy Hóa lại bị chặn đánh');
+    expect(stripModernPlaces('ải Chi Lăng (Lạng Sơn) hiểm trở')).toBe('ải Chi Lăng hiểm trở');
+    expect(stripModernPlaces('Đại Lý (vùng Vân Nam ngày nay), tướng Ngột Lương Hợp Thai')).toBe('Đại Lý, tướng Ngột Lương Hợp Thai');
+    expect(stripModernPlaces('chặn đánh ở sông Như Nguyệt (sông Cầu).')).toBe('chặn đánh ở sông Như Nguyệt.');
+  });
+  test('bỏ cụm "ở X ngày nay" mà câu vẫn đọc được; giữ tên thời Trần và ngoặc không phải địa danh', () => {
+    expect(stripModernPlaces('Vân Đồn là vùng biển đảo ở Quảng Ninh ngày nay, trên đường thủy quân Nguyên tiến vào.')).toBe('Vân Đồn là vùng biển đảo trên đường thủy quân Nguyên tiến vào.');
+    expect(stripModernPlaces('Bến Bình Than nằm ở vùng Bắc Ninh – Hải Dương ngày nay, phía đông Thăng Long.')).toBe('Bến Bình Than nằm phía đông Thăng Long.');
+    expect(stripModernPlaces('bãi Đà Mạc (nay là bãi Mạn Trù)')).toBe('bãi Đà Mạc (còn gọi là bãi Mạn Trù)');
+    expect(stripModernPlaces('Hai vua vào Thanh Hóa (năm 1285), rồi về Thiên Trường.')).toBe('Hai vua vào Thanh Hóa (năm 1285), rồi về Thiên Trường.');
+    expect(stripModernPlaces('Trần Hưng Đạo (1228 – 1300) là danh tướng.')).toBe('Trần Hưng Đạo (1228 – 1300) là danh tướng.');
+    expect(stripModernPlaces('Lạng Sơn, Bắc Giang, Nghệ An là tên đất thời Trần.')).toBe('Lạng Sơn, Bắc Giang, Nghệ An là tên đất thời Trần.');
+    // không đổi thụt lề / khoảng trắng của phần còn lại (danh sách nhiều cấp trong câu trả lời)
+    expect(stripModernPlaces('Ý chính:\n  - Bình Lệ Nguyên (Vĩnh Phúc) là nơi dàn trận.\n    + Lê Tần hộ giá.')).toBe('Ý chính:\n  - Bình Lệ Nguyên là nơi dàn trận.\n    + Lê Tần hộ giá.');
+    expect(stripModernPlaces('  - Cả hai lần  đều rút lui.')).toBe('  - Cả hai lần  đều rút lui.');
   });
 });

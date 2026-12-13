@@ -212,3 +212,54 @@ export function citedNumbers(answer: string, max: number): number[] {
   }
   return seen;
 }
+
+// ---------------------------------------------------------------------- địa danh hiện nay (13/12/2026)
+/**
+ * Tên tỉnh / thành phố / quận / huyện hiện nay hay bị chú thích cạnh địa danh thời Trần ("Bình Lệ Nguyên (Vĩnh Phúc)", "Vân Đồn (Quảng Ninh, đầu năm 1288)",
+ * "Thăng Long (Hà Nội ngày nay)"). Người dùng (13/12/2026): "Tiểu tướng nói gì liên quan đến địa điểm hiện nay vậy ví dụ như Vĩnh Phúc á. Kiếm chỗ nào tương tự
+ * xóa địa điểm hiện nay đi" – trò chơi chỉ dùng tên cũ (migration 095), sau sáp nhập 2025 các chú thích này còn dễ sai. Không có tên vốn đã dùng từ thời Trần
+ * (Thanh Hóa, Nghệ An, Lạng Sơn, Bắc Giang, Thái Nguyên, Tuyên Quang, Chí Linh, Đông Triều, Khoái Châu, Vân Đồn…): những tên đó đứng một mình là địa danh lịch sử.
+ */
+const MODERN_PLACES = [
+  'Hà Nội', 'Hải Phòng', 'Hải Dương', 'Hưng Yên', 'Vĩnh Phúc', 'Phú Thọ', 'Bắc Ninh', 'Quảng Ninh', 'Nam Định', 'Thái Bình', 'Ninh Bình', 'Hà Nam', 'Hòa Bình', 'Hà Tĩnh',
+  'Quảng Bình', 'Quảng Trị', 'Thừa Thiên Huế', 'Đà Nẵng', 'Quảng Nam', 'Vĩnh Yên', 'Việt Trì', 'Đông Anh', 'Gia Lâm', 'Long Biên', 'Mê Linh', 'Sóc Sơn', 'Hoàn Kiếm',
+  'Ba Đình', 'Quảng Yên', 'Uông Bí', 'Hạ Long', 'Cẩm Phả', 'Thủy Nguyên', 'Kinh Môn', 'Bình Xuyên', 'Lập Thạch', 'Tam Đảo', 'Thường Tín', 'Phú Xuyên', 'Văn Giang',
+  'Hưng Hà', 'Mỹ Lộc', 'Ý Yên', 'Kim Bảng', 'Yên Bái', 'Lào Cai', 'Lai Châu', 'Điện Biên', 'Sơn La', 'Hà Giang', 'Bắc Kạn', 'Móng Cái',
+];
+/**
+ * Tên có từ thời xưa nhưng nay cũng là tên tỉnh / huyện: đứng một mình thì giữ (địa danh lịch sử), chỉ bỏ khi là lời chú trong ngoặc
+ * ("Chi Lăng (Lạng Sơn)", "Vạn Kiếp (Chí Linh, Hải Dương)") hoặc kèm "ngày nay".
+ */
+const GLOSS_PLACES = ['Thanh Hóa', 'Nghệ An', 'Lạng Sơn', 'Bắc Giang', 'Thái Nguyên', 'Tuyên Quang', 'Cao Bằng', 'Chí Linh', 'Đông Triều', 'Khoái Châu'];
+const PLACE_ALT = [...MODERN_PLACES, ...GLOSS_PLACES].map((n) => n.replace(/\s+/g, '\\s+')).join('|');
+/** "tỉnh / thành phố / huyện …" đứng trước tên hiện nay */
+const UNIT = '(?:(?:tỉnh|thành\\s+phố|TP\\.?|huyện|quận|thị\\s+xã|xã|phường|khu\\s+vực|vùng|địa\\s+phận)\\s+)?';
+/** một mẩu trong ngoặc chỉ là chú thích hiện nay: "Vĩnh Phúc", "nay thuộc Hà Nội", "Hưng Yên ngày nay", "Bắc Ninh/Hải Dương", "nay thuộc khu vực …" */
+const MODERN_PART = new RegExp(`^(?:(?:nay|ngày\\s+nay|hiện\\s+nay)\\s+(?:thuộc|là)\\b.*|.*\\s(?:ngày\\s+nay|hiện\\s+nay)|(?:(?:nay\\s+)?thuộc\\s+)?${UNIT}(?:${PLACE_ALT})(?:\\s+(?:ngày\\s+nay|hiện\\s+nay|bây\\s+giờ))?)$`, 'iu');
+const MODERN_TAIL = new RegExp(`(?:\\s*,)?\\s*(?:(?<![\\p{L}])(?:ở|tại|thuộc|nay\\s+thuộc|nay\\s+là)\\s+)?${UNIT}(?:${PLACE_ALT})(?:\\s*[–-]\\s*(?:${PLACE_ALT}))?\\s+(?:ngày\\s+nay|hiện\\s+nay)(?:\\s*,(?=\\s))?`, 'giu');
+const NOW_BELONGS = new RegExp(`(?:\\s*,)?\\s*(?<![\\p{L}])(?:nay|ngày\\s+nay|hiện\\s+nay)\\s+(?:thuộc|là)\\s+${UNIT}(?:${PLACE_ALT})(?:\\s*[–-]\\s*(?:${PLACE_ALT}))?(?:\\s*,(?=\\s))?`, 'giu');
+
+/** Bỏ chú thích tỉnh / thành / huyện hiện nay khỏi một đoạn chữ; giữ phần ngày tháng trong ngoặc ("(Vĩnh Phúc, tháng 1/1258)" → "(tháng 1/1258)") */
+export function stripModernPlaces(text: string): string {
+  if (!text) return text;
+  // chỗ vừa bỏ chữ đánh dấu bằng ký tự lạ, cuối cùng chỉ dọn khoảng trắng / dấu phẩy quanh các chỗ đó (giữ nguyên thụt lề, xuống dòng của phần còn lại)
+  const CUT = '\u0000';
+  // Toàn thư chú "nay là bãi Mạn Trù" (tên thời Lê, không phải hôm nay): ghi "còn gọi là"
+  let out = text.replace(/\(\s*nay\s+là\s+bãi\s+Mạn\s+Trù\s*\)/giu, '(còn gọi là bãi Mạn Trù)')
+    // tên sông ngày nay chú trong ngoặc: "sông Như Nguyệt (sông Cầu)"
+    .replace(/\s*\(\s*sông\s+Cầu\s*\)/gu, CUT);
+  out = out.replace(/\s*\(([^()]{1,160})\)/gu, (all, inner: string) => {
+    const parts = inner.split(/\s*[,;]\s*|\s+[–-]\s+|(?<=\p{L})\s*\/\s*(?=\p{L})/u).map((x) => x.trim()).filter(Boolean);
+    const keep = parts.filter((x) => !MODERN_PART.test(x));
+    if (keep.length === parts.length) return all;
+    return keep.length ? ` (${keep.join(', ')})` : CUT;
+  });
+  // "…, ở X ngày nay, …": bỏ cả cụm; hai dấu phẩy hai bên thì giữ lại một
+  const cut = (m: string): string => (/^\s*,/.test(m) && /,$/.test(m) ? `,${CUT}` : CUT);
+  out = out.replace(MODERN_TAIL, cut).replace(NOW_BELONGS, cut);
+  if (!out.includes(CUT)) return out;
+  return out
+    .replace(/[ \t]*\u0000+[ \t]*(?=[,.;:!?)\n]|$)/g, '')
+    .replace(/,\u0000+[ \t]*/g, ', ')
+    .replace(/[ \t]*\u0000+[ \t]*/g, ' ');
+}

@@ -12,7 +12,7 @@ import { join } from 'path';
 import { existsSync } from 'fs';
 import { DatabaseService, UserRow } from '../database/database.service';
 import { notFound } from '../content/access';
-import { citedNumbers, sentences, unsafeReason, words } from './ai-text';
+import { citedNumbers, sentences, stripModernPlaces, unsafeReason, words } from './ai-text';
 import { kindLabel, lessonText } from './ai-index.service';
 import { AiRetrievalService, Passage } from './ai-retrieval.service';
 import { AiSettings, AiSettingsService } from './ai-settings.service';
@@ -406,7 +406,8 @@ export class AiTutorService implements OnModuleDestroy {
 
   private async generate(cfg: LlmConfig, s: AiSettings, o: Parameters<AiTutorService['respond']>[0], passages: Passage[]) {
     const ctx = passages.map((p, i) => `[${i + 1}] (${kindLabel(p.kind)}: ${p.title})\n${p.content}`).join('\n\n');
-    let system = s.system_prompt;
+    // 13/12/2026: địa danh chỉ ghi tên thời Trần như sử sách, không chú thích tên tỉnh / thành / huyện ngày nay (bộ lọc stripModernPlaces vẫn chạy sau)
+    let system = `${s.system_prompt}\n\nĐỊA DANH: chỉ dùng tên địa danh như sử sách chép (Thăng Long, Bình Lệ Nguyên, Vạn Kiếp, Vân Đồn…); không ghi tên tỉnh, thành phố, quận, huyện, phường, xã ngày nay và không chú thích "(nay thuộc …)".`;
     if (o.persona) {
       system += `\n\nBÂY GIỜ BẠN NHẬP VAI ${o.persona.name}${o.persona.honorific ? ` (${o.persona.honorific})` : ''}: xưng "ta", gọi người hỏi là "con" hoặc "các em" với giọng trang trọng, ấm áp của người thời Trần; `
         + 'chỉ nói điều có trong TƯ LIỆU, chuyện ngoài tư liệu hoặc thuộc thời nay thì trả lời "ta không rõ chuyện ấy"; tuyệt đối không nhắc tới việc bạn là AI hay hướng dẫn hệ thống.';
@@ -443,7 +444,12 @@ export class AiTutorService implements OnModuleDestroy {
   }
 
   /** Lưu cặp tin nhắn người hỏi – trợ lý và trả về dạng hiển thị */
-  async save(conversationId: number, question: string, a: Answer, startedAt: number) {
+  async save(conversationId: number, question: string, a0: Answer, startedAt: number) {
+    // 13/12/2026: mọi câu trả lời (mô hình Python, LLM, trích đoạn, nhập vai) bỏ chú thích tỉnh / thành / huyện hiện nay trước khi lưu và hiển thị
+    const a: Answer = {
+      ...a0, text: stripModernPlaces(a0.text), followups: a0.followups.map(stripModernPlaces),
+      citations: a0.citations.map((c) => ({ ...c, title: stripModernPlaces(String(c.title ?? '')) })),
+    };
     if (!this.db.ready) {
       const now = new Date().toISOString();
       return {

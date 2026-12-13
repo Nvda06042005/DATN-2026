@@ -22,6 +22,30 @@ export const SKIES: ReadonlyArray<SkyTone> = [
   { sky: ['#0d1a3c', '#203a72', '#4468a6'], tiers: ['#2a4882', '#3d5f9c', '#5f83ba', '#97b4dd', '#dfe9f9'], line: ['#3e5f9b', '#5a7db6', '#86a7d6', '#f0d791', '#d9b04e'], edge: ['#4a6ca7', '#e6c772', '#f3d88f', '#f3c552', '#e0a52b'], shade: '#040a1c', sun: '#fff3cc', stars: true },
 ];
 
+/**
+ * Mặt trời / mặt trăng theo giờ của máy (13/12/2026, người dùng: "sáng là mặt trời phía nào đó, rồi trưa mặt trời theo hướng nào đó, rồi tối thì trăng luôn tròn
+ * và khi màn hình đêm xuống trăng tròn thì phải sáng sủa"): sáng (5 giờ 30 – 12 giờ) mặt trời mọc ở lề trái (hướng đông) rồi lên cao dần, chiều (12 – 18 giờ 30)
+ * ở lề phải (hướng tây) thấp dần; tối trăng tròn mọc ở lề trái, sau nửa đêm sang lề phải lặn dần. `rise`: 0 = sát chân trời, 1 = cao nhất.
+ */
+export type DayPart = 'sang' | 'trua' | 'chieu' | 'toi';
+export interface SkyClock { body: 'sun' | 'moon'; side: 'left' | 'right'; rise: number; part: DayPart }
+export function skyClock(now: Date): SkyClock {
+  const h = now.getHours() + now.getMinutes() / 60;
+  const clamp = (v: number): number => Math.max(0, Math.min(1, v));
+  if (h >= 5.5 && h < 18.5) {
+    const part: DayPart = h < 10 ? 'sang' : h < 14 ? 'trua' : 'chieu';
+    return h < 12 ? { body: 'sun', side: 'left', rise: clamp((h - 5.5) / 6.5), part } : { body: 'sun', side: 'right', rise: clamp(1 - (h - 12) / 6.5), part };
+  }
+  return h >= 18.5 ? { body: 'moon', side: 'left', rise: clamp((h - 18.5) / 5.5), part: 'toi' } : { body: 'moon', side: 'right', rise: clamp(1 - h / 5.5), part: 'toi' };
+}
+/** Màu đĩa và quầng sáng theo buổi: sáng vàng ấm, trưa gần trắng, chiều vàng cam, tối trăng trắng sữa */
+export const DAY_LIGHT: Record<DayPart, { disc: string; glow: string; halo: number }> = {
+  sang: { disc: '#ffe39a', glow: '#ffe7a8', halo: 2.9 },
+  trua: { disc: '#fff6cc', glow: '#fffbe3', halo: 3.4 },
+  chieu: { disc: '#ffcf7a', glow: '#ffd99a', halo: 3 },
+  toi: { disc: '#fffcef', glow: '#fff6d6', halo: 3.8 },
+};
+
 export interface TierShape { W: number; H: number; base: number; radii: readonly number[]; lineW: number; edgeW: number }
 /** Hình năm tầng mây (xa → gần); mỗi ô rộng W lặp lại theo bề ngang */
 export const TIERS: ReadonlyArray<TierShape> = [

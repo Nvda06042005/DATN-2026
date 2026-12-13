@@ -42,10 +42,10 @@ export function stageStepState(d: StageDetail, n: StageStepNo): StepLook {
   return s.summary;
 }
 
-/** Màn mở khi bấm một bước: bước 2 vào thẳng quiz tổng khi em đã học xong thẻ mà chưa qua quiz */
-export function stageStepView(d: StageDetail, n: StageStepNo): SagaStep {
+/** Màn mở khi bấm một bước: từ 12/12/2026 bước 2 chỉ còn bài quiz tổng kiểu Moodle (`luyen`; đường dẫn cũ `hoc` cũng mở bài này) */
+export function stageStepView(_d: StageDetail, n: StageStepNo): SagaStep {
   if (n === 1) return 'lenh';
-  if (n === 2) return d.steps.lesson === 'done' && d.steps.practice !== 'done' ? 'luyen' : 'hoc';
+  if (n === 2) return 'luyen';
   return n === 3 ? 'tran' : 'tong-ket';
 }
 
@@ -91,7 +91,8 @@ const Crumb: React.FC<{ text: string; hint: string; onPress: () => void; testID:
 export const StageBar: React.FC<{
   session: Session; nav: SagaNav; stageId: number; campaignNo: number; at: StageStepNo;
   detail?: StageDetail | null; reload?: number; note?: string;
-  parts?: Array<{ key: string; label: string; done: boolean; now: boolean }>;
+  /** 12/12/2026 (người dùng: "những chỗ này cho back qua back lại"): phần nhỏ có `onPress` thì bấm được để mở phần đó; `locked` = chưa tới */
+  parts?: Array<{ key: string; label: string; done: boolean; now: boolean; onPress?: () => void; locked?: boolean }>;
   /** nút riêng của màn đặt cạnh tên bước (ví dụ dấu ấn các thẻ ở bước 2) */
   actions?: React.ReactNode;
 }> = ({ session, nav, stageId, campaignNo, at, detail, reload = 0, note, parts, actions }) => {
@@ -102,7 +103,8 @@ export const StageBar: React.FC<{
   const Icon = cur.icon;
   const looks = d ? STAGE_STEPS.map((x) => stageStepState(d, x.n)) : STAGE_STEPS.map(() => 'locked' as StepLook);
   const here = looks[at - 1];
-  const go = (n: StageStepNo): void => { if (d && (n !== at || stageStepView(d, n) !== nav.route.v)) nav.go('chien-dich', { c: campaignNo, s: stageId, v: stageStepView(d, n) }, 'replace'); };
+  // 13/12/2026: mỗi bước là một mục lịch sử riêng – quay lại của trình duyệt về đúng bước / trang vừa xem (về bản đồ thì `nav.back` lùi qua hết các bước)
+  const go = (n: StageStepNo): void => { if (d && (n !== at || stageStepView(d, n) !== nav.route.v)) nav.go('chien-dich', { c: campaignNo, s: stageId, v: stageStepView(d, n) }, 'push'); };
   const meta = d ? [d.place.trim() === d.title.trim() ? null : d.place, d.date_label, note].filter(Boolean).join(' · ') : note ?? '';
   const badge = here === 'done' ? { text: 'Đã xong', bg: S.greenSoft, fg: S.greenInk, line: S.greenDeep, icon: Check }
     : here === 'optional' ? { text: 'Tự chọn', bg: '#f4f8fa', fg: S.muted, line: S.line2, icon: null }
@@ -159,17 +161,28 @@ export const StageBar: React.FC<{
       </View>
 
       {parts?.length ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }} testID="order-parts"
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 2, rowGap: 0, marginVertical: -6 }} testID="order-parts" accessibilityRole="tablist"
           accessibilityLabel={`Bước ${at} gồm: ${parts.map((x) => `${x.label}${x.done ? ' (xong)' : x.now ? ' (đang làm)' : ''}`).join(', ')}`}>
-          {parts.map((x, i) => (
-            <View key={x.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-              {i ? <ChevronRight size={13} color={S.muted} /> : null}
-              <View style={{ width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: x.done ? S.green : x.now ? S.red : S.line }}>
-                {x.done ? <Check size={11} color="#ffffff" strokeWidth={3.4} /> : <Txt f="heavy" size={10.5} color={x.now ? '#ffffff' : S.muted}>{i + 1}</Txt>}
+          {parts.map((x, i) => {
+            const can = Boolean(x.onPress) && !x.locked && !x.now;
+            return (
+              <View key={x.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                {i ? <ChevronRight size={13} color={S.muted} /> : null}
+                {/* vùng bấm cao 44 px (lề âm giữ hàng không cao thêm); phần đang mở / chưa tới thì không bấm */}
+                <Pressable onPress={can ? x.onPress : undefined} disabled={!can} accessibilityRole="tab" testID={`order-part-${x.key}`}
+                  accessibilityState={{ selected: x.now, disabled: !can }} accessibilityLabel={`${x.label}${x.done ? ', đã xong' : x.now ? ', đang mở' : x.locked ? ', chưa tới' : ''}${can ? '. Bấm để mở' : ''}`}
+                  style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+                    flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, paddingHorizontal: 6, borderRadius: 10,
+                    backgroundColor: x.now ? '#fff3f1' : pressed ? '#eef6fa' : hovered && can ? '#f4f8fa' : 'transparent', opacity: x.locked ? 0.55 : 1,
+                  })}>
+                  <View style={{ width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: x.done ? S.green : x.now ? S.red : S.line }}>
+                    {x.done ? <Check size={11} color="#ffffff" strokeWidth={3.4} /> : x.locked ? <Lock size={9} color={S.muted} strokeWidth={3} /> : <Txt f="heavy" size={10.5} color={x.now ? '#ffffff' : S.muted}>{i + 1}</Txt>}
+                  </View>
+                  <Txt f={x.now ? 'heavy' : 'semibold'} size={12.5} color={x.now ? S.redDeep : S.ink} style={can ? { textDecorationLine: 'underline', textDecorationColor: '#b8c9d2' } : undefined}>{x.label}</Txt>
+                </Pressable>
               </View>
-              <Txt f={x.now ? 'heavy' : 'semibold'} size={12.5} color={x.now ? S.redDeep : S.ink}>{x.label}</Txt>
-            </View>
-          ))}
+            );
+          })}
         </View>
       ) : null}
     </View>
@@ -206,7 +219,7 @@ export const StepNav: React.FC<{ session: Session; nav: SagaNav; stageId: number
   const next = at < STEP_COUNT ? STAGE_STEPS[at] : null;
   const nextOpen = next !== null && open(looks[next.n - 1]);
   const short = width < 520;
-  const to = (n: StageStepNo): void => nav.go('chien-dich', { c: campaignNo, s: stageId, v: stageStepView(d, n) }, 'replace');
+  const to = (n: StageStepNo): void => nav.go('chien-dich', { c: campaignNo, s: stageId, v: stageStepView(d, n) }, 'push');
   return (
     <View style={[PLATE, { gap: 6, paddingVertical: 10 }]} testID="step-nav">
       <View style={{ flexDirection: 'row', gap: 10 }}>

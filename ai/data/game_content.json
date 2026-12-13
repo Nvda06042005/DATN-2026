@@ -195,7 +195,7 @@
         "ham_tu"
       ],
       "answer": "dong_bo_dau",
-      "explanation": "Trận phản công năm 1258 diễn ra ở bến Đông Bộ Đầu, ngay khu vực kinh thành Thăng Long (Hà Nội ngày nay).",
+      "explanation": "Trận phản công năm 1258 diễn ra ở bến Đông Bộ Đầu, ngay khu vực kinh thành Thăng Long.",
       "source": "SGK Lịch sử và Địa lí 7 – Lược đồ kháng chiến lần thứ nhất"
     },
     {
@@ -211,7 +211,7 @@
         "van_don"
       ],
       "answer": "thang_long",
-      "explanation": "Kinh đô của Đại Việt thời Trần là Thăng Long (Hà Nội ngày nay).",
+      "explanation": "Kinh đô của Đại Việt thời Trần là Thăng Long.",
       "source": "SGK Lịch sử và Địa lí 7"
     },
     {
@@ -285,7 +285,7 @@
         "Hàm Tử"
       ],
       "answer": 0,
-      "explanation": "Vua Trần Thái Tông chặn giặc ở Bình Lệ Nguyên (Vĩnh Phúc ngày nay) rồi chủ động rút lui.",
+      "explanation": "Vua Trần Thái Tông chặn giặc ở Bình Lệ Nguyên rồi chủ động rút lui.",
       "source": "SGK Lịch sử và Địa lí 7 – Ba lần kháng chiến chống quân xâm lược Mông – Nguyên"
     },
     {
@@ -333,7 +333,7 @@
         "bach_dang"
       ],
       "answer": "binh_le_nguyen",
-      "explanation": "Bình Lệ Nguyên nằm ở phía tây bắc Thăng Long (Vĩnh Phúc ngày nay), trên đường quân Mông Cổ tiến xuống.",
+      "explanation": "Bình Lệ Nguyên nằm ở phía tây bắc Thăng Long, trên đường quân Mông Cổ tiến xuống.",
       "source": "SGK Lịch sử và Địa lí 7 – Lược đồ kháng chiến lần thứ nhất"
     },
     {
@@ -481,7 +481,7 @@
         "Tây Kết"
       ],
       "answer": 0,
-      "explanation": "Ngày 29/1/1258, quân Trần phản công đánh tan giặc ở bến Đông Bộ Đầu (Hà Nội).",
+      "explanation": "Ngày 29/1/1258, quân Trần phản công đánh tan giặc ở bến Đông Bộ Đầu.",
       "source": "SGK Lịch sử và Địa lí 7 – Ba lần kháng chiến chống quân xâm lược Mông – Nguyên"
     },
     {
@@ -505,7 +505,7 @@
       "unit_id": "KC1_DONG_BO_DAU",
       "type": "tf",
       "level": "NHAN_BIET",
-      "prompt": "Bến Đông Bộ Đầu nằm ở khu vực kinh thành Thăng Long (Hà Nội ngày nay).",
+      "prompt": "Bến Đông Bộ Đầu nằm ở khu vực kinh thành Thăng Long.",
       "answer": true,
       "explanation": "Đúng. Đông Bộ Đầu là bến sông ở Thăng Long, nơi quân Trần phản công năm 1258.",
       "source": "SGK Lịch sử và Địa lí 7 – Ba lần kháng chiến chống quân xâm lược Mông – Nguyên"
@@ -757,7 +757,7 @@
         "binh_le_nguyen"
       ],
       "answer": "binh_than",
-      "explanation": "Bến Bình Than nằm ở vùng Bắc Ninh – Hải Dương ngày nay, phía đông Thăng Long.",
+      "explanation": "Bến Bình Than nằm phía đông Thăng Long.",
       "source": "SGK Lịch sử và Địa lí 7"
     },
     {
@@ -1108,7 +1108,7 @@
         "binh_le_nguyen"
       ],
       "answer": "van_kiep",
-      "explanation": "Tháng 6/1285, Thoát Hoan tháo chạy qua Vạn Kiếp (Chí Linh, Hải Dương) thì bị quân Trần chặn đánh.",
+      "explanation": "Tháng 6/1285, Thoát Hoan tháo chạy qua Vạn Kiếp thì bị quân Trần chặn đánh.",
       "source": "SGK Lịch sử và Địa lí 7 – Ba lần kháng chiến chống quân xâm lược Mông – Nguyên"
     },
     {
@@ -1265,7 +1265,7 @@
         "lang_son"
       ],
       "answer": "chuong_duong",
-      "explanation": "Bến Chương Dương nằm bên sông Hồng, phía nam Thăng Long (Thường Tín, Hà Nội ngày nay).",
+      "explanation": "Bến Chương Dương nằm bên sông Hồng, phía nam Thăng Long.",
       "source": "SGK Lịch sử và Địa lí 7 – Lược đồ kháng chiến lần thứ hai"
     },
     {
@@ -1281,7 +1281,7 @@
         "lang_son"
       ],
       "answer": "ham_tu",
-      "explanation": "Trần Nhật Duật thắng lớn ở Hàm Tử (Khoái Châu, Hưng Yên ngày nay).",
+      "explanation": "Trần Nhật Duật thắng lớn ở Hàm Tử.",
       "source": "SGK Lịch sử và Địa lí 7 – Lược đồ kháng chiến lần thứ hai"
     },
     {
@@ -1355,7 +1355,7 @@
         "thien_truong"
       ],
       "answer": "van_don",
-      "explanation": "Vân Đồn là vùng biển đảo ở Quảng Ninh ngày nay, trên đường thủy quân Nguyên tiến vào.",
+      "explanation": "Vân Đồn là vùng biển đảo trên đường thủy quân Nguyên tiến vào.",
       "source": "SGK Lịch sử và Địa lí 7 – Lược đồ kháng chiến lần thứ ba"
     },
     {
@@ -1460,7 +1460,7 @@
         "binh_le_nguyen"
       ],
       "answer": "bach_dang",
-      "explanation": "Đại thắng năm 1288 diễn ra trên sông Bạch Đằng, đoạn gần cửa biển (Quảng Ninh – Hải Phòng ngày nay).",
+      "explanation": "Đại thắng năm 1288 diễn ra trên sông Bạch Đằng, đoạn gần cửa biển.",
       "source": "SGK Lịch sử và Địa lí 7 – Lược đồ kháng chiến lần thứ ba"
     },
     {
@@ -2096,7 +2096,7 @@
         "chuong_duong"
       ],
       "answer": "yen_tu",
-      "explanation": "Ông tu hành ở núi Yên Tử (Quảng Ninh ngày nay), nơi ra đời Thiền phái Trúc Lâm.",
+      "explanation": "Ông tu hành ở núi Yên Tử, nơi ra đời Thiền phái Trúc Lâm.",
       "source": "Tư liệu lịch sử về vua Trần Nhân Tông"
     },
     {
@@ -2154,7 +2154,7 @@
         "Lý Thường Kiệt, Tôn Đản, Lưu Kỷ"
       ],
       "answer": 0,
-      "explanation": "Chủ trại Hà Khuất (Quy Hóa), anh em Hà Đặc – Hà Chương (Đà Giang) và Nguyễn Thế Lộc (Lạng Sơn) đã lập nhiều chiến công lớn.",
+      "explanation": "Chủ trại Hà Khuất (Quy Hóa), anh em Hà Đặc – Hà Chương (Đà Giang) và Nguyễn Thế Lộc đã lập nhiều chiến công lớn.",
       "source": "SGK Lịch sử và Địa lí 7 & Đại Việt sử ký toàn thư"
     },
     {
@@ -2226,10 +2226,10 @@
       "level": "THONG_HIEU",
       "prompt": "Năm 1284, Hưng Đạo vương Trần Quốc Tuấn đã hội 20 vạn quân và truyền Hịch tướng sĩ tại căn cứ quân sự trọng yếu nào?",
       "options": [
-        "Vạn Kiếp (Chí Linh, Hải Dương)",
-        "Bình Lệ Nguyên (Vĩnh Phúc)",
-        "Quy Hóa (Lào Cai)",
-        "Tây Kết (Hưng Yên)"
+        "Vạn Kiếp",
+        "Bình Lệ Nguyên",
+        "Quy Hóa",
+        "Tây Kết"
       ],
       "answer": 0,
       "explanation": "Vạn Kiếp (nơi hội tụ Lục Đầu Giang) là đại bản doanh tiền tiêu chiến lược phía Đông Bắc của nhà Trần.",
@@ -2240,7 +2240,7 @@
       "unit_id": "GAME_VAN_KIEP_THIEN_TRUONG_BASES",
       "type": "tf",
       "level": "THONG_HIEU",
-      "prompt": "Thiên Trường (Nam Định), Trường Yên (Ninh Bình) và Thanh Hóa đóng vai trò là hậu phương chiến lược giúp nhà Trần bảo toàn lực lượng và rèn quân chờ thời cơ phản công.",
+      "prompt": "Thiên Trường, Trường Yên và Thanh Hóa đóng vai trò là hậu phương chiến lược giúp nhà Trần bảo toàn lực lượng và rèn quân chờ thời cơ phản công.",
       "answer": true,
       "explanation": "Đúng. Khi tạm rút khỏi Thăng Long, triều đình lui về Thiên Trường, Trường Yên, Thanh Hóa để dưỡng sức và chuẩn bị tổng phản công.",
       "source": "SGK Lịch sử và Địa lí 7"
@@ -2268,7 +2268,7 @@
       "level": "NHAN_BIET",
       "prompt": "Năm 1285, tên quý tộc phản bội Trần Kiện trên đường được quân Nguyên hộ tống về phương Bắc đã bị gia nô của Trần Hưng Đạo là Nguyễn Địa Lô bắn chết tại Lạng Sơn.",
       "answer": true,
-      "explanation": "Đúng. Tại trại Ma Lục (Lạng Sơn), dân binh Nguyễn Thế Lộc và gia nô Nguyễn Địa Lô đã phục kích bắn chết Trần Kiện.",
+      "explanation": "Đúng. Tại trại Ma Lục, dân binh Nguyễn Thế Lộc và gia nô Nguyễn Địa Lô đã phục kích bắn chết Trần Kiện.",
       "source": "Đại Việt sử ký toàn thư"
     },
     {
@@ -2520,7 +2520,7 @@
       "level": "THONG_HIEU",
       "prompt": "Trần Thì Kiến vốn là môn khách của Hưng Đạo Vương Trần Quốc Tuấn, được tiến cử lên triều đình giữ chức Kiểm pháp quan rồi thăng làm Hành khiển nhờ tài năng và đức tính chính trực.",
       "answer": true,
-      "explanation": "Đúng. Đại Việt Sử Ký Toàn Thư (Quyển VI, tờ [4b-5a]) ghi rõ Trần Thì Kiến người làng Cối Giang (Đông Triều), là môn khách được Hưng Đạo Vương tiến cử.",
+      "explanation": "Đúng. Đại Việt Sử Ký Toàn Thư (Quyển VI, tờ [4b-5a]) ghi rõ Trần Thì Kiến người làng Cối Giang, là môn khách được Hưng Đạo Vương tiến cử.",
       "source": "Đại Việt Sử Ký Toàn Thư, Bản Kỷ, Quyển VI, tờ [4b-5a], trang 611-612"
     },
     {
@@ -2658,7 +2658,7 @@
         "Lê Văn Hưu"
       ],
       "answer": 0,
-      "explanation": "Chu Văn An dâng Thất trảm sớ dưới triều Trần Dụ Tông nhưng vua không nghe nên treo mũ từ quan về dạy học ở núi Phượng Hoàng (Chí Linh), khi mất được thờ ở Văn Miếu.",
+      "explanation": "Chu Văn An dâng Thất trảm sớ dưới triều Trần Dụ Tông nhưng vua không nghe nên treo mũ từ quan về dạy học ở núi Phượng Hoàng, khi mất được thờ ở Văn Miếu.",
       "source": "Đại Việt Sử Ký Toàn Thư, Bản Kỷ, Quyển VII, tờ [19a, 34b], trang 736, 765"
     },
     {
@@ -2746,13 +2746,13 @@
       "level": "NHAN_BIET",
       "prompt": "Những công trình kiến trúc – điêu khắc tiêu biểu nào sau đây được xây dựng dưới triều đại nhà Trần?",
       "options": [
-        "Tháp Phổ Minh (Nam Định), tháp Bình Sơn (Vĩnh Phúc), tượng hổ lăng Trần Thủ Độ",
+        "Tháp Phổ Minh, tháp Bình Sơn, tượng hổ lăng Trần Thủ Độ",
         "Chùa Một Cột và tượng Phật A-di-đà chùa Phật Tích (thời Lý)",
-        "Thành nhà Hồ (Tây Đô, Thanh Hóa)",
+        "Thành nhà Hồ (Tây Đô)",
         "Kinh thành Huế và lăng Minh Mạng"
       ],
       "answer": 0,
-      "explanation": "Tháp Phổ Minh (Nam Định), tháp Bình Sơn (Vĩnh Phúc) và tượng hổ đá lăng Trần Thủ Độ là những di sản kiến trúc, điêu khắc tiêu biểu của thời Trần.",
+      "explanation": "Tháp Phổ Minh, tháp Bình Sơn và tượng hổ đá lăng Trần Thủ Độ là những di sản kiến trúc, điêu khắc tiêu biểu của thời Trần.",
       "source": "SGK Lịch sử 7 (Bài 14) & Đại Việt Sử Ký Toàn Thư, Quyển V, trang 526"
     }
   ]

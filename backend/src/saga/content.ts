@@ -35,7 +35,8 @@ export interface StageStory { greeting: string; pages: StoryPage[]; source: stri
  * Câu hỏi trong video / bài đọc của bước 1 (09/12/2026, người dùng: "video đó có sự tương tác là cho 3-5 câu hỏi ... kiểu dạng như trắc nghiệm"):
  * hiện ngay sau trang `page` (đếm từ 1) của câu chuyện; đáp án lấy từ chính trang đó. `correct` và `explain` chỉ ở máy chủ.
  */
-export interface StoryCheck { id: string; page: number; prompt: string; options: Array<{ id: string; text: string }>; correct: string; explain: string }
+/** `objective`: mục tiêu bài học của câu (migration 109) – trang kết quả gộp vào mức nắm của mục tiêu đó */
+export interface StoryCheck { id: string; page: number; prompt: string; options: Array<{ id: string; text: string }>; correct: string; explain: string; objective?: string }
 /**
  * Một sự kiện của trò "Xếp diễn biến" (bước 3, 09/12/2026, người dùng chọn thay phần trả lời trắc nghiệm): danh sách theo đúng thứ tự thời gian,
  * thứ tự chỉ ở máy chủ; `when` (mốc thời gian, có thể trống) chỉ gửi về khi em đã đặt đúng sự kiện.
@@ -50,6 +51,8 @@ export interface StageContent {
   checks?: StoryCheck[];
   /** Các sự kiện của trò Xếp diễn biến ở bước 3 (09/12/2026) */
   timeline?: TimelineEvent[];
+  /** Mục tiêu bài học mà trò Xếp diễn biến kiểm tra (migration 109; chưa có thì là mục tiêu đầu) */
+  timeline_objective?: string;
 }
 
 const bad = (m: string): never => { throw new BadRequestException(m); };

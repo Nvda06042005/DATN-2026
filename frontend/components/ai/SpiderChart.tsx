@@ -24,6 +24,11 @@ export interface SpiderChartProps {
   /** Nhãn tùy chỉnh cho lớp Sau */
   afterLabel?: string;
   size?: number;
+  /**
+   * Trục riêng (13/12/2026, trang kết quả chặng: câu hỏi video, xếp diễn biến, quiz tổng, trận đánh, mục tiêu). Không truyền thì dùng 5 trục năng lực của
+   * Trợ lý học tập. Số giá trị phải bằng số trục.
+   */
+  axes?: ReadonlyArray<{ key: string; label: string; sub: string }>;
 }
 
 const SHORT_LABELS: readonly string[] = [
@@ -73,8 +78,10 @@ export const SpiderChart: React.FC<SpiderChartProps> = ({
   beforeLabel = 'Lúc đầu',
   afterLabel = 'Sau khi học',
   size = 340,
+  axes,
 }) => {
-  const count = RADAR_AXES.length;
+  const AXES = axes ?? RADAR_AXES.map((a, i) => ({ key: a.key, label: SHORT_LABELS[i], sub: SUB_LABELS[i] }));
+  const count = AXES.length;
   const vbW = 368;
   const vbH = 304;
   const cx = vbW / 2;
@@ -121,7 +128,7 @@ export const SpiderChart: React.FC<SpiderChartProps> = ({
         })}
 
         {/* Các trục tỏa ra 5 đỉnh */}
-        {RADAR_AXES.map((axis, i) => {
+        {AXES.map((axis, i) => {
           const end = polarPoint(cx, cy, maxR, i, count);
           return (
             <Line
@@ -203,11 +210,12 @@ export const SpiderChart: React.FC<SpiderChartProps> = ({
         ) : null}
 
         {/* Nhãn 5 trục + số % thực tế */}
-        {RADAR_AXES.map((axis, i) => {
+        {AXES.map((axis, i) => {
           const labelR = i === 0 ? maxR + 24 : maxR + 18;
           const p = polarPoint(cx, cy, labelR, i, count);
           const anchor = Math.abs(p.x - cx) < 12 ? 'middle' : p.x > cx ? 'start' : 'end';
-          const dyBase = i === 0 ? -12 : i === 2 || i === 3 ? 6 : -2;
+          // nhãn ở nửa dưới (trục chỉ xuống) đẩy xuống một chút cho khỏi đè đỉnh hình
+          const dyBase = i === 0 ? -12 : p.y > cy + 10 ? 6 : -2;
           const primaryVal = hasAfter && afterValues ? afterValues[i] : hasBefore && beforeValues ? beforeValues[i] : null;
           return (
             <G key={`lbl-${axis.key}`}>
@@ -219,7 +227,7 @@ export const SpiderChart: React.FC<SpiderChartProps> = ({
                 fill={STUDENT.ink}
                 textAnchor={anchor}
               >
-                {SHORT_LABELS[i]}
+                {axis.label}
               </SvgText>
               <SvgText
                 x={p.x}
@@ -229,7 +237,7 @@ export const SpiderChart: React.FC<SpiderChartProps> = ({
                 fill={primaryVal !== null ? (primaryVal >= targetPct ? STUDENT.greenInk : STUDENT.red) : STUDENT.muted}
                 textAnchor={anchor}
               >
-                {primaryVal !== null ? `${SUB_LABELS[i]} · ${primaryVal}%` : SUB_LABELS[i]}
+                {primaryVal !== null ? `${axis.sub} · ${primaryVal}%` : axis.sub}
               </SvgText>
             </G>
           );

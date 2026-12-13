@@ -102,7 +102,9 @@ export interface StageDetail extends StageBrief {
   /** Bước 1 · Nghe kể chuyện: câu chuyện Rồng Con kể (kèm 3 – 5 câu hỏi xen giữa, không có đáp án), tiến độ xem và 3 lượt câu cá lấy gợi ý */
   quan_lenh?: { story: StageStory; casts: FishItem[]; total: number; done: boolean; bag: Partial<Record<FishCode, number>>; checks?: StoryCheck[]; watch?: StoryWatch };
   /** Bước 2 · quiz tổng: `total` câu, đúng từ `pass` câu là qua, `limit_s` giây cho cả bài (09/12/2026); trang tổng quan kiểu Moodle: các lượt đã nộp, lượt đang làm dở (12/12/2026) */
-  quiz?: { total: number; pass: number; limit_s: number; attempts?: QuizAttempt[]; active?: { session_id: number; answered: number; total: number; left_s: number } | null };
+  quiz?: { total: number; pass: number; limit_s: number; attempts?: QuizAttempt[]; active?: { session_id: number; answered: number; total: number; left_s: number } | null;
+    /** 12/12/2026 (Moodle): số lượt được làm (3), cách tính điểm (lấy cao nhất), số lượt đã dùng trong 3 lượt hiện tại */
+    allowed?: number; grading?: 'highest'; used?: number };
   /** Xếp diễn biến ở cuối video của bước 1 (12/12/2026; trước đó là bước 3) */
   timeline?: { events: number; best: number; tries: number; passed: boolean };
   /** Trọng tâm của chặng: các thẻ kiến thức theo loại (12/12/2026) */
@@ -110,7 +112,8 @@ export interface StageDetail extends StageBrief {
 }
 /** Một câu hỏi trong video / bài đọc: hiện ngay sau trang `page` (đếm từ 1) */
 export interface StoryCheck { id: string; page: number; prompt: string; options: Choice[] }
-export interface QuizAttempt { no: number; finished_at: string | null; right: number; total: number; percent: number; points: number; passed: boolean; timeout: boolean }
+/** `current`: lượt nằm trong 3 lượt hiện tại (sau lần học lại gần nhất); `session_id` để mở trang xem lại của lượt đó */
+export interface QuizAttempt { no: number; session_id?: number; finished_at: string | null; right: number; total: number; percent: number; points: number; passed: boolean; timeout: boolean; current?: boolean }
 /**
  * Câu đã trả lời. 12/12/2026: chọn sai thì nghe lại rồi chọn lại tới khi đúng – `ok` = đã đúng (kèm đáp án, lời giải), chưa đúng thì chỉ có các lựa chọn sai đã thử (`wrong`);
  * `first` = đúng ngay lần đầu, `tries` = số lần chọn.
@@ -119,13 +122,20 @@ export interface StoryAnswer { chosen: string; ok: boolean; first?: boolean; tri
   /** chọn sai: câu của câu chuyện có đáp án (video tua về câu này, bản đọc tô vàng) */
   line?: string | null }
 /** Tiến độ xem câu chuyện: `done` = đã xem / đọc xong (có sao); `answered` = số câu đã đúng, `right` = số câu đúng ngay lần đầu */
-export interface StoryWatch { done: boolean; mode: 'video' | 'read' | null; total: number; answered: number; right: number; tries?: number; answers: Record<string, StoryAnswer> }
+export interface StoryWatch { done: boolean; mode: 'video' | 'read' | null; total: number; answered: number; right: number; tries?: number; answers: Record<string, StoryAnswer>;
+  /** 12/12/2026: em phải học lại (sai 3 lần ở Xếp diễn biến / dùng hết 3 lượt quiz tổng) – xem lại và trả lời lại đúng `left` câu hỏi; `replay` = câu đã trả lời lại */
+  relearn?: StoryRelearn | null }
+export interface StoryRelearn { timeline: boolean; quiz: boolean; left: number; replay: Record<string, StoryAnswer> | null }
 /** Kết quả một lần chọn: sai thì chưa có đáp án – `page` = trang chứa câu trả lời để tua lại nghe */
 export interface StoryCheckResult {
   check: string; chosen: string; correct: boolean; correct_id?: string; explain?: string; first: boolean; first_try?: boolean; tries?: number; wrong?: string[]; page?: number;
   /** chọn sai: câu của trang có đáp án để tua lại nghe (không phải đáp án) */
   line?: string | null;
   right: number; answered: number; total: number;
+  /** câu đã đúng ở lần xem trước được hỏi lại (xem lại / học lại): không đổi kết quả lần đầu */
+  replay?: boolean; relearn_done?: boolean; relearn?: StoryRelearn | null;
+  /** trả lời đúng: tim sau khi hồi (13/12/2026); `heart_gain` = số tim vừa được thêm (0 khi tim đã đầy hoặc lớp tắt tim) */
+  hearts?: Hud['hearts']; heart_gain?: number;
 }
 export type StoryDoneResult = StoryWatch & { first: boolean; xp: number };
 export interface StoryPage { title: string; text: string; art: string | null }
@@ -158,6 +168,8 @@ interface ItemBase {
   read_s: number; limit_s: number;
   /** 12/12/2026 (bài làm kiểu Moodle): `blank` = nộp bài khi câu còn để trống; `review` = em chọn gì, đáp án đúng, lời giải (câu đã chấm) */
   blank?: boolean; review?: ItemReview | null;
+  /** câu trả lời em đang chọn, chưa chấm (mọi câu trên một trang, nộp bài mới chấm) */
+  draft?: Record<string, unknown> | null;
 }
 export interface ItemReview { chosen?: string | null; correct_id?: string; explanation?: string; objective_text?: string | null; source?: SourceRef | null; feedback?: string | null; best_feedback?: string | null; right?: boolean[]; order?: Array<{ id: string; text: string; when: string | null }>; labels?: Array<{ id: string; label: string }>; pairs?: Array<{ id: string; left: string; right: string }>; [k: string]: unknown }
 export interface Choice { id: string; text: string }
@@ -233,13 +245,16 @@ export type QuizSession = SessionHead & {
 export interface QuizFinished {
   mode: 'quiz'; passed: boolean; right: number; answered: number; wrong: number; total: number; pass: number; percent: number; accuracy: number; points: number; bonus: number; timeout: boolean; blank?: number;
   stars: number; best: number; first_pass: boolean; xp: number;
+  /** lượt thứ mấy trong số lượt được làm */
+  attempt?: number; attempts_allowed?: number;
 }
 /** Xếp diễn biến (bước 3): `items` đã xáo; `locked[i]` = sự kiện đã đặt đúng ở ô i (kèm mốc thời gian) */
 export type TimelineSession = SessionHead & {
   kind: 'timeline'; mode: 'timeline'; total: number; mistakes: number; checks: number; items: Choice[]; locked: Array<{ id: string; when: string | null } | null>;
 };
-export interface TimelineOutcome { right: number[]; wrong: number[]; mistakes: number; placed: Array<{ slot: number; id: string; when: string | null }> }
-export interface TimelineFinished { mode: 'timeline'; stars: number; accuracy: number; mistakes: number; checks: number; total: number; points: number; first: boolean; xp: number; best: number }
+export interface TimelineOutcome { right: number[]; wrong: number[]; mistakes: number; max_mistakes?: number; placed: Array<{ slot: number; id: string; when: string | null }> }
+/** `failed`: sai đủ 3 lần – lượt dừng, em học lại (12/12/2026) */
+export interface TimelineFinished { mode: 'timeline'; stars: number; accuracy: number; mistakes: number; checks: number; total: number; points: number; first: boolean; xp: number; best: number; failed?: boolean; max_mistakes?: number }
 export type BattleSession = SessionHead & { kind: 'battle'; knowledge: number; events?: Array<TacticsEvent | BdEvent> } & (TacticsView | BdView);
 
 export interface Completion {
@@ -266,10 +281,16 @@ export interface StageSummary {
     battle: { title: string; stars: number; score: number; tries: number } | null;
   };
   score?: { video: number; timeline: number; quiz: number; battle: number; total: number };
-  objectives?: Array<{ id: string; text: string; right: number; total: number; percent: number | null }>;
+  objectives?: Array<{ id: string; text: string; right: number; total: number; percent: number | null; evidence?: ObjectiveEvidence; cards?: string[] }>;
   analysis?: { strengths: string[]; weaknesses: string[]; tips: Array<{ text: string; step: 'lenh' | 'hoc' | 'luyen' | 'tran' }> };
   rules?: { quiz_pass: number; stars: Array<{ stars: number; from: number }>; events: number };
   completion?: Completion | null;
+}
+/** Bằng chứng của một mục tiêu (bản đồ đánh giá, 12/12/2026): câu hỏi trong video, Xếp diễn biến, câu quiz tổng */
+export interface ObjectiveEvidence {
+  video: { right: number; later: number; total: number } | null;
+  timeline: { percent: number; mistakes: number; total: number } | null;
+  quiz: { right: number; half: number; total: number } | null;
 }
 /** Lời nhận xét của Tiểu Tướng về kết quả chặng: `llm` = mô hình AI viết, `rules` = ghép theo luật (chưa bật mô hình) */
 export interface StageAnalysis { text: string; mode: 'llm' | 'rules'; followups: string[] }

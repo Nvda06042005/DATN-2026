@@ -26,11 +26,12 @@
  *   – hết video: phần cuối trong khung (`finale`, màn cha dựng bằng `StoryFinale`): Xếp diễn biến → bảng tổng kết điểm → hộp "Kết thúc?" → nhận sao.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, View, type ImageSourcePropType } from 'react-native';
+import { Animated, Easing, Image, Platform, Pressable, View, type ImageSourcePropType } from 'react-native';
 import Svg, { Defs, Ellipse, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { BookOpen, Captions, CaptionsOff, Check, CircleHelp, Flag, Headphones, ListChecks, Pause, Play, RotateCcw, SkipBack, SkipForward, Star, Volume2, VolumeX, X } from 'lucide-react-native';
 import type { Session } from '@/components/auth';
 import { num, reveal, useKeys } from '@/components/portal/SagaKit';
+import { CastCameos, CastFigure, CastMap, containBox, useCastLead } from '@/components/portal/SagaCast';
 import { TimelineBoard, type TimelineLine } from '@/components/portal/SagaTimeline';
 import { GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
@@ -51,6 +52,12 @@ type Props = {
   onAnswer: (check: StoryCheck, choice: string) => Promise<StoryAnswer | null>;
   /** em đã xem / đọc xong câu chuyện này (có sao): tua tự do */
   watched: boolean;
+  /** mã học sinh: chương xa nhất đã xem nhớ riêng từng em (máy dùng chung ở phòng tin học) */
+  who: number;
+  /** đang học lại (sai 3 lần ở Xếp diễn biến / hết lượt quiz tổng): phải xem lại từ đầu, không tua vượt lên trước dù đã có sao */
+  relearn?: boolean;
+  /** video bắt đầu lại từ đầu (bấm phát ở màn đầu / sau khi hết): màn cha hỏi lại các câu hỏi từ đầu */
+  onRestart?: () => void;
   /** phần cuối hiện trong khung khi hết video (xếp diễn biến, tổng kết, Kết thúc); `replay` = xem lại từ đầu. Không có thì hiện nút Xem lại */
   finale?: (replay: () => void) => React.ReactNode;
   /** chuyển sang đọc từng trang */
@@ -74,13 +81,16 @@ function readPref(): { muted: boolean; cc: boolean; rate: Rate } {
 function writePref(p: { muted: boolean; cc: boolean; rate: Rate }): void {
   try { if (typeof window !== 'undefined') window.localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* chế độ riêng tư: bỏ qua việc ghi nhớ */ }
 }
-/** Chương xa nhất em đã xem tới của một chặng (giữ trên máy, để tải lại trang vẫn quay lại được những đoạn đã xem) */
-const reachKey = (code: string): string => `donga_story_reach_${code}`;
-function readReach(code: string): number {
-  try { return Math.max(0, Number(typeof window !== 'undefined' ? window.localStorage.getItem(reachKey(code)) ?? 0 : 0) || 0); } catch { return 0; }
+/**
+ * Chương xa nhất em đã xem tới của một chặng (giữ trên máy, để tải lại trang vẫn quay lại được những đoạn đã xem). 12/12/2026: nhớ riêng từng học sinh
+ * (máy dùng chung không cho em sau tua vượt), lúc học lại dùng khóa riêng bắt đầu từ chương đầu.
+ */
+const reachKey = (who: number, code: string, relearn: boolean): string => `donga_story_reach_${who}_${code}${relearn ? '_hl' : ''}`;
+function readReach(key: string): number {
+  try { return Math.max(0, Number(typeof window !== 'undefined' ? window.localStorage.getItem(key) ?? 0 : 0) || 0); } catch { return 0; }
 }
-function writeReach(code: string, n: number): void {
-  try { if (typeof window !== 'undefined') window.localStorage.setItem(reachKey(code), String(n)); } catch { /* chế độ riêng tư */ }
+function writeReach(key: string, n: number | null): void {
+  try { if (typeof window !== 'undefined') { if (n === null) window.localStorage.removeItem(key); else window.localStorage.setItem(key, String(n)); } } catch { /* chế độ riêng tư */ }
 }
 
 /** Bỏ dấu câu, gộp khoảng trắng, chữ thường – để so câu phụ đề với câu có đáp án */
@@ -308,7 +318,7 @@ const IconBtn: React.FC<{ icon: IconType; label: string; onPress: () => void; te
 );
 
 // ---------------------------------------------------------------------- khung video
-export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, dateLabel, order, campaignNo, artOf, checks, answers, onAnswer, watched, finale, onRead }) => {
+export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, dateLabel, order, campaignNo, artOf, checks, answers, onAnswer, watched, who, relearn = false, onRestart, finale, onRead }) => {
   const still = useReduceMotion();
   const chapters = useMemo(() => buildChapters(code, story), [code, story]);
   const starts = useMemo(() => { let s = 0; return chapters.map((c) => { const at = s; s += c.ms; return at; }); }, [chapters]);
@@ -325,8 +335,12 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
   const [muted, setMuted] = useState(pref.muted);
   const [cc, setCc] = useState(pref.cc);
   const [rate, setRate] = useState<Rate>(pref.rate);
-  /** chương xa nhất đã xem: chưa có sao thì không nhảy vượt qua chương này */
-  const [reach, setReach] = useState(() => Math.min(readReach(code), Math.max(0, chapters.length - 1)));
+  /** chương xa nhất đã xem: chưa có sao (hoặc đang học lại) thì không nhảy vượt qua chương này */
+  const rKey = reachKey(who, code, relearn);
+  const [reach, setReach] = useState(() => Math.min(readReach(rKey), Math.max(0, chapters.length - 1)));
+  useEffect(() => { setReach(Math.min(readReach(rKey), Math.max(0, chapters.length - 1))); }, [rKey, chapters.length]);
+  // học lại xong thì bỏ chương đã xem của lần học lại (lần học lại sau bắt đầu lại từ đầu)
+  useEffect(() => { if (!relearn) writeReach(reachKey(who, code, true), null); }, [relearn, who, code]);
   /** câu hỏi đang hiện trong khung (video dừng ở cuối trang có câu hỏi, hoặc sau khi nghe lại câu có đáp án) */
   const [quiz, setQuiz] = useState<StoryCheck | null>(null);
   /** câu hỏi đang hiện vừa được chọn sai: chờ em bấm "Nghe lại câu này" */
@@ -346,11 +360,13 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
   answersRef.current = answers;
   const audio = useRef<HTMLAudioElement | null>(null);
   const preload = useRef<HTMLAudioElement | null>(null);
-  const free = watched; // đã có sao: tua tự do
+  // 12/12/2026 (người dùng: "khi video mới thì không được chọn từng khúc nhanh … xong rồi thì cho phép chọn khúc nhanh"): đã có sao thì tua tự do,
+  // chưa xem xong hoặc đang học lại thì chỉ quay lại đoạn đã xem
+  const free = watched && !relearn;
   const canGo = (n: number): boolean => free || n <= reach;
   const reached = useCallback((n: number): void => {
-    setReach((r) => { if (n <= r) return r; writeReach(code, n); return n; });
-  }, [code]);
+    setReach((r) => { if (n <= r) return r; writeReach(rKey, n); return n; });
+  }, [rKey]);
   /** câu hỏi chưa trả lời đúng ngay sau chương trang `n` */
   const gateAfter = useCallback((n: number): StoryCheck | null => {
     const c = chapters[n];
@@ -478,7 +494,7 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
   const play = (): void => {
     if (status === 'quiz') return;
     if (status === 'playing') { setStatus('paused'); return; }
-    if (status === 'ended' || status === 'poster') { dropReplay(); seek(0); prime(0, 0); setStatus('playing'); return; }
+    if (status === 'ended' || status === 'poster') { dropReplay(); setQuiz(null); setWrongNow(false); onRestart?.(); seek(0); prime(0, 0); setStatus('playing'); return; }
     prime(chap, pos.current); setStatus('playing');
   };
   const jump = (n: number): void => {
@@ -540,6 +556,12 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
   const minutes = Math.max(1, Math.round(total / 60000));
   const chapterName = (c: Chapter): string => c.kind === 'intro' ? 'Mở đầu' : c.kind === 'outro' ? 'Kết thúc' : `Trang ${c.page + 1}/${pages}: ${c.title}`;
   const okCount = checks.filter((x) => answers[x.id]?.ok).length;
+  // 12/12/2026 (người dùng: "cho nhân vật đi theo caption đi cho nó hay nha áp dụng cho video luôn"): câu phụ đề đang đọc nhắc ai thì người đó hiện ra –
+  // trang chân dung đổi nhân vật đứng toàn thân, tranh cảnh có chân dung tròn ở góc, bản đồ có nhân vật đi tới địa danh câu đó nhắc (SagaCast.tsx)
+  const cueNow = ch.cues[cue]?.text ?? '';
+  const pageNow = ch.kind === 'page' ? story.pages[ch.page] : null;
+  const lead = useCastLead(`${code}-${ch.kind}-${ch.page}`, pageNow?.art ?? null, campaignNo, pageNow ? cueNow : '');
+  const castOn = ch.kind === 'page' && status !== 'poster' && tick >= ch.bodyAt - 300;
 
   // ---------------------------------------------------------------- cảnh của chương đang chạy
   const scene = (): React.ReactNode => {
@@ -621,13 +643,10 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
           <Svg width={W} height={H} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
             <Ellipse cx={W * 0.12 + cw / 2} cy={H * 0.95} rx={cw * 0.42} ry={H * 0.035} fill="rgba(40,60,20,0.25)" />
           </Svg>
-          <Animated.Image source={art.src} resizeMode="contain" accessibilityLabel={`Nhân vật: ${p.title}`}
-            style={{ position: 'absolute', left: W * 0.12, top: H - ch2 - Math.round(H * 0.03), width: cw, height: ch2,
-              opacity: still ? 1 : between(t, body - 450, body + 250, 0, 1),
-              transform: still ? [] : [
-                { translateX: between(t, body - 450, body + 350, -W * 0.18, 0) },
-                { scale: bob.interpolate({ inputRange: [0, 1], outputRange: [1, 1.012] }) },
-              ] }} />
+          <View style={{ position: 'absolute', left: W * 0.12, top: H - ch2 - Math.round(H * 0.03), width: cw, height: ch2 }}>
+            <CastFigure person={lead} fallback={art.src} w={cw} h={ch2} still={still} label={`Nhân vật: ${p.title}`} />
+          </View>
+          {castOn ? <CastCameos text={cueNow} size={Math.round(H * 0.17)} still={still} skip={lead?.code} at={{ left: Math.round(W * 0.12 + cw + 6), top: Math.round(H * 0.07) }} /> : null}
         </>
       );
       const size = Math.round(H * 0.42);
@@ -636,8 +655,11 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
       pic = (
         <>
           <View style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, backgroundColor: '#efe2c8' }} />
-          <Animated.Image source={art.src} resizeMode="contain" accessibilityLabel={`Bản đồ: ${p.title}`}
-            style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, transform: still ? [] : [{ scale: between(t, body - 400, len, 1, 1.08) }] }} />
+          {/* bản đồ và nhân vật trên bản đồ phóng cùng nhau */}
+          <Animated.View style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, transform: still ? [] : [{ scale: between(t, body - 400, len, 1, 1.08) }] }}>
+            <Image source={art.src} resizeMode="contain" accessibilityLabel={`Bản đồ: ${p.title}`} style={{ width: W, height: H }} />
+            {castOn ? <CastMap text={cueNow} campaignNo={campaignNo} pageKey={`${code}-${ch.page}`} box={containBox(W, H, art.aspect)} still={still} /> : null}
+          </Animated.View>
         </>
       );
       const size = Math.round(H * 0.32);
@@ -648,6 +670,7 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
     return (
       <>
         {pic}
+        {castOn && art.fit === 'scene' ? <CastCameos text={cueNow} size={Math.round(H * 0.2)} still={still} at={{ right: 10, top: watched ? 44 : 10 }} /> : null}
         <Animated.View pointerEvents="none" style={{ position: 'absolute', left: dragonBox.left, top: dragonBox.top, opacity: still ? 1 : between(t, body - 200, body + 300, 0, 1) }}>
           <Dragon art={dragonArt} size={dragonBox.size} bob={bob} still={still} label="Rồng Con đang kể" />
         </Animated.View>
@@ -799,12 +822,13 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
                 <IconBtn icon={BookOpen} label="Đọc từng trang" onPress={onRead} testID="video-read" />
               </View>
             </View>
-            {!free && checks.length ? (
-              <Txt size={12.5} color={S.muted}>Chấm vàng trên thanh là chỗ có câu hỏi ({okCount}/{checks.length} câu đã đúng). Em xem lại được đoạn đã xem, chưa tua vượt lên trước được.</Txt>
+            {checks.length ? (
+              <Txt size={12.5} color={S.muted} testID="video-dots-note">
+                Chấm trên thanh là chỗ có câu hỏi (vàng: chưa trả lời, xanh: đã đúng – {okCount}/{checks.length} câu).{free ? ' Em đã xem xong nên bấm thanh để tua tới đoạn bất kỳ.' : relearn ? ' Em đang học lại: xem lại từ đầu, chưa tua vượt lên trước được.' : ' Lần đầu xem chưa tua vượt lên trước được, chỉ xem lại đoạn đã xem.'}
+              </Txt>
             ) : null}
           </>
         )}
-        <Txt size={12} color={S.muted}>Nguồn: {story.source}</Txt>
       </View>
     </View>
   );
@@ -834,14 +858,20 @@ export const StoryFinale: React.FC<{
   onCompleted?: (c: Completion) => void;
   /** lỗi khi báo máy chủ đã xem xong (hiện ngay trong hộp "Kết thúc?") */
   error?: string | null;
-}> = ({ session, stageId, narrow, mode, checks, answers, events, passedBest, busy, onFinish, onReplay, replayLabel, onTimeline, onCompleted, error = null }) => {
+  /** em đang phải học lại vì sai 3 lần ở Xếp diễn biến (chưa trả lời lại đủ câu hỏi) */
+  relearn?: boolean;
+  /** vừa sai đủ 3 lần: màn cha tải lại chặng (máy chủ đã ghi phải học lại) */
+  onFailed?: () => void;
+  /** mở thẳng trò Xếp diễn biến (bấm "Xếp diễn biến" ở hàng phần nhỏ của bước 1), kể cả khi đã xếp xong trước đó */
+  startAt?: 'timeline';
+}> = ({ session, stageId, narrow, mode, checks, answers, events, passedBest, busy, onFinish, onReplay, replayLabel, onTimeline, onCompleted, error = null, relearn = false, onFailed, startAt }) => {
   const hasTimeline = events >= 3;
   const [tl, setTl] = useState<{ finished: TimelineFinished; order: TimelineLine[] } | null>(null);
-  const [phase, setPhase] = useState<'timeline' | 'summary' | 'confirm'>(hasTimeline && passedBest === null ? 'timeline' : 'summary');
+  const [phase, setPhase] = useState<'timeline' | 'summary' | 'confirm' | 'relearn'>(hasTimeline && relearn ? 'relearn' : hasTimeline && (passedBest === null || startAt === 'timeline') ? 'timeline' : 'summary');
   const still = useReduceMotion();
   useEffect(() => {
     // hộp "Kết thúc?": chỉ cuộn vừa đủ thấy cả hộp (hộp nằm ngay trên nút Kết thúc em vừa bấm), không kéo về đầu bảng tổng kết
-    const tm = setTimeout(() => (phase === 'confirm' ? reveal('story-confirm-box', 'near', still) : reveal(phase === 'timeline' ? 'tl-board' : 'story-summary', 'top', still)), 80);
+    const tm = setTimeout(() => (phase === 'confirm' ? reveal('story-confirm-box', 'near', still) : reveal(phase === 'timeline' ? 'tl-board' : phase === 'relearn' ? 'story-relearn' : 'story-summary', 'top', still)), 80);
     return () => clearTimeout(tm);
   }, [phase, still]);
   useKeys((k) => {
@@ -853,7 +883,22 @@ export const StoryFinale: React.FC<{
     return (
       <View style={card}>
         <TimelineBoard session={session} stageId={stageId} narrow={narrow} onCompleted={onCompleted}
-          onFinished={(finished, order) => { setTl({ finished, order }); setPhase('summary'); onTimeline?.(finished); }} />
+          onFinished={(finished, order) => { setTl({ finished, order }); setPhase('summary'); onTimeline?.(finished); }}
+          onFailed={() => { setPhase('relearn'); onFailed?.(); }} />
+      </View>
+    );
+  }
+  if (phase === 'relearn') {
+    // 12/12/2026 (người dùng: "Sai đúng 3 lần thì học lại"): xem lại câu chuyện từ đầu, trả lời lại các câu hỏi rồi mới xếp lại
+    return (
+      <View style={[card, { maxWidth: 620, alignItems: 'center' }]} testID="story-relearn" accessibilityRole="alert">
+        <Image source={AVATAR_ART['rong-con-hoc-gia']} style={{ width: 84, height: 84 }} resizeMode="contain" accessibilityLabel="Rồng Con" />
+        <Txt f="heavy" size={12} color={S.red} style={{ letterSpacing: 1.2 }}>HỌC LẠI</Txt>
+        <Txt f="displayHeavy" size={21} color={S.ink} center accessibilityRole="header">Sai 3 lần rồi, mình học lại nhé!</Txt>
+        <Txt size={15} color={S.ink} center style={{ lineHeight: 22 }}>
+          Em xem lại câu chuyện từ đầu và trả lời lại {checks.length} câu hỏi. Nhớ để ý các mốc thời gian nhé. Xong thì Rồng Con cho em xếp lại diễn biến.
+        </Txt>
+        <GameButton title={replayLabel === 'Đọc lại từ đầu' ? 'Đọc lại từ đầu' : 'Xem lại từ đầu'} icon={RotateCcw} size="lg" onPress={onReplay} testID="story-relearn-go" style={{ alignSelf: 'stretch' }} />
       </View>
     );
   }

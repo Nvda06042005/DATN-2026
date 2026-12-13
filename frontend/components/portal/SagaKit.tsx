@@ -282,6 +282,23 @@ const FACES: Record<string, Face> = {
   'thoat-hoan': { hat: 'helmet', hatColor: '#64748b', robe: '#475569', trim: '#f59e0b', bg: '#e2e8f0', beard: 'short', stern: true },
   'o-ma-nhi': { hat: 'helmet', hatColor: '#334155', robe: '#3f3f46', trim: '#ef4444', bg: '#e5e7eb', beard: 'short', stern: true },
   'truong-van-ho': { hat: 'scarf', hatColor: '#475569', robe: '#6b4226', trim: '#eab308', bg: '#f1f5f9', beard: 'short', stern: true },
+  // 12/12/2026: nhân vật đi theo phụ đề của video / bản đọc (lib/story-cast.ts) – hình cách điệu, không phải chân dung thật
+  'ly-chieu-hoang': { hat: 'crown', hatColor: '#f6c445', robe: '#e8a33a', trim: '#b3261e', bg: '#ffe4ec', young: true },
+  'ly-hue-tong': { hat: 'crown', hatColor: '#e7c15a', robe: '#b98a2e', trim: '#7a1f1a', bg: '#f6ecd6', beard: 'short' },
+  'tran-nhat-hieu': { hat: 'cap', hatColor: '#26324a', robe: '#5b6b8c', trim: '#e2e8f0', bg: '#e6ecf5', beard: 'short' },
+  'linh-tu': { hat: 'bun', hatColor: '#1f1a17', robe: '#8a3f74', trim: '#f6c445', bg: '#f6e3f1' },
+  'ha-bong': { hat: 'band', hatColor: '#3f6b3a', robe: '#6b4a2e', trim: '#d9c08a', bg: '#e8f2dc', beard: 'short' },
+  'do-khac-chung': { hat: 'cap', hatColor: '#1c2f5a', robe: '#2f6f8f', trim: '#f6c445', bg: '#d8eef7' },
+  'do-hanh': { hat: 'helmet', hatColor: '#8a6b2f', robe: '#7a2e22', trim: '#f6c445', bg: '#fbe3d6', beard: 'short', stern: true },
+  'tran-ich-tac': { hat: 'cap', hatColor: '#4b4b55', robe: '#7d7d86', trim: '#cbd5e1', bg: '#eceef2' },
+  'thanh-cat-tu-han': { hat: 'helmet', hatColor: '#5b4636', robe: '#6b4a32', trim: '#c08a2e', bg: '#ebe2d6', beard: 'long', stern: true },
+  'mong-kha': { hat: 'helmet', hatColor: '#4a4e5a', robe: '#5a4636', trim: '#d97706', bg: '#e7e2dc', beard: 'short', stern: true },
+  'hot-tat-liet': { hat: 'crown', hatColor: '#9ca3af', robe: '#3f3a52', trim: '#d97706', bg: '#e5e3ee', beard: 'long', stern: true },
+  'a-truat': { hat: 'helmet', hatColor: '#52525b', robe: '#5c3d2e', trim: '#f59e0b', bg: '#e4e4e7', stern: true, young: true },
+  'triet-triet-do': { hat: 'helmet', hatColor: '#3f3f46', robe: '#4a3a2e', trim: '#ef4444', bg: '#e7e5e4', beard: 'short', stern: true },
+  'toa-do': { hat: 'helmet', hatColor: '#475569', robe: '#3f4a5a', trim: '#f97316', bg: '#e2e8f0', beard: 'long', stern: true },
+  'pham-tiep': { hat: 'helmet', hatColor: '#334155', robe: '#44403c', trim: '#facc15', bg: '#e7e5e4', beard: 'short', stern: true },
+  'trinh-bang-phi': { hat: 'helmet', hatColor: '#57534e', robe: '#57534e', trim: '#fb923c', bg: '#eeeae6', beard: 'short', stern: true },
 };
 
 export const Portrait: React.FC<{ code: string; size?: number; locked?: boolean; round?: boolean }> = ({ code, size = 96, locked = false, round = false }) => {

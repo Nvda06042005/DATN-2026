@@ -920,4 +920,35 @@ describe('file migration', () => {
     expect(faq[1].answer).not.toContain('5 bước');
     expect(faq[2].answer).toBe('Câu trường tự soạn.');
   });
+
+  test('109 xếp diễn biến theo lời kể (lượt xếp dở của chặng đổi sự kiện đóng lại), câu hỏi video có mục tiêu, bỏ địa danh hiện nay, Hướng dẫn quiz 3 lượt và lấy tim bằng câu hỏi video; câu quản trị đã sửa giữ nguyên', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('109_'))!;
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 109)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    await sql(url, `INSERT INTO app_users(id,username,full_name,role,password_hash,is_active,created_at) VALUES (91090,'faq.editor9','Người sửa hướng dẫn','student','fixture-hash',1,'2026-01-01'), (91091,'saga.tl9','Học sinh xếp dở','student','fixture-hash',1,'2026-01-01');
+      INSERT INTO hk_faq(audience,category,question,answer,updated_by) VALUES('student','Bắt đầu','Trả lời sai thì sao? Tim là gì?','Câu trường tự soạn.',91090);
+      INSERT INTO hk_saga_sessions(user_id, stage_id, kind, state) SELECT 91091, id, 'timeline', '{}' FROM hk_saga_stages WHERE code IN ('binh-le-nguyen', 'van-don')`);
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    // lượt xếp đang dở của chặng có sự kiện mới đóng lại; chặng giữ nguyên sự kiện thì lượt vẫn mở
+    expect(await sql(url, "SELECT s.code, x.status FROM hk_saga_sessions x JOIN hk_saga_stages s ON s.id = x.stage_id WHERE x.user_id = 91091 ORDER BY s.code")).toEqual([{ code: 'binh-le-nguyen', status: 'abandoned' }, { code: 'van-don', status: 'active' }]);
+    // sự kiện có trong lời kể của chặng; Hàm Tử và Chuẩn bị 1287 còn 5 sự kiện
+    expect(await sql(url, "SELECT code, jsonb_array_length(content->'timeline') AS n FROM hk_saga_stages WHERE code IN ('binh-le-nguyen', 'ham-tu', 'chuan-bi-1287') ORDER BY code")).toEqual([{ code: 'binh-le-nguyen', n: 6 }, { code: 'chuan-bi-1287', n: 5 }, { code: 'ham-tu', n: 5 }]);
+    expect(await sql(url, "SELECT content->'timeline'->5->>'text' AS t FROM hk_saga_stages WHERE code = 'binh-le-nguyen'")).toEqual([{ t: 'Lê Tần can vua, vua quyết định lui quân để giữ lực lượng' }]);
+    // mọi câu hỏi video của 13 chặng có mục tiêu thuộc chặng đó; trò xếp diễn biến cũng có mục tiêu
+    expect(await sql(url, `SELECT count(*)::int AS n FROM hk_saga_stages s WHERE s.status = 'published' AND jsonb_array_length(s.content->'checks') BETWEEN 3 AND 5
+      AND s.content->>'timeline_objective' IN (SELECT o->>'id' FROM jsonb_array_elements(s.content->'objectives') o)
+      AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(s.content->'checks') c WHERE c->>'objective' IS NULL OR c->>'objective' NOT IN (SELECT o->>'id' FROM jsonb_array_elements(s.content->'objectives') o))`)).toEqual([{ n: 13 }]);
+    // lời kể không còn chú thích địa danh hiện nay
+    expect(await sql(url, `SELECT code FROM hk_saga_stages WHERE status = 'published' AND (position('(sông Cầu)' in (content->'story')::text) > 0 OR position('Hưng Yên' in (content->'story')::text) > 0
+      OR position('Vân Nam ngày nay' in (content->'story')::text) > 0 OR position('Đồng Má Ngựa' in (content->'story')::text) > 0)`)).toEqual([]);
+    // Hướng dẫn: quiz tổng 3 lượt lấy điểm cao nhất, hết tim thì xem lại video; câu quản trị đã sửa giữ nguyên
+    const faq = await sql<{ question: string; answer: string; own: boolean }>(url, "SELECT question, answer, updated_by IS NOT NULL AS own FROM hk_faq WHERE audience = 'student' AND question IN ('Bắt đầu học từ đâu?', 'Bài quiz tổng làm thế nào?', 'Trả lời sai thì sao? Tim là gì?') ORDER BY own, question");
+    expect(faq.map((r) => [r.question, r.own])).toEqual([['Bài quiz tổng làm thế nào?', false], ['Bắt đầu học từ đâu?', false], ['Trả lời sai thì sao? Tim là gì?', false], ['Trả lời sai thì sao? Tim là gì?', true]]);
+    expect(faq[0].answer).toContain('Em được làm tối đa 3 lượt, lấy điểm cao nhất');
+    expect(faq[1].answer).toContain('Xếp diễn biến sai đủ 3 lần thì em xem lại video');
+    expect(faq[2].answer).toContain('em xem lại video ở bước 1: mỗi câu hỏi trả lời đúng được 1 tim');
+    expect(faq[2].answer).not.toContain('mỗi thẻ đúng');
+    expect(faq[3].answer).toBe('Câu trường tự soạn.');
+  });
 });

@@ -36,7 +36,10 @@ test('trang học sinh: khung game riêng giữ các mục học tập, điều 
   assert.match(app, /const STEPS: readonly SagaStep\[\] = \['lenh', 'hoc', 'luyen', 'dien-bien', 'tran', 'tong-ket'\];/);
   assert.match(app, /stage && \(route\.v === 'lenh' \|\| route\.v === 'dien-bien'\) \? <QuanLenhScreen /);
   assert.ok(!app.includes('TimelineScreen'), 'Xếp diễn biến không còn là màn riêng');
-  for (const screen of ['HomeScreen', 'LessonScreen', 'QuizScreen', 'BattleScreen', 'SummaryScreen', 'DuelScreen', 'CollectionScreen', 'QuestsScreen', 'ShopScreen']) assert.ok(app.includes(`<${screen} `), screen);
+  for (const screen of ['HomeScreen', 'QuizScreen', 'BattleScreen', 'SummaryScreen', 'DuelScreen', 'CollectionScreen', 'QuestsScreen', 'ShopScreen']) assert.ok(app.includes(`<${screen} `), screen);
+  // 12/12/2026 lần 3 (người dùng: bỏ 4 ô thẻ ở bước 2, thay bằng bài kiểm tra kiểu Moodle): bước 2 chỉ còn quiz tổng, đường dẫn cũ v=hoc cũng mở quiz
+  assert.match(app, /stage && \(route\.v === 'hoc' \|\| route\.v === 'luyen'\) \? <QuizScreen /);
+  assert.ok(!app.includes('LessonScreen') && !exists('components', 'portal', 'SagaSeal.tsx'), 'không còn trò đóng dấu thẻ ở bước 2');
   assert.match(app, /saga\.home\(session\.token\)/);
   // mỗi lần điều hướng là một màn mới chồng lên màn cũ: màn không còn được xem phải gỡ hết nội dung (game Phaser, đồng hồ, phím tắt, hộp thoại)
   assert.match(app, /const focused = useIsFocused\(\);/);
@@ -250,8 +253,14 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   // tên chặng ở thanh bước, "Thông tin chặng" ở bước 1, "Chặng tiếp" ở bước 4: về bảng chặng trên chính mục bản đồ liền trước – đổi tham số
   // mục đó (theo khóa) rồi lùi về, không thay bước bằng mục bản đồ thứ hai (đo 12/12/2026: trước đây đóng bảng rồi bấm quay lại vẫn gặp bản đồ)
   const appNav = read('components', 'portal', 'StudentApp.tsx');
-  assert.match(appNav, /const toMap = near && tabTo === 'chien-dich' && to\.c != null && \(to\.v \?\? null\) === null && !one\(p\.v\) && idOf\(one\(p\.c\)\) !== null;/);
-  assert.match(appNav, /navigation\.dispatch\(\{ type: 'SET_PARAMS', payload: \{ params: \{ c: String\(to\.c\), s: to\.s != null \? String\(to\.s\) : undefined \} \}, source: prev!\.key \}\);\r?\n\s+router\.back\(\);/);
+  // 13/12/2026: mỗi bước là một mục lịch sử riêng (từ trang kết quả mở Bước 1 rồi quay lại thì về trang kết quả) – về bản đồ thì tìm mục bản đồ ở trước
+  // các mục bước của cùng chặng và lùi một lần qua hết (POP nhiều mục), vẫn không tạo mục bản đồ thứ hai
+  assert.match(appNav, /while \(k >= 0 && shell\(st\.routes\[k\]\) && one\(st\.routes\[k\]\.params\?\.v\) && idOf\(one\(st\.routes\[k\]\.params\?\.s\)\) === stageNow\) k -= 1;/);
+  assert.match(appNav, /navigation\.dispatch\(\{ type: 'SET_PARAMS', payload: \{ params: \{ c: String\(to\.c\), s: to\.s != null \? String\(to\.s\) : undefined \} \}, source: target\.key \}\);\r?\n\s+const count = st\.index - k;\r?\n\s+if \(count === 1\) router\.back\(\); else navigation\.dispatch\(\{ type: 'POP', payload: \{ count \} \}\);/);
+  const stepsPush = read('components', 'portal', 'SagaSteps.tsx');
+  assert.match(stepsPush, /nav\.go\('chien-dich', \{ c: campaignNo, s: stageId, v: stageStepView\(d, n\) \}, 'push'\); \};/);
+  assert.match(stepsPush, /const to = \(n: StageStepNo\): void => nav\.go\('chien-dich', \{ c: campaignNo, s: stageId, v: stageStepView\(d, n\) \}, 'push'\);/);
+  assert.match(read('components', 'portal', 'SagaLearn.tsx'), /const go = \(v: 'lenh' \| 'hoc' \| 'luyen' \| 'tran'\): void => nav\.go\('chien-dich', \{ c: campaignNo, s: stageId, v: v === 'hoc' \? 'luyen' : v \}, 'push'\);/);
   assert.match(read('components', 'portal', 'SagaLearn.tsx'), /onPress=\{\(\) => nav\.back\('chien-dich', \{ c: sum\.next!\.campaign_no, s: sum\.next!\.id, v: null \}\)\} testID="summary-next"/);
   assert.doesNotMatch(read('components', 'portal', 'SagaLearn.tsx'), /nav\.go\('chien-dich', \{ c: sum\.next/);
   const stepsNav = read('components', 'portal', 'SagaSteps.tsx');
@@ -706,7 +715,7 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026; 12/
   assert.match(m108, /Mỗi chặng có 4 bước: 1\. Nghe kể chuyện \(trong video có câu hỏi, cuối video xếp diễn biến\), 2\. Học thẻ kiến thức và làm quiz tổng, 3\. Vào trận đánh, 4\. Xem kết quả\./);
   assert.match(read('constants', 'faq.ts'), /'Mỗi chặng có bốn bước:'/);
   // thanh chặng gọn kiểu Moodle (12/12/2026, người dùng: "chưa có được gọn cho lắm"): đường dẫn Bản đồ › Chặng › Bước, tên bước, 4 ô bước; cuối trang Bước trước / Bước sau
-  for (const [f, n] of [['SagaOrder.tsx', 1], ['SagaSeal.tsx', 2], ['SagaLearn.tsx', 2], ['SagaPlay.tsx', 3], ['SagaLearn.tsx', 4]]) {
+  for (const [f, n] of [['SagaOrder.tsx', 1], ['SagaLearn.tsx', 2], ['SagaPlay.tsx', 3], ['SagaLearn.tsx', 4]]) {
     const src = read('components', 'portal', f);
     assert.match(src, new RegExp(`<StageBar session=\\{session\\} nav=\\{nav\\} stageId=\\{stageId\\} campaignNo=\\{campaignNo\\} at=\\{${n}\\}`), `${f} bước ${n}`);
     assert.match(src, new RegExp(`<StepNav session=\\{session\\} nav=\\{nav\\} stageId=\\{stageId\\} campaignNo=\\{campaignNo\\} at=\\{${n}\\}`), `${f} bước ${n}`);
@@ -745,30 +754,26 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026; 12/
   assert.match(video, /reveal\(`story-check-\$\{check\.id\}`, 'near', still\)/);
   // câu hỏi hiện ngay trong khung video (12/12/2026): video vừa dừng ở câu hỏi thì cuộn cho thấy trọn khung; cuối video cuộn tới trò xếp diễn biến / bảng điểm
   assert.match(video, /const tm = setTimeout\(\(\) => reveal\('story-video', 'top', still\), 60\);/);
-  assert.match(video, /reveal\(phase === 'timeline' \? 'tl-board' : 'story-summary', 'top', still\)/);
+  assert.match(video, /reveal\(phase === 'timeline' \? 'tl-board' : phase === 'relearn' \? 'story-relearn' : 'story-summary', 'top', still\)/);
   assert.match(video, /style=\{\{ flex: c\.ms, height: 44, justifyContent: 'center' \}\}/);
   const kit = read('components', 'portal', 'SagaKit.tsx');
   assert.match(kit, /export const TOUCH = Platform\.OS !== 'web' \|\| \(typeof matchMedia === 'function' && matchMedia\('\(pointer: coarse\)'\)\.matches\);/);
   assert.match(kit, /export function reveal\(testID: string, how: 'top' \| 'near' \| 'start' = 'near', still = false\): boolean \{/);
   assert.match(api, /export const fish = \(token: string, id: number, fresh = false\) => apiRequest<FishResult>\(`\/api\/saga\/stages\/\$\{id\}\/fish`/);
-  // học thẻ: chưa nhận lệnh thì quay về bước 1; học xong thẻ thì sang quiz tổng
-  const seal = read('components', 'portal', 'SagaSeal.tsx');
-  for (const id of ['lesson-need-order', 'lesson-to-order', 'lesson-finish', 'lesson-to-next']) assert.ok(seal.includes(`testID="${id}"`), id);
-  assert.ok(!seal.includes('lesson-to-timeline'));
-  // quiz tổng: một đồng hồ 15 phút cho cả bài (máy chủ giữ giờ), hết giờ báo máy chủ; túi gợi ý câu cá; không xem trộm thẻ trong lúc làm bài
-  assert.match(app, /route\.v === 'luyen' \? <QuizScreen /);
+  // 12/12/2026 lần 3: bước 2 không còn trò học thẻ riêng – quiz tổng có câu điền của từng thẻ; một đồng hồ 15 phút (máy chủ giữ giờ), hết giờ báo máy chủ;
+  // túi gợi ý câu cá dùng ở từng câu
+  assert.match(app, /route\.v === 'luyen'\) \? <QuizScreen /);
   assert.ok(learn.includes('testID="quiz-clock"'));
-  assert.match(learn, /void send\(\{ type: 'timeout' \}\)/);
-  assert.match(learn, /<StudyAidBar item=\{open\} boosters=\{boosters\.data\} bag=\{run\.bag\}/);
+  assert.match(learn, /void enqueue\(\(\) => doAct\(\{ type: 'timeout' \}\)\)/);
+  assert.match(learn, /<StudyAidBar item=\{x\} boosters=\{boosters\.data\} bag=\{run\.bag\} disabled=\{busy\} deferred/);
   // 12/12/2026 (người dùng gửi ảnh bài kiểm tra Moodle): trang tổng quan (luật, các lượt đã làm, điểm cao nhất) → làm bài có bảng số câu → tóm tắt → nộp → xem lại;
   // đồng hồ chỉ chạy khi em bấm Bắt đầu; nộp bài hỏi lại trước; câu bỏ trống tính là sai
-  for (const id of ['quiz-overview', 'quiz-rules', 'quiz-attempts', 'quiz-best', 'quiz-start', 'quiz-nav', 'quiz-question', 'quiz-pager', 'quiz-summary', 'quiz-submit', 'quiz-submit-confirm', 'quiz-submit-ok', 'quiz-review', 'quiz-review-table', 'quiz-grade']) assert.ok(learn.includes(`testID="${id}"`), id);
+  for (const id of ['quiz-overview', 'quiz-rules', 'quiz-attempts', 'quiz-best', 'quiz-start', 'quiz-nav', 'quiz-attempt', 'quiz-summary', 'quiz-submit', 'quiz-submit-confirm', 'quiz-submit-ok', 'quiz-review', 'quiz-review-table', 'quiz-grade']) assert.ok(learn.includes(`testID="${id}"`), id);
   assert.match(learn, /type: 'submit'/);
-  // 12/12/2026 (người dùng chọn "Cả hai cách trên"): trả lời hết câu thì bài chưa tự nộp – luôn qua trang Tóm tắt bài làm (như Moodle) rồi mới nộp;
+  // 12/12/2026 (người dùng chọn "Cả hai cách trên"): bài chưa tự nộp – luôn qua trang Tóm tắt bài làm (như Moodle) rồi mới nộp; lượt dở mở lại thì giữ câu đã chọn;
   // kết quả là bảng gọn Câu | Trạng thái | Điểm, bấm một câu mới mở em chọn gì, đáp án đúng và lời giải
-  assert.match(learn, /const all = v\.items\.length > 0 && v\.items\.every\(\(x\) => x\.done\);/);
-  assert.match(learn, /setPage\(all \? 'summary' : 'attempt'\);/);
-  assert.match(learn, /if \(n >= 0\) setAt\(n\); else setPage\('summary'\);/);
+  assert.match(learn, /setDrafts\(Object\.fromEntries\(v\.items\.filter\(\(x\) => !x\.done && x\.draft\)\.map\(\(x\) => \[x\.id, x\.draft \?\? null\]\)\)\);/);
+  assert.match(learn, /onFinish=\{\(\) => setPage\('summary'\)\}/);
   for (const id of ['quiz-summary-actions', 'quiz-back-attempt', 'quiz-review-list']) assert.ok(learn.includes(`testID="${id}"`), id);
   assert.match(learn, /<View style=\{\{ alignItems: 'center', gap: 12, marginTop: 4 \}\} testID="quiz-summary-actions">/);
   // Btn mặc định bám lề trái (alignSelf: 'flex-start'): hai nút của trang Tóm tắt phải tự canh giữa
@@ -783,7 +788,7 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026; 12/
   assert.match(learn, /\{ code: 'dong-bang-gio', label: '\+1 phút', qty: qtyOf\('dong-bang-gio'\) \}/);
   // nút Trợ giúp chạm được 44 px; bấm "Câu tiếp" ở lời giải cuối trang thì cuộn lên cho thấy đồng hồ và câu mới
   assert.equal((learn.match(/flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44,/g) || []).length, 2);
-  assert.match(learn, /const t = setTimeout\(\(\) => reveal\('quiz-question', 'top', still\), 60\);/);
+  assert.match(learn, /const t = setTimeout\(\(\) => reveal\(`quiz-\$\{page\}`, 'top', still\), 60\);/);
   assert.doesNotMatch(learn, /practice-lore|LoreSheet/);
   // xếp diễn biến (12/12/2026 nằm cuối video của bước 1): kéo thả hoặc bấm thẻ rồi bấm ô; máy chủ chấm, ô đúng khóa lại và thắp lửa hiệu; xong thì hiện bảng điểm
   assert.ok(!app.includes('TimelineScreen'));
@@ -806,51 +811,75 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026; 12/
   assert.match(api, /export const startTimeline = \(token: string, id: number, restart = false\) => apiRequest<TimelineSession>\(`\/api\/saga\/stages\/\$\{id\}\/timeline`/);
   // xem kết quả (12/12/2026, người dùng: "quá sơ sài, chưa nêu rõ là học được gì yếu gì, tổng điểm tính sao, phần trăm tính sao" – thay luật 04/12/2026 "quá chi tiết rồi"):
   // cách tính từng phần, biểu đồ, mục tiêu đã nắm / cần ôn, điểm mạnh và gợi ý, nhận xét của Tiểu Tướng, so với bài kiểm tra đầu vào ở Trợ lý học tập
-  for (const id of ['summary-banner', 'summary-score', 'summary-percent-rule', 'summary-chart-parts', 'summary-learned', 'summary-steps-done', 'summary-advice', 'summary-ai', 'summary-compare', 'summary-rewards', 'summary-map']) assert.ok(learn.includes(`testID="${id}"`), id);
+  // 13/12/2026: biểu đồ mạng nhện thay biểu đồ thanh, "Em học được gì" là bản đồ đánh giá + điều em đã biết / cần ôn
+  for (const id of ['summary-banner', 'summary-score', 'summary-percent-rule', 'summary-chart-parts', 'summary-radar', 'summary-learned', 'assess-map', 'summary-takeaways', 'summary-advice', 'summary-ai', 'summary-compare', 'summary-rewards', 'summary-map', 'summary-total-sum']) assert.ok(learn.includes(`testID="${id}"`), id);
   assert.match(learn, /saga\.analysis\(/);
   assert.match(learn, /loadAdaptiveState\(session\.user\.id\)/);
   assert.match(api, /export const analysis = /);
-  // thưởng nộp sớm của quiz tổng ghi riêng: điểm câu đúng không vượt điểm tối đa, biểu đồ không quá 100%
-  assert.match(learn, /const pct = Math\.min\(100, Math\.round\(\(\(x\.points - bonusOf\(x\)\) \/ \(x\.max \|\| 1\)\) \* 100\)\);/);
+  // thưởng nộp sớm của quiz tổng ghi riêng; mỗi đỉnh của biểu đồ mạng nhện không quá 100%
+  assert.match(learn, /const pct = \(a: number, b: number\): number => \(b > 0 \? Math\.max\(0, Math\.min\(100, Math\.round\(\(a \/ b\) \* 100\)\)\) : 0\);/);
+  // 13/12/2026 (người dùng: "nhân chia trước rồi mới cộng trừ sau"): phép tính ghi đủ bước, nhân trước rồi mới cộng / trừ
+  assert.match(learn, /sub: `\$\{vFirst\} câu đúng ngay × 100 \+ \$\{vLater\} câu đúng sau khi nghe lại × 50 = \$\{num\(vFirst \* 100\)\} \+ \$\{num\(vLater \* 50\)\} = /);
+  assert.match(learn, /sub: `\$\{tlN\} sự kiện × 100 − \$\{tlMiss\} lần sai × 20 = \$\{num\(tlN \* 100\)\} − \$\{num\(tlMiss \* 20\)\} = /);
+  // băng kết quả sáng (người dùng: "quá tối tăm"): nền trời nhạt / kem, không còn nền đỏ sẫm
+  assert.doesNotMatch(learn, /testID="summary-banner" style=\{\{ borderRadius: 18, overflow: 'hidden', backgroundColor: '#8a1b12'/);
   assert.match(learn, /testID=\{`summary-bonus-\$\{x\.key\}`\}>\+\{num\(bonusOf\(x\)\)\} nộp sớm<\/Txt>/);
   // trang xem lại bài quiz: câu nào cũng ghi đáp án đúng (cả câu để trống, chọn địa điểm, xếp thứ tự, ghép cặp)
   assert.match(learn, /Thứ tự đúng: \{order\.join\(' → '\)\}/);
   assert.match(learn, /Cặp đúng: \{pairs\.map\(/);
 });
 
-test('03/12/2026: bước 2 là trò đóng dấu thẻ – đọc thẻ, thẻ úp lại, điền chỗ trống, được dấu vàng / dấu đỏ, màn hoàn thành mở lại được thẻ và chơi lại được', () => {
-  const seal = read('components', 'portal', 'SagaSeal.tsx');
-  const types = read('types', 'saga.ts');
-  assert.match(read('components', 'portal', 'StudentApp.tsx'), /import \{ LessonScreen \} from '@\/components\/portal\/SagaSeal';/);
-  for (const id of ['saga-lesson', 'seal-card', 'seal-panel', 'seal-sentence', 'seal-start', 'seal-next', 'seal-reread', 'lesson-done', 'seal-book', 'seal-open-card', 'seal-stars', 'lesson-finish', 'seal-again']) assert.ok(seal.includes(`testID="${id}"`), id);
-  // máy chủ chấm: gửi phương án em chọn, chỉ đóng ấn khi máy chủ trả về; đáp án không có trong dữ liệu gửi học sinh
-  assert.match(seal, /saga\.collectLore\(session\.token, stageId, card\.id, slip \? \{ line: Number\(answer\) \} : answer \? \{ answer \} : \{\}\)/);
-  assert.match(seal, /if \(res\.correct === false\) \{ setWrong\(/);
-  // em đã xem đủ thẻ theo kiểu cũ nhưng máy chủ chưa ghi xong bước: khắc ấn từ thẻ đầu, không kẹt ở màn hoàn thành
-  assert.match(seal, /queue \?\? \(todo\.length \|\| view\?\.done \? todo : cards\)\.map/);
-  assert.match(types, /seal\?: \{ before: string; after: string; options: Choice\[\] \} \| null;/);
-  // lúc thử sức giấu cả tiêu đề (tiêu đề có thể lộ đáp án); điện thoại giữ thẻ gấp, chữ cần đọc lại hiện trong khung câu hỏi
-  assert.match(seal, /const folded = step !== 'read' && \(!wide \|\| \(step === 'try' && !wrong\.length\)\);/);
-  assert.match(seal, /\{step === 'sealed' \? card\.title : 'Thẻ đã úp lại'\}/);
-  // không tính giờ ở bước học; nguồn chỉ là một nút, không in tên tệp
-  assert.doesNotMatch(seal, /setInterval|countdown|SourceLine/i);
-  // màn hoàn thành: 3 sao = ấn vàng mọi thẻ, khắc lại các thẻ chưa có ấn vàng
-  assert.match(seal, /const stars = gold === n \? 3 : gold \* 2 >= n \? 2 : sealed \? 1 : 0;/);
-  assert.match(seal, /const rest = cards\.filter\(\(x\) => marks\[x\.id\] !== 'vang'\);/);
+test('12/12/2026 lần 3: bước 2 là bài quiz tổng kiểu Moodle – tối đa 3 lượt lấy điểm cao nhất, mọi câu trên một trang, chọn xong nộp bài mới chấm, xem lại câu sai', () => {
+  const learn = read('components', 'portal', 'SagaLearn.tsx');
+  const steps = read('components', 'portal', 'SagaSteps.tsx');
+  // trang tổng quan như ảnh Moodle: số lượt cho phép, cách tính điểm, bảng các lượt có nút Xem lại, Tiếp tục lượt làm / Làm lại
+  for (const id of ['quiz-allowed', 'quiz-grading', 'quiz-attempts', 'quiz-start', 'quiz-attempt', 'quiz-nav', 'quiz-saving', 'quiz-summary', 'quiz-submit', 'quiz-review', 'quiz-review-list']) assert.ok(learn.includes(`testID="${id}"`), id);
+  assert.match(learn, /testID=\{`quiz-attempt-review-\$\{a\.no\}`\}/);
+  assert.match(learn, /'Tiếp tục lượt làm' : attempts\.length \? `Làm lại \(lượt \$\{used \+ 1\}\/\$\{allowed\}\)` : 'Bắt đầu làm bài'/);
+  assert.match(learn, /Lấy điểm cao nhất trong các lượt/);
+  // làm bài: mọi câu trên một trang; chọn câu trả lời chỉ lưu nháp (lệnh save), nộp bài mới chấm (submit); các lệnh gửi nối đuôi nhau
+  assert.match(learn, /\{items\.map\(\(x, i\) => \(\s*<QuestionBlock key=\{x\.id\} no=\{i \+ 1\}/);
+  assert.match(learn, /doAct\(\{ type: 'save', item_id: itemId, answer \}\)/);
+  assert.match(learn, /enqueue\(\(\) => doAct\(\{ type: 'submit' \}\)\)/);
+  assert.doesNotMatch(learn.slice(learn.indexOf('export const QuizScreen')), /type: 'answer'/);
+  // ghép cặp chọn bằng ô chọn như Moodle; Khiên Cơ Hội Thứ Hai không dùng khi nộp bài mới chấm
+  assert.match(learn, /const DraftPairs: React\.FC<DraftProps>/);
+  assert.match(learn, /\.\.\.\(deferred \? \[\] : \[\{ code: 'luot-thu-lai' as const/);
+  // xem lại: mặc định chỉ các câu sai, mở sẵn em chọn gì / đáp án đúng / lời giải
+  assert.match(learn, /testID=\{`quiz-review-filter-\$\{k\}`\}/);
+  assert.match(learn, /setOpenRows\(new Set\(wrong\)\);\s*setOnlyWrong\(wrong\.length > 0\);/);
+  // hết 3 lượt: học lại ở bước 1 (mục lịch sử mới, quay lại được)
+  assert.match(learn, /const toStep1 = \(\): void => nav\.go\('chien-dich', \{ c: campaignNo, s: stageId, v: 'lenh' \}, 'push'\);/);
+  // bước 2 luôn mở bài quiz
+  assert.match(steps, /if \(n === 2\) return 'luyen';/);
+  // máy chủ: tối đa 3 lượt, lưu nháp, chấm khi nộp, học lại cho thêm lượt
+  const svc = fs.readFileSync(path.join(root, '..', 'backend', 'src', 'saga', 'saga.service.ts'), 'utf8');
+  assert.match(svc, /const QUIZ_ATTEMPTS = 3;/);
+  assert.match(svc, /if \(action\.type === 'save'\) \{/);
+  assert.match(svc, /const g = s\.kind === 'pairs' && isObj\(s\.draft\) && isObj\(s\.draft\.map\) \? gradePairsMap\(item, s, s\.draft\.map as Record<string, string>\) : gradeItem\(item, s, s\.draft\);/);
 });
 
-test('04/12/2026: khắc lại thẻ đã có ấn là trò "Bắt lỗi Rồng Con" – ba câu Rồng Con kể lại, em chỉ ra câu sai, không lặp câu điền cũ', () => {
-  const seal = read('components', 'portal', 'SagaSeal.tsx');
-  for (const id of ['slip-story', 'slip-panel']) assert.ok(seal.includes(`testID="${id}"`), id);
-  // chỉ thẻ đã có ấn và có câu kể mới chơi trò này; thẻ chưa có ấn vẫn đọc thẻ rồi điền chỗ trống
-  assert.match(seal, /setSlips\(list\.filter\(\(x\) => x\.slip && marks\[x\.id\]\)\.map\(\(x\) => x\.id\)\);/);
-  // trình duyệt chỉ có ba câu kể; chỗ sai và chữ đúng do máy chủ gửi về sau khi em chỉ đúng
-  assert.match(read('types', 'saga.ts'), /slip\?: \{ lines: string\[\] \} \| null \}/);
-  assert.match(read('types', 'saga.ts'), /fix\?: \{ said: string; right: string \};/);
-  assert.match(seal, /setFix\(res\.fix \?\? null\);/);
-  // kết quả từng câu luôn có chữ, không chỉ đổi màu; nút đủ lớn để chạm
-  assert.match(seal, /\{fixed \? 'Đã sửa' : 'Câu này đúng'\}/);
-  assert.match(seal, /const SealOption[\s\S]{0,700}minHeight: 56/);
+test('13/12/2026: ô thẻ đã bỏ – hết tim thì xem lại video (câu hỏi đúng được 1 tim), thẻ kiến thức đọc lại ngay ở trang kết quả, phép tính quiz có cả thưởng nộp sớm', () => {
+  const learn = read('components', 'portal', 'SagaLearn.tsx');
+  const order = read('components', 'portal', 'SagaOrder.tsx');
+  const svc = fs.readFileSync(path.join(root, '..', 'backend', 'src', 'saga', 'saga.service.ts'), 'utf8');
+  // hết tim: chỉ tới video ở Bước 1, không còn "Học lại thẻ"
+  assert.match(learn, /Xem lại video ở Bước 1: mỗi câu hỏi em trả lời đúng được 1 tim\./);
+  assert.match(learn, /<Btn title="Xem lại video" icon=\{Play\} tone="son" onPress=\{onLearn\} testID="no-hearts-lesson" \/>/);
+  assert.doesNotMatch(learn, /Học lại thẻ kiến thức, mỗi thẻ đúng|title="Học lại thẻ"/);
+  assert.match(svc, /'Em hết tim rồi\. Xem lại video ở Bước 1: mỗi câu hỏi trả lời đúng được 1 tim\. Hoặc mua "Hồi đầy tim" ở Cửa hàng\.'/);
+  // máy chủ hồi tim khi câu hỏi video đúng (lần đầu và khi xem lại); trang bước 1 cập nhật số tim và báo cho em
+  assert.equal((svc.match(/await this\.heartBack\(q, user\)/g) || []).length, 2);
+  assert.match(order, /if \(r\.hearts\) nav\.patchHud\(\{ hearts: r\.hearts \}\);/);
+  assert.match(order, /Đúng rồi! Em được thêm \$\{r\.heart_gain\} tim/);
+  // thẻ kiến thức: bấm tên thẻ ở "Em học được gì" để đọc (không gửi em sang "Bộ thẻ" – đó là thẻ nhân vật)
+  assert.match(learn, /<CardChip key=\{t\} title=\{t\} strong=\{!good\} onPress=\{\(\) => readCard\(t\)\} \/>/);
+  assert.match(learn, /saga\.lesson\(session\.token, stageId\)\.then\(\(v\) => setCards\(v\.cards\)\)/);
+  assert.match(learn, /testID="summary-card-reader"/);
+  assert.doesNotMatch(learn + svc, /ở mục Bộ thẻ/);
+  assert.match(svc, /\(bấm tên thẻ ở mục Em học được gì\) rồi làm lại quiz tổng\./);
+  // phép tính quiz: nhân trước, cộng sau, có cả điểm thưởng nộp sớm để khớp dòng tổng
+  assert.match(learn, /\.\.\.\(qBonus \? \[\{ say: `\$\{num\(qBonus\)\} điểm thưởng nộp sớm`, value: qBonus \}\] : \[\]\),/);
 });
 
 test('01/12/2026: địa danh chỉ giữ tên cũ – không chú thích tỉnh / huyện hiện nay ("(nay thuộc …)", "(Hưng Yên)"…) vì sáp nhập 2025 làm các chú thích này dễ sai', () => {
@@ -886,7 +915,7 @@ test('01/12/2026: bước Quân lệnh mở bằng video "Rồng Con kể chuy�
   // "Đọc từng trang" vẫn mở bản đọc và quay lại được video
   assert.match(order, /<StoryVideo code=\{d\.code\} story=\{story\}/);
   assert.match(order, /finale=\{\(replay\) => finale\('video', replay, 'Xem lại video'\)\} onRead=\{openRead\}/);
-  assert.match(order, /const openRead = \(\): void => \{ setPage\(0\); setAskAt\(null\); setWrongNow\(false\); setRereading\(false\); setReadEnd\(false\); setPhase\('story'\); play\('tap'\); \};/);
+  assert.match(order, /const openRead = \(\): void => \{ restartAsk\(\); setPage\(0\); setAskAt\(null\); setWrongNow\(false\); setRereading\(false\); setReadEnd\(false\); setPhase\('story'\); play\('tap'\); \};/);
   // chọn sai: video tua về câu có đáp án (máy chủ gửi câu đó, không gửi đáp án), phụ đề câu đó tô vàng, nghe xong hỏi lại; bản đọc tô vàng câu đó
   assert.match(video, /const span = lineCues\(ch, answersRef\.current\[quiz\.id\]\?\.line\);/);
   assert.match(video, /prime\(k, from\); seek\(k, from\); setStatus\('playing'\);/);
@@ -913,7 +942,7 @@ test('01/12/2026: bước Quân lệnh mở bằng video "Rồng Con kể chuy�
   // giảm chuyển động: không lia, không bay; âm thanh chỉ bắt đầu từ thao tác bấm (prime) – không tự phát khi vào trang
   assert.match(video, /const still = useReduceMotion\(\);/);
   assert.match(video, /const \[status, setStatus\] = useState<Status>\('poster'\);/);
-  assert.match(video, /if \(status === 'ended' \|\| status === 'poster'\) \{ dropReplay\(\); seek\(0\); prime\(0, 0\); setStatus\('playing'\); return; \}/);
+  assert.match(video, /if \(status === 'ended' \|\| status === 'poster'\) \{ dropReplay\(\); setQuiz\(null\); setWrongNow\(false\); onRestart\?\.\(\); seek\(0\); prime\(0, 0\); setStatus\('playing'\); return; \}/);
   // phụ đề cắt đúng chữ gốc theo mốc câu; chữ đổi mà chưa đọc lại thì không phát giọng cũ (khóa FNV-1a như tệp Python)
   assert.match(voice, /const ok = clip && clip\.key === textKey\(display\) \? clip : null;/);
   assert.match(voice, /h \^= ch\.codePointAt\(0\) \?\? 0;\r?\n    h = Math\.imul\(h, 0x01000193\) >>> 0;/);
@@ -965,7 +994,7 @@ test('07/12/2026: tim nối với "Hồi đầy tim"; hai chuỗi ngày và "Ph�
   assert.match(design, /h\?\.enabled \? \[\{ icon: Heart, value: `\$\{h\.current\}\/\$\{h\.max\}`/);
   assert.match(ws, /onHearts=\{\(\) => openSupport\(\{ go: onPrimary \}\)\}/);
   assert.ok(shop.includes('testID="shop-hearts"'));
-  assert.match(learn, /<NoHearts hearts=\{hearts\} onLearn=\{toLesson\} onShop=\{\(\) => openSupport\(nav\)\} \/>/);
+  assert.match(learn, /<NoHearts hearts=\{hearts\} onLearn=\{toStep1\} onShop=\{\(\) => openSupport\(nav\)\} \/>/);
   // hai chuỗi ngày ở Nhiệm vụ, Hồ sơ, Bảng điều khiển; chuỗi vừa đứt thì có lối Phục hồi
   assert.match(rail, /login: \{ title: 'Chuỗi đăng nhập'/);
   assert.match(rail, /study: \{ title: 'Chuỗi ngày học'/);
@@ -1248,7 +1277,8 @@ test('Chữ nằm ngoài thẻ trắng luôn có tấm nền trắng phía sau, 
   assert.match(kit, /export const PLATE: ViewStyle = \{ backgroundColor: 'rgba\(255, 255, 255, 0\.9\)'/);
   assert.match(kit, /<View style=\{\[PLATE, \{ gap: 2, maxWidth: '100%' \}\]\}>\s*<Txt f="heavy" size=\{26\} color=\{K\.ink\} accessibilityRole="header">\{title\}/);
   assert.match(kit, /if \(loading\) return <View style=\{\[PLATE,/);
-  for (const f of ['StudentHall.tsx', 'SagaRail.tsx', 'SagaExtras.tsx', 'SagaOrder.tsx', 'StudentClasses.tsx']) assert.match(read('components', 'portal', f), /\bPLATE\b[\s\S]*\bPLATE\b/, f);
+  // 12/12/2026: bước 1 không còn dòng chữ rời dưới video (người dùng xóa dòng nguồn và dòng "Rồng Con và lời kể là phần sáng tạo…")
+  for (const f of ['StudentHall.tsx', 'SagaRail.tsx', 'SagaExtras.tsx', 'StudentClasses.tsx']) assert.match(read('components', 'portal', f), /\bPLATE\b[\s\S]*\bPLATE\b/, f);
   // màn có nhiều dòng chữ rời nằm trên một bảng trắng
   for (const f of ['SagaLearn.tsx', 'SagaExtras.tsx', 'SagaLive.tsx', 'StudentApp.tsx']) assert.match(read('components', 'portal', f), /<Board[ >]/, f);
 });
@@ -1271,11 +1301,8 @@ test('thanh đầu, Bảng điều khiển và trận đánh trên điện tho�
   assert.equal((classes.match(/minHeight: 44, borderRadius: 999, paddingHorizontal: 1[68],/g) || []).length, 2);
   // Thách đấu: câu mới sau "Câu tiếp" không nằm khuất dưới thanh đầu
   assert.match(read('components', 'portal', 'SagaLearn.tsx'), /if \(!reveal\('duel-progress', 'top', still\)\) reveal\(`practice-item-\$\{shownKey\.split\(':'\)\[1\]\}`, 'top', still\);/);
-  // Khắc ấn Binh thư: "Thẻ tiếp theo" ở cuối trang → cuộn lên đầu thẻ mới; úp thẻ để đố → Rồng Con và câu điền; xong lượt → màn hoàn thành
-  const seal = read('components', 'portal', 'SagaSeal.tsx');
-  assert.match(seal, /const shownKey = !view \? null : !card \? 'done' : `\$\{card\.id\}:\$\{slip \? 'slip' : step === 'read' \? 'read' : 'try'\}`;/);
-  assert.match(seal, /const target = shownKey === 'done' \? 'lesson-done' : shownKey\.endsWith\(':read'\) \? 'seal-card' : shownKey\.endsWith\(':slip'\) \? 'slip-story' : 'seal-panel';/);
-  assert.match(seal, /setTimeout\(\(\) => \{ reveal\(target, 'top', still\); \}, 60\);[\s\S]{0,80}\}, \[shownKey, still\]\);/);
+  // bài quiz tổng mọi câu trên một trang: bấm ô số câu / dòng ở Tóm tắt bài làm thì cuộn tới đúng câu
+  assert.match(read('components', 'portal', 'SagaLearn.tsx'), /const goQuestion = \(i: number\): void => \{ setPage\('attempt'\); setTimeout\(\(\) => reveal\(`quiz-q-\$\{i \+ 1\}`, 'top', still\), 80\); \};/);
   // Thi cùng lớp: câu mới / bảng kết quả của thầy cô hiện ra thì cuộn lên cho thấy đầu
   const liveRoom = read('components', 'portal', 'SagaLive.tsx');
   assert.match(liveRoom, /v\.room\.state === 'question' \? `live-question:\$\{v\.room\.q_index\}` : v\.room\.state === 'results' \? `live-result:\$\{v\.room\.q_index\}`/);
@@ -1396,19 +1423,98 @@ test('mở mục của học sinh không xê dịch bố cục: Hồ sơ, Tin nh
 });
 
 // 12/12/2026 (người dùng: "Đổi chỗ này cho màu sáng sủa đi và hiệu ứng khác với background tổng"): cột Mục học tập kiểu bình minh thay màu tán cây
-test('cột Mục học tập sáng kiểu bình minh: không còn nền tán cây; vầng sáng trôi chậm chỉ chạy ở mức chuyển động 2, đứng yên khi máy yếu hoặc giảm chuyển động', () => {
+test('cột Mục học tập theo bầu trời của nền (13/12/2026, người dùng: "quá nhạt chưa phù hợp với background tổng"): không còn nền tán cây hay nền bình minh nhạt; vầng sáng trôi chậm chỉ chạy ở mức chuyển động 2', () => {
   const ws = read('components', 'portal', 'StudentWorkspace.tsx');
-  assert.doesNotMatch(ws, /\$\{K\.forestLight\} 0%, \$\{K\.forest\} 46%|backgroundColor: K\.forest,/);
-  assert.match(ws, /WEB \? \(\{ backgroundImage: SIDE_BG \} as object\) : null\]\}>/);
+  assert.doesNotMatch(ws, /\$\{K\.forestLight\} 0%, \$\{K\.forest\} 46%|backgroundColor: K\.forest,|SIDE_BG/);
+  // nền là trời của bậc danh hiệu hiện tại (cùng bảng SKIES với nền mây), viền phải đỏ son chỉ vàng, chân cột có mây trắng
+  assert.match(ws, /const sideBg = \(level: number\): string => \{/);
+  assert.match(ws, /`linear-gradient\(180deg, \$\{t\.sky\[0\]\} 0%, \$\{t\.sky\[1\]\} 30%, \$\{t\.tiers\[1\]\} 66%, \$\{t\.tiers\[3\]\} 100%\)`/);
+  assert.match(ws, /backgroundImage: sideBg\(sky\?\.level \?\? 0\), boxShadow: `inset -3px 0 0 \$\{K\.gold\}`/);
   assert.match(ws, /const sideStill = useDecorGear\('student'\) < 2;/);
   assert.match(ws, /\{WEB \? <DawnGlow still=\{sideStill\} \/> : null\}/);
   assert.match(ws, /<Loop key=\{i\} off=\{still\} sync tick=\{100\} ms=\{g\.ms\}/);
-  assert.match(ws, /\{still \? null : \(\s*<Loop sync tick=\{100\} ms=\{9000\} frames=\{SUN_SWEEP\}/);
   assert.match(ws, /\{WEB && selected && !sideStill \? \(/);
-  // vầng sáng tràn xuống dưới mục cuối rồi mờ dần nhờ mặt nạ, không thành một mép ngang cứng dưới "Tin nhắn"
-  assert.match(ws, /const GLOW_FADE = 'linear-gradient\(180deg, #000 0%, #000 58%, rgba\(0, 0, 0, 0\) 100%\)';/);
   assert.match(ws, /bottom: -120, overflow: 'hidden', WebkitMaskImage: GLOW_FADE, maskImage: GLOW_FADE/);
-  // chữ trên nền sáng: tiêu đề mực vàng đậm trên nền vàng nhạt; không làm mờ nền (backdropFilter) trên nền mây đang chạy
-  assert.match(ws, /<Txt f="heavy" size=\{13\} color=\{K\.goldInk\} style=\{\{ letterSpacing: 1\.3 \}\}>MỤC HỌC TẬP<\/Txt>/);
+  // tên cột là băng đỏ chữ vàng như thanh đầu; các mục là thẻ trắng đậm trên nền trời
+  assert.match(ws, /<Txt f="heavy" size=\{13\} color="#ffe39a" style=\{\{ letterSpacing: 1\.3 \}\}>MỤC HỌC TẬP<\/Txt>/);
+  assert.match(ws, /backgroundColor: selected \? '#fffaf0' : pressed \? K\.skySoft : '#ffffff',/);
   assert.doesNotMatch(ws, /backdropFilter|Animated\.loop/);
+});
+
+// 13/12/2026 (người dùng gửi 17 ảnh): nhân vật đi theo phụ đề, video hỏi lại câu hỏi mỗi lần xem, xếp diễn biến sai 3 lần thì học lại, mặt trời / trăng theo giờ
+test('13/12/2026: nhân vật đi theo câu đang đọc – nhận ra người và địa danh trong câu, nhân vật trên bản đồ đi tới địa danh câu đó nhắc', () => {
+  const cast = loadLib('story-cast.ts');
+  const codes = (t) => cast.peopleIn(t).map((p) => p.code);
+  assert.deepEqual(codes('Năm 1224, vua Lý Huệ Tông đi tu, nhường ngôi cho con gái mới bảy tuổi là Lý Phật Kim, tức vua Lý Chiêu Hoàng.'), ['ly-hue-tong', 'ly-chieu-hoang']);
+  assert.deepEqual(codes('Quan Điện tiền Chỉ huy sứ Trần Thủ Độ liền sắp đặt để Chiêu Hoàng kết duyên với cháu mình là Trần Cảnh.'), ['tran-thu-do', 'ly-chieu-hoang', 'tran-thai-tong']);
+  assert.deepEqual(codes('Hưng Đạo vương bàn với vua'), ['tran-hung-dao']);
+  assert.deepEqual(codes('Chờ mãi không thấy sứ giả trở về, Ngột Lương Hợp Thai nổi giận'), ['ngot-luong-hop-thai']);
+  assert.deepEqual(codes('Đất nước dần yên ổn.'), []);
+  assert.equal(cast.peopleIn('Ngột Lương Hợp Thai').find(Boolean).side, 'giac');
+  assert.deepEqual(cast.placesIn('xua quân theo dọc sông Thao tràn vào Đại Việt; vua chọn Bình Lệ Nguyên để dàn trận', 1).map((p) => p.key), ['song-thao', 'binh-le-nguyen']);
+  assert.deepEqual(cast.placesIn('Thoát Hoan rút khỏi Thăng Long về Vạn Kiếp', 3).map((p) => p.key), ['thang-long', 'van-kiep']);
+  for (const no of [1, 2, 3]) for (const side of ['ta', 'giac']) { const h = cast.homeOf(side, no); assert.ok(h.x >= 0 && h.x <= 1 && h.y >= 0 && h.y <= 1); }
+  // nhân vật chính của tranh chân dung: "vua-tran" là vua của cuộc kháng chiến đó
+  assert.equal(cast.personOfArt('vua-tran', 1).code, 'tran-thai-tong');
+  assert.equal(cast.personOfArt('vua-tran', 2).code, 'tran-nhan-tong');
+  assert.deepEqual(cast.sentencesOf('Câu một. Câu hai! Câu ba?'), ['Câu một.', 'Câu hai!', 'Câu ba?']);
+  // chân dung của mọi người trong danh sách đều vẽ được (không rơi về chân dung mặc định)
+  const kit = read('components', 'portal', 'SagaKit.tsx');
+  for (const m of read('lib', 'story-cast.ts').matchAll(/P\('([a-z-]+)'/g)) assert.ok(kit.includes(`'${m[1]}': { hat:`), m[1]);
+  // video và bản đọc dùng chung: trang chân dung đổi nhân vật toàn thân, tranh cảnh có chân dung tròn, bản đồ có nhân vật đi
+  const video = read('components', 'portal', 'SagaStoryVideo.tsx');
+  const order = read('components', 'portal', 'SagaOrder.tsx');
+  for (const src of [video, order]) for (const x of ['<CastFigure person=', '<CastMap text=', '<CastCameos text=', 'useCastLead(']) assert.ok(src.includes(x), x);
+  assert.match(order, /<PageText text=\{cur\.text\} mark=\{mark\} sentences=\{sentences\} now=\{readCue\}/);
+});
+
+test('13/12/2026: bước 1 – bỏ dòng nguồn và dòng "Rồng Con và lời kể là phần sáng tạo"; video hỏi lại câu hỏi mỗi lần xem, chưa xem xong không tua vượt; phần nhỏ của bước bấm được; luôn qua Nhận nhiệm vụ → câu cá', () => {
+  const video = read('components', 'portal', 'SagaStoryVideo.tsx');
+  const order = read('components', 'portal', 'SagaOrder.tsx');
+  const steps = read('components', 'portal', 'SagaSteps.tsx');
+  for (const src of [video, order]) { assert.doesNotMatch(src, /Nguồn: \{story\.source\}/); assert.doesNotMatch(src, /story\.fiction/); }
+  // câu đã đúng lần trước vẫn được hỏi lại ở lần xem này (máy chủ chấm lại, không đổi điểm lần đầu); xem lại từ đầu thì hỏi lại từ đầu
+  assert.match(order, /if \(first\?\.ok\) \{ if \(again\[c\.id\]\) out\[c\.id\] = again\[c\.id\]; \} else if \(first\) out\[c\.id\] = first;/);
+  assert.match(order, /answers=\{viewAnswers\} onAnswer=\{answer\} watched=\{watched\} who=\{session\.user\.id\}/);
+  // chưa có sao (hoặc đang học lại) thì chỉ xem lại đoạn đã xem; chương đã xem nhớ riêng từng học sinh
+  assert.match(video, /const free = watched && !relearn;/);
+  assert.match(video, /const reachKey = \(who: number, code: string, relearn: boolean\): string => `donga_story_reach_\$\{who\}_\$\{code\}\$\{relearn \? '_hl' : ''\}`;/);
+  // phần nhỏ của bước 1 bấm được (vùng chạm 44 px); phần chưa tới thì khóa
+  assert.match(steps, /<Pressable onPress=\{can \? x\.onPress : undefined\} disabled=\{!can\} accessibilityRole="tab" testID=\{`order-part-\$\{x\.key\}`\}/);
+  assert.match(steps, /flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, paddingHorizontal: 6,/);
+  assert.match(order, /\{ key: 'cau', label: 'Câu gợi ý', done: runDone, now: phase === 'fish' \|\| phase === 'bag', locked: !\(stamped \|\| ql\?\.done === true \|\| casts\.length > 0\), onPress: openFish \}/);
+  // xem xong luôn sang Nhận nhiệm vụ rồi câu cá; đã làm từ trước thì có thêm nút bỏ qua sang bước 2
+  assert.match(order, /<GameButton title="Nhận nhiệm vụ" icon=\{Stamp\} size="lg" onPress=\{\(\) => \{ setStamped\(false\); setPhase\('order'\); \}\}/);
+  assert.match(order, /\{ql\?\.done \? <GameButton title="Bỏ qua, sang bước 2"/);
+  // xếp diễn biến: sai đủ 3 lần thì lượt dừng, học lại
+  const line = read('components', 'portal', 'SagaTimeline.tsx');
+  assert.match(line, /export const TIMELINE_MAX = 3;/);
+  assert.match(line, /if \(res\.finished\?\.failed\) \{ play\('lose'\); failed\.current\?\.\(res\.finished\); return; \}/);
+  assert.match(video, /testID="story-relearn" accessibilityRole="alert"/);
+  const svc = fs.readFileSync(path.join(root, '..', 'backend', 'src', 'saga', 'saga.service.ts'), 'utf8');
+  assert.match(svc, /const TIMELINE_MAX_MISTAKES = 3;/);
+  assert.match(svc, /if \(this\.storyIn\(look, stage\.id\)\.relearn\?\.timeline\) throw new ConflictException\('Em sai 3 lần rồi\./);
+});
+
+test('13/12/2026: nền trời theo giờ của máy – sáng mặt trời lề trái lên dần, chiều lề phải xuống dần, tối trăng tròn sáng; không chạy hoạt ảnh (máy yếu, điện thoại đều nhẹ)', () => {
+  const sky = loadLib('cloud-sky.ts');
+  const at = (h, m = 0) => sky.skyClock(new Date(2026, 11, 13, h, m));
+  assert.deepEqual([at(6).body, at(6).side, at(6).part], ['sun', 'left', 'sang']);
+  assert.ok(at(6).rise < at(9).rise && at(9).rise < at(11, 59).rise);
+  assert.deepEqual([at(12, 30).body, at(12, 30).side, at(12, 30).part], ['sun', 'right', 'trua']);
+  assert.ok(at(13).rise > at(16).rise && at(16).rise > at(18).rise);
+  assert.deepEqual([at(16).part, at(20).body, at(20).side, at(20).part, at(3).body, at(3).side], ['chieu', 'moon', 'left', 'toi', 'moon', 'right']);
+  for (const p of ['sang', 'trua', 'chieu', 'toi']) assert.match(sky.DAY_LIGHT[p].disc, /^#[0-9a-f]{6}$/);
+  const cs = read('components', 'portal', 'CloudSky.tsx');
+  assert.match(cs, /timer = setInterval\(tick, 60_000\);/);
+  assert.match(cs, /testID="sky-moon"/);
+  assert.match(cs, /testID="sky-night"/);
+  assert.doesNotMatch(cs, /Animated\.loop|data:image|url\(/);
+  // mặt trời nằm cao trên tầng mây xa; trang có cột Mục học tập thì mặt trời / trăng ở trong cột (luôn thấy, kể cả trang bản đồ rộng)
+  assert.match(cs, /cy: h \* \(0\.115 - 0\.055 \* clock\.rise\)/);
+  assert.match(cs, /const disc = inset === 0;/);
+  assert.match(cs, /export function SideSky\(\{ width, height \}: \{ width: number; height: number \}\) \{/);
+  for (const id of ['side-sky', 'side-moon', 'side-sun']) assert.ok(cs.includes(`testID="${id}"`), id);
+  const ws = read('components', 'portal', 'StudentWorkspace.tsx');
+  assert.match(ws, /\{WEB && Math\.max\(220, height - 170\) >= 50 \+ nav\.length \* 63 \+ 25 \+ SIDE_SKY_H \? <SideSky width=\{sideW - 22\} height=\{SIDE_SKY_H\} \/> : null\}/);
 });

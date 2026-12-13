@@ -81,7 +81,7 @@
     },
     "entity": "Lê Phụ Trần (Lê Tần)",
     "event": "Trận Bình Lệ Nguyên (Tháng 1/1258)",
-    "fact_chunk": "Tại trận Bình Lệ Nguyên (Vĩnh Phúc) tháng 1/1258, tướng Lê Tần (Lê Phụ Trần) lấy ván thuyền che tên cho vua Trần Thái Tông và khuyên vua rút lui bảo toàn lực lượng.",
+    "fact_chunk": "Tại trận Bình Lệ Nguyên tháng 1/1258, tướng Lê Tần (Lê Phụ Trần) lấy ván thuyền che tên cho vua Trần Thái Tông và khuyên vua rút lui bảo toàn lực lượng.",
     "badge": "Chiến thần Đông Bộ Đầu",
     "base_queries": [
       "tại sao quân trần lại rút lui ở trận bình lệ nguyên",
@@ -89,7 +89,7 @@
       "lê tần hay lê phụ trần có công lao gì ở bình lệ nguyên",
       "diễn biến trận bình lệ nguyên vĩnh phúc năm 1258"
     ],
-    "answer": "Tại trận **Bình Lệ Nguyên** (Vĩnh Phúc, tháng 1/1258), vua Trần Thái Tông trực tiếp đốc chiến, nhưng kỵ binh giặc ban đầu quá hung hãn.\n\nGiữa làn mưa tên dày đặc, tướng **Lê Tần** (sau được đổi tên là **Lê Phụ Trần**) đã dũng cảm lấy ván thuyền che chắn cho vua và khuyên: *'Nay thế giặc đang mạnh, ta chỉ là đánh liều một trận mà thôi. Chi bằng tạm rút lui để giữ lấy lực lượng, lo gì sau này không có dịp phản công!'*.\n\nNhờ đó, chủ lực Đại Việt rút lui an toàn, tạo tiền đề phản công thắng lợi tại Đông Bộ Đầu.",
+    "answer": "Tại trận **Bình Lệ Nguyên** (tháng 1/1258), vua Trần Thái Tông trực tiếp đốc chiến, nhưng kỵ binh giặc ban đầu quá hung hãn.\n\nGiữa làn mưa tên dày đặc, tướng **Lê Tần** (sau được đổi tên là **Lê Phụ Trần**) đã dũng cảm lấy ván thuyền che chắn cho vua và khuyên: *'Nay thế giặc đang mạnh, ta chỉ là đánh liều một trận mà thôi. Chi bằng tạm rút lui để giữ lấy lực lượng, lo gì sau này không có dịp phản công!'*.\n\nNhờ đó, chủ lực Đại Việt rút lui an toàn, tạo tiền đề phản công thắng lợi tại Đông Bộ Đầu.",
     "follow_up": "Sau khi rút khỏi Bình Lệ Nguyên, quân dân ta đã thực hiện kế sách độc đáo nào tại kinh thành Thăng Long?",
     "dvsktt_reference": "Đại Việt Sử Ký Toàn Thư, Bản Kỷ Quyển V, tờ [22a-22b], tr. 519-520",
     "page_number": 519,
@@ -184,7 +184,7 @@
     },
     "entity": "Trần Thái Tông & Hà Khuất",
     "event": "Trận Đông Bộ Đầu (29/1/1258)",
-    "fact_chunk": "Ngày 29/1/1258, quân Trần phản công đánh tan giặc Mông Cổ tại bến Đông Bộ Đầu (Hà Nội). Tàn quân tháo chạy qua Quy Hóa bị chủ trại Hà Khuất chặn đánh tan tác.",
+    "fact_chunk": "Ngày 29/1/1258, quân Trần phản công đánh tan giặc Mông Cổ tại bến Đông Bộ Đầu. Tàn quân tháo chạy qua Quy Hóa bị chủ trại Hà Khuất chặn đánh tan tác.",
     "badge": "Chiến thần Đông Bộ Đầu",
     "base_queries": [
       "trận đông bộ đầu diễn ra vào ngày tháng năm nào và ở đâu",
@@ -192,7 +192,7 @@
       "ai là người chặn đánh giặc mông cổ ở trại quy hóa",
       "trận quyết chiến kết thúc kháng chiến lần 1 năm 1258"
     ],
-    "answer": "Trận **Đông Bộ Đầu** (nay thuộc khu vực bến sông Hồng gần cầu Long Biên, Hà Nội) diễn ra vào ngày **29/1/1258** là trận đại phản công kết thúc thắng lợi cuộc kháng chiến lần thứ nhất:\n\nChớp thời cơ quân Mông Cổ bị đói ăn sau hơn 9 ngày chiếm thành trống, vua Trần Thái Tông hạ lệnh xuất kích đánh úp thẳng vào cứ điểm giặc. Quân Mông Cổ đại bại tháo chạy, trên đường qua **vùng Quy Hóa** (Yên Bái - Lào Cai) lại bị lực lượng dân binh của tù trưởng **Hà Khuất** phục kích tơi bời, tháo chạy tán loạn về nước.",
+    "answer": "Trận **Đông Bộ Đầu** diễn ra vào ngày **29/1/1258** là trận đại phản công kết thúc thắng lợi cuộc kháng chiến lần thứ nhất:\n\nChớp thời cơ quân Mông Cổ bị đói ăn sau hơn 9 ngày chiếm thành trống, vua Trần Thái Tông hạ lệnh xuất kích đánh úp thẳng vào cứ điểm giặc. Quân Mông Cổ đại bại tháo chạy, trên đường qua **vùng Quy Hóa** lại bị lực lượng dân binh của tù trưởng **Hà Khuất** phục kích tơi bời, tháo chạy tán loạn về nước.",
     "follow_up": "Sau thất bại cay đắng này, hơn 20 năm sau nhà Nguyên mới dám đem quân tái xâm lược lần thứ hai đấy!",
     "dvsktt_reference": "Đại Việt Sử Ký Toàn Thư, Bản Kỷ Quyển V, tờ [23a], tr. 521",
     "page_number": 521,
@@ -312,7 +312,7 @@
     },
     "entity": "Vua Trần Nhân Tông & Vương hầu",
     "event": "Hội nghị Bình Than (1282)",
-    "fact_chunk": "Tháng 10/1282, vua Trần Nhân Tông triệu tập Hội nghị Bình Than (tại bến Bình Than, Bắc Ninh/Hải Dương) gồm vương hầu, trăm quan bàn kế đánh giặc và cử Trần Quốc Tuấn làm Quốc công Tiết chế.",
+    "fact_chunk": "Tháng 10/1282, vua Trần Nhân Tông triệu tập Hội nghị Bình Than (tại bến Bình Than) gồm vương hầu, trăm quan bàn kế đánh giặc và cử Trần Quốc Tuấn làm Quốc công Tiết chế.",
     "badge": "Mưu lược Bình Than",
     "base_queries": [
       "hội nghị bình than diễn ra vào năm nào và ở đâu",
@@ -536,7 +536,7 @@
     "folios": [
       "47a"
     ],
-    "verbatim_quote": "Bảo Nghĩa Vương Trần Bình Trọng (Vương là dòng dõi Lê Đại Hành...) đánh nhau với giặc ở bãi Đà Mạc (nay là bãi Mạn Trù) bị bắt. Khi bị bắt, Vương không chịu ăn, giặc hỏi việc nước, Vương không trả lời, giặc hỏi Vương: 'Có muốn làm vương đất Bắc không?'. Vương thét to: 'Ta thà làm ma nước Nam chứ không thèm làm vương đất Bắc', rồi bị giết.",
+    "verbatim_quote": "Bảo Nghĩa Vương Trần Bình Trọng (Vương là dòng dõi Lê Đại Hành...) đánh nhau với giặc ở bãi Đà Mạc (còn gọi là bãi Mạn Trù) bị bắt. Khi bị bắt, Vương không chịu ăn, giặc hỏi việc nước, Vương không trả lời, giặc hỏi Vương: 'Có muốn làm vương đất Bắc không?'. Vương thét to: 'Ta thà làm ma nước Nam chứ không thèm làm vương đất Bắc', rồi bị giết.",
     "historian_commentary": ""
   },
   "KC2_HAM_TU_CHUONG_DUONG": {
@@ -562,7 +562,7 @@
       "tướng giặc toa đô bị tiêu diệt ở trận nào",
       "bài thơ tụng giá hoàn kinh ra đời trong hoàn cảnh nào"
     ],
-    "answer": "Chuỗi chiến thắng **Hàm Tử – Chương Dương – Tây Kết** (mùa hè năm 1285) mở toang cánh cửa giải phóng kinh thành Thăng Long:\n\n• **Hàm Tử Quan (Hưng Yên)**: Chiêu Văn vương **Trần Nhật Duật** chỉ huy đánh tan đạo thủy quân của Toa Đô.\n• **Chương Dương Độ (Hà Nội)**: Thượng tướng Thái sư **Trần Quang Khải** cùng Trần Quốc Toản giáng đòn tiêu diệt căn cứ then chốt của giặc, mở đường tiến thẳng vào giải phóng Thăng Long.\n• **Tây Kết**: Tiêu diệt cánh quân phía Nam của địch, **Toa Đô bị chém đầu tại trận**.\n\nNgày rước hai vua về lại Thăng Long, Trần Quang Khải đã sáng tác bài thơ bất hủ **'Tụng giá hoàn kinh'**:\n*'Đoạt sáo Chương Dương độ / Cầm Hồ Hàm Tử quan / Thái bình tu nỗ lực / Vạn cổ thử giang san'*.",
+    "answer": "Chuỗi chiến thắng **Hàm Tử – Chương Dương – Tây Kết** (mùa hè năm 1285) mở toang cánh cửa giải phóng kinh thành Thăng Long:\n\n• **Hàm Tử Quan **: Chiêu Văn vương **Trần Nhật Duật** chỉ huy đánh tan đạo thủy quân của Toa Đô.\n• **Chương Dương Độ **: Thượng tướng Thái sư **Trần Quang Khải** cùng Trần Quốc Toản giáng đòn tiêu diệt căn cứ then chốt của giặc, mở đường tiến thẳng vào giải phóng Thăng Long.\n• **Tây Kết**: Tiêu diệt cánh quân phía Nam của địch, **Toa Đô bị chém đầu tại trận**.\n\nNgày rước hai vua về lại Thăng Long, Trần Quang Khải đã sáng tác bài thơ bất hủ **'Tụng giá hoàn kinh'**:\n*'Đoạt sáo Chương Dương độ / Cầm Hồ Hàm Tử quan / Thái bình tu nỗ lực / Vạn cổ thử giang san'*.",
     "follow_up": "Em có biết hai câu cuối của bài thơ nhắc nhở bài học gì về thời bình không?",
     "dvsktt_reference": "Đại Việt Sử Ký Toàn Thư, Bản Kỷ Quyển V, tờ [48b-50a, 59b], tr. 574-578",
     "page_number": 575,
@@ -589,7 +589,7 @@
     },
     "entity": "Trần Khánh Dư",
     "event": "Trận Vân Đồn (Đầu năm 1288)",
-    "fact_chunk": "Đầu năm 1288, Nhân Huệ vương Trần Khánh Dư phục kích tại Vân Đồn (Quảng Ninh) đánh đắm và thu giữ toàn bộ đoàn thuyền chở 17 vạn thạch lương của Trương Văn Hổ.",
+    "fact_chunk": "Đầu năm 1288, Nhân Huệ vương Trần Khánh Dư phục kích tại Vân Đồn đánh đắm và thu giữ toàn bộ đoàn thuyền chở 17 vạn thạch lương của Trương Văn Hổ.",
     "badge": "Mưu thần Vân Đồn",
     "base_queries": [
       "trận vân đồn năm 1288 do ai chỉ huy và tiêu diệt đoàn thuyền của ai",
@@ -597,7 +597,7 @@
       "ai là người đánh đắm đoàn thuyền lương của trương văn hổ",
       "diễn biến trận hải chiến vân đồn năm 1288"
     ],
-    "answer": "Trận hải chiến **Vân Đồn** (Quảng Ninh, đầu năm 1288) do **Nhân Huệ vương Trần Khánh Dư** chỉ huy là đòn bẻ gãy huyết mạch hậu cần của giặc:\n\n• **Mưu tính của giặc**: Rút kinh nghiệm những lần đói ăn trước, nhà Nguyên giao **Trương Văn Hổ** dẫn 70 chiến thuyền chở **17 vạn thạch lương** đi đường biển tiếp tế cho 30 vạn quân Thoát Hoan.\n• **Tài thao lược của Trần Khánh Dư**: Đoán chắc đoàn thuyền lương đi sau sẽ chủ quan sau khi thuyền chiến Ô Mã Nhi đi qua, ông bố trí phục kích tại Vân Đồn, đánh đắm và tịch thu toàn bộ lương thực.\n• **Ý nghĩa bước ngoặt**: Mất sạch lương, quân Nguyên ở Thăng Long rơi vào cảnh tuyệt lương cùng quẫn, buộc phải rút lui và dẫn tới thảm bại ở Bạch Đằng.",
+    "answer": "Trận hải chiến **Vân Đồn** (đầu năm 1288) do **Nhân Huệ vương Trần Khánh Dư** chỉ huy là đòn bẻ gãy huyết mạch hậu cần của giặc:\n\n• **Mưu tính của giặc**: Rút kinh nghiệm những lần đói ăn trước, nhà Nguyên giao **Trương Văn Hổ** dẫn 70 chiến thuyền chở **17 vạn thạch lương** đi đường biển tiếp tế cho 30 vạn quân Thoát Hoan.\n• **Tài thao lược của Trần Khánh Dư**: Đoán chắc đoàn thuyền lương đi sau sẽ chủ quan sau khi thuyền chiến Ô Mã Nhi đi qua, ông bố trí phục kích tại Vân Đồn, đánh đắm và tịch thu toàn bộ lương thực.\n• **Ý nghĩa bước ngoặt**: Mất sạch lương, quân Nguyên ở Thăng Long rơi vào cảnh tuyệt lương cùng quẫn, buộc phải rút lui và dẫn tới thảm bại ở Bạch Đằng.",
     "follow_up": "Sau khi mất hết lương ăn ở Vân Đồn, thủy quân giặc đã rút chạy theo đường sông nào và rơi vào bẫy mai phục của ai?",
     "dvsktt_reference": "Đại Việt Sử Ký Toàn Thư, Bản Kỷ Quyển V, tờ [53a], tr. 583-584",
     "page_number": 583,
@@ -835,7 +835,7 @@
       "bài thơ tỏ lòng thuật hoài của ai",
       "kể về danh tướng phạm ngũ lão thời trần"
     ],
-    "answer": "**Phạm Ngũ Lão** (1255 – 1320, quê làng Phù Ủng, Hưng Yên) là vị danh tướng văn võ song toàn xuất thân từ bình dân:\n\n• **Giai thoại đan sọt**: Ngồi đan sọt bên đường mải suy nghĩ việc nước đến mức lính tiên phong đâm mũi giáo vào đùi chảy máu mà chàng vẫn không hề hay biết. Nhận thấy chí lớn phi thường, Trần Hưng Đạo liền đưa về trọng dụng và gả con gái cho.\n• **Chiến công & Thơ văn**: Lập nhiều chiến công lớn ở Vạn Kiếp, Bạch Đằng và là tác giả bài thơ **'Thuật hoài' (Tỏ lòng)** khí thế nuốt trâu chọi cọp.",
+    "answer": "**Phạm Ngũ Lão** (1255, 1320, quê làng Phù Ủng) là vị danh tướng văn võ song toàn xuất thân từ bình dân:\n\n• **Giai thoại đan sọt**: Ngồi đan sọt bên đường mải suy nghĩ việc nước đến mức lính tiên phong đâm mũi giáo vào đùi chảy máu mà chàng vẫn không hề hay biết. Nhận thấy chí lớn phi thường, Trần Hưng Đạo liền đưa về trọng dụng và gả con gái cho.\n• **Chiến công & Thơ văn**: Lập nhiều chiến công lớn ở Vạn Kiếp, Bạch Đằng và là tác giả bài thơ **'Thuật hoài' (Tỏ lòng)** khí thế nuốt trâu chọi cọp.",
     "follow_up": "Đó là minh chứng rõ nét cho việc nhà Trần trọng người hiền tài không phân biệt xuất thân sang hèn!",
     "dvsktt_reference": "Đại Việt Sử Ký Toàn Thư, Bản Kỷ Quyển VI, tờ [4b, 11a], tr. 611, 624",
     "page_number": 611,
@@ -894,7 +894,7 @@
     },
     "entity": "Hà Khuất, Hà Đặc, Hà Chương, Nguyễn Thế Lộc",
     "event": "Chiến đấu bảo vệ biên cương phía Bắc (1258 - 1288)",
-    "fact_chunk": "Trong ba lần kháng chiến, đồng bào các dân tộc thiểu số miền núi phía Bắc dưới sự chỉ huy của các tù trưởng yêu nước như Hà Khuất (Quy Hóa - 1258), anh em Hà Đặc - Hà Chương (Đà Giang - 1285), Nguyễn Thế Lộc (Lạng Sơn - 1285, 1288) đã lập nhiều chiến công lớn, chặn đánh và tiêu hao sinh lực địch.",
+    "fact_chunk": "Trong ba lần kháng chiến, đồng bào các dân tộc thiểu số miền núi phía Bắc dưới sự chỉ huy của các tù trưởng yêu nước như Hà Khuất (Quy Hóa - 1258), anh em Hà Đặc - Hà Chương (Đà Giang - 1285), Nguyễn Thế Lộc (1285, 1288) đã lập nhiều chiến công lớn, chặn đánh và tiêu hao sinh lực địch.",
     "badge": "Trung nghĩa Đông A",
     "base_queries": [
       "vai trò của đồng bào các dân tộc thiểu số miền núi trong kháng chiến chống mông nguyên",
@@ -902,7 +902,7 @@
       "đồng bào miền núi đã đóng góp gì trong ba lần kháng chiến chống quân mông nguyên",
       "kể tên các tù trưởng dân tộc thiểu số tiêu biểu đánh giặc mông nguyên"
     ],
-    "answer": "Đồng bào các dân tộc thiểu số vùng biên giới phía Bắc đã sát cánh cùng triều đình lập nên những chiến công vang dội, khẳng định sức mạnh **đoàn kết miền xuôi – miền ngược**:\n\n• **Chủ trại Hà Khuất (Kháng chiến lần 1 - 1258)**: Chỉ huy dân binh trại Quy Hóa (Yên Bái – Lào Cai) chặn đánh tàn quân Mông Cổ tháo chạy từ Đông Bộ Đầu, khiến giặc đại bại.\n• **Hai anh em tù trưởng Hà Đặc và Hà Chương (Kháng chiến lần 2 - 1285)**: Dẫn dắt đồng bào vùng núi Đà Giang (Phú Thọ – Hòa Bình) làm hình người cỏ mặc áo giáp nhử giặc bắn hết tên rồi tập kích đánh bại quân Nguyên; Hà Đặc anh dũng hy sinh.\n• **Tù trưởng Nguyễn Thế Lộc và Nguyễn Lĩnh (1285 & 1288)**: Chỉ huy dân binh dân tộc Tày vùng Lạng Sơn phục kích tại đồn Ma Lục, dùng tên độc tiêu diệt hàng vạn quân giặc trên đường tháo chạy.",
+    "answer": "Đồng bào các dân tộc thiểu số vùng biên giới phía Bắc đã sát cánh cùng triều đình lập nên những chiến công vang dội, khẳng định sức mạnh **đoàn kết miền xuôi – miền ngược**:\n\n• **Chủ trại Hà Khuất (Kháng chiến lần 1 - 1258)**: Chỉ huy dân binh trại Quy Hóa chặn đánh tàn quân Mông Cổ tháo chạy từ Đông Bộ Đầu, khiến giặc đại bại.\n• **Hai anh em tù trưởng Hà Đặc và Hà Chương (Kháng chiến lần 2 - 1285)**: Dẫn dắt đồng bào vùng núi Đà Giang làm hình người cỏ mặc áo giáp nhử giặc bắn hết tên rồi tập kích đánh bại quân Nguyên; Hà Đặc anh dũng hy sinh.\n• **Tù trưởng Nguyễn Thế Lộc và Nguyễn Lĩnh (1285 & 1288)**: Chỉ huy dân binh dân tộc Tày vùng Lạng Sơn phục kích tại đồn Ma Lục, dùng tên độc tiêu diệt hàng vạn quân giặc trên đường tháo chạy.",
     "follow_up": "Sự góp sức của đồng bào miền núi là minh chứng sống động cho câu 'Cả nước góp sức' đấy em!",
     "dvsktt_reference": "Đại Việt Sử Ký Toàn Thư, Bản Kỷ Quyển V, tờ [22a, 23a, 47a, 49a-49b], tr. 519, 521, 571, 575-576",
     "page_number": 576,
@@ -1153,7 +1153,7 @@
     },
     "entity": "Trần Hưng Đạo & Vương triều Trần",
     "event": "Bố phòng chiến lược trong ba lần kháng chiến (1258 - 1288)",
-    "fact_chunk": "Nhà Trần xây dựng hệ thống phòng thủ và hậu phương liên hoàn: Tuyến tiền tiêu phía Bắc có Nội Bàng, Vạn Kiếp (Chí Linh, Hải Dương) nơi Trần Hưng Đạo duyệt 20 vạn quân; tuyến sông Hồng có Bình Lệ Nguyên, Phù Ninh, Thăng Long, Thiên Mạc, Hàm Tử, Chương Dương; hậu phương chiến lược có Thiên Trường (Nam Định), Trường Yên (Ninh Bình) và Thanh Hóa.",
+    "fact_chunk": "Nhà Trần xây dựng hệ thống phòng thủ và hậu phương liên hoàn: Tuyến tiền tiêu phía Bắc có Nội Bàng, Vạn Kiếp nơi Trần Hưng Đạo duyệt 20 vạn quân; tuyến sông Hồng có Bình Lệ Nguyên, Phù Ninh, Thăng Long, Thiên Mạc, Hàm Tử, Chương Dương; hậu phương chiến lược có Thiên Trường, Trường Yên và Thanh Hóa.",
     "badge": "Mưu lược Vạn Kiếp",
     "base_queries": [
       "căn cứ vạn kiếp và nội bàng có vị trí chiến lược như thế nào thời trần",
@@ -1163,7 +1163,7 @@
       "thiên mạc trường yên và thiên trường giúp nhà trần bảo toàn lực lượng ra sao",
       "vì sao trần hưng đạo hội 20 vạn quân ở vạn kiếp"
     ],
-    "answer": "Để đánh thắng đạo quân xâm lược khổng lồ, nhà Trần đã kiến tạo **hệ thống căn cứ địa và hậu phương chiến lược liên hoàn** trải dài từ biên giới xuống đồng bằng:\n\n1. **Tuyến phòng thủ tiền tiêu phía Bắc (Nội Bàng – Vạn Kiếp)**: **Vạn Kiếp** (Chí Linh, Hải Dương) là nơi hội tụ của 6 dòng sông (Lục Đầu Giang), án ngữ cửa ngõ đường thủy – bộ vào Thăng Long. Năm 1284, Trần Hưng Đạo hội 20 vạn quân tại Vạn Kiếp để tập trận và truyền *Hịch tướng sĩ*.\n2. **Tuyến phòng thủ sông Hồng (Bình Lệ Nguyên – Phù Ninh – Thăng Long – Thiên Mạc)**: Nơi ghìm chân giặc, thực hiện *'Vườn không nhà trống'* và mở các trận đại phản công (**Đông Bộ Đầu, Tây Kết, Hàm Tử, Chương Dương**).\n3. **Hậu phương chiến lược (Thiên Trường – Trường Yên – Thanh Hóa)**: Khi tạm rút khỏi Thăng Long, triều đình lui về hành cung **Thiên Trường** (Nam Định), căn cứ núi đá **Trường Yên** (Ninh Bình) và **Thanh Hóa** để bảo toàn lực lượng, tích trữ lương thảo, rèn luyện tân binh chờ thời cơ tổng phản công.",
+    "answer": "Để đánh thắng đạo quân xâm lược khổng lồ, nhà Trần đã kiến tạo **hệ thống căn cứ địa và hậu phương chiến lược liên hoàn** trải dài từ biên giới xuống đồng bằng:\n\n1. **Tuyến phòng thủ tiền tiêu phía Bắc (Nội Bàng – Vạn Kiếp)**: **Vạn Kiếp** là nơi hội tụ của 6 dòng sông (Lục Đầu Giang), án ngữ cửa ngõ đường thủy – bộ vào Thăng Long. Năm 1284, Trần Hưng Đạo hội 20 vạn quân tại Vạn Kiếp để tập trận và truyền *Hịch tướng sĩ*.\n2. **Tuyến phòng thủ sông Hồng (Bình Lệ Nguyên – Phù Ninh – Thăng Long – Thiên Mạc)**: Nơi ghìm chân giặc, thực hiện *'Vườn không nhà trống'* và mở các trận đại phản công (**Đông Bộ Đầu, Tây Kết, Hàm Tử, Chương Dương**).\n3. **Hậu phương chiến lược (Thiên Trường, Trường Yên)**: Khi tạm rút khỏi Thăng Long, triều đình lui về hành cung **Thiên Trường**, căn cứ núi đá **Trường Yên** và **Thanh Hóa** để bảo toàn lực lượng, tích trữ lương thảo, rèn luyện tân binh chờ thời cơ tổng phản công.",
     "follow_up": "Em có muốn biết khi giặc Nguyên tiến công, sự đối lập giữa những trung thần giữ nước và kẻ hèn nhát đầu hàng diễn ra thế nào không?",
     "dvsktt_reference": "Đại Việt Sử Ký Toàn Thư, Bản Kỷ Quyển V, tờ [22b, 45a, 47b, 49a], tr. 520, 566, 572, 575",
     "page_number": 566,
@@ -1200,7 +1200,7 @@
       "so sánh tấm gương trung nghĩa của trần bình trọng trần quốc tuấn với trần ích tắc",
       "nguyễn địa lô bắn chết tên phản bội trần kiện ở đâu"
     ],
-    "answer": "Cuộc kháng chiến năm 1285 là phép thử khắc nghiệt làm sáng tỏ **ranh giới giữa lòng trung quân ái quốc và sự phản bội hèn nhát**:\n\n• **Kẻ phản bội cầu vinh (Trần Ích Tắc, Trần Kiện)**: Khiếp nhược trước 50 vạn quân Nguyên, Chiêu Quốc vương **Trần Ích Tắc** và **Trần Kiện** đã phản bội non sông, đem gia quyến đầu hàng Thoát Hoan với mộng được phong vương. Kết cục, Trần Kiện bị gia nô của Trần Hưng Đạo là **Nguyễn Địa Lô** bắn chết tại trại Ma Lục (Lạng Sơn), còn Trần Ích Tắc phải sống lưu vong nhục nhã nơi đất giặc, bị sử sách lên án.\n• **Khí tiết sáng ngời của các bậc đại trung thần**: Đối lập hoàn toàn với bọn phản bội là tinh thần bất khuất của **Trần Bình Trọng** (*'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!'*), **Trần Hưng Đạo** (*'Nếu bệ hạ muốn hàng, xin hãy chém đầu thần trước đã!'*) và tuổi trẻ **Trần Quốc Toản**.\n\nBài học lịch sử khẳng định: chính nghĩa và lòng trung hiếu với Tổ quốc luôn chiến thắng và lưu danh muôn thuở.",
+    "answer": "Cuộc kháng chiến năm 1285 là phép thử khắc nghiệt làm sáng tỏ **ranh giới giữa lòng trung quân ái quốc và sự phản bội hèn nhát**:\n\n• **Kẻ phản bội cầu vinh (Trần Ích Tắc, Trần Kiện)**: Khiếp nhược trước 50 vạn quân Nguyên, Chiêu Quốc vương **Trần Ích Tắc** và **Trần Kiện** đã phản bội non sông, đem gia quyến đầu hàng Thoát Hoan với mộng được phong vương. Kết cục, Trần Kiện bị gia nô của Trần Hưng Đạo là **Nguyễn Địa Lô** bắn chết tại trại Ma Lục, còn Trần Ích Tắc phải sống lưu vong nhục nhã nơi đất giặc, bị sử sách lên án.\n• **Khí tiết sáng ngời của các bậc đại trung thần**: Đối lập hoàn toàn với bọn phản bội là tinh thần bất khuất của **Trần Bình Trọng** (*'Ta thà làm ma nước Nam, chứ không thèm làm vương đất Bắc!'*), **Trần Hưng Đạo** (*'Nếu bệ hạ muốn hàng, xin hãy chém đầu thần trước đã!'*) và tuổi trẻ **Trần Quốc Toản**.\n\nBài học lịch sử khẳng định: chính nghĩa và lòng trung hiếu với Tổ quốc luôn chiến thắng và lưu danh muôn thuở.",
     "follow_up": "Câu nói của Trần Bình Trọng trước mặt giặc chính là lời đanh thép nhất bác bỏ giấc mộng 'làm vương đất Bắc' của kẻ phản bội đấy em!",
     "dvsktt_reference": "Đại Việt Sử Ký Toàn Thư, Bản Kỷ Quyển V, tờ [46b-48a], tr. 570-573",
     "page_number": 571,
@@ -1729,7 +1729,7 @@
     },
     "entity": "Quốc Tử Giám Tư nghiệp Chu Văn An",
     "event": "Chu Văn An dạy học ở Quốc Tử Giám và dâng Thất trảm sớ xin chém 7 nịnh thần",
-    "fact_chunk": "Theo Đại Việt Sử Ký Toàn Thư (Bản Kỷ Quyển VII, tờ [6a, 19a, 34b], tr. 711, 736, 765): Chu Văn An (quê ở Thanh Đàm, Hà Nội) tính cương trực, thanh khiết, không cầu danh lợi, mở trường dạy học làm rạng rỡ đạo Nho, được vua Trần Minh Tông mời làm Quốc Tử Giám Tư nghiệp dạy thái tử. Thời Trần Dụ Tông, thấy quyền thần gian nịnh làm rối loạn kỷ cương, ông dâng Thất trảm sớ xin chém 7 tên nịnh thần nhưng vua không nghe, bèn treo mũ từ quan về ở ẩn tại núi Phượng Hoàng (Chí Linh, Hải Dương). Khi mất năm 1370 được thờ ở Văn Miếu.",
+    "fact_chunk": "Theo Đại Việt Sử Ký Toàn Thư (Bản Kỷ Quyển VII, tờ [6a, 19a, 34b], tr. 711, 736, 765): Chu Văn An (quê ở Thanh Đàm) tính cương trực, thanh khiết, không cầu danh lợi, mở trường dạy học làm rạng rỡ đạo Nho, được vua Trần Minh Tông mời làm Quốc Tử Giám Tư nghiệp dạy thái tử. Thời Trần Dụ Tông, thấy quyền thần gian nịnh làm rối loạn kỷ cương, ông dâng Thất trảm sớ xin chém 7 tên nịnh thần nhưng vua không nghe, bèn treo mũ từ quan về ở ẩn tại núi Phượng Hoàng. Khi mất năm 1370 được thờ ở Văn Miếu.",
     "badge": "Vạn thế Sư biểu",
     "base_queries": [
       "chu văn an là ai và vì sao ông dâng thất trảm sớ",
@@ -1738,7 +1738,7 @@
       "đại việt sử ký toàn thư quyển vii chép về quốc tử giám tư nghiệp chu văn an thế nào",
       "ai là người thầy mẫu mực thời trần được thờ ở văn miếu"
     ],
-    "answer": "Theo **Đại Việt Sử Ký Toàn Thư** (*Bản Kỷ Toàn Thư - Quyển VII, tờ `[6a, 19a, 34b]`, trang 711, 736, 765*), **Chu Văn An** (1292 – 1370) là bậc đại nho thanh cao, người thầy tiêu biểu nhất của nền giáo dục thời Trần:\n\n• **Sự nghiệp giáo dục (`[6a]`, tr. 711)**: Ông người làng Quang Liệt (huyện Thanh Đàm, Hà Nội), tính tình nghiêm nghị, trong sạch, mở trường dạy học ở quê nhà có hàng nghìn học trò theo học (nhiều người đỗ đạt cao như Phạm Sư Mạnh, Lê Quát). Vua Trần Minh Tông vời ông làm **Quốc Tử Giám Tư nghiệp** (Hiệu trưởng Quốc Tử Giám).\n• **Dâng 'Thất trảm sớ' và khí tiết người thầy (`[19a]`, tr. 736)**: Dưới triều Trần Dụ Tông, chính sự suy đồi, bọn quyền thần gian nịnh lộng hành. Chu Văn An khẳng khái dâng **Thất trảm sớ** xin chém 7 tên quyền thần sâu mọt nhưng vua không nghe. Ông liền treo mũ từ quan về ở ẩn tại **núi Phượng Hoàng** (Chí Linh, Hải Dương).\n• **Lời bàn của Sử thần Ngô Sĩ Liên (`[34b]`, tr. 765)**: Khi ông mất năm 1370, vua Trần Nghệ Tông ban tên thụy là **Văn Trinh**, cho thờ ở **Văn Miếu** — biểu tượng muôn đời của đạo lý *'Tôn sư trọng đạo'*.",
+    "answer": "Theo **Đại Việt Sử Ký Toàn Thư** (*Bản Kỷ Toàn Thư - Quyển VII, tờ `[6a, 19a, 34b]`, trang 711, 736, 765*), **Chu Văn An** (1292 – 1370) là bậc đại nho thanh cao, người thầy tiêu biểu nhất của nền giáo dục thời Trần:\n\n• **Sự nghiệp giáo dục (`[6a]`, tr. 711)**: Ông người làng Quang Liệt (huyện Thanh Đàm), tính tình nghiêm nghị, trong sạch, mở trường dạy học ở quê nhà có hàng nghìn học trò theo học (nhiều người đỗ đạt cao như Phạm Sư Mạnh, Lê Quát). Vua Trần Minh Tông vời ông làm **Quốc Tử Giám Tư nghiệp** (Hiệu trưởng Quốc Tử Giám).\n• **Dâng 'Thất trảm sớ' và khí tiết người thầy (`[19a]`, tr. 736)**: Dưới triều Trần Dụ Tông, chính sự suy đồi, bọn quyền thần gian nịnh lộng hành. Chu Văn An khẳng khái dâng **Thất trảm sớ** xin chém 7 tên quyền thần sâu mọt nhưng vua không nghe. Ông liền treo mũ từ quan về ở ẩn tại **núi Phượng Hoàng**.\n• **Lời bàn của Sử thần Ngô Sĩ Liên (`[34b]`, tr. 765)**: Khi ông mất năm 1370, vua Trần Nghệ Tông ban tên thụy là **Văn Trinh**, cho thờ ở **Văn Miếu** — biểu tượng muôn đời của đạo lý *'Tôn sư trọng đạo'*.",
     "follow_up": "Em có muốn tìm hiểu thêm về tác phẩm Bạch Đằng giang phú của Trương Hán Siêu và sự phát triển chữ Nôm thời Trần không?",
     "dvsktt_reference": "Đại Việt Sử Ký Toàn Thư, Bản Kỷ Quyển VII, tờ [6a, 19a, 34b], tr. 711, 736, 765",
     "page_number": 765,
@@ -1747,7 +1747,7 @@
       "19a",
       "34b"
     ],
-    "verbatim_quote": "Quốc tử giám Tư nghiệp Chu Văn An (người làng Quang Liệt, huyện Thanh Đàm) tính cương trực, sửa mình trong sạch, không cầu danh lợi... Thời Dụ Tông chính sự suy đồi, gian thần lộng hành, ông dâng Thất trảm sớ xin chém 7 tên quyền thần gian nịnh nhưng vua không nghe, bèn treo mũ từ quan về ở ẩn tại núi Phượng Hoàng (Chí Linh). Khi mất được thờ ở Văn Miếu.",
+    "verbatim_quote": "Quốc tử giám Tư nghiệp Chu Văn An (người làng Quang Liệt, huyện Thanh Đàm) tính cương trực, sửa mình trong sạch, không cầu danh lợi... Thời Dụ Tông chính sự suy đồi, gian thần lộng hành, ông dâng Thất trảm sớ xin chém 7 tên quyền thần gian nịnh nhưng vua không nghe, bèn treo mũ từ quan về ở ẩn tại núi Phượng Hoàng. Khi mất được thờ ở Văn Miếu.",
     "historian_commentary": "Sử thần Ngô Sĩ Liên ca ngợi Chu Văn An là bậc đại nho tiết tháo cao khiết bậc nhất đời Trần, xứng đáng được tòng tự ở Văn Miếu."
   },
   "DVSKTT_TRUONG_HAN_SIEU_BACH_DANG_GIANG_PHU": {
@@ -1832,7 +1832,7 @@
     },
     "entity": "Quốc sư Phù Vân, Vua Trần Thái Tông & Tháp Phổ Minh",
     "event": "Vua Trần Thái Tông lên núi Yên Tử (1237) và xây dựng các công trình kiến trúc thời Trần",
-    "fact_chunk": "Theo Đại Việt Sử Ký Toàn Thư (Bản Kỷ Quyển V, tờ [8b-9a, 25a], tr. 492-493, 526): Năm 1237, khi vua Trần Thái Tông đêm trốn lên núi Yên Tử định đi tu, Quốc sư Phù Vân đã nói câu bất hủ: 'Trong núi vốn không có Phật, chỉ ở trong lòng thôi. Lòng lặng mà biết, đó chính là chân Phật', khuyên vua lấy ý muốn của thiên hạ làm ý muốn của mình. Nghệ thuật kiến trúc, điêu khắc thời Trần phát triển rực rỡ với kinh thành Thăng Long, cung Thái Thượng Hoàng ở Thiên Trường, tháp Phổ Minh (Nam Định), tháp Bình Sơn (Vĩnh Phúc), tượng hổ lăng Trần Thủ Độ.",
+    "fact_chunk": "Theo Đại Việt Sử Ký Toàn Thư (Bản Kỷ Quyển V, tờ [8b-9a, 25a], tr. 492-493, 526): Năm 1237, khi vua Trần Thái Tông đêm trốn lên núi Yên Tử định đi tu, Quốc sư Phù Vân đã nói câu bất hủ: 'Trong núi vốn không có Phật, chỉ ở trong lòng thôi. Lòng lặng mà biết, đó chính là chân Phật', khuyên vua lấy ý muốn của thiên hạ làm ý muốn của mình. Nghệ thuật kiến trúc, điêu khắc thời Trần phát triển rực rỡ với kinh thành Thăng Long, cung Thái Thượng Hoàng ở Thiên Trường, tháp Phổ Minh, tháp Bình Sơn, tượng hổ lăng Trần Thủ Độ.",
     "badge": "Tinh hoa Văn hiến Đông A",
     "base_queries": [
       "câu nói trong núi vốn không có phật phật ở ngay trong lòng là của ai nói với vua trần thái tông",
@@ -1841,7 +1841,7 @@
       "tháp phổ minh ở nam định và tháp bình sơn ở vĩnh phúc được xây dựng dưới triều đại nào",
       "đại việt sử ký toàn thư quyển v trang 492 chép chuyện vua trần thái tông lên núi yên tử thế nào"
     ],
-    "answer": "Theo **Đại Việt Sử Ký Toàn Thư** (*Bản Kỷ Toàn Thư - Quyển V, tờ `[8b–9a, 25a]`, trang 492–493, 526*) và SGK Lịch sử 7 (Bài 14), đời sống tôn giáo, tư tưởng và nghệ thuật kiến trúc thời Trần mang đậm bản sắc dân tộc:\n\n• **Triết lý 'Phật tại tâm' và tinh thần nhập thế (`[8b–9a]`, tr. 492–493)**: Khi vua Trần Thái Tông đau khổ bỏ lên núi Yên Tử định đi tu, **Quốc sư Phù Vân** đã khuyên giải câu nói nổi tiếng:\n  *'Trong núi vốn không có Phật, chỉ ở trong lòng thôi. Lòng lặng mà biết, đó chính là chân Phật... Phàm đã làm đấng nhân quân thì phải lấy ý muốn của thiên hạ làm ý muốn của mình, lấy tấm lòng của thiên hạ làm tấm lòng của mình'*.\n  Tư tưởng Phật giáo gắn liền với trách nhiệm hộ quốc an dân ấy đã kết tinh thành **Thiền phái Trúc Lâm Yên Tử** thời Trần Nhân Tông.\n• **Kiến trúc & Điêu khắc đặc sắc (`[25a]`, tr. 526)**: Nhiều công trình tiêu biểu ra đời như **tháp Phổ Minh** (Nam Định, cao 14 tầng), **tháp Bình Sơn** (Vĩnh Phúc), vạc Phổ Minh, chạm khắc rồng thời Trần khỏe khoắn và tượng hổ đá tại lăng Thái sư Trần Thủ Độ.",
+    "answer": "Theo **Đại Việt Sử Ký Toàn Thư** (*Bản Kỷ Toàn Thư - Quyển V, tờ `[8b–9a, 25a]`, trang 492–493, 526*) và SGK Lịch sử 7 (Bài 14), đời sống tôn giáo, tư tưởng và nghệ thuật kiến trúc thời Trần mang đậm bản sắc dân tộc:\n\n• **Triết lý 'Phật tại tâm' và tinh thần nhập thế (`[8b–9a]`, tr. 492–493)**: Khi vua Trần Thái Tông đau khổ bỏ lên núi Yên Tử định đi tu, **Quốc sư Phù Vân** đã khuyên giải câu nói nổi tiếng:\n  *'Trong núi vốn không có Phật, chỉ ở trong lòng thôi. Lòng lặng mà biết, đó chính là chân Phật... Phàm đã làm đấng nhân quân thì phải lấy ý muốn của thiên hạ làm ý muốn của mình, lấy tấm lòng của thiên hạ làm tấm lòng của mình'*.\n  Tư tưởng Phật giáo gắn liền với trách nhiệm hộ quốc an dân ấy đã kết tinh thành **Thiền phái Trúc Lâm Yên Tử** thời Trần Nhân Tông.\n• **Kiến trúc & Điêu khắc đặc sắc (`[25a]`, tr. 526)**: Nhiều công trình tiêu biểu ra đời như **tháp Phổ Minh** (cao 14 tầng), **tháp Bình Sơn**, vạc Phổ Minh, chạm khắc rồng thời Trần khỏe khoắn và tượng hổ đá tại lăng Thái sư Trần Thủ Độ.",
     "follow_up": "Em có muốn làm thử một đề trắc nghiệm tổng hợp về tình hình chính trị, kinh tế, văn hóa và 3 lần kháng chiến thời Trần không?",
     "dvsktt_reference": "Đại Việt Sử Ký Toàn Thư, Bản Kỷ Quyển V, tờ [8b-9a, 25a], tr. 492-493, 526",
     "page_number": 492,
@@ -1850,7 +1850,7 @@
       "9a",
       "25a"
     ],
-    "verbatim_quote": "Vua Trần Thái Tông đêm trốn lên núi Yên Tử định đi tu. Quốc sư Phù Vân bảo: 'Trong núi vốn không có Phật, chỉ ở trong lòng thôi. Lòng lặng mà biết, đó chính là chân Phật. Nay bệ hạ nếu giác ngộ tâm ấy thì lập tức thành Phật, không cần tìm kiếm đâu xa'... Xây dựng chùa Phổ Minh, tháp Phổ Minh (Nam Định), tháp Bình Sơn (Vĩnh Phúc), đúc vạc Phổ Minh.",
+    "verbatim_quote": "Vua Trần Thái Tông đêm trốn lên núi Yên Tử định đi tu. Quốc sư Phù Vân bảo: 'Trong núi vốn không có Phật, chỉ ở trong lòng thôi. Lòng lặng mà biết, đó chính là chân Phật. Nay bệ hạ nếu giác ngộ tâm ấy thì lập tức thành Phật, không cần tìm kiếm đâu xa'... Xây dựng chùa Phổ Minh, tháp Phổ Minh, tháp Bình Sơn, đúc vạc Phổ Minh.",
     "historian_commentary": "Tư tưởng 'Phật tại tâm' và nhập thế giúp đời là tiền đề cho sự ra đời của Thiền phái Trúc Lâm Yên Tử và nền nghệ thuật kiến trúc rực rỡ thời Trần."
   },
   "OOD_RANDOM_AND_OFFTOPIC": {

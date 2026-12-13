@@ -36,7 +36,6 @@ import { CollectionScreen, DuelScreen } from '@/components/portal/SagaExtras';
 import { HomeScreen } from '@/components/portal/SagaHome';
 import { Board, PageFooterContext, SagaHeader, SagaPage, type SagaNav, type SagaRoute, type SagaStep, type SagaTab } from '@/components/portal/SagaKit';
 import { QuizScreen, SummaryScreen } from '@/components/portal/SagaLearn';
-import { LessonScreen } from '@/components/portal/SagaSeal';
 import { BattleScreen } from '@/components/portal/SagaPlay';
 import { QuanLenhScreen } from '@/components/portal/SagaOrder';
 import { StudentAiHub } from '@/components/ai/StudentAiHub';
@@ -258,14 +257,24 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
     const near = Boolean(prev && cur) && prev!.name === cur!.name && one(p.school) === one(q.school) && one(p.role) === one(q.role) && prevTab === tabTo;
     const same = near && idOf(one(p.c)) === (to.c ?? null) && idOf(one(p.s)) === (to.s ?? null) && (one(p.v) || null) === (to.v ?? null);
     if (same && router.canGoBack()) { router.back(); return; }
-    // 12/12/2026: về bản đồ Hành trình (có hay không bảng chặng, cùng hay khác phần) khi mục liền trước là bản đồ: ghi phần / chặng vào chính
+    // 12/12/2026: về bản đồ Hành trình (có hay không bảng chặng, cùng hay khác phần) khi trước đó là mục bản đồ: ghi phần / chặng vào chính
     // mục bản đồ đó rồi lùi về nó. Không thay bước bằng một mục bản đồ thứ hai – đóng bảng chặng rồi bấm quay lại sẽ gặp lại bản đồ.
-    // Hai lệnh cùng vào hàng đợi điều hướng của expo-router nên chạy đúng thứ tự: đổi tham số mục cũ (theo khóa) rồi mới lùi.
-    const toMap = near && tabTo === 'chien-dich' && to.c != null && (to.v ?? null) === null && !one(p.v) && idOf(one(p.c)) !== null;
-    if (toMap && router.canGoBack()) {
-      navigation.dispatch({ type: 'SET_PARAMS', payload: { params: { c: String(to.c), s: to.s != null ? String(to.s) : undefined } }, source: prev!.key });
-      router.back();
-      return;
+    // Từ 13/12/2026 mỗi bước là một mục lịch sử riêng (người dùng: từ trang kết quả mở Bước 1 rồi bấm quay lại của trình duyệt thì phải về trang
+    // kết quả, không ra lộ trình), nên mục bản đồ có thể nằm sau vài mục bước của cùng chặng: lùi một lần qua hết các mục bước đó (POP nhiều mục).
+    // Các lệnh cùng vào hàng đợi điều hướng của expo-router nên chạy đúng thứ tự: đổi tham số mục bản đồ (theo khóa) rồi mới lùi.
+    if (st && cur && tabTo === 'chien-dich' && to.c != null && (to.v ?? null) === null) {
+      const shell = (r: { name: string; params?: Record<string, string | string[] | undefined> }): boolean =>
+        r.name === cur.name && one(r.params?.school) === one(q.school) && one(r.params?.role) === one(q.role) && (TABS.includes(one(r.params?.tab) as SagaTab) ? one(r.params?.tab) : 'chien-dich') === 'chien-dich';
+      const stageNow = idOf(one(q.s));
+      let k = st.index - 1;
+      while (k >= 0 && shell(st.routes[k]) && one(st.routes[k].params?.v) && idOf(one(st.routes[k].params?.s)) === stageNow) k -= 1;
+      const target = k >= 0 ? st.routes[k] : undefined;
+      if (target && shell(target) && !one(target.params?.v) && idOf(one(target.params?.c)) !== null) {
+        navigation.dispatch({ type: 'SET_PARAMS', payload: { params: { c: String(to.c), s: to.s != null ? String(to.s) : undefined } }, source: target.key });
+        const count = st.index - k;
+        if (count === 1) router.back(); else navigation.dispatch({ type: 'POP', payload: { count } });
+        return;
+      }
     }
     go(tabTo, to, 'replace');
   }, [go, navigation, router]);
@@ -346,8 +355,8 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
     ? gated ? catalog
       // 12/12/2026: Xếp diễn biến nằm cuối video của bước 1 – đường dẫn cũ v=dien-bien mở bước 1
       : stage && (route.v === 'lenh' || route.v === 'dien-bien') ? <QuanLenhScreen key={`lenh${stage.stageId}`} {...stage} />
-      : stage && route.v === 'hoc' ? <LessonScreen key={`hoc${stage.stageId}`} {...stage} />
-      : stage && route.v === 'luyen' ? <QuizScreen key={`luyen${stage.stageId}`} {...stage} />
+      // 12/12/2026 (người dùng: bỏ 4 ô thẻ ở bước 2, thay bằng bài kiểm tra kiểu Moodle): bước 2 chỉ còn bài quiz tổng – đường dẫn cũ v=hoc cũng mở bài này
+      : stage && (route.v === 'hoc' || route.v === 'luyen') ? <QuizScreen key={`luyen${stage.stageId}`} {...stage} />
       : stage && route.v === 'tran' ? <BattleScreen key={`tran${stage.stageId}`} {...stage} />
       : stage && route.v === 'tong-ket' ? <SummaryScreen key={`tk${stage.stageId}`} {...stage} />
       // 12/12/2026: chỉ còn một trang bản đồ – ?c=phần (và ?s=chặng để mở bảng thông tin chặng) cũng mở trang chủ Hành trình, cuộn tới phần đó
