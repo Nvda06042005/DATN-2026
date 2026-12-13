@@ -207,6 +207,8 @@ export const PRIMARY_3D_ICON: Record<string, ImageSourcePropType> = {
   hoi: require('@/assets/student-pack/nav/hoi.png') as ImageSourcePropType,
   'ho-so': require('@/assets/student-pack/nav/ho-so.png') as ImageSourcePropType,
   'tro-giup': require('@/assets/student-pack/nav/tro-giup.png') as ImageSourcePropType,
+  /** 13/12/2026: Tin nhắn chuyển từ cột mục học tập lên thanh đầu trang, dùng lại biểu tượng cũ */
+  'tin-nhan': NAV_3D_ICON['tin-nhan'],
 };
 
 /** 4 biểu tượng 3D cho các thẻ chỉ số thành tích (Chuỗi ngày học, Vàng tích lũy, Điểm kinh nghiệm, Tiến độ hành trình) */

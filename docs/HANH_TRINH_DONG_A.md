@@ -369,3 +369,14 @@ Người dùng gửi 6 ảnh (ô nhân vật bị Rồng Con che, chân dung "3D
 - **Bố cục trang chân dung của video**: Rồng Con sát mép phải; chân dung tròn xếp cột trong khoảng trống giữa nhân vật đứng và Rồng Con, cỡ theo khoảng trống, nhãn tên tối đa hai dòng; nhân vật đứng có nhãn tên (màn rộng từ 560 px).
 - **Mặt trời / trăng ở trang công khai**: ở hàng thanh đầu (`pub` trong `CloudSky`): máy tính 25 % (sáng) / 75 % (chiều, tối) bề ngang, điện thoại giữa logo và lá cờ.
 - Kiểm thử: `frontend/tests/student-nav.test.cjs`, `backend/test/saga.spec.ts` (`answer`, `started_at`). Chạy thử: `wt9_tmp/v65/s210_vong_1213b.cjs` [cong-khai | quiz | video | ketqua], `s211_bo_the.cjs` (Bộ thẻ).
+
+## 22. Đủ ảnh chibi, Bộ thẻ bỏ Huy chương, Tin nhắn lên thanh đầu (13/12/2026, lần 4)
+
+Người dùng gửi 12 ảnh chibi có tên (`Downloads/12_nhan_vat_Dai_Viet_Mong_Nguyen`: Linh Từ, Trần Nhật Hiệu, Hà Bổng, Đỗ Khắc Chung, Đỗ Hành, Trần Ích Tắc; Thành Cát Tư Hãn, Mông Kha, Triệt Triệt Đô, Trương Văn Hổ, Phàn Tiếp, Trình Bằng Phi): "cập nhật thêm những ảnh này … kiểm tra bộ thẻ, video, bài học, chặng xuất trận … áp dụng cho toàn bộ", "ở bộ thẻ có huy chương thì xóa", "tin nhắn đang nằm ở trong khóa học, chuyển ra header". Không đổi cơ sở dữ liệu.
+
+- **Ảnh**: toàn thân WebP 480 × 720 ở `assets/student-hall/<mã>.webp`, đầu 200 × 200 ở `assets/cast/<mã>.png` (`wt9_tmp/cast/process24.py`; Thành Cát Tư Hãn chỉnh khung tay). Nay **mọi người trong `lib/story-cast.ts` đều có ảnh đầu** (`CHIBI_HEAD`), chỉ Trần Bình Trọng, Trần Quốc Toản và các bô lão không có ảnh toàn thân. Phe theo nhóm thư mục người dùng gửi (Trần Ích Tắc ở nhóm Đại Việt).
+- **Video / bản đọc**: nhân vật đứng và chân dung tròn tự dùng ảnh mới (ví dụ trang "Hai chữ nhập Tống" hiện Trần Nhật Hiệu, trang có Phàn Tiếp, Trình Bằng Phi hiện hai chân dung).
+- **Thẻ kiến thức (trang kết quả)** và **lời thoại trận đánh**: dưới lời thẻ / cạnh tên người nói có chip ảnh của người được nhắc trong câu (`CastChips` trong `SagaCast.tsx`: chỉ người có ảnh, bỏ người đang nói, không hoạt ảnh; trận đánh tối đa 3 – điện thoại 2). Người nói trong trận vẫn là chân dung tròn như cũ (đều đã có ảnh).
+- **Bộ thẻ**: bỏ khối "Huy chương" (huy hiệu thành tích vẫn có ở Hồ sơ / Nhiệm vụ).
+- **Tin nhắn**: là mục thứ 6 trên thanh đầu (Bảng điều khiển, Khóa học, Thách đấu, Cửa hàng, Trợ lý học tập, **Tin nhắn**, Hồ sơ, Trợ giúp), có số tin chưa đọc; cột Mục học tập và thanh dưới đáy điện thoại còn Học, Nhiệm vụ, Bộ thẻ; danh sách lớp ở Khóa học không còn nút Tin nhắn riêng. Học sinh chưa vào lớp vẫn mở được Tin nhắn. Thanh đầu 8 mục vẫn một hàng với logo từ 1366 px: dưới 1680 px mục gọn (khoảng cách giữa mục 4 px, lề trong nhỏ hơn; chữ và biểu tượng giữ cỡ) – đo: 8 mục cỡ thường cần 1132 px, màn 1600 px chỉ có 1111 px; laptop 1366 px cần 931 / 953 px.
+- Kiểm thử: `frontend/tests/student-nav.test.cjs`. Chạy thử: `wt9_tmp/v65/s213_tin_nhan_anh.cjs` [header | bothe | video | the | tran].

@@ -15,9 +15,19 @@ test('trang học sinh: khung game riêng giữ các mục học tập, điều 
   const app = read('components', 'portal', 'StudentApp.tsx');
   assert.match(read('app', 'hoc-sinh.tsx'), /<StudentApp session=\{session\} \/>/);
   assert.match(app, /usePortalTab<SagaTab>\('bang-dieu-khien', TABS\)/);
-  // 04/12/2026: cột mục học tập còn bốn mục; Thách đấu và Cửa hàng lên thanh đầu trang; Câu hỏi ôn tập, Tư liệu, Kỳ thi bỏ hẳn (đường dẫn cũ mở Thách đấu)
+  // 04/12/2026: Thách đấu và Cửa hàng lên thanh đầu trang; Câu hỏi ôn tập, Tư liệu, Kỳ thi bỏ hẳn (đường dẫn cũ mở Thách đấu)
+  // 13/12/2026 (người dùng: "tin nhắn đang nằm ở trong khóa học, chuyển ra header"): cột mục học tập còn ba mục, Tin nhắn nằm trên thanh đầu trang
   const menu = [...app.slice(app.indexOf('const NAV:'), app.indexOf('\n];', app.indexOf('const NAV:'))).matchAll(/\{ id: '([a-z-]+)', label: '([^']+)'/g)].map((m) => [m[1], m[2]]);
-  assert.deepEqual(menu, [['chien-dich', 'Học'], ['nhiem-vu', 'Nhiệm vụ'], ['bo-the', 'Bộ thẻ'], ['tin-nhan', 'Tin nhắn']]);
+  assert.deepEqual(menu, [['chien-dich', 'Học'], ['nhiem-vu', 'Nhiệm vụ'], ['bo-the', 'Bộ thẻ']]);
+  assert.match(app, /const HEADER_TABS = \['bang-dieu-khien', 'thach-dau', 'cua-hang', 'hoi', 'tin-nhan', 'ho-so', 'tro-giup'\] as const;/);
+  assert.match(app, /primaryCounts=\{\{ 'thach-dau': home\.data\?\.duel_invites, 'tin-nhan': unread \}\}/);
+  const top = read('components', 'portal', 'StudentWorkspace.tsx');
+  const header = [...top.slice(top.indexOf('const PRIMARY:'), top.indexOf('\n];', top.indexOf('const PRIMARY:'))).matchAll(/\{ id: '([a-z-]+)', label: '([^']+)'/g)].map((m) => m[2]);
+  assert.deepEqual(header, ['Bảng điều khiển', 'Khóa học', 'Thách đấu', 'Cửa hàng', 'Trợ lý học tập', 'Tin nhắn', 'Hồ sơ', 'Trợ giúp']);
+  assert.match(read('components', 'portal', 'StudentPackMedia.ts'), /export const PRIMARY_3D_ICON[^]*'tin-nhan': NAV_3D_ICON\['tin-nhan'\],/);
+  // Bộ thẻ không còn khối Huy chương (13/12/2026, người dùng: "ở bộ thẻ có huy chương á thì xóa nó đi")
+  const album = read('components', 'portal', 'SagaExtras.tsx');
+  for (const gone of ['Huy chương', 'gameBadges', '<Medal ']) assert.ok(!album.includes(gone), gone);
   assert.match(app, /'cau-hoi': 'thach-dau', 'ky-thi': 'thach-dau', 'tu-lieu': 'thach-dau'/);
   assert.ok(!app.includes("id: 'nhap-vai'"));
   // 16/11/2026: xóa hẳn mục Khảo sát của trang học sinh; logo ở thanh đầu từng bỏ rồi khôi phục cùng ngày ("khôi phục header cho trang học sinh"), nút loa bỏ hẳn
@@ -587,9 +597,11 @@ test('Bộ 179 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   assert.match(ws, /PRIMARY_3D_ICON\[id\]/);
   assert.match(read('components', 'portal', 'CloudSky.tsx'), /'student-page-bg'/);
   assert.doesNotMatch(classes, /WORKSPACE_BG/);
-  // 07/12/2026: laptop 1366 và 1536 px dùng mục gọn hơn để thanh đầu vẫn một hàng (từ 1500 px có thêm tên với danh hiệu); hẹp nữa thì hàng mục riêng, chia đều
-  assert.match(ws, /const tight = !phone && \(width < 1440 \|\| \(width >= 1500 && width < 1600\)\);/);
-  assert.match(ws, /gap: phone \|\| tight \? 5 : 7,/);
+  // 07/12/2026: laptop 1366 và 1536 px dùng mục gọn hơn để thanh đầu vẫn một hàng; hẹp nữa thì hàng mục riêng, chia đều.
+  // 13/12/2026: 8 mục (thêm Tin nhắn) – mục gọn ở mọi màn máy tính dưới 1680 px, khoảng cách giữa các mục và lề trong nhỏ lại
+  assert.match(ws, /const tight = !phone && width < 1680;/);
+  assert.match(ws, /const navGap = tight \? 4 : NAV_GAP;/);
+  assert.match(ws, /gap: phone \? 5 : tight \? 4 : 7,/);
   assert.match(ws, /const inline = !phone && \(fit\.need > 0 && fit\.row > 0 \? fit\.need <= room : width >= 1340\);/);
   assert.match(ws, /justifyContent: phone \? 'flex-start' : 'space-evenly'/);
   // chip vàng / cấp / đóng băng của Cửa hàng xuống dòng trong bề ngang màn hình (không bị cắt trên điện thoại)
@@ -1312,10 +1324,11 @@ test('thanh đầu, Bảng điều khiển và trận đánh trên điện tho�
   assert.match(canvas, /const KEY_HINT = !\(typeof matchMedia === 'function' && matchMedia\('\(pointer: coarse\)'\)\.matches\);/);
   assert.match(canvas, /accessibilityLabel=\{KEY_HINT \? 'Đánh \(phím J\)' : 'Đánh'\} testID="topdown-attack-btn"/);
   assert.match(canvas, /accessibilityLabel=\{`\$\{ui\.label\}\$\{KEY_HINT \? ' \(phím Space\)' : ''\}`\} testID="topdown-skill-btn"/);
-  // mục Khóa học: ô tìm lớp phủ hết khung trắng 46 px, nút lọc và nút Tin nhắn cao 44 px
+  // mục Khóa học: ô tìm lớp phủ hết khung trắng 46 px, nút lọc cao 44 px (13/12/2026: nút Tin nhắn riêng đã bỏ – Tin nhắn nằm trên thanh đầu trang)
   const classes = read('components', 'portal', 'StudentClasses.tsx');
   assert.match(classes, /style=\{\{ flex: 1, alignSelf: 'stretch', fontSize: 15, color: K\.ink, paddingVertical: 8, outlineStyle: 'none' \} as object\}/);
-  assert.equal((classes.match(/minHeight: 44, borderRadius: 999, paddingHorizontal: 1[68],/g) || []).length, 2);
+  assert.equal((classes.match(/minHeight: 44, borderRadius: 999, paddingHorizontal: 18,/g) || []).length, 1);
+  assert.ok(!classes.includes('catalog-open-inbox'));
   // Thách đấu: câu mới sau "Câu tiếp" không nằm khuất dưới thanh đầu
   assert.match(read('components', 'portal', 'SagaLearn.tsx'), /if \(!reveal\('duel-progress', 'top', still\)\) reveal\(`practice-item-\$\{shownKey\.split\(':'\)\[1\]\}`, 'top', still\);/);
   // bài quiz tổng mọi câu trên một trang: bấm ô số câu / dòng ở Tóm tắt bài làm thì cuộn tới đúng câu
@@ -1493,7 +1506,19 @@ test('13/12/2026: nhân vật đi theo câu đang đọc – nhận ra người 
     assert.ok(fs.existsSync(path.join(root, 'assets', 'cast', `${code}.png`)), code);
     assert.ok(media.includes(`'${code}': require('@/assets/cast/${code}.png')`), code);
   }
-  for (const code of twelve) assert.ok(new RegExp(`'${code}': (HALL_ART\\.[a-zA-Z]+|require\\('@/assets/student-hall/${code}\\.webp'\\))`).test(media.slice(media.indexOf('export const CHIBI_FULL'))), code);
+  // lần 4 cùng ngày: 12 ảnh có tên người dùng gửi thêm (Linh Từ … Trình Bằng Phi) – mọi người trong lời kể đều có ảnh đầu; chỉ ba người dùng ảnh đại diện không có ảnh toàn thân
+  const more = ['linh-tu', 'tran-nhat-hieu', 'ha-bong', 'do-khac-chung', 'do-hanh', 'tran-ich-tac', 'thanh-cat-tu-han', 'mong-kha', 'triet-triet-do', 'truong-van-ho', 'pham-tiep', 'trinh-bang-phi'];
+  for (const code of more) {
+    assert.ok(fs.existsSync(path.join(root, 'assets', 'cast', `${code}.png`)), code);
+    assert.ok(fs.existsSync(path.join(root, 'assets', 'student-hall', `${code}.webp`)), code);
+  }
+  const block = (name) => { const from = media.indexOf(`export const ${name}`); return media.slice(from, media.indexOf('\n};', from)); };
+  const heads = block('CHIBI_HEAD'), fulls = block('CHIBI_FULL');
+  for (const code of [...twelve, ...more]) assert.ok(new RegExp(`'${code}': (HALL_ART\\.[a-zA-Z]+|require\\('@/assets/student-hall/${code}\\.webp'\\))`).test(fulls), code);
+  for (const m of read('lib', 'story-cast.ts').matchAll(/P\('([a-z-]+)'/g)) {
+    assert.ok(heads.includes(`'${m[1]}':`), `ảnh đầu: ${m[1]}`);
+    assert.ok(fulls.includes(`'${m[1]}':`) || ['bo-lao', 'tran-binh-trong', 'tran-quoc-toan'].includes(m[1]), `ảnh toàn thân: ${m[1]}`);
+  }
   // 14 thẻ của Bộ thẻ đều có ảnh chibi
   for (const code of ['le-phu-tran', 'tran-thu-do', 'tran-thai-tong', 'tran-quoc-toan', 'tran-thanh-tong', 'tran-binh-trong', 'tran-nhat-duat', 'tran-quang-khai', 'tran-nhan-tong', 'pham-ngu-lao', 'tran-khanh-du', 'nguyen-khoai', 'tran-hung-dao', 'ngo-quyen']) assert.ok(media.includes(`'${code}': require(`), code);
   assert.doesNotMatch(read('lib', 'story-cast.ts'), /'tuongNguyenMong'|'tranNhatDuat'|'yetKieu'/);

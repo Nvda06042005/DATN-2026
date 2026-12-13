@@ -11,7 +11,7 @@
  */
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance, type ViewStyle } from 'react-native';
-import { ArrowUp, BookOpen, KeyRound, LayoutDashboard, LifeBuoy, LogOut, Sparkles, Store, Swords, User } from 'lucide-react-native';
+import { ArrowUp, BookOpen, KeyRound, LayoutDashboard, LifeBuoy, LogOut, Mail, Sparkles, Store, Swords, User } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
 import { BrandLogo } from '@/components/art';
 import type { Session } from '@/components/auth';
@@ -32,18 +32,19 @@ import type { SagaHome } from '@/types/saga';
 
 const WEB = Platform.OS === 'web';
 /** Màu viền của từng mục học tập trong lớp (mục lạ dùng đỏ thảm) */
-const TAB_COLOR: Record<string, string> = { 'chien-dich': K.red, 'nhiem-vu': K.river, 'bo-the': K.mortar, 'tin-nhan': K.riverDeep };
+const TAB_COLOR: Record<string, string> = { 'chien-dich': K.red, 'nhiem-vu': K.river, 'bo-the': K.mortar };
 const colorOf = (id: string): string => TAB_COLOR[id] ?? K.red;
 
 /** `trang-chu` không còn là mục trên thanh: chỉ logo dùng để mở trang chủ chung của website */
-export type PrimarySection = 'trang-chu' | 'bang-dieu-khien' | 'khoa-hoc' | 'thach-dau' | 'cua-hang' | 'hoi' | 'ho-so' | 'tro-giup';
-/** Các mục trên thanh đầu trang, tên ngắn (06/12/2026) */
+export type PrimarySection = 'trang-chu' | 'bang-dieu-khien' | 'khoa-hoc' | 'thach-dau' | 'cua-hang' | 'hoi' | 'tin-nhan' | 'ho-so' | 'tro-giup';
+/** Các mục trên thanh đầu trang, tên ngắn (06/12/2026). 13/12/2026: Tin nhắn chuyển từ cột mục học tập trong Khóa học lên đây */
 const PRIMARY: ReadonlyArray<{ id: Exclude<PrimarySection, 'trang-chu'>; label: string; icon: typeof BookOpen; color: string }> = [
   { id: 'bang-dieu-khien', label: 'Bảng điều khiển', icon: LayoutDashboard, color: K.riverDeep },
   { id: 'khoa-hoc', label: 'Khóa học', icon: BookOpen, color: K.forest },
   { id: 'thach-dau', label: 'Thách đấu', icon: Swords, color: K.red },
   { id: 'cua-hang', label: 'Cửa hàng', icon: Store, color: K.mortar },
   { id: 'hoi', label: 'Trợ lý học tập', icon: Sparkles, color: K.river },
+  { id: 'tin-nhan', label: 'Tin nhắn', icon: Mail, color: K.skyDeep },
   { id: 'ho-so', label: 'Hồ sơ', icon: User, color: K.forestLight },
   { id: 'tro-giup', label: 'Trợ giúp', icon: LifeBuoy, color: K.wood },
 ];
@@ -186,15 +187,19 @@ export function StudentWorkspace<T extends string>({
   const [fit, setFit] = useState(lastFit);
   useEffect(() => { lastFit = fit; }, [fit]);
   const put = (key: keyof typeof lastFit, w: number): void => setFit((f) => (f[key] === w ? f : { ...f, [key]: w }));
+  /**
+   * mục gọn hơn để vẫn đủ một hàng với logo. 13/12/2026: thanh có 8 mục (thêm Tin nhắn) – mục gọn ở mọi màn máy tính dưới 1680 px (đo: 8 mục cỡ thường cần 1132 px,
+   * màn 1600 px chỉ còn 1111 px), khoảng cách giữa các mục và lề trong nhỏ lại, chữ và biểu tượng giữ cỡ; laptop 1366 px cần 931 / 953 px
+   */
+  const tight = !phone && width < 1680;
+  const navGap = tight ? 4 : NAV_GAP;
   const sizes = useRef<Partial<Record<string, number>>>({});
   const measure = (id: string, w: number): void => {
     sizes.current[id] = w;
     const all = PRIMARY.map((p) => sizes.current[p.id]);
-    if (all.every((x) => x !== undefined)) put('need', all.reduce<number>((a, b) => a + (b ?? 0), 0) + NAV_GAP * (PRIMARY.length + 1));
+    if (all.every((x) => x !== undefined)) put('need', all.reduce<number>((a, b) => a + (b ?? 0), 0) + navGap * (PRIMARY.length + 1));
   };
   const padH = wide ? 18 : 10;
-  /** mục gọn hơn một chút để vẫn đủ một hàng với logo: máy hẹp hơn 1440 px, và 1500–1599 px (laptop 1536) vì từ 1500 px có thêm tên với danh hiệu */
-  const tight = !phone && (width < 1440 || (width >= 1500 && width < 1600));
   const rowGap = wide ? 12 : 6;
   const room = fit.row - padH * 2 - fit.logo - fit.right - rowGap * 2;
   /** các mục nằm cùng hàng với logo khi đủ chỗ (lần đầu chưa đo xong thì đoán theo bề ngang màn hình) */
@@ -216,17 +221,17 @@ export function StudentWorkspace<T extends string>({
   const primaryNav = (
     <ScrollView ref={bar} horizontal showsHorizontalScrollIndicator={false} testID="student-primary-nav" accessibilityRole="tablist" accessibilityLabel="Điều hướng chính"
       style={inline ? { flex: 1, minWidth: 0 } : { flexGrow: 0 }}
-      contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: phone ? 'flex-start' : 'space-evenly', gap: phone ? 4 : NAV_GAP, paddingVertical: 4, paddingHorizontal: phone ? 10 : inline ? 0 : padH }}>
+      contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: phone ? 'flex-start' : 'space-evenly', gap: phone ? 4 : navGap, paddingVertical: 4, paddingHorizontal: phone ? 10 : inline ? 0 : padH }}>
       {PRIMARY.map(({ id, label, icon: Icon, color }) => {
         const selected = id === primaryActive;
         const icon3d = PRIMARY_3D_ICON[id];
         const count = primaryCounts[id];
         return (
-          <Pressable key={id} testID={`student-primary-${id}`} accessibilityRole="tab" accessibilityLabel={count ? `${label}, ${count} lời mời mới` : label} accessibilityState={{ selected }}
+          <Pressable key={id} testID={`student-primary-${id}`} accessibilityRole="tab" accessibilityLabel={count ? `${label}, ${count} ${id === 'tin-nhan' ? 'tin chưa đọc' : 'lời mời mới'}` : label} accessibilityState={{ selected }}
             onPress={() => onPrimary(id)} onLayout={(e) => { const { x, width: w } = e.nativeEvent.layout; tabX[id] = x; measure(id, w); if (selected) reveal(x); }}
             style={({ pressed }) => ({
-              flexShrink: 0, minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: phone || tight ? 5 : 7,
-              paddingLeft: phone ? 5 : tight ? 6 : 7, paddingRight: phone || tight ? 9 : 13, borderRadius: 16,
+              flexShrink: 0, minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: phone ? 5 : tight ? 4 : 7,
+              paddingLeft: phone ? 5 : tight ? 4 : 7, paddingRight: phone ? 9 : tight ? 7 : 13, borderRadius: 16,
               borderWidth: 2, borderBottomWidth: selected ? 4 : 2,
               borderColor: selected ? color : 'transparent',
               backgroundColor: selected ? `${color}1a` : pressed ? K.skySoft : 'transparent',

@@ -3,26 +3,24 @@
  *   - "Thách đấu" (04/12/2026, thay Câu hỏi ôn tập, Tư liệu và Kỳ thi): hai bạn cùng lớp trả lời cùng một bộ câu, ai nhiều điểm hơn thì thắng; không có bạn nào rảnh thì
  *     đấu với Rồng Con. Bài kiểm tra thầy cô tổ chức nằm cuối trang này. Máy chủ chọn câu, giữ giờ, chấm điểm và trao thưởng.
  *     Đầu trang có ô "Thi cùng lớp" (05/12/2026): nhập mã PIN thầy cô chiếu để vào phòng thi đấu trực tiếp (SagaLive.tsx).
- *   - "Bộ thẻ": thẻ nhân vật đã mở và huy chương (bảng xếp hạng tuần đã chuyển sang Nhiệm vụ).
+ *   - "Bộ thẻ": thẻ nhân vật đã mở (bảng xếp hạng tuần đã chuyển sang Nhiệm vụ; huy chương bỏ khỏi trang này ngày 13/12/2026).
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { Coins, Lock, Map as MapIcon, Play, Sparkles, Swords } from 'lucide-react-native';
-import * as game from '@/api/gameApi';
 import * as saga from '@/lib/saga-api';
 import { WRAP_BALANCE } from '@/components/admin/kit';
 import { StudentExams } from '@/components/admin/LibraryExams';
 import type { Session } from '@/components/auth';
-import { BlockTitle, Board, LoadState, Medal, PLATE, Portrait, RARITY, SagaHeader, SagaPage, SourceLine, StarRow, num, useLoad, type SagaNav } from '@/components/portal/SagaKit';
+import { Board, LoadState, PLATE, Portrait, RARITY, SagaHeader, SagaPage, SourceLine, StarRow, num, useLoad, type SagaNav } from '@/components/portal/SagaKit';
 import { TimedQuestion, useShowFeedback, useTimedRun } from '@/components/portal/SagaLearn';
 import { LiveJoin, LiveReviewScreen, LiveRoom } from '@/components/portal/SagaLive';
 import { FramedAvatar } from '@/components/portal/SagaLook';
 import { BlockCard, GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
-import { Btn, Card, Chip, EmptyState, InfoNote, Inset, Sheet, Txt } from '@/components/ui';
+import { Btn, Chip, EmptyState, InfoNote, Inset, Sheet, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { play } from '@/lib/saga-sound';
-import type { BadgeItem } from '@/types/gamification';
 import type { CardAlbum, DuelFinished, DuelResult, DuelSession, DuelsView, SagaCard } from '@/types/saga';
 
 // ---------------------------------------------------------------------- "Thách đấu"
@@ -159,7 +157,7 @@ export const DuelScreen: React.FC<{ session: Session; nav: SagaNav; pin?: string
   );
 };
 
-// ---------------------------------------------------------------------- "Bộ thẻ": thẻ nhân vật, huy chương
+// ---------------------------------------------------------------------- "Bộ thẻ": thẻ nhân vật
 /** Cụm từ ngắn đi liền một dòng (“Mở ở chặng / Hội nghị Bình Than”), tên chặng dài thì xuống dòng bình thường */
 const keepTogether = (name: string): string => (name.length <= 20 ? name.replace(/ /g, '\u00a0') : name);
 const HeroCard: React.FC<{ card: SagaCard; onPress: () => void; latest?: boolean; testID?: string }> = ({ card, onPress, latest, testID }) => {
@@ -213,15 +211,9 @@ const CardDetail: React.FC<{ card: SagaCard; onClose: () => void; onStage: () =>
 };
 
 export const CollectionScreen: React.FC<{ session: Session; nav: SagaNav }> = ({ session, nav }) => {
-  const { c } = useTheme();
   const album = useLoad<CardAlbum>(session, saga.cards, []);
-  const badges = useLoad<BadgeItem[]>(session, (t) => game.gameBadges(t).catch((e) => { if ((e as { status?: number }).status === 401) throw e; return []; }), []);
   const [open, setOpen] = useState<SagaCard | null>(null);
   const latest = album.data?.latest_code ?? null;
-  const medals = useMemo(() => {
-    const list = badges.data ?? [];
-    return [...list.filter((b) => b.code.startsWith('saga-')), ...list.filter((b) => !b.code.startsWith('saga-') && b.earned)].slice(0, 8);
-  }, [badges.data]);
   return (
     <SagaPage testID="saga-collection" max={1320}>
       <SagaHeader title="Bộ thẻ nhân vật" subtitle={album.data ? `Đã mở ${album.data.owned}/${album.data.total} thẻ. Xong một chặng là mở thẻ của chặng đó.` : undefined} />
@@ -230,19 +222,6 @@ export const CollectionScreen: React.FC<{ session: Session; nav: SagaNav }> = ({
           {album.data.cards.map((card) => <HeroCard key={card.code} card={card} latest={card.code === latest} onPress={() => setOpen(card)} testID={card.code === latest ? 'card-latest' : `card-${card.code}`} />)}
         </View>
       )}
-      {medals.length ? (
-        <Card flat pad={14} style={{ borderRadius: 12, gap: 10 }}>
-          <BlockTitle title="Huy chương" />
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
-            {medals.map((m) => (
-              <View key={m.id} accessible accessibilityLabel={`Huy chương ${m.name}: ${m.earned ? 'đã đạt' : 'chưa đạt'}. ${m.description ?? ''}`} style={{ alignItems: 'center', width: 90, gap: 2 }}>
-                <Medal code={m.code} size={52} earned={m.earned} />
-                <Txt f="semibold" size={12} color={m.earned ? c.muc : c.muc3} center numberOfLines={2}>{m.name}</Txt>
-              </View>
-            ))}
-          </View>
-        </Card>
-      ) : null}
       <InfoNote style={PLATE}>Hình trên thẻ là tranh minh họa cách điệu của trò chơi, không phải chân dung lịch sử.</InfoNote>
       {open ? <CardDetail card={open} onClose={() => setOpen(null)} onStage={() => { const cd = open; setOpen(null); if (cd.stage_id && cd.campaign_no) nav.go('chien-dich', { c: cd.campaign_no, s: cd.stage_id, v: null }); }} /> : null}
     </SagaPage>

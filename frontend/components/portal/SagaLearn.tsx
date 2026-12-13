@@ -25,6 +25,7 @@ import { HEART } from '@/components/portal/StudentDesign';
 import { SHOP_ITEM_ART } from '@/components/portal/StudentPackMedia';
 import { openSupport } from '@/components/portal/StudentQuestsShop';
 import { StageBar, StepNav } from '@/components/portal/SagaSteps';
+import { CastChips } from '@/components/portal/SagaCast';
 import { storyArt } from '@/components/portal/SagaOrder';
 import { queueTutorQuestion } from '@/components/ai/StudentAiHub';
 import { SpiderChart } from '@/components/ai/SpiderChart';
@@ -2004,6 +2005,7 @@ const CardSheet: React.FC<{ title: string | null; card: LessonCard | null; error
             <Image source={art.src} accessibilityIgnoresInvertColors resizeMode={art.fit === 'scene' ? 'cover' : 'contain'} style={{ width: '100%', height: '100%' }} />
           </View>
           <Txt f="serif" size={17} color={c.logoInk} style={{ lineHeight: 27 }}>{card.body}</Txt>
+          <CastChips text={`${card.title}. ${card.body}`} size={34} max={4} testID="summary-card-cast" />
           {card.facts.length ? (
             <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: '#e3eef4', paddingTop: 10 }}>
               {card.facts.map((f) => (

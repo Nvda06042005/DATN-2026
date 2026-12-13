@@ -60,7 +60,9 @@ export const HALL_RANK_ART: ReadonlyArray<ImageSourcePropType> = [
 
 /**
  * Ảnh chibi của người dùng theo từng nhân vật (13/12/2026, người dùng: "sử dụng ảnh của tôi á là chibi 2D … chứ này đang 3D"; cùng ngày gửi thêm 12 nhân vật
- * "để cho hoàn thiện hết toàn bộ"). Đúng người theo tên ảnh gốc: 9 ảnh `assets/<tên nhân vật>-<số>.png` và 12 ảnh `Downloads/12_nhan_vat_chibi_3D/<số>_<Tên>.png`.
+ * "để cho hoàn thiện hết toàn bộ", rồi 12 nhân vật nữa "cập nhật thêm … áp dụng cho toàn bộ"). Đúng người theo tên ảnh gốc: 9 ảnh `assets/<tên nhân vật>-<số>.png`,
+ * 12 ảnh `Downloads/12_nhan_vat_chibi_3D/<số>_<Tên>.png` và 12 ảnh `Downloads/12_nhan_vat_Dai_Viet_Mong_Nguyen/{01_Dai_Viet,02_Mong_Co_va_nha_Nguyen}/<số>_<Tên>.png`
+ * – mọi người có tên trong lời kể (`lib/story-cast.ts`) đều có ảnh (Trần Bình Trọng, Trần Quốc Toản, các bô lão chỉ có ảnh đầu).
  *   - `CHIBI_HEAD`: đầu chân dung tròn (cắt từ ảnh gốc vào `assets/cast/`; Trần Bình Trọng, Trần Quốc Toản, các bô lão dùng ảnh đại diện có sẵn) – `Portrait` ở mọi chỗ
  *     (ô nhân vật trong video, Bộ thẻ, thẻ thưởng, lời thoại trận đánh); nhân vật chưa có ảnh vẫn là hình vẽ cũ, riêng video thì không hiện ô cho họ.
  *   - `CHIBI_FULL`: ảnh toàn thân 480 × 720 (`assets/student-hall/`, ảnh mới là WebP nền trong) – nhân vật đứng trong trang chân dung của video / bản đọc.
@@ -88,6 +90,18 @@ export const CHIBI_HEAD: Readonly<Partial<Record<string, ImageSourcePropType>>> 
   'a-truat': require('@/assets/cast/a-truat.png') as ImageSourcePropType,
   'toa-do': require('@/assets/cast/toa-do.png') as ImageSourcePropType,
   'hot-tat-liet': require('@/assets/cast/hot-tat-liet.png') as ImageSourcePropType,
+  'linh-tu': require('@/assets/cast/linh-tu.png') as ImageSourcePropType,
+  'tran-nhat-hieu': require('@/assets/cast/tran-nhat-hieu.png') as ImageSourcePropType,
+  'ha-bong': require('@/assets/cast/ha-bong.png') as ImageSourcePropType,
+  'do-khac-chung': require('@/assets/cast/do-khac-chung.png') as ImageSourcePropType,
+  'do-hanh': require('@/assets/cast/do-hanh.png') as ImageSourcePropType,
+  'tran-ich-tac': require('@/assets/cast/tran-ich-tac.png') as ImageSourcePropType,
+  'thanh-cat-tu-han': require('@/assets/cast/thanh-cat-tu-han.png') as ImageSourcePropType,
+  'mong-kha': require('@/assets/cast/mong-kha.png') as ImageSourcePropType,
+  'triet-triet-do': require('@/assets/cast/triet-triet-do.png') as ImageSourcePropType,
+  'truong-van-ho': require('@/assets/cast/truong-van-ho.png') as ImageSourcePropType,
+  'pham-tiep': require('@/assets/cast/pham-tiep.png') as ImageSourcePropType,
+  'trinh-bang-phi': require('@/assets/cast/trinh-bang-phi.png') as ImageSourcePropType,
   'tran-binh-trong': require('@/assets/student-pack/avatars/tran-binh-trong.png') as ImageSourcePropType,
   'tran-quoc-toan': require('@/assets/student-pack/avatars/tran-quoc-toan.png') as ImageSourcePropType,
   'bo-lao': require('@/assets/student-pack/avatars/bo-lao-dien-hong.png') as ImageSourcePropType,
@@ -114,4 +128,16 @@ export const CHIBI_FULL: Readonly<Partial<Record<string, ImageSourcePropType>>> 
   'a-truat': require('@/assets/student-hall/a-truat.webp') as ImageSourcePropType,
   'toa-do': require('@/assets/student-hall/toa-do.webp') as ImageSourcePropType,
   'hot-tat-liet': require('@/assets/student-hall/hot-tat-liet.webp') as ImageSourcePropType,
+  'linh-tu': require('@/assets/student-hall/linh-tu.webp') as ImageSourcePropType,
+  'tran-nhat-hieu': require('@/assets/student-hall/tran-nhat-hieu.webp') as ImageSourcePropType,
+  'ha-bong': require('@/assets/student-hall/ha-bong.webp') as ImageSourcePropType,
+  'do-khac-chung': require('@/assets/student-hall/do-khac-chung.webp') as ImageSourcePropType,
+  'do-hanh': require('@/assets/student-hall/do-hanh.webp') as ImageSourcePropType,
+  'tran-ich-tac': require('@/assets/student-hall/tran-ich-tac.webp') as ImageSourcePropType,
+  'thanh-cat-tu-han': require('@/assets/student-hall/thanh-cat-tu-han.webp') as ImageSourcePropType,
+  'mong-kha': require('@/assets/student-hall/mong-kha.webp') as ImageSourcePropType,
+  'triet-triet-do': require('@/assets/student-hall/triet-triet-do.webp') as ImageSourcePropType,
+  'truong-van-ho': require('@/assets/student-hall/truong-van-ho.webp') as ImageSourcePropType,
+  'pham-tiep': require('@/assets/student-hall/pham-tiep.webp') as ImageSourcePropType,
+  'trinh-bang-phi': require('@/assets/student-hall/trinh-bang-phi.webp') as ImageSourcePropType,
 };

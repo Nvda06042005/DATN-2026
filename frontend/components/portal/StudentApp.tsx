@@ -13,7 +13,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useIsFocused, useLocalSearchParams, useNavigation, usePathname, useRouter, type Href } from 'expo-router';
-import { BookOpen, GalleryHorizontalEnd, Mail, Target } from 'lucide-react-native';
+import { BookOpen, GalleryHorizontalEnd, Target } from 'lucide-react-native';
 import * as learningApi from '@/api/learningApi';
 import { StudentCatalog, StudentInbox } from '@/components/portal/StudentClasses';
 import { StudentDashboard } from '@/components/portal/StudentDashboard';
@@ -54,10 +54,11 @@ import type { Completion, SagaHome } from '@/types/saga';
 /**
  * Vừa đăng nhập thì vào Bảng điều khiển. Trang học sinh không có sảnh "Trang chủ" riêng: nút Trang chủ và logo mở trang chủ chung của website (/).
  * 04/12/2026 (người dùng yêu cầu): bỏ Câu hỏi ôn tập, Tư liệu, Kỳ thi; thêm Thách đấu; Thách đấu và Cửa hàng nằm trên thanh đầu trang.
+ * 13/12/2026 (người dùng: "tin nhắn đang nằm ở trong khóa học, chuyển ra header"): Tin nhắn nằm trên thanh đầu trang, cột mục học tập còn Học, Nhiệm vụ, Bộ thẻ.
  */
 const TABS: readonly SagaTab[] = ['bang-dieu-khien', 'chien-dich', 'thach-dau', 'cua-hang', 'nhiem-vu', 'bo-the', 'ho-so', 'hoi', 'lop-hoc', 'tin-nhan', 'tro-giup'];
 /** Các mục nằm trên thanh đầu trang (không thuộc cột mục học tập bên trong Khóa học) */
-const HEADER_TABS = ['bang-dieu-khien', 'thach-dau', 'cua-hang', 'hoi', 'ho-so', 'tro-giup'] as const;
+const HEADER_TABS = ['bang-dieu-khien', 'thach-dau', 'cua-hang', 'hoi', 'tin-nhan', 'ho-so', 'tro-giup'] as const;
 const isHeaderTab = (t: SagaTab): t is (typeof HEADER_TABS)[number] => (HEADER_TABS as readonly SagaTab[]).includes(t);
 /** Chưa vào lớp nào: mở được các mục này, mục khác hiện danh sách lớp để em đăng ký bằng mã (16/11/2026) */
 const BEFORE_CLASS: readonly SagaTab[] = ['bang-dieu-khien', 'ho-so', 'hoi', 'chien-dich', 'tin-nhan', 'tro-giup'];
@@ -69,7 +70,6 @@ const NAV: ReadonlyArray<NavLeaf<SagaTab>> = [
   { id: 'chien-dich', label: 'Học', icon: BookOpen },
   { id: 'nhiem-vu', label: 'Nhiệm vụ', icon: Target },
   { id: 'bo-the', label: 'Bộ thẻ', icon: GalleryHorizontalEnd },
-  { id: 'tin-nhan', label: 'Tin nhắn', icon: Mail },
 ];
 const one = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
 const idOf = (v: string | undefined): number | null => (v && /^\d{1,9}$/.test(v) ? Number(v) : null);
@@ -305,7 +305,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   const stage = route.s !== null && route.c !== null && route.v !== null ? { session, nav, stageId: route.s, campaignNo: route.c } : null;
   // Khóa học: danh sách lớp của trường (vách gỗ thẻ Khuê Văn Các); bấm VÀO LỚP mới vào bên trong lớp với thanh con các mục học tập
   const catalog = (
-    <StudentCatalog session={session} home={home.data} onInbox={() => pick('tin-nhan')} unreadInbox={unread} prefill={prefill} onPrefillUsed={() => setPrefill(null)}
+    <StudentCatalog session={session} home={home.data} prefill={prefill} onPrefillUsed={() => setPrefill(null)}
       onJoined={(k) => { setClassTick((n) => n + 1); nav.refresh(); enter(k.id); pick('chien-dich'); }} onEnter={(k) => { enter(k.id); pick('chien-dich'); }} />
   );
   // màn đang nằm ẩn dưới một màn khác: không dựng gì để game, đồng hồ, phím tắt và hộp thoại của nó được gỡ sạch
@@ -366,9 +366,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
 
   const questsLeft = home.data?.daily ? Math.max(0, home.data.daily.total - home.data.daily.done_count) : 0;
   const navItems = NAV.filter((it) => !gated || BEFORE_CLASS.includes(it.id)).map((it) => (
-    it.id === 'nhiem-vu' && questsLeft ? { ...it, count: questsLeft }
-      : it.id === 'tin-nhan' && unread ? { ...it, count: unread }
-      : it
+    it.id === 'nhiem-vu' && questsLeft ? { ...it, count: questsLeft } : it
   ));
   const showSubNav = inClass && route.tab !== 'lop-hoc' && !isHeaderTab(route.tab) && !inBattle;
   const primaryActive: PrimarySection = isHeaderTab(route.tab) && !joinFirst ? route.tab : 'khoa-hoc';
@@ -394,7 +392,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
     <PageFooterContext.Provider value={inBattle ? null : footer}>
       <View style={{ flex: 1 }} testID="student-app">
             <StudentWorkspace session={session} nav={navItems} active={route.tab === 'lop-hoc' ? 'chien-dich' : route.tab} onSelect={pick}
-              onPrimary={openPrimary} primaryActive={primaryActive} primaryCounts={{ 'thach-dau': home.data?.duel_invites }} showSubNav={showSubNav}
+              onPrimary={openPrimary} primaryActive={primaryActive} primaryCounts={{ 'thach-dau': home.data?.duel_invites, 'tin-nhan': unread }} showSubNav={showSubNav}
               home={home.data}
               avatar={topAvatar}
               profileAvatar={profAvatar}

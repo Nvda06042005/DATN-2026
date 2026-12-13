@@ -79,6 +79,28 @@ export const CastCameos: React.FC<{ text: string; size: number; still: boolean; 
 };
 
 /**
+ * Người được nhắc trong một đoạn chữ, dạng chip nhỏ nằm cùng dòng chữ (13/12/2026, người dùng: ảnh nhân vật "đồng bộ … bộ thẻ, video, bài học, chặng xuất trận"):
+ * lời kể trong trận đánh và khung đọc thẻ kiến thức. Chỉ người có ảnh chibi; bỏ người đang nói `skip`; không hoạt ảnh.
+ */
+export const CastChips: React.FC<{ text: string; size: number; skip?: string | null; max?: number; testID?: string }> = ({ text, size, skip = null, max = 3, testID = 'cast-chips' }) => {
+  const people = useMemo(() => peopleIn(text).filter((p) => p.code !== skip && hasHead(p)).slice(0, max), [text, skip, max]);
+  if (!people.length) return null;
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }} testID={testID}>
+      {people.map((p) => (
+        <View key={p.code} accessible accessibilityLabel={`${p.name}${p.side === 'giac' ? ' (phía giặc)' : ''}`} testID={`${testID}-${p.code}`}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#ffffff', borderRadius: 999, borderWidth: 2, borderColor: RING[p.side], paddingRight: 9 }}>
+          <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+            <Portrait code={p.code} size={size} round />
+          </View>
+          <Txt f="heavy" size={Math.max(11.5, Math.min(13.5, size * 0.36))} color={p.side === 'giac' ? '#334155' : S.redDeep} numberOfLines={1}>{p.name}</Txt>
+        </View>
+      ))}
+    </View>
+  );
+};
+
+/**
  * Nhân vật đứng toàn thân của trang chân dung theo câu đang đọc: người đầu tiên câu nhắc tới có tranh toàn thân; câu không nhắc ai thì giữ người trước đó.
  * Đổi trang thì bắt đầu lại từ nhân vật của tranh trang đó.
  */

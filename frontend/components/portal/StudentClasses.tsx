@@ -4,6 +4,7 @@
  *   thẻ lớp có khối, giáo viên, sĩ số). Lớp của em: bấm để vào học (tới ba phần của Hành trình). Lớp khác: mở trang đăng ký với ô "Mã tham gia lớp"
  *   (mã thầy cô gửi trong Tin nhắn); đăng ký xong vào học ngay. Chưa vào lớp nào thì học sinh chưa có các menu học tập khác.
  * - Tin nhắn: hộp thư đến (thầy cô, quản trị trường gửi); tin nhắn kèm mã lớp có nút mở trang đăng ký lớp với mã điền sẵn.
+ *   13/12/2026: Tin nhắn nằm trên thanh đầu trang; danh sách lớp không còn nút Tin nhắn riêng.
  */
 import React, { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
@@ -108,7 +109,7 @@ const EnrolPage: React.FC<{ session: Session; k: CatalogClass; code?: string; on
             <Btn icon={LogIn} title="Tham gia lớp" tone="son" loading={busy} disabled={k.mine || !k.join_open || code.trim().length < 6} onPress={() => { void join(); }} testID="enrol-submit" />
           </View>
           <ErrorNote message={problem} />
-          <Txt size={12} color={c.muc3}>Chưa có mã? Mở mục Tin nhắn: thầy cô gửi mã tham gia lớp ở đó.</Txt>
+          <Txt size={12} color={c.muc3}>Chưa có mã? Mở Tin nhắn trên thanh đầu trang: thầy cô gửi mã tham gia lớp ở đó.</Txt>
         </BlockCard>
       </View>
     </SagaPage>
@@ -116,7 +117,7 @@ const EnrolPage: React.FC<{ session: Session; k: CatalogClass; code?: string; on
 };
 
 /** Danh sách lớp của trường trên nền vách gỗ dọc với thẻ Khuê Văn Các – Bia Tiến Sĩ (lớp của em thì vào học, lớp khác đăng ký bằng mã) */
-export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null; onInbox?: () => void; unreadInbox?: number; prefill?: { classId: number; code: string } | null; onPrefillUsed?: () => void; onJoined: (k: CatalogClass) => void; onEnter: (k: CatalogClass) => void }> = ({ session, home: _home, onInbox, unreadInbox = 0, prefill, onPrefillUsed, onJoined, onEnter }) => {
+export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null; prefill?: { classId: number; code: string } | null; onPrefillUsed?: () => void; onJoined: (k: CatalogClass) => void; onEnter: (k: CatalogClass) => void }> = ({ session, home: _home, prefill, onPrefillUsed, onJoined, onEnter }) => {
   const { width, height: winH } = useWindowDimensions();
   const compact = width < 640;
   const cols = width >= 1020 ? 3 : width >= 660 ? 2 : 1;
@@ -241,17 +242,6 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
                 </Pressable>
               );
             })}
-            {onInbox ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Mở hộp thư tin nhắn để lấy mã lớp" onPress={onInbox} testID="catalog-open-inbox"
-                style={({ pressed }) => ({
-                  minHeight: 44, borderRadius: 999, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6,
-                  backgroundColor: pressed ? K.skySoft : '#ffffff',
-                  borderWidth: 2, borderColor: unreadInbox ? K.gold : K.line2,
-                })}>
-                <Mail size={14} color={K.river} />
-                <Txt f="heavy" size={13} color={K.ink}>Tin nhắn{unreadInbox ? ` (${unreadInbox})` : ''}</Txt>
-              </Pressable>
-            ) : null}
           </View>
         </View>
 

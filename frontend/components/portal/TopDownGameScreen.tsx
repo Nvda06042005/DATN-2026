@@ -10,6 +10,7 @@ import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
 import type { Session } from '@/components/auth';
 import { BATTLE_THUMBS } from '@/components/portal/BattleMedia';
+import { CastChips } from '@/components/portal/SagaCast';
 import { Portrait, StarRow, type SagaNav } from '@/components/portal/SagaKit';
 import { AVATAR_ART, SHOP_ITEM_ART } from '@/components/portal/StudentPackMedia';
 import { TopDownCanvas } from '@/components/portal/TopDownCanvas';
@@ -400,8 +401,12 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
                   </View>
                 </View>
                 <View style={{ flex: 1, gap: 6 }}>
-                  <View style={{ alignSelf: 'flex-start', backgroundColor: narrator ? '#2f6b45' : RED, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 3 }}>
-                    <Txt f="heavy" size={14.5} color="#fff6df">{SPEAKERS[say.who]}</Txt>
+                  {/* người nói + ảnh chibi của người được nhắc trong câu (13/12/2026) */}
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                    <View style={{ alignSelf: 'flex-start', backgroundColor: narrator ? '#2f6b45' : RED, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 3 }}>
+                      <Txt f="heavy" size={14.5} color="#fff6df">{SPEAKERS[say.who]}</Txt>
+                    </View>
+                    <CastChips text={say.text} skip={say.who} size={compact ? 26 : 30} max={compact ? 2 : 3} testID="vn-cast" />
                   </View>
                   <Txt size={compact ? 15 : 16} color={INK} style={{ lineHeight: compact ? 23 : 25 }}>
                     {say.text.slice(0, shown)}
