@@ -16,7 +16,7 @@ import { errorMessage } from '@/api/client';
 import { ErrorNote } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
 import { cloudEdgeHeight, useSkyPage } from '@/components/portal/CloudSky';
-import { HALL_ART } from '@/components/portal/HallMedia';
+import { CHIBI_HEAD, HALL_ART } from '@/components/portal/HallMedia';
 import { BADGE_ART } from '@/components/portal/StudentPackMedia';
 import { BusyContext, Btn, Spinner, Txt } from '@/components/ui';
 import { PALETTES, SKY_COURT as K } from '@/constants/theme';
@@ -303,6 +303,16 @@ const FACES: Record<string, Face> = {
 
 export const Portrait: React.FC<{ code: string; size?: number; locked?: boolean; round?: boolean }> = ({ code, size = 96, locked = false, round = false }) => {
   const f = FACES[code] ?? FACES['le-phu-tran'];
+  // 13/12/2026 (người dùng: "sử dụng ảnh của tôi á là chibi 2D … chứ này đang 3D"): nhân vật có ảnh chibi của người dùng thì hiện ảnh đó (đầu chân dung);
+  // nhân vật chưa có ảnh vẫn là hình vẽ dưới đây. Thẻ chưa mở (`locked`) vẫn là bóng tối có dấu hỏi, không lộ người.
+  const chibi = locked ? null : CHIBI_HEAD[code];
+  if (chibi) {
+    return (
+      <View style={{ width: size, height: size, borderRadius: round ? size / 2 : 14, overflow: 'hidden', backgroundColor: f.bg }}>
+        <Image source={chibi} resizeMode="cover" accessibilityIgnoresInvertColors style={{ width: size, height: size }} />
+      </View>
+    );
+  }
   const hair = f.hair ?? '#1f1a17';
   const beard = f.beard === 'white' ? '#f0ede6' : '#1f1a17';
   if (locked) {
@@ -388,8 +398,9 @@ export type SagaTab = 'bang-dieu-khien' | 'chien-dich' | 'thach-dau' | 'cua-hang
 /** Bước đang mở của một chặng: nghe kể chuyện, học thẻ kiến thức, trả lời câu hỏi, vào trận đánh, xem kết quả */
 /** Màn của một chặng: lenh = bước 1, hoc = bước 2 học thẻ, luyen = bước 2 quiz tổng, dien-bien = đường dẫn cũ của Xếp diễn biến (12/12/2026 nằm cuối video, mở bước 1), tran = bước 3, tong-ket = bước 4 */
 export type SagaStep = 'lenh' | 'hoc' | 'luyen' | 'dien-bien' | 'tran' | 'tong-ket';
-export interface SagaRoute { tab: SagaTab; c: number | null; s: number | null; v: SagaStep | null }
-export type SagaTarget = { c?: number | null; s?: number | null; v?: SagaStep | null };
+/** `n`: số lượt quiz tổng đang xem lại (trang "Xem lại" là một mục lịch sử riêng, 13/12/2026) */
+export interface SagaRoute { tab: SagaTab; c: number | null; s: number | null; v: SagaStep | null; n?: number | null }
+export type SagaTarget = { c?: number | null; s?: number | null; v?: SagaStep | null; n?: number | null };
 /** `push`: thêm một bước vào lịch sử trình duyệt; `replace`: thay bước hiện tại (một bước chơi vừa kết thúc); `params`: đổi ngay trên màn đang mở (mở / đóng bảng chặng, đổi bản đồ) */
 export type NavMode = 'push' | 'replace' | 'params';
 export interface SagaNav {

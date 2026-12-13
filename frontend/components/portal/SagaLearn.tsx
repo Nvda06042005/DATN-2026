@@ -887,6 +887,219 @@ const InfoRow: React.FC<{ label: string; children: React.ReactNode; first?: bool
   );
 };
 
+// ---------------------------------------------------------------------- trang "Xem lại" một lượt đã nộp (như trang review của Moodle)
+/** Màu theo kết quả một câu: đúng xanh lá, đúng một phần vàng, sai / để trống đỏ */
+const LOOK_TONE: Record<ItemLook, { fg: string; bg: string; line: string }> = {
+  right: { fg: '#17683a', bg: '#e6f5ea', line: '#2f9e5b' }, half: { fg: '#8a5a00', bg: '#fff4d6', line: '#d9a521' },
+  wrong: { fg: '#b3261e', bg: '#fdeceb', line: '#d9534f' }, blank: { fg: '#b3261e', bg: '#fdeceb', line: '#d9534f' }, todo: { fg: '#5b6b75', bg: '#f1f5f7', line: '#b8c9d2' },
+};
+
+/** Một phương án ở trang xem lại (chỉ để xem): em chọn đúng – viền xanh ✓; em chọn sai – viền đỏ ✗; đáp án đúng em không chọn – viền xanh nét đứt */
+const ReviewOption: React.FC<{ badge: string; text: string; chosen: boolean; correct: boolean; testID?: string }> = ({ badge, text, chosen, correct, testID }) => {
+  const { c } = useTheme();
+  const tone = chosen ? (correct ? 'right' : 'wrong') : correct ? 'key' : 'idle';
+  const line = tone === 'right' || tone === 'key' ? '#2f9e5b' : tone === 'wrong' ? '#d9534f' : '#cfe5ef';
+  const tag = chosen ? (correct ? 'Em chọn · đúng' : 'Em chọn · sai') : correct ? 'Đáp án đúng' : null;
+  return (
+    <View testID={testID} accessible accessibilityLabel={`Phương án ${badge}: ${text}${tag ? ` – ${tag}` : ''}`}
+      style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, borderWidth: tone === 'idle' ? 1.5 : 2,
+        borderStyle: tone === 'key' ? 'dashed' : 'solid', borderColor: line, backgroundColor: tone === 'right' ? '#e6f5ea' : tone === 'wrong' ? '#fdeceb' : '#ffffff' }}>
+      <View style={{ minWidth: 28, height: 28, paddingHorizontal: 5, borderRadius: 8, backgroundColor: tone === 'idle' ? '#eef6fa' : line, alignItems: 'center', justifyContent: 'center' }}>
+        <Txt f="heavy" size={13} color={tone === 'idle' ? c.muc2 : '#ffffff'}>{badge}</Txt>
+      </View>
+      <Txt f="semibold" size={15} style={{ flex: 1, lineHeight: 21 }}>{text}</Txt>
+      {tag ? <Txt f="bold" size={12.5} color={tone === 'wrong' ? '#b3261e' : '#17683a'}>{tag}</Txt> : null}
+      {chosen ? (correct ? <Check size={18} color="#17683a" strokeWidth={3} /> : <X size={18} color="#b3261e" strokeWidth={3} />) : null}
+    </View>
+  );
+};
+
+/** Phần trả lời của một câu ở trang xem lại: em chọn / em xếp / em ghép gì, so với đáp án đúng */
+const ReviewAnswer: React.FC<{ item: PracticeItem }> = ({ item }) => {
+  const { c } = useTheme();
+  const r = item.review ?? {};
+  const a = (item.answer ?? {}) as Record<string, unknown>;
+  const look = itemLook(item);
+  const chosen = typeof r.chosen === 'string' ? r.chosen : typeof a.choice === 'string' ? a.choice : null;
+  if (item.kind === 'quiz' || item.kind === 'tactic') {
+    return (
+      <View style={{ gap: 8 }}>
+        {item.kind === 'tactic' ? <Inset style={{ flexDirection: 'row', gap: 8 }}><Swords size={17} color={c.son} style={{ marginTop: 2 }} /><Txt size={15} style={{ flex: 1 }}>{item.situation}</Txt></Inset> : null}
+        {item.options.map((o, i) => <ReviewOption key={o.id} badge={LETTERS[i]} text={o.text} chosen={o.id === chosen} correct={o.id === r.correct_id} testID={`q${item.id}-review-${LETTERS[i]}`} />)}
+        {item.kind === 'tactic' && typeof r.feedback === 'string' && r.feedback ? <Txt size={14} color={c.muc2} style={{ lineHeight: 20 }}>{r.feedback}</Txt> : null}
+      </View>
+    );
+  }
+  if (item.kind === 'locate') {
+    const names = new Map((r.labels ?? []).map((l) => [l.id, l.label]));
+    return (
+      <View style={{ gap: 8 }}>
+        {item.spots.map((sp) => <ReviewOption key={sp.id} badge={sp.letter} text={`Điểm ${sp.letter}${names.get(sp.id) ? ` – ${names.get(sp.id)}` : ''}`} chosen={sp.id === chosen} correct={sp.id === r.correct_id} testID={`q${item.id}-review-${sp.letter}`} />)}
+      </View>
+    );
+  }
+  if (item.kind === 'sequence') {
+    const byId = new Map(item.items.map((o) => [o.id, o.text]));
+    const mine = Array.isArray(a.order) ? (a.order as unknown[]).map((id) => byId.get(String(id))).filter((t): t is string => Boolean(t)) : [];
+    const ok = Array.isArray(r.right) ? r.right : [];
+    return (
+      <View style={{ gap: 10 }}>
+        {mine.length ? (
+          <View style={{ gap: 6 }} testID={`q${item.id}-review-mine`}>
+            <Txt f="bold" size={14} color={c.muc2}>Em xếp</Txt>
+            {mine.map((t, i) => <ReviewOption key={`m${i}`} badge={String(i + 1)} text={t} chosen correct={Boolean(ok[i])} />)}
+          </View>
+        ) : null}
+        {look !== 'right' && r.order?.length ? (
+          <View style={{ gap: 6 }} testID={`q${item.id}-review-key`}>
+            <Txt f="bold" size={14} color="#17683a">Thứ tự đúng</Txt>
+            {r.order.map((o, i) => <ReviewOption key={o.id} badge={String(i + 1)} text={o.when ? `${o.text} (${o.when})` : o.text} chosen={false} correct />)}
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+  // ghép cặp: mỗi dòng vế trái – thứ em ghép; ghép sai thì có thêm thứ đúng
+  const map = (isMap(a.map) ? a.map : isMap(r.map) ? r.map : {}) as Record<string, string>;
+  const lefts = item.cards.filter((x) => x.side === 'left');
+  const rightOf = new Map(item.cards.filter((x) => x.side === 'right').map((x) => [x.token, x.text]));
+  return (
+    <View style={{ gap: 8 }}>
+      {lefts.map((l, i) => {
+        const got = rightOf.get(map[l.token] ?? '') ?? null;
+        const want = (r.pairs ?? []).find((p) => p.left === l.text)?.right ?? null;
+        const good = Boolean(got && want && got === want);
+        return (
+          <View key={l.token} testID={`q${item.id}-review-pair-${i}`} style={{ gap: 4, padding: 10, borderRadius: 12, borderWidth: 2, borderColor: good ? '#2f9e5b' : '#d9534f', backgroundColor: good ? '#e6f5ea' : '#fdeceb' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <Txt f="bold" size={15} style={{ flexShrink: 1 }}>{l.text}</Txt>
+              <ChevronRight size={16} color={c.muc2} />
+              <Txt f="semibold" size={15} color={good ? '#17683a' : '#b3261e'} style={{ flex: 1, minWidth: 120 }}>{got ?? 'Em chưa ghép'}</Txt>
+              {good ? <Check size={18} color="#17683a" strokeWidth={3} /> : <X size={18} color="#b3261e" strokeWidth={3} />}
+            </View>
+            {!good && want ? <Txt f="semibold" size={14} color="#17683a">Đúng: {want}</Txt> : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+};
+const isMap = (v: unknown): v is Record<string, string> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+/** Một câu ở trang xem lại: ô "Câu n · Đúng / Sai · Đạt x/1,00" bên trái (như Moodle), nội dung câu, em trả lời gì, đáp án và lời giải bên phải */
+const ReviewBlock: React.FC<{ no: number; item: PracticeItem; narrow: boolean }> = ({ no, item, narrow }) => {
+  const { c } = useTheme();
+  const look = itemLook(item);
+  const tone = LOOK_TONE[look];
+  const r = item.review ?? {};
+  return (
+    <View style={{ flexDirection: narrow ? 'column' : 'row', gap: narrow ? 6 : 12, alignItems: narrow ? 'stretch' : 'flex-start' }} testID={`quiz-review-${no}`}>
+      <View style={{ width: narrow ? undefined : 128, flexDirection: narrow ? 'row' : 'column', flexWrap: 'wrap', alignItems: narrow ? 'center' : 'flex-start', columnGap: 12, rowGap: 3,
+        padding: 10, borderRadius: 10, borderWidth: 1.5, borderColor: tone.line, backgroundColor: tone.bg }}>
+        <Txt f="heavy" size={16} color={c.logoInk} accessibilityRole="header">Câu {no}</Txt>
+        <Txt f="bold" size={13} color={tone.fg} testID={`quiz-review-${no}-state`}>{LOOK_TEXT[look]}</Txt>
+        <Txt size={12.5} color={c.muc2}>Đạt {markOf(item)}/1,00</Txt>
+      </View>
+      <Card flat pad={14} style={{ flex: narrow ? undefined : 1, borderRadius: 14, backgroundColor: '#eef7fb', borderColor: '#cfe5ef', gap: 10 }}>
+        <Txt f="bold" size={11.5} color={c.sonChu} upper>{item.generated ? 'Điền từ còn thiếu' : item.kind_label}</Txt>
+        <Txt f="bold" size={17} color={c.logoInk} style={{ lineHeight: 25 }}>{item.prompt}</Txt>
+        {look === 'blank' ? <Txt f="semibold" size={14} color="#b3261e">Em chưa trả lời câu này – máy tính là sai.</Txt> : null}
+        <ReviewAnswer item={item} />
+        {typeof r.explanation === 'string' && r.explanation ? (
+          <View style={{ padding: 10, borderRadius: 10, backgroundColor: '#fff8e6', borderWidth: 1, borderColor: '#efd48c', gap: 4 }} testID={`quiz-review-${no}-why`}>
+            <Txt f="bold" size={13} color="#8a5a00">Lời giải</Txt>
+            <Txt size={14} style={{ lineHeight: 21 }}>{r.explanation}</Txt>
+          </View>
+        ) : null}
+      </Card>
+    </View>
+  );
+};
+
+/** Khung "Điều hướng bài làm" của trang xem lại: ô số câu theo kết quả (xanh đúng, vàng đúng một phần, đỏ sai / để trống), "Kết thúc xem lại" */
+const ReviewPanel: React.FC<{ items: PracticeItem[]; side: boolean; onGo: (i: number) => void; onDone: () => void }> = ({ items, side, onGo, onDone }) => {
+  const { c } = useTheme();
+  return (
+    <View style={{ gap: 12, width: side ? 264 : '100%' }} testID="quiz-review-nav">
+      <Txt f="bold" size={15} color={c.logoInk} accessibilityRole="header">Điều hướng bài làm</Txt>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {items.map((x, i) => {
+          const look = itemLook(x);
+          const tone = LOOK_TONE[look];
+          const Mark = look === 'right' ? Check : look === 'half' ? Check : X;
+          return (
+            <Pressable key={x.id} onPress={() => onGo(i)} accessibilityRole="link" accessibilityLabel={`Câu ${i + 1}: ${LOOK_TEXT[look]}. Bấm để tới câu này`} testID={`quiz-review-nav-${i + 1}`}
+              style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 8, borderWidth: 1.5, borderColor: tone.line, backgroundColor: '#ffffff', overflow: 'hidden', alignItems: 'center', opacity: pressed ? 0.75 : 1 })}>
+              <Txt f="heavy" size={14} color={c.logoInk} style={{ marginTop: 4, fontVariant: ['tabular-nums'] }}>{i + 1}</Txt>
+              <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 15, backgroundColor: tone.line, alignItems: 'center', justifyContent: 'center' }}>
+                <Mark size={11} color="#ffffff" strokeWidth={3.4} />
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Pressable onPress={onDone} accessibilityRole="link" accessibilityLabel="Kết thúc xem lại: về trang bài quiz" testID="quiz-review-finish"
+        style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', opacity: pressed ? 0.7 : 1 })}>
+        <Txt f="bold" size={14.5} color={c.sonChu} style={{ textDecorationLine: 'underline' }}>Kết thúc xem lại</Txt>
+      </Pressable>
+    </View>
+  );
+};
+
+/** Thời gian làm bài "12 phút 5 giây" */
+const tookText = (from?: string | null, to?: string | null): string | null => {
+  if (!from || !to) return null;
+  const sec = Math.max(0, Math.round((new Date(to).getTime() - new Date(from).getTime()) / 1000));
+  if (!Number.isFinite(sec)) return null;
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return m ? `${m} phút${s ? ` ${s} giây` : ''}` : `${s} giây`;
+};
+
+/**
+ * Trang "Xem lại" một lượt đã nộp – một trang riêng (mục lịch sử riêng, `?n=` số lượt), như trang review của Moodle (13/12/2026, người dùng gửi ảnh:
+ * "khi nhấn vô xem lại sẽ hiển ra 1 trang giống ảnh 5 nè là mới hoàn toàn chỉ có 1 cái đó thui"): bảng thông tin lượt làm, mọi câu kèm em trả lời gì, đáp án,
+ * lời giải; khung "Điều hướng bài làm" bên phải; "Kết thúc xem lại" về trang tổng quan của bài quiz.
+ */
+const QuizReview: React.FC<{ no: number; run: QuizSession; finished: QuizFinished; finishedAt: string | null; pass: number; side: boolean; narrow: boolean; onDone: () => void }> = ({ no, run, finished, finishedAt, pass, side, narrow, onDone }) => {
+  const { c } = useTheme();
+  const still = useReduceMotion();
+  const items = run.items;
+  const took = tookText(run.started_at, finishedAt);
+  const goQuestion = (i: number): void => { reveal(`quiz-review-${i + 1}`, 'top', still); };
+  const panel = <ReviewPanel items={items} side={side} onGo={goQuestion} onDone={onDone} />;
+  return (
+    <View style={{ flexDirection: side ? 'row' : 'column', gap: 16, alignItems: side ? 'flex-start' : 'stretch' }} testID="quiz-review">
+      {!side ? <Board gap={10}>{panel}</Board> : null}
+      <View style={{ flex: side ? 1 : undefined }}>
+        <Board gap={18}>
+          <View style={{ gap: 2 }}>
+            <Txt f="bold" size={13} color={c.muc2} upper>Bài quiz tổng</Txt>
+            <Txt f="displayHeavy" size={22} color={c.logoInk} accessibilityRole="header">Xem lại lượt {no}</Txt>
+          </View>
+          <View style={{ borderWidth: 1.5, borderColor: '#cfe5ef', borderRadius: 12, paddingHorizontal: 12 }} testID="quiz-review-table">
+            {run.started_at ? <InfoRow first label="Bắt đầu lúc">{formatDateTime(run.started_at)}</InfoRow> : null}
+            <InfoRow first={!run.started_at} label="Trạng thái">{finished.timeout ? 'Hết giờ, máy tự nộp bài' : 'Đã nộp'}</InfoRow>
+            {finishedAt ? <InfoRow label="Hoàn thành lúc">{formatDateTime(finishedAt)}</InfoRow> : null}
+            {took ? <InfoRow label="Thời gian làm bài">{took}</InfoRow> : null}
+            <InfoRow label="Số câu đúng">{`${finished.right}/${finished.total} câu${finished.blank ? ` (để trống ${finished.blank} câu)` : ''}`}</InfoRow>
+            <InfoRow label="Điểm" testID="quiz-grade">
+              <Txt size={14.5}><Txt f="heavy" size={16}>{grade10(finished.percent)}</Txt> trên 10 ({finished.percent}%)</Txt>
+            </InfoRow>
+            <InfoRow label="Kết quả">
+              <Txt f="bold" size={14.5} color={finished.passed ? '#17683a' : c.sonChu}>{finished.passed ? 'Qua' : 'Chưa qua'} <Txt size={14} color={c.muc2}>(cần đúng từ {finished.pass ?? pass} câu)</Txt></Txt>
+            </InfoRow>
+          </View>
+          {items.map((x, i) => <ReviewBlock key={x.id} no={i + 1} item={x} narrow={narrow} />)}
+          <View style={{ alignItems: 'flex-end' }}>
+            <Btn title="Kết thúc xem lại" icon={ListOrdered} tone="son" onPress={onDone} testID="quiz-review-done" style={{ alignSelf: 'flex-end' }} />
+          </View>
+        </Board>
+      </View>
+      {side ? <View style={[PLATE, { padding: 16, borderRadius: 20, position: 'sticky' as never, top: 12 }]}>{panel}</View> : null}
+    </View>
+  );
+};
+
 type QuizAct = ActResult<QuizSession, QuizOutcome, QuizFinished> | null;
 
 /**
@@ -895,7 +1108,8 @@ type QuizAct = ActResult<QuizSession, QuizOutcome, QuizFinished> | null;
  *   Tổng quan: số lượt được làm (3), cách tính điểm (lấy cao nhất), bảng các lượt đã làm có "Xem lại", nút Bắt đầu / Tiếp tục lượt làm / Làm lại.
  *   Làm bài: mọi câu trên một trang (câu điền của từng thẻ kiến thức + câu của chặng), bảng "Điều hướng bài làm"; chọn / đổi câu trả lời thoải mái (máy chủ lưu nháp,
  *   chưa chấm), "Kết thúc bài làm…" → Tóm tắt bài làm → "Nộp bài và kết thúc" → máy chủ chấm cả bài.
- *   Xem lại: kết quả lượt làm và từng câu – mặc định chỉ hiện các câu sai, mở sẵn em chọn gì, đáp án đúng, lời giải.
+ *   Xem lại: 13/12/2026 (người dùng gửi ảnh Moodle) nộp xong về trang tổng quan – nút "Làm lại bài" ở đầu trang, bảng các lượt có "Xem lại"; bấm "Xem lại"
+ *   mở trang riêng `QuizReview` (mục lịch sử riêng, `?n=` số lượt) như trang review của Moodle. Không còn khối "Xem lại câu sai" ngay dưới kết quả.
  * Máy chủ giữ đồng hồ 15 phút và chấm; hết giờ thì máy chủ tự nộp bài. Dùng hết 3 lượt thì học lại ở bước 1 (trả lời lại các câu hỏi trong video) để có thêm 3 lượt.
  */
 export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campaignNo }) => {
@@ -913,14 +1127,15 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
   const [error, setError] = useState<string | null>(null);
   const [finished, setFinished] = useState<QuizFinished | null>(null);
-  /** xem lại một lượt đã nộp trước đó (bấm "Xem lại" ở bảng các lượt) */
-  const [past, setPast] = useState<{ no: number; run: QuizSession; finished: QuizFinished } | null>(null);
+  /** lượt vừa nộp: một dòng kết quả ở đầu trang tổng quan (xem chi tiết bằng "Xem lại") */
+  const [just, setJust] = useState<{ no: number; finished: QuizFinished } | null>(null);
+  /** trang "Xem lại" (`?n=` số lượt): phiên của lượt đó tải từ máy chủ */
+  const reviewNo = nav.route.n ?? null;
+  const [rv, setRv] = useState<{ no: number; run: QuizSession } | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(0);
   const [flash, setFlash] = useFlash();
-  const [openRows, setOpenRows] = useState<Set<number>>(new Set());
-  const [onlyWrong, setOnlyWrong] = useState(true);
   const [until, setUntil] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [completed, setCompleted] = useState(false);
@@ -933,7 +1148,7 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
   useEffect(() => {
     if (!round) return undefined;
     let live = true;
-    setError(null); setFinished(null); setPast(null); setUntil(null); setBusy(true);
+    setError(null); setFinished(null); setJust(null); setUntil(null); setBusy(true);
     saga.startPractice(session.token, stageId, round.restart).then((v) => {
       if (!live) return;
       setRun(v);
@@ -999,35 +1214,43 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
       try { return await doAct({ type: 'save', item_id: itemId, answer }); } finally { setSaving((n) => Math.max(0, n - 1)); }
     });
   };
-  /** mở trang xem lại: các câu sai mở sẵn (em chọn gì, đáp án đúng, lời giải) */
-  const openReview = (v: QuizSession, f: QuizFinished, sound = true): void => {
-    const wrong = v.items.filter((x) => itemLook(x) !== 'right').map((x) => x.id);
-    setOpenRows(new Set(wrong));
-    setOnlyWrong(wrong.length > 0);
-    setPage('review');
-    if (sound) play(f.passed ? 'win' : 'lose');
+  /** nộp xong (hay hết giờ): về trang tổng quan, có dòng kết quả của lượt vừa nộp và lượt đó trong bảng các lượt (có "Xem lại") */
+  const afterFinish = (f: QuizFinished): void => {
+    setConfirm(false);
+    // số lượt theo bảng các lượt (đếm cả lượt trước lần học lại), không theo `attempt` của máy chủ (chỉ đếm từ lần học lại gần nhất)
+    setJust({ no: (detail.data?.quiz?.attempts?.length ?? 0) + 1, finished: f });
+    setPage('overview');
+    play(f.passed ? 'win' : 'lose');
   };
   const submit = async (): Promise<void> => {
     setBusy(true);
     const res = await enqueue(() => doAct({ type: 'submit' }));
     setBusy(false);
     setConfirm(false);
-    if (res?.finished) openReview(res.view, res.finished);
+    if (res?.finished) afterFinish(res.finished);
   };
   // hết giờ: báo máy chủ (sau các câu đang lưu); máy chủ chấm phần đã chọn, câu chưa chọn tính là sai
   useEffect(() => {
     if (leftMs !== 0 || !run || finished || run.status !== 'active') return;
-    void enqueue(() => doAct({ type: 'timeout' })).then((res) => { if (res?.finished) { setConfirm(false); openReview(res.view, res.finished); } });
+    void enqueue(() => doAct({ type: 'timeout' })).then((res) => { if (res?.finished) afterFinish(res.finished); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leftMs === 0, run?.session_id, finished]);
 
-  const openPast = (no: number, sessionId: number): void => {
-    setBusy(true);
-    saga.session<QuizSession>(session.token, sessionId).then((v) => {
-      setPast({ no, run: v, finished: (v.result ?? {}) as unknown as QuizFinished });
-      openReview(v, (v.result ?? {}) as unknown as QuizFinished, false);
-    }).catch((e) => setFlash(errorMessage(e))).finally(() => setBusy(false));
-  };
+  /** "Xem lại" một lượt: mở trang riêng (mục lịch sử mới) – bấm quay lại của trình duyệt là về trang tổng quan */
+  const openPast = (no: number): void => nav.go('chien-dich', { c: campaignNo, s: stageId, v: 'luyen', n: no }, 'push');
+  const reviewAttempt = reviewNo !== null ? (detail.data?.quiz?.attempts ?? []).find((a) => a.no === reviewNo) ?? null : null;
+  useEffect(() => {
+    const sid = reviewAttempt?.session_id;
+    if (reviewNo === null || !sid) return undefined;
+    let live = true;
+    saga.session<QuizSession>(session.token, sid).then((v) => { if (live) setRv({ no: reviewNo, run: v }); }).catch((e) => {
+      if (!live) return;
+      if ((e as { status?: number }).status === 401) expired.current();
+      setError(errorMessage(e));
+    });
+    return () => { live = false; };
+  }, [reviewNo, reviewAttempt?.session_id, session.token]);
+  const endReview = (): void => nav.back('chien-dich', { c: campaignNo, s: stageId, v: 'luyen' });
 
   const useAid = async (item: PracticeItem, code: 'goi-y-50-50' | StudyBoosterCode): Promise<void> => {
     const r = runRef.current;
@@ -1071,78 +1294,87 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
   const answeredN = items.filter((x) => answeredDraft(drafts[x.id])).length;
   const cell = { paddingVertical: 8, paddingHorizontal: 8 };
 
-  // ---- trang tổng quan (như trang bắt đầu bài kiểm tra của Moodle)
+  // ---- trang tổng quan, như trang bài kiểm tra của Moodle sau khi làm (ảnh 6 người dùng gửi 13/12/2026): nút "Làm lại bài" ở đầu trang, số lượt cho phép,
+  // cách tính điểm, bảng các lượt (Lượt | Trạng thái | Số câu đúng | Điểm /10 | Xem lại – lượt điểm cao nhất tô nền), dòng "Điểm cao nhất"
+  const bestNo = best !== null ? attempts.find((a) => a.percent === best && a.current !== false)?.no ?? attempts.find((a) => a.percent === best)?.no ?? null : null;
+  const startBtn = active || left > 0 ? (
+    <Btn title={busy ? 'Đang mở bài…' : active ? 'Tiếp tục lượt làm' : attempts.length ? `Làm lại bài (lượt ${used + 1}/${allowed})` : 'Bắt đầu làm bài'} icon={active ? Play : attempts.length ? RotateCcw : Timer} tone="son"
+      disabled={busy || !detail.data} onPress={() => { setCompleted(false); setRound((r) => ({ n: (r?.n ?? 0) + 1, restart: false })); }} testID="quiz-start" style={{ alignSelf: 'flex-start' }} />
+  ) : null;
   const overview = (
     <Board testID="quiz-overview">
       <View style={{ gap: 4 }}>
         <Txt f="displayHeavy" size={22} color={c.logoInk} accessibilityRole="header">Bài quiz tổng</Txt>
         <Txt size={14.5} color={c.muc2} style={{ lineHeight: 21 }}>Mọi câu trên một trang: câu điền của từng thẻ kiến thức và câu hỏi của cả chặng.</Txt>
       </View>
-      <View style={{ borderWidth: 1.5, borderColor: '#cfe5ef', borderRadius: 12, paddingHorizontal: 12 }} testID="quiz-rules">
-        <InfoRow first label="Số lần làm bài" testID="quiz-allowed">{`Tối đa ${allowed} lượt (không bắt buộc làm hết)`}</InfoRow>
-        <InfoRow label="Cách tính điểm" testID="quiz-grading">Lấy điểm cao nhất trong các lượt</InfoRow>
-        <InfoRow label="Số câu">{`${total} câu, chọn xong thì nộp bài mới chấm`}</InfoRow>
-        <InfoRow label="Thời gian">{`${mins} phút mỗi lượt (đồng hồ chạy khi em bấm Bắt đầu)`}</InfoRow>
-        <InfoRow label="Qua bài">{`Đúng từ ${pass}/${total} câu`}</InfoRow>
-        {hints ? <InfoRow label="Túi gợi ý">{`${hints} gợi ý câu được ở bước 1`}</InfoRow> : null}
+      {just ? (
+        <View testID="quiz-just" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: 12, borderRadius: 12, borderWidth: 1.5,
+          borderColor: just.finished.passed ? '#2f9e5b' : '#d9534f', backgroundColor: just.finished.passed ? '#e6f5ea' : '#fdeceb' }} accessibilityLiveRegion="polite">
+          <StarRow n={just.finished.stars ?? 0} size={22} />
+          <Txt f="bold" size={15} color={just.finished.passed ? '#17683a' : '#b3261e'} style={{ flex: 1, minWidth: 200, lineHeight: 22 }}>
+            {just.finished.timeout ? 'Hết giờ, máy đã tự nộp bài. ' : ''}Lượt {just.no}: đúng {just.finished.right}/{just.finished.total} câu, {grade10(just.finished.percent)} điểm – {just.finished.passed ? 'em đã qua bài!' : `chưa qua (cần đúng từ ${just.finished.pass ?? pass} câu).`}
+          </Txt>
+        </View>
+      ) : null}
+      <Flash text={error ?? flash} />
+      {active ? <InfoNote>Lượt đang làm dở: còn {fmtClock(active.left_s)}. Bấm “Tiếp tục lượt làm”, câu em đã chọn vẫn còn.</InfoNote> : null}
+      {/* nút làm bài ở đầu trang như "Re-attempt quiz" của Moodle; hết tim thì là khung lấy lại tim */}
+      {outOfHearts && hearts ? <NoHearts hearts={hearts} onLearn={toStep1} onShop={() => openSupport(nav)} /> : startBtn}
+      {!active && left === 0 ? (
+        <View style={{ gap: 10 }}>
+          <View testID="quiz-no-attempts">
+            <InfoNote>
+              {passed ? `Em đã làm đủ ${allowed} lượt, điểm cao nhất được giữ lại.` : `Em đã làm hết ${allowed} lượt mà chưa qua bài.`} Muốn có thêm {allowed} lượt, em học lại ở Bước 1: xem lại video và trả lời lại các câu hỏi.
+            </InfoNote>
+          </View>
+          <Btn title="Học lại ở Bước 1" icon={BookOpen} tone={passed ? 'giay' : 'son'} onPress={toStep1} testID="practice-to-relearn" style={{ alignSelf: 'flex-start' }} />
+        </View>
+      ) : null}
+      <View style={{ gap: 6 }} testID="quiz-rules">
+        <Txt size={15} testID="quiz-allowed">Số lần làm bài cho phép: <Txt f="bold" size={15}>{allowed}</Txt> <Txt size={14} color={c.muc2}>(không bắt buộc làm hết)</Txt></Txt>
+        <Txt size={15} testID="quiz-grading">Cách tính điểm: <Txt f="bold" size={15}>Lấy điểm cao nhất</Txt></Txt>
+        <Txt size={14.5} color={c.muc2} style={{ lineHeight: 21 }}>
+          {total} câu · {mins} phút mỗi lượt (đồng hồ chạy khi em bấm làm bài) · qua bài khi đúng từ {pass}/{total} câu{hints ? ` · túi gợi ý: ${hints} gợi ý câu được ở bước 1` : ''}
+        </Txt>
       </View>
       {attempts.length ? (
-        <View style={{ gap: 8 }}>
-          <Txt f="bold" size={15} color={c.logoInk} accessibilityRole="header">Tóm tắt các lượt em đã làm</Txt>
+        <View style={{ gap: 10 }}>
+          <Txt f="heavy" size={18} color={c.logoInk} accessibilityRole="header">Tóm tắt các lượt em đã làm</Txt>
           <View style={{ borderWidth: 1.5, borderColor: '#cfe5ef', borderRadius: 12, overflow: 'hidden' }} testID="quiz-attempts">
             <View style={{ flexDirection: 'row', backgroundColor: '#eef6fa' }}>
-              <Txt f="bold" size={13} style={[cell, { width: 46 }]}>Lượt</Txt>
+              <Txt f="bold" size={13} style={[cell, { width: 52, textAlign: 'center' }]}>Lượt</Txt>
               <Txt f="bold" size={13} style={[cell, { flex: 1 }]}>Trạng thái</Txt>
-              {narrow ? null : <Txt f="bold" size={13} style={[cell, { width: 70, textAlign: 'right' }]}>Đúng</Txt>}
-              <Txt f="bold" size={13} style={[cell, { width: 62, textAlign: 'right' }]}>Điểm /10</Txt>
-              <Txt f="bold" size={13} style={[cell, { width: 74, textAlign: 'center' }]}>Xem lại</Txt>
+              {narrow ? null : <Txt f="bold" size={13} style={[cell, { width: 132, textAlign: 'center' }]}>Số câu đúng / {total}</Txt>}
+              <Txt f="bold" size={13} style={[cell, { width: 78, textAlign: 'center' }]}>Điểm / 10</Txt>
+              <Txt f="bold" size={13} style={[cell, { width: 80, textAlign: 'center' }]}>Xem lại</Txt>
             </View>
-            {attempts.map((a) => (
-              <View key={a.no} style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#dde9ef', alignItems: 'center', opacity: a.current === false ? 0.7 : 1 }} testID={`quiz-attempt-${a.no}`}>
-                <Txt f="bold" size={14} style={[cell, { width: 46 }]}>{a.no}</Txt>
-                <View style={[cell, { flex: 1 }]}>
-                  <Txt size={13.5}>{a.timeout ? 'Hết giờ, tự nộp' : 'Đã nộp'} · <Txt f="bold" size={13.5} color={a.passed ? '#17683a' : c.sonChu}>{a.passed ? 'Qua' : 'Chưa qua'}</Txt></Txt>
-                  {a.finished_at ? <Txt size={12.5} color={c.muc2}>{formatDateTime(a.finished_at)}{a.current === false ? ' · trước lần học lại' : ''}</Txt> : null}
+            {attempts.map((a) => {
+              const top = a.no === bestNo;
+              return (
+                <View key={a.no} style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#dde9ef', alignItems: 'center', backgroundColor: top ? '#dcefff' : '#ffffff', opacity: a.current === false ? 0.7 : 1 }} testID={`quiz-attempt-${a.no}`}>
+                  <Txt f="bold" size={14} style={[cell, { width: 52, textAlign: 'center' }]}>{a.no}</Txt>
+                  <View style={[cell, { flex: 1 }]}>
+                    <Txt size={14}>{a.timeout ? 'Hết giờ, máy tự nộp' : 'Đã nộp'} · <Txt f="bold" size={14} color={a.passed ? '#17683a' : c.sonChu}>{a.passed ? 'Qua' : 'Chưa qua'}</Txt></Txt>
+                    {a.finished_at ? <Txt size={12.5} color={c.muc2}>Nộp lúc {formatDateTime(a.finished_at)}{a.current === false ? ' · trước lần học lại' : ''}</Txt> : null}
+                  </View>
+                  {narrow ? null : <Txt size={14.5} style={[cell, { width: 132, textAlign: 'center', fontVariant: ['tabular-nums'] }]}>{a.right}</Txt>}
+                  <Txt f="bold" size={14.5} style={[cell, { width: 78, textAlign: 'center', fontVariant: ['tabular-nums'] }]}>{grade10(a.percent)}</Txt>
+                  <View style={{ width: 80, alignItems: 'center' }}>
+                    {a.session_id ? (
+                      <Pressable onPress={() => openPast(a.no)} accessibilityRole="link" accessibilityLabel={`Xem lại lượt ${a.no}`} testID={`quiz-attempt-review-${a.no}`}
+                        style={({ pressed }) => ({ minHeight: 44, minWidth: 64, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+                        <Txt f="bold" size={14} color={c.sonChu} style={{ textDecorationLine: 'underline' }}>Xem lại</Txt>
+                      </Pressable>
+                    ) : <Txt size={13} color={c.muc3}>—</Txt>}
+                  </View>
                 </View>
-                {narrow ? null : <Txt size={14} style={[cell, { width: 70, textAlign: 'right', fontVariant: ['tabular-nums'] }]}>{a.right}/{a.total}</Txt>}
-                <Txt f="bold" size={14} style={[cell, { width: 62, textAlign: 'right', fontVariant: ['tabular-nums'] }]}>{grade10(a.percent)}</Txt>
-                <View style={{ width: 74, alignItems: 'center' }}>
-                  {a.session_id ? (
-                    <Pressable onPress={() => openPast(a.no, a.session_id!)} disabled={busy} accessibilityRole="link" accessibilityLabel={`Xem lại lượt ${a.no}`} testID={`quiz-attempt-review-${a.no}`}
-                      style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
-                      <Txt f="bold" size={13.5} color={c.sonChu} style={{ textDecorationLine: 'underline' }}>Xem lại</Txt>
-                    </Pressable>
-                  ) : <Txt size={13} color={c.muc3}>—</Txt>}
-                </View>
-              </View>
-            ))}
+              );
+            })}
           </View>
-          {best !== null ? <Txt f="bold" size={16} color={c.logoInk} testID="quiz-best">Điểm cao nhất: {grade10(best)}/10</Txt> : null}
+          {best !== null ? <Txt f="heavy" size={18} color={c.logoInk} testID="quiz-best">Điểm cao nhất: {grade10(best)} / 10.</Txt> : null}
         </View>
       ) : <Txt size={14.5} color={c.muc2}>Em chưa làm lượt nào.</Txt>}
-      {active ? <InfoNote>Lượt đang làm dở: còn {fmtClock(active.left_s)}. Bấm “Tiếp tục lượt làm”, câu em đã chọn vẫn còn.</InfoNote> : null}
-      <Flash text={error ?? flash} />
-      {outOfHearts && hearts ? <NoHearts hearts={hearts} onLearn={toStep1} onShop={() => openSupport(nav)} /> : (
-        <View style={{ gap: 10 }}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            {active || left > 0 ? (
-              <Btn title={busy ? 'Đang mở bài…' : active ? 'Tiếp tục lượt làm' : attempts.length ? `Làm lại (lượt ${used + 1}/${allowed})` : 'Bắt đầu làm bài'} icon={active ? Play : attempts.length ? RotateCcw : Timer} tone="son"
-                disabled={busy || !detail.data} onPress={() => { setCompleted(false); setRound((r) => ({ n: (r?.n ?? 0) + 1, restart: false })); }} testID="quiz-start" />
-            ) : null}
-            {passed ? <Btn title={noBattle ? 'Sang bước 4: Xem kết quả' : 'Sang bước 3: Vào trận đánh'} icon={noBattle ? Trophy : Swords} tone={left > 0 || active ? 'giay' : 'son'} onPress={toNext} testID="practice-to-next" /> : null}
-          </View>
-          {!active && left === 0 ? (
-            <>
-              <View testID="quiz-no-attempts">
-                <InfoNote>
-                  {passed ? `Em đã làm đủ ${allowed} lượt, điểm cao nhất được giữ lại.` : `Em đã làm hết ${allowed} lượt mà chưa qua bài.`} Muốn có thêm {allowed} lượt, em học lại ở Bước 1: xem lại video và trả lời lại các câu hỏi.
-                </InfoNote>
-              </View>
-              <Btn title="Học lại ở Bước 1" icon={BookOpen} tone={passed ? 'giay' : 'son'} onPress={toStep1} testID="practice-to-relearn" style={{ alignSelf: 'flex-start' }} />
-            </>
-          ) : null}
-        </View>
-      )}
+      {passed ? <Btn title={completed || noBattle ? 'Sang bước 4: Xem kết quả' : 'Sang bước 3: Vào trận đánh'} icon={completed || noBattle ? Trophy : Swords} tone={left > 0 || active ? 'giay' : 'son'} onPress={toNext} testID="practice-to-next" style={{ alignSelf: 'flex-start' }} /> : null}
     </Board>
   );
 
@@ -1180,18 +1412,29 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
     <Board testID="quiz-summary">
       <Txt f="displayHeavy" size={22} color={c.logoInk} accessibilityRole="header">Tóm tắt bài làm</Txt>
       {leftMs !== null && run.timer ? <QuizClock leftMs={leftMs} limitS={run.timer.limit_s} /> : null}
-      <View style={{ borderWidth: 1.5, borderColor: '#cfe5ef', borderRadius: 12, overflow: 'hidden' }}>
+      {/* 13/12/2026 (người dùng: "canh cho nó đều đi gì mà còn trống nhiều vậy"): ba cột Câu | Câu hỏi | Trạng thái – không còn khoảng trống lớn bên phải */}
+      <View style={{ borderWidth: 1.5, borderColor: '#cfe5ef', borderRadius: 12, overflow: 'hidden' }} testID="quiz-summary-table">
         <View style={{ flexDirection: 'row', backgroundColor: '#eef6fa' }}>
-          <Txt f="bold" size={13} style={[cell, { width: 64 }]}>Câu</Txt>
-          <Txt f="bold" size={13} style={[cell, { flex: 1 }]}>Trạng thái</Txt>
+          <Txt f="bold" size={13} style={[cell, { width: 60, textAlign: 'center' }]}>Câu</Txt>
+          {narrow ? null : <Txt f="bold" size={13} style={[cell, { flex: 1 }]}>Câu hỏi</Txt>}
+          <Txt f="bold" size={13} style={[cell, narrow ? { flex: 1 } : { width: 150 }]}>Trạng thái</Txt>
         </View>
         {items.map((x, i) => {
           const a = answeredDraft(drafts[x.id]);
           return (
             <Pressable key={x.id} onPress={() => goQuestion(i)} accessibilityRole="link" accessibilityLabel={`Câu ${i + 1}: ${a ? 'đã trả lời' : 'chưa trả lời'}. Bấm để mở câu này`} testID={`quiz-summary-${i + 1}`}
-              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 44, borderTopWidth: 1, borderTopColor: '#dde9ef', backgroundColor: pressed ? '#f4f8fa' : '#ffffff' })}>
-              <Txt f="bold" size={14} color={c.sonChu} style={[cell, { width: 64, textDecorationLine: 'underline' }]}>{i + 1}</Txt>
-              <Txt size={14} color={a ? c.muc : c.sonChu} style={[cell, { flex: 1 }]}>{a ? 'Đã trả lời' : 'Chưa trả lời'}</Txt>
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 48, borderTopWidth: 1, borderTopColor: '#dde9ef', backgroundColor: pressed ? '#f4f8fa' : i % 2 ? '#fbfdfe' : '#ffffff' })}>
+              <Txt f="bold" size={14.5} color={c.sonChu} style={[cell, { width: 60, textAlign: 'center', textDecorationLine: 'underline' }]}>{i + 1}</Txt>
+              {narrow ? null : (
+                <View style={[cell, { flex: 1, gap: 1 }]}>
+                  <Txt f="bold" size={11} color={c.muc2} upper>{x.generated ? 'Điền từ còn thiếu' : x.kind_label}</Txt>
+                  <Txt size={14} color={c.muc} numberOfLines={1}>{x.prompt}</Txt>
+                </View>
+              )}
+              <View style={[cell, narrow ? { flex: 1 } : { width: 150 }, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                {a ? <Check size={16} color="#17683a" strokeWidth={3} /> : <X size={16} color={c.sonChu} strokeWidth={3} />}
+                <Txt f="semibold" size={14} color={a ? '#17683a' : c.sonChu}>{a ? 'Đã trả lời' : 'Chưa trả lời'}</Txt>
+              </View>
             </Pressable>
           );
         })}
@@ -1208,112 +1451,22 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
     </Board>
   ) : null;
 
-  // ---- xem lại sau khi nộp / một lượt cũ: kết quả và các câu sai
-  const rv = past ?? (finished && run ? { no: finished.attempt ?? attempts.length + 1, run, finished } : null);
-  const rvItems = rv?.run.items ?? [];
-  const wrongN = rvItems.filter((x) => itemLook(x) !== 'right').length;
-  const shown = rvItems.map((x, i) => ({ x, i })).filter(({ x }) => !onlyWrong || itemLook(x) !== 'right');
-  const review = rv ? (
-    <Board testID="quiz-review">
-      <View style={{ alignItems: 'center', gap: 6 }} testID="practice-result">
-        <Txt f="bold" size={13} color={c.muc2} upper>Lượt {rv.no}</Txt>
-        <Txt f="displayHeavy" size={24} color={rv.finished.passed ? c.mocChu : c.sonChu} center accessibilityRole="header">
-          {rv.finished.passed ? 'Giỏi lắm! Em đã qua bài quiz tổng.' : rv.finished.timeout ? 'Hết giờ rồi!' : 'Chưa đủ câu đúng để qua bài.'}
-        </Txt>
-        <StarRow n={rv.finished.stars ?? 0} size={30} />
-      </View>
-      <View style={{ borderWidth: 1.5, borderColor: '#cfe5ef', borderRadius: 12, paddingHorizontal: 12 }} testID="quiz-review-table">
-        <InfoRow first label="Trạng thái">{rv.finished.timeout ? 'Hết giờ, máy tự nộp bài' : 'Đã nộp'}</InfoRow>
-        <InfoRow label="Số câu đúng">{`${rv.finished.right}/${rv.finished.total} câu${rv.finished.blank ? ` (để trống ${rv.finished.blank} câu)` : ''}`}</InfoRow>
-        <InfoRow label="Điểm" testID="quiz-grade">
-          <Txt size={14.5}><Txt f="heavy" size={16}>{grade10(rv.finished.percent)}/10</Txt> · đúng {rv.finished.right}/{rv.finished.total} câu = {rv.finished.percent}%</Txt>
-        </InfoRow>
-        <InfoRow label="Kết quả">
-          <Txt f="bold" size={14.5} color={rv.finished.passed ? '#17683a' : c.sonChu}>{rv.finished.passed ? 'Qua' : 'Chưa qua'} <Txt size={14} color={c.muc2}>(cần đúng từ {rv.finished.pass ?? pass} câu)</Txt></Txt>
-        </InfoRow>
-        <InfoRow label="Điểm trò chơi">{`${num(rv.finished.points ?? 0)} điểm (100 mỗi câu đúng${rv.finished.bonus ? `, +${rv.finished.bonus} vì nộp sớm` : ''})`}</InfoRow>
-        {!past && rv.finished.xp ? <InfoRow label="Thưởng">{`+${rv.finished.xp} điểm kinh nghiệm`}</InfoRow> : null}
-        {best !== null || !past ? <InfoRow label="Điểm cao nhất">{`${grade10(Math.max(best ?? 0, rv.finished.percent ?? 0))}/10 (lấy điểm cao nhất các lượt)`}</InfoRow> : null}
-      </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        {passed ? <Btn title={completed || noBattle ? 'Sang bước 4: Xem kết quả' : 'Sang bước 3: Vào trận đánh'} icon={completed || noBattle ? Trophy : Swords} tone="son" onPress={toNext} testID="practice-to-next" /> : null}
-        <Btn title="Về trang bài quiz" icon={ListOrdered} tone="giay" onPress={() => { setRun(null); setFinished(null); setPast(null); setPage('overview'); detail.reload(); }} testID="practice-overview" />
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-        <Txt f="bold" size={16} color={c.logoInk} accessibilityRole="header" style={{ flex: 1, minWidth: 160 }}>{wrongN ? 'Xem lại câu sai' : 'Xem lại từng câu'}</Txt>
-        {wrongN ? (
-          <View style={{ flexDirection: 'row', gap: 6 }} accessibilityRole="tablist">
-            {([['wrong', `Câu sai (${wrongN})`], ['all', `Tất cả (${rvItems.length})`]] as const).map(([k, label]) => {
-              const on = (k === 'wrong') === onlyWrong;
-              return (
-                <Pressable key={k} onPress={() => setOnlyWrong(k === 'wrong')} accessibilityRole="tab" accessibilityState={{ selected: on }} testID={`quiz-review-filter-${k}`}
-                  style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 99, borderWidth: 1.5, borderColor: on ? c.logoInk : '#cfe5ef', backgroundColor: on ? '#eef6fa' : pressed ? '#f4f8fa' : '#ffffff' })}>
-                  <Txt f={on ? 'heavy' : 'semibold'} size={13.5} color={on ? c.logoInk : c.muc2}>{label}</Txt>
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : null}
-      </View>
-      {!wrongN ? <Txt size={14} color="#17683a">Em đúng hết các câu. Bấm một câu để xem lại lời giải.</Txt> : null}
-      <View style={{ borderWidth: 1.5, borderColor: '#cfe5ef', borderRadius: 12, overflow: 'hidden' }} testID="quiz-review-list">
-        <View style={{ flexDirection: 'row', backgroundColor: '#eef6fa' }}>
-          <Txt f="bold" size={13} style={[cell, { width: 56 }]}>Câu</Txt>
-          <Txt f="bold" size={13} style={[cell, { flex: 1 }]}>Trạng thái</Txt>
-          <Txt f="bold" size={13} style={[cell, { width: 64, textAlign: 'right' }]}>Điểm</Txt>
-          <View style={{ width: 40 }} />
-        </View>
-        {shown.map(({ x, i }) => {
-          const look = itemLook(x);
-          const r = x.review ?? {};
-          const opened = openRows.has(x.id);
-          const mark = markOf(x);
-          const tint = look === 'right' ? '#17683a' : look === 'half' ? '#8a5a00' : c.sonChu;
-          const RowIcon = look === 'right' || look === 'half' ? Check : X;
-          const Toggle = opened ? ChevronUp : ChevronDown;
-          // như Moodle, câu nào cũng ghi đáp án đúng – kể cả câu để trống, câu chọn địa điểm, câu xếp thứ tự, câu ghép cặp
-          const choices = x.kind === 'quiz' || x.kind === 'tactic' ? x.options.map((o) => ({ id: o.id, text: o.text })) : (r.labels ?? []).map((o) => ({ id: o.id, text: o.label }));
-          const chosen = choices.find((o) => o.id === r.chosen)?.text ?? null;
-          const right = choices.find((o) => o.id === r.correct_id)?.text ?? null;
-          const order = x.kind === 'sequence' && look !== 'right' ? (r.order ?? []).map((o) => o.text) : [];
-          const pairs = x.kind === 'pairs' && look !== 'right' ? r.pairs ?? [] : [];
-          return (
-            <View key={x.id} style={{ borderTopWidth: 1, borderTopColor: '#dde9ef', backgroundColor: opened ? '#f7fbfd' : '#ffffff' }}>
-              <Pressable onPress={() => setOpenRows((s) => { const n = new Set(s); if (n.has(x.id)) n.delete(x.id); else n.add(x.id); return n; })} accessibilityRole="button" accessibilityState={{ expanded: opened }} aria-expanded={opened}
-                accessibilityLabel={`Câu ${i + 1}: ${LOOK_TEXT[look]}, ${mark} trên 1 điểm. ${opened ? 'Bấm để thu gọn' : 'Bấm để xem em chọn gì, đáp án đúng và lời giải'}`} testID={`quiz-review-${i + 1}`}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 44, backgroundColor: pressed ? '#eef6fa' : 'transparent' })}>
-                <Txt f="bold" size={14} style={[cell, { width: 56 }]}>{i + 1}</Txt>
-                <View style={[cell, { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
-                  <RowIcon size={16} color={tint} strokeWidth={3} />
-                  <Txt f="semibold" size={14} color={tint}>{LOOK_TEXT[look]}</Txt>
-                </View>
-                <Txt f="bold" size={14} style={[cell, { width: 64, textAlign: 'right' }]}>{mark}/1</Txt>
-                <View style={{ width: 40, alignItems: 'center' }}><Toggle size={18} color={c.muc2} /></View>
-              </Pressable>
-              {opened ? (
-                <View style={{ gap: 6, paddingHorizontal: 12, paddingBottom: 12 }} testID={`quiz-review-detail-${i + 1}`}>
-                  <Txt size={14.5} style={{ lineHeight: 21 }}>{x.prompt}</Txt>
-                  {chosen && look !== 'right' ? <Txt size={14} color={c.sonChu}>Em chọn: {chosen}</Txt> : null}
-                  {look === 'blank' || look === 'todo' ? <Txt size={14} color={c.sonChu}>Em chưa trả lời câu này.</Txt> : null}
-                  {right ? <Txt f="semibold" size={14} color="#17683a">Đáp án đúng: {right}</Txt> : null}
-                  {order.length ? <Txt f="semibold" size={14} color="#17683a" style={{ lineHeight: 20 }}>Thứ tự đúng: {order.join(' → ')}</Txt> : null}
-                  {pairs.length ? <Txt f="semibold" size={14} color="#17683a" style={{ lineHeight: 20 }}>Cặp đúng: {pairs.map((p) => `${p.left} – ${p.right}`).join('; ')}</Txt> : null}
-                  {typeof r.explanation === 'string' && r.explanation ? <Txt size={14} color={c.muc2} style={{ lineHeight: 20 }}>{r.explanation}</Txt> : null}
-                </View>
-              ) : null}
-            </View>
-          );
-        })}
-      </View>
-    </Board>
-  ) : null;
-
   return (
-    <SagaPage testID="saga-practice" max={page === 'attempt' && side ? 1180 : 920}>
+    <SagaPage testID="saga-practice" max={(page === 'attempt' || reviewNo !== null) && side ? 1180 : 920}>
       <StageBar session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={2} detail={detail.data}
         note={`Quiz tổng · ${total} câu · ${mins} phút · tối đa ${allowed} lượt, lấy điểm cao nhất`} />
       {!detail.data && detail.loading ? <LoadState loading error={null} onRetry={detail.reload} />
-        : page === 'review' && review ? review
+        : reviewNo !== null ? (
+          // trang "Xem lại" một lượt: trang riêng, chỉ có phần xem lại
+          rv && rv.no === reviewNo && reviewAttempt ? (
+            <QuizReview no={reviewNo} run={rv.run} finished={(rv.run.result ?? {}) as unknown as QuizFinished} finishedAt={reviewAttempt.finished_at} pass={pass} side={side} narrow={narrow} onDone={endReview} />
+          ) : detail.data && !reviewAttempt ? (
+            <Board testID="quiz-review-missing">
+              <Txt size={15}>Không tìm thấy lượt {reviewNo} của bài quiz này.</Txt>
+              <Btn title="Về trang bài quiz" icon={ListOrdered} tone="son" onPress={endReview} testID="quiz-review-done" style={{ alignSelf: 'flex-start' }} />
+            </Board>
+          ) : <LoadState loading={!error} error={error} onRetry={detail.reload} />
+        )
           : page === 'summary' && summary ? summary
             : page === 'attempt' && attempt ? attempt
               : overview}
@@ -1329,7 +1482,7 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
           {answeredN < items.length ? <Txt f="semibold" size={15} color={c.sonChu}>Còn {items.length - answeredN} câu chưa trả lời, các câu này tính là sai.</Txt> : null}
         </View>
       </Sheet>
-      <StepNav session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={2} detail={detail.data} />
+      {reviewNo === null ? <StepNav session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={2} detail={detail.data} /> : null}
     </SagaPage>
   );
 };
@@ -1813,10 +1966,8 @@ export const SummaryScreen: React.FC<StageProps> = ({ session, nav, stageId, cam
             </View>
           </Card>
 
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            <Btn title="Về bản đồ" icon={MapIcon} tone="giay" onPress={() => nav.back('chien-dich', { c: campaignNo, s: null, v: null })} testID="summary-map" style={{ flexGrow: 1 }} />
-            {sum.next ? <Btn title={`Chặng tiếp: ${sum.next.title}`} icon={Play} tone="son" onPress={() => nav.back('chien-dich', { c: sum.next!.campaign_no, s: sum.next!.id, v: null })} testID="summary-next" style={{ flexGrow: 1 }} /> : null}
-          </View>
+          {/* 13/12/2026 (người dùng: "về bản đồ 2 lần quá xấu … xóa hết 1 cái đi"): "Về bản đồ" chỉ còn ở thanh Bước trước / Bước sau cuối trang */}
+          {sum.next ? <Btn title={`Chặng tiếp: ${sum.next.title}`} icon={Play} tone="son" full onPress={() => nav.back('chien-dich', { c: sum.next!.campaign_no, s: sum.next!.id, v: null })} testID="summary-next" /> : null}
         </>
       )}
       <StepNav session={session} nav={nav} stageId={stageId} campaignNo={campaignNo} at={4} />

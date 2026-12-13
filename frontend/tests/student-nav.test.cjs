@@ -249,7 +249,9 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   assert.match(read('components', 'portal', 'SagaKit.tsx'), /if \(dy < 0 \|\| \(how === 'start' && dy > 1\)\)/);
   // lịch sử chỉ một mục bản đồ: sang bước thì bỏ ?s= khỏi mục bản đồ trước, "Về bản đồ" ở kết quả quay lại mục đó (đo: trước đây thoát trận rồi bấm quay lại vẫn gặp bản đồ kèm bảng chặng)
   assert.match(home, /if \(nav\.route\.s === stageId && nav\.route\.v === null\) nav\.go\('chien-dich', \{ c: campaignNo, s: null, v: null \}, 'params'\);\n    nav\.go\('chien-dich', \{ c: campaignNo, s: stageId, v \}\);/);
-  assert.match(read('components', 'portal', 'SagaLearn.tsx'), /onPress=\{\(\) => nav\.back\('chien-dich', \{ c: campaignNo, s: null, v: null \}\)\} testID="summary-map"/);
+  // 13/12/2026 (người dùng: "về bản đồ 2 lần quá xấu … xóa hết 1 cái đi"): trang kết quả không còn nút "Về bản đồ" riêng – chỉ còn nút của thanh Bước trước / Bước sau (nav.back)
+  assert.doesNotMatch(read('components', 'portal', 'SagaLearn.tsx'), /testID="summary-map"/);
+  assert.match(read('components', 'portal', 'SagaSteps.tsx'), /hint=\{`Về bản đồ Phần \$\{campaignNo\}`\} disabled=\{false\} onPress=\{\(\) => nav\.back\('chien-dich', \{ c: campaignNo, s: null, v: null \}\)\} \/>/);
   // tên chặng ở thanh bước, "Thông tin chặng" ở bước 1, "Chặng tiếp" ở bước 4: về bảng chặng trên chính mục bản đồ liền trước – đổi tham số
   // mục đó (theo khóa) rồi lùi về, không thay bước bằng mục bản đồ thứ hai (đo 12/12/2026: trước đây đóng bảng rồi bấm quay lại vẫn gặp bản đồ)
   const appNav = read('components', 'portal', 'StudentApp.tsx');
@@ -774,15 +776,15 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026; 12/
   // kết quả là bảng gọn Câu | Trạng thái | Điểm, bấm một câu mới mở em chọn gì, đáp án đúng và lời giải
   assert.match(learn, /setDrafts\(Object\.fromEntries\(v\.items\.filter\(\(x\) => !x\.done && x\.draft\)\.map\(\(x\) => \[x\.id, x\.draft \?\? null\]\)\)\);/);
   assert.match(learn, /onFinish=\{\(\) => setPage\('summary'\)\}/);
-  for (const id of ['quiz-summary-actions', 'quiz-back-attempt', 'quiz-review-list']) assert.ok(learn.includes(`testID="${id}"`), id);
+  for (const id of ['quiz-summary-actions', 'quiz-back-attempt', 'quiz-summary-table']) assert.ok(learn.includes(`testID="${id}"`), id);
   assert.match(learn, /<View style=\{\{ alignItems: 'center', gap: 12, marginTop: 4 \}\} testID="quiz-summary-actions">/);
   // Btn mặc định bám lề trái (alignSelf: 'flex-start'): hai nút của trang Tóm tắt phải tự canh giữa
   assert.match(learn, /testID="quiz-back-attempt" style=\{\{ alignSelf: 'center' \}\}/);
   assert.match(learn, /testID="quiz-submit" style=\{\{ alignSelf: 'center' \}\}/);
   // react-native-web 0.21 chỉ đưa aria-expanded ra trang web (accessibilityState chỉ còn cho bản điện thoại)
-  assert.match(learn, /accessibilityState=\{\{ expanded: opened \}\} aria-expanded=\{opened\}/);
-  assert.match(learn, /testID=\{`quiz-review-detail-\$\{i \+ 1\}`\}/);
-  assert.match(learn, /\{mark\}\/1<\/Txt>/);
+  assert.match(learn, /accessibilityState=\{\{ expanded: opened, disabled \}\} aria-expanded=\{opened\}/);
+  // 13/12/2026: trang Xem lại riêng – mọi câu mở sẵn, ô trái "Câu n · Đúng / Sai · Đạt x/1,00" như Moodle
+  assert.match(learn, /<Txt size=\{12\.5\} color=\{c\.muc2\}>Đạt \{markOf\(item\)\}\/1,00<\/Txt>/);
   assert.match(learn, /const markOf = \(x: PracticeItem\): string =>/);
   assert.doesNotMatch(learn, /borderColor: look === 'right' \? '#9fd4b2'/);
   assert.match(learn, /\{ code: 'dong-bang-gio', label: '\+1 phút', qty: qtyOf\('dong-bang-gio'\) \}/);
@@ -812,7 +814,7 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026; 12/
   // xem kết quả (12/12/2026, người dùng: "quá sơ sài, chưa nêu rõ là học được gì yếu gì, tổng điểm tính sao, phần trăm tính sao" – thay luật 04/12/2026 "quá chi tiết rồi"):
   // cách tính từng phần, biểu đồ, mục tiêu đã nắm / cần ôn, điểm mạnh và gợi ý, nhận xét của Tiểu Tướng, so với bài kiểm tra đầu vào ở Trợ lý học tập
   // 13/12/2026: biểu đồ mạng nhện thay biểu đồ thanh, "Em học được gì" là bản đồ đánh giá + điều em đã biết / cần ôn
-  for (const id of ['summary-banner', 'summary-score', 'summary-percent-rule', 'summary-chart-parts', 'summary-radar', 'summary-learned', 'assess-map', 'summary-takeaways', 'summary-advice', 'summary-ai', 'summary-compare', 'summary-rewards', 'summary-map', 'summary-total-sum']) assert.ok(learn.includes(`testID="${id}"`), id);
+  for (const id of ['summary-banner', 'summary-score', 'summary-percent-rule', 'summary-chart-parts', 'summary-radar', 'summary-learned', 'assess-map', 'summary-takeaways', 'summary-advice', 'summary-ai', 'summary-compare', 'summary-rewards', 'summary-total-sum']) assert.ok(learn.includes(`testID="${id}"`), id);
   assert.match(learn, /saga\.analysis\(/);
   assert.match(learn, /loadAdaptiveState\(session\.user\.id\)/);
   assert.match(api, /export const analysis = /);
@@ -825,18 +827,24 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026; 12/
   assert.doesNotMatch(learn, /testID="summary-banner" style=\{\{ borderRadius: 18, overflow: 'hidden', backgroundColor: '#8a1b12'/);
   assert.match(learn, /testID=\{`summary-bonus-\$\{x\.key\}`\}>\+\{num\(bonusOf\(x\)\)\} nộp sớm<\/Txt>/);
   // trang xem lại bài quiz: câu nào cũng ghi đáp án đúng (cả câu để trống, chọn địa điểm, xếp thứ tự, ghép cặp)
-  assert.match(learn, /Thứ tự đúng: \{order\.join\(' → '\)\}/);
-  assert.match(learn, /Cặp đúng: \{pairs\.map\(/);
+  assert.match(learn, /<Txt f="bold" size=\{14\} color="#17683a">Thứ tự đúng<\/Txt>/);
+  assert.match(learn, /\{!good && want \? <Txt f="semibold" size=\{14\} color="#17683a">Đúng: \{want\}<\/Txt> : null\}/);
+  // trang xem lại so câu trả lời em đã nộp (thứ tự em xếp, cặp em ghép) với đáp án – máy chủ gửi kèm `answer`
+  const svcR = fs.readFileSync(path.join(root, '..', 'backend', 'src', 'saga', 'saga.service.ts'), 'utf8');
+  assert.match(svcR, /\.\.\.\(slot\.done && !slot\.blank && slot\.draft != null \? \{ answer: slot\.draft \} : \{\}\)/);
 });
 
 test('12/12/2026 lần 3: bước 2 là bài quiz tổng kiểu Moodle – tối đa 3 lượt lấy điểm cao nhất, mọi câu trên một trang, chọn xong nộp bài mới chấm, xem lại câu sai', () => {
   const learn = read('components', 'portal', 'SagaLearn.tsx');
   const steps = read('components', 'portal', 'SagaSteps.tsx');
-  // trang tổng quan như ảnh Moodle: số lượt cho phép, cách tính điểm, bảng các lượt có nút Xem lại, Tiếp tục lượt làm / Làm lại
-  for (const id of ['quiz-allowed', 'quiz-grading', 'quiz-attempts', 'quiz-start', 'quiz-attempt', 'quiz-nav', 'quiz-saving', 'quiz-summary', 'quiz-submit', 'quiz-review', 'quiz-review-list']) assert.ok(learn.includes(`testID="${id}"`), id);
+  // trang tổng quan như ảnh Moodle (13/12/2026, ảnh 6): nút "Làm lại bài" ở đầu trang, số lượt cho phép, cách tính điểm, bảng các lượt có "Xem lại", điểm cao nhất
+  for (const id of ['quiz-allowed', 'quiz-grading', 'quiz-attempts', 'quiz-start', 'quiz-attempt', 'quiz-nav', 'quiz-saving', 'quiz-summary', 'quiz-submit', 'quiz-review', 'quiz-review-table', 'quiz-review-nav', 'quiz-review-done', 'quiz-review-finish', 'quiz-just', 'quiz-best']) assert.ok(learn.includes(`testID="${id}"`), id);
   assert.match(learn, /testID=\{`quiz-attempt-review-\$\{a\.no\}`\}/);
-  assert.match(learn, /'Tiếp tục lượt làm' : attempts\.length \? `Làm lại \(lượt \$\{used \+ 1\}\/\$\{allowed\}\)` : 'Bắt đầu làm bài'/);
-  assert.match(learn, /Lấy điểm cao nhất trong các lượt/);
+  assert.match(learn, /'Tiếp tục lượt làm' : attempts\.length \? `Làm lại bài \(lượt \$\{used \+ 1\}\/\$\{allowed\}\)` : 'Bắt đầu làm bài'/);
+  assert.match(learn, /Cách tính điểm: <Txt f="bold" size=\{15\}>Lấy điểm cao nhất<\/Txt>/);
+  // nút làm bài nằm trước bảng các lượt (đầu trang như "Re-attempt quiz")
+  const ov = learn.slice(learn.indexOf('const overview = ('), learn.indexOf('// ---- trang làm bài'));
+  assert.ok(ov.indexOf(': startBtn}') > 0 && ov.indexOf(': startBtn}') < ov.indexOf('testID="quiz-attempts"'));
   // làm bài: mọi câu trên một trang; chọn câu trả lời chỉ lưu nháp (lệnh save), nộp bài mới chấm (submit); các lệnh gửi nối đuôi nhau
   assert.match(learn, /\{items\.map\(\(x, i\) => \(\s*<QuestionBlock key=\{x\.id\} no=\{i \+ 1\}/);
   assert.match(learn, /doAct\(\{ type: 'save', item_id: itemId, answer \}\)/);
@@ -845,9 +853,18 @@ test('12/12/2026 lần 3: bước 2 là bài quiz tổng kiểu Moodle – tối
   // ghép cặp chọn bằng ô chọn như Moodle; Khiên Cơ Hội Thứ Hai không dùng khi nộp bài mới chấm
   assert.match(learn, /const DraftPairs: React\.FC<DraftProps>/);
   assert.match(learn, /\.\.\.\(deferred \? \[\] : \[\{ code: 'luot-thu-lai' as const/);
-  // xem lại: mặc định chỉ các câu sai, mở sẵn em chọn gì / đáp án đúng / lời giải
-  assert.match(learn, /testID=\{`quiz-review-filter-\$\{k\}`\}/);
-  assert.match(learn, /setOpenRows\(new Set\(wrong\)\);\s*setOnlyWrong\(wrong\.length > 0\);/);
+  // 13/12/2026 (ảnh 4 → ảnh 5): nộp xong về trang tổng quan (không còn khối "Xem lại câu sai" ngay dưới kết quả); "Xem lại" mở trang riêng – mục lịch sử
+  // mới có số lượt (`?n=`), bấm quay lại của trình duyệt hay "Kết thúc xem lại" là về trang tổng quan
+  assert.doesNotMatch(learn, /quiz-review-filter|setOnlyWrong|'Xem lại câu sai'/);
+  assert.match(learn, /if \(res\?\.finished\) afterFinish\(res\.finished\);/);
+  assert.match(learn, /const openPast = \(no: number\): void => nav\.go\('chien-dich', \{ c: campaignNo, s: stageId, v: 'luyen', n: no \}, 'push'\);/);
+  assert.match(learn, /const endReview = \(\): void => nav\.back\('chien-dich', \{ c: campaignNo, s: stageId, v: 'luyen' \}\);/);
+  assert.match(learn, /<QuizReview no=\{reviewNo\} run=\{rv\.run\}/);
+  const app = read('components', 'portal', 'StudentApp.tsx');
+  assert.match(app, /attemptNo = v === 'luyen' \? idOf\(one\(params\.n\)\) : null;/);
+  assert.match(app, /n: target\.n \? String\(target\.n\) : undefined/);
+  // bảng Tóm tắt bài làm ba cột (Câu | Câu hỏi | Trạng thái) – không còn khoảng trống lớn
+  assert.match(learn, /<Txt f="bold" size=\{13\} style=\{\[cell, \{ flex: 1 \}\]\}>Câu hỏi<\/Txt>/);
   // hết 3 lượt: học lại ở bước 1 (mục lịch sử mới, quay lại được)
   assert.match(learn, /const toStep1 = \(\): void => nav\.go\('chien-dich', \{ c: campaignNo, s: stageId, v: 'lenh' \}, 'push'\);/);
   // bước 2 luôn mở bài quiz
@@ -1458,9 +1475,25 @@ test('13/12/2026: nhân vật đi theo câu đang đọc – nhận ra người 
   assert.equal(cast.personOfArt('vua-tran', 1).code, 'tran-thai-tong');
   assert.equal(cast.personOfArt('vua-tran', 2).code, 'tran-nhan-tong');
   assert.deepEqual(cast.sentencesOf('Câu một. Câu hai! Câu ba?'), ['Câu một.', 'Câu hai!', 'Câu ba?']);
-  // chân dung của mọi người trong danh sách đều vẽ được (không rơi về chân dung mặc định)
+  // chân dung của mọi người trong danh sách đều có hình: ảnh chibi của người dùng hoặc hình vẽ cũ (không rơi về chân dung mặc định)
   const kit = read('components', 'portal', 'SagaKit.tsx');
-  for (const m of read('lib', 'story-cast.ts').matchAll(/P\('([a-z-]+)'/g)) assert.ok(kit.includes(`'${m[1]}': { hat:`), m[1]);
+  const media = read('components', 'portal', 'HallMedia.ts');
+  for (const m of read('lib', 'story-cast.ts').matchAll(/P\('([a-z-]+)'/g)) assert.ok(kit.includes(`'${m[1]}': { hat:`) || media.includes(`'${m[1]}': require(`), m[1]);
+  // 13/12/2026 (người dùng: "sử dụng ảnh của tôi á là chibi 2D … chứ này đang 3D"): Portrait hiện ảnh chibi khi có; ô nhân vật trong video chỉ cho người có ảnh;
+  // ảnh đúng người theo tên ảnh gốc (ba tệp student-hall cũ đặt nhầm tên: tran-nhat-duat = Thoát Hoan, tran-quang-khai = Trần Thánh Tông, yet-kieu = Ô Mã Nhi)
+  assert.match(kit, /const chibi = locked \? null : CHIBI_HEAD\[code\];/);
+  for (const [code, file] of [['thoat-hoan', 'tranNhatDuat'], ['tran-thanh-tong', 'tranQuangKhai'], ['o-ma-nhi', 'yetKieu'], ['tran-thai-tong', 'vuaTran'], ['ngot-luong-hop-thai', 'tuongNguyenMong']]) assert.ok(media.includes(`'${code}': HALL_ART.${file},`), code);
+  for (const code of ['tran-thu-do', 'tran-thai-tong', 'tran-thanh-tong', 'tran-nhan-tong', 'tran-hung-dao', 'tran-khanh-du', 'ngot-luong-hop-thai', 'thoat-hoan', 'o-ma-nhi']) assert.ok(fs.existsSync(path.join(root, 'assets', 'cast', `${code}.png`)), code);
+  assert.doesNotMatch(read('lib', 'story-cast.ts'), /'tuongNguyenMong'|'tranNhatDuat'|'yetKieu'/);
+  const castSrc = read('components', 'portal', 'SagaCast.tsx');
+  assert.match(castSrc, /peopleIn\(text\)\.filter\(\(p\) => p\.code !== skip && hasHead\(p\)\)\.slice\(0, 2\)/);
+  // trang về Trần Quang Khải / Trần Nhật Duật / Yết Kiêu không hiện ảnh người khác: dùng tranh cảnh
+  const orderSrc = read('components', 'portal', 'SagaOrder.tsx');
+  assert.match(orderSrc, /'tran-quang-khai': HALL_ART\.sceneRiver, 'tran-khanh-du': HALL_ART\.tranKhanhDu, 'tran-nhat-duat': HALL_ART\.sceneMarch,/);
+  // trang chân dung: Rồng Con sát mép phải, chân dung tròn xếp cột ở khoảng trống giữa nhân vật và Rồng Con – không bị che
+  const videoSrc = read('components', 'portal', 'SagaStoryVideo.tsx');
+  assert.match(videoSrc, /dragonBox = \{ left: W - size - Math\.round\(W \* 0\.015\), top: Math\.max\(Math\.round\(H \* 0\.16\), 54\), size \};\n      const bandL = figLeft \+ cw \+ 8, bandW = Math\.max\(0, dragonBox\.left - 8 - bandL\);/);
+  assert.match(videoSrc, /<CastCameos text=\{cueNow\} size=\{badge\} still=\{still\} skip=\{lead\?\.code\} stack width=\{bandW\}/);
   // video và bản đọc dùng chung: trang chân dung đổi nhân vật toàn thân, tranh cảnh có chân dung tròn, bản đồ có nhân vật đi
   const video = read('components', 'portal', 'SagaStoryVideo.tsx');
   const order = read('components', 'portal', 'SagaOrder.tsx');

@@ -1,23 +1,29 @@
 /**
  * Nhân vật đi theo phụ đề – dùng chung cho video "Rồng Con kể chuyện" và bản đọc từng trang của bước 1 (12/12/2026, người dùng gửi ảnh trang bản đồ:
  * "cho nhân vật đi theo caption đi cho nó hay nha áp dụng cho video luôn").
- *   – Tranh chân dung: nhân vật toàn thân đổi theo người câu đang nói tới (trượt vào); người chưa có tranh toàn thân hiện chân dung tròn có tên.
+ *   – Tranh chân dung: nhân vật toàn thân đổi theo người câu đang nói tới (trượt vào), có nhãn tên; người khác câu nhắc tới hiện chân dung tròn có tên.
  *   – Tranh cảnh: chân dung tròn có tên của người câu nhắc tới trượt vào góc tranh.
  *   – Bản đồ: chân dung nhỏ của người câu nhắc tới đi tới đúng địa danh câu đó nhắc (qua từng nơi theo thứ tự trong câu); địa danh được nhắc thì sáng lên.
  * Nhận ra tên / địa danh ở `lib/story-cast.ts`. Bật giảm chuyển động: nhân vật hiện thẳng ở chỗ mới, không trượt, không đi.
+ * 13/12/2026 (người dùng: "nó bị khuất … sử dụng ảnh của tôi á là chibi 2D"): hình là ảnh chibi của người dùng (`CHIBI_HEAD`, `CHIBI_FULL`); chân dung tròn chỉ hiện
+ * cho người có ảnh (người chưa có ảnh: trên bản đồ là lá cờ có tên, ở tranh khác thì không hiện); trang chân dung xếp chân dung tròn thành cột ở khoảng trống
+ * giữa nhân vật và Rồng Con, nhãn tên dài xuống dòng – không bị Rồng Con che.
  */
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, Image, View } from 'react-native';
+import { Flag } from 'lucide-react-native';
 import { Portrait } from '@/components/portal/SagaKit';
-import { HALL_ART } from '@/components/portal/HallMedia';
+import { CHIBI_FULL, CHIBI_HEAD } from '@/components/portal/HallMedia';
 import { STUDENT as S } from '@/components/portal/StudentDesign';
 import { Txt } from '@/components/ui';
 import { homeOf, peopleIn, personOfArt, placesIn, type CastPerson, type CastPlace } from '@/lib/story-cast';
 
 const RING = { ta: S.red, giac: '#334155' } as const;
 
-/** Tranh toàn thân của một nhân vật (nếu dự án có) */
-export const castArt = (p: CastPerson | null | undefined) => (p?.art ? HALL_ART[p.art] : null);
+/** Tranh toàn thân chibi của một nhân vật (nếu có) */
+export const castArt = (p: CastPerson | null | undefined) => (p ? CHIBI_FULL[p.code] ?? null : null);
+/** Có ảnh chibi để làm chân dung tròn */
+const hasHead = (p: CastPerson): boolean => Boolean(CHIBI_HEAD[p.code]);
 
 /** Hiện ra khi gắn vào (trượt nhẹ + rõ dần); đổi `id` là một lần hiện mới */
 const SlideIn: React.FC<{ id: string; from: number; still: boolean; children: React.ReactNode; delay?: number; style?: object }> = ({ id, from, still, children, delay = 0, style }) => {
@@ -36,36 +42,36 @@ const SlideIn: React.FC<{ id: string; from: number; still: boolean; children: Re
   );
 };
 
-/** Nhãn tên dưới chân dung */
-const NameTag: React.FC<{ name: string; side: CastPerson['side']; size: number }> = ({ name, side, size }) => (
-  <View style={{ backgroundColor: '#ffffff', borderRadius: 99, borderWidth: 2, borderColor: RING[side], paddingHorizontal: 8, paddingVertical: 1, maxWidth: size * 2.4, alignSelf: 'center' }}>
-    <Txt f="heavy" size={Math.max(10.5, Math.min(13, size * 0.2))} color={side === 'giac' ? '#334155' : S.redDeep} numberOfLines={1} center>{name}</Txt>
+/** Nhãn tên (dưới chân dung tròn, trên nhân vật đứng): tên dài xuống tối đa hai dòng trong bề rộng cho phép, không bị cắt */
+export const NameTag: React.FC<{ name: string; side: CastPerson['side']; size: number; maxW?: number; testID?: string }> = ({ name, side, size, maxW, testID }) => (
+  <View testID={testID} style={{ backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 2, borderColor: RING[side], paddingHorizontal: 8, paddingVertical: 1, maxWidth: maxW ?? size * 2.4, alignSelf: 'center' }}>
+    <Txt f="heavy" size={Math.max(10.5, Math.min(13, size * 0.2))} color={side === 'giac' ? '#334155' : S.redDeep} numberOfLines={2} center>{name}</Txt>
   </View>
 );
 
-/** Chân dung tròn có tên */
-export const CastBadge: React.FC<{ person: CastPerson; size: number }> = ({ person, size }) => (
-  <View style={{ alignItems: 'center', gap: 3 }} accessible accessibilityLabel={`${person.name}${person.side === 'giac' ? ' (phía giặc)' : ''}`}>
-    <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 3, borderColor: RING[person.side], backgroundColor: '#ffffff', overflow: 'hidden' }}>
-      <Portrait code={person.code} size={size - 6} round />
+/** Chân dung tròn có tên: ảnh chibi của nhân vật; người chưa có ảnh là lá cờ màu phe (chỉ dùng trên bản đồ) */
+export const CastBadge: React.FC<{ person: CastPerson; size: number; maxW?: number }> = ({ person, size, maxW }) => (
+  <View style={{ alignItems: 'center', gap: 3 }} accessible accessibilityLabel={`${person.name}${person.side === 'giac' ? ' (phía giặc)' : ''}`} testID={`cast-badge-${person.code}`}>
+    <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 3, borderColor: RING[person.side], backgroundColor: hasHead(person) ? '#ffffff' : RING[person.side], overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+      {hasHead(person) ? <Portrait code={person.code} size={size - 6} round /> : <Flag size={Math.round(size * 0.48)} color="#ffffff" strokeWidth={2.4} />}
     </View>
-    <NameTag name={person.name} side={person.side} size={size} />
+    <NameTag name={person.name} side={person.side} size={size} maxW={maxW} />
   </View>
 );
 
 /**
- * Người được nhắc trong câu đang đọc: chân dung tròn trượt vào góc tranh (tối đa 2 người, bỏ người đang đứng toàn thân `skip`).
- * `corner`: góc đặt (trên phải / trên trái).
+ * Người được nhắc trong câu đang đọc: chân dung tròn trượt vào (tối đa 2 người có ảnh chibi, bỏ người đang đứng toàn thân `skip`).
+ * `at`: chỗ đặt (góc trên phải / trên trái); `stack` + `width`: xếp thành cột giữa khung rộng `width` (trang chân dung: khoảng trống giữa nhân vật và Rồng Con).
  */
-export const CastCameos: React.FC<{ text: string; size: number; still: boolean; skip?: string | null; at: { left?: number; right?: number; top: number } }> = ({ text, size, still, skip = null, at }) => {
-  const people = useMemo(() => peopleIn(text).filter((p) => p.code !== skip).slice(0, 2), [text, skip]);
+export const CastCameos: React.FC<{ text: string; size: number; still: boolean; skip?: string | null; at: { left?: number; right?: number; top: number }; stack?: boolean; width?: number }> = ({ text, size, still, skip = null, at, stack = false, width }) => {
+  const people = useMemo(() => peopleIn(text).filter((p) => p.code !== skip && hasHead(p)).slice(0, 2), [text, skip]);
   if (!people.length) return null;
   const right = at.right !== undefined;
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', ...at, flexDirection: right ? 'row-reverse' : 'row', gap: 8 }} testID="cast-cameos">
+    <View pointerEvents="none" style={{ position: 'absolute', ...at, ...(width ? { width } : {}), flexDirection: stack ? 'column' : right ? 'row-reverse' : 'row', alignItems: stack ? 'center' : 'flex-start', gap: stack ? 10 : 8 }} testID="cast-cameos">
       {people.map((p, i) => (
         <SlideIn key={p.code} id={`${p.code}`} from={right ? 26 : -26} still={still} delay={i * 120}>
-          <CastBadge person={p} size={size} />
+          <CastBadge person={p} size={size} maxW={width} />
         </SlideIn>
       ))}
     </View>
@@ -80,7 +86,7 @@ export function useCastLead(pageKey: string, art: string | null | undefined, cam
   const lead = useRef<{ page: string; person: CastPerson | null }>({ page: '', person: null });
   return useMemo(() => {
     if (lead.current.page !== pageKey) lead.current = { page: pageKey, person: personOfArt(art, campaignNo) };
-    const next = peopleIn(text).find((p) => p.art);
+    const next = peopleIn(text).find((p) => castArt(p));
     if (next) lead.current.person = next;
     return lead.current.person;
   }, [pageKey, art, campaignNo, text]);

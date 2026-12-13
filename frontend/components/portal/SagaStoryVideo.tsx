@@ -31,7 +31,7 @@ import Svg, { Defs, Ellipse, LinearGradient, Path, Rect, Stop } from 'react-nati
 import { BookOpen, Captions, CaptionsOff, Check, CircleHelp, Flag, Headphones, ListChecks, Pause, Play, RotateCcw, SkipBack, SkipForward, Star, Volume2, VolumeX, X } from 'lucide-react-native';
 import type { Session } from '@/components/auth';
 import { num, reveal, useKeys } from '@/components/portal/SagaKit';
-import { CastCameos, CastFigure, CastMap, containBox, useCastLead } from '@/components/portal/SagaCast';
+import { CastCameos, CastFigure, CastMap, NameTag, castArt, containBox, useCastLead } from '@/components/portal/SagaCast';
 import { TimelineBoard, type TimelineLine } from '@/components/portal/SagaTimeline';
 import { GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
@@ -637,20 +637,30 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
       dragonBox = { left: Math.round(W * 0.015), top: H - size - Math.round(H * 0.02), size };
     } else if (art.fit === 'portrait') {
       const ch2 = Math.round(H * 0.9), cw = Math.round(ch2 * art.aspect);
+      const figLeft = Math.round(W * 0.12), figTop = H - ch2 - Math.round(H * 0.03);
+      // 13/12/2026 (người dùng gửi ảnh chân dung tròn thứ hai bị Rồng Con che): Rồng Con sát mép phải, chân dung tròn xếp thành cột ở khoảng trống
+      // giữa nhân vật đứng và Rồng Con, cỡ theo khoảng trống đó; nhân vật đứng có nhãn tên (màn rộng) để biết đang là ai
+      const size = Math.round(H * 0.42);
+      dragonBox = { left: W - size - Math.round(W * 0.015), top: Math.max(Math.round(H * 0.16), 54), size };
+      const bandL = figLeft + cw + 8, bandW = Math.max(0, dragonBox.left - 8 - bandL);
+      const badge = Math.round(Math.min(H * 0.17, bandW * 0.62));
       pic = (
         <>
           <Sky w={W} h={H} t={t} len={len} ground still={still} />
           <Svg width={W} height={H} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
-            <Ellipse cx={W * 0.12 + cw / 2} cy={H * 0.95} rx={cw * 0.42} ry={H * 0.035} fill="rgba(40,60,20,0.25)" />
+            <Ellipse cx={figLeft + cw / 2} cy={H * 0.95} rx={cw * 0.42} ry={H * 0.035} fill="rgba(40,60,20,0.25)" />
           </Svg>
-          <View style={{ position: 'absolute', left: W * 0.12, top: H - ch2 - Math.round(H * 0.03), width: cw, height: ch2 }}>
+          <View style={{ position: 'absolute', left: figLeft, top: figTop, width: cw, height: ch2 }}>
             <CastFigure person={lead} fallback={art.src} w={cw} h={ch2} still={still} label={`Nhân vật: ${p.title}`} />
           </View>
-          {castOn ? <CastCameos text={cueNow} size={Math.round(H * 0.17)} still={still} skip={lead?.code} at={{ left: Math.round(W * 0.12 + cw + 6), top: Math.round(H * 0.07) }} /> : null}
+          {castOn && lead && castArt(lead) && W >= 560 ? (
+            <View pointerEvents="none" style={{ position: 'absolute', left: figLeft, top: Math.max(6, figTop - 26), width: cw, alignItems: 'center' }}>
+              <NameTag name={lead.name} side={lead.side} size={Math.round(H * 0.17)} maxW={cw} testID="cast-lead-name" />
+            </View>
+          ) : null}
+          {castOn && badge >= 30 ? <CastCameos text={cueNow} size={badge} still={still} skip={lead?.code} stack width={bandW} at={{ left: bandL, top: Math.round(H * 0.07) }} /> : null}
         </>
       );
-      const size = Math.round(H * 0.42);
-      dragonBox = { left: Math.round(W * 0.63), top: Math.max(Math.round(H * 0.16), 54), size };
     } else {
       pic = (
         <>
@@ -671,7 +681,7 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
       <>
         {pic}
         {castOn && art.fit === 'scene' ? <CastCameos text={cueNow} size={Math.round(H * 0.2)} still={still} at={{ right: 10, top: watched ? 44 : 10 }} /> : null}
-        <Animated.View pointerEvents="none" style={{ position: 'absolute', left: dragonBox.left, top: dragonBox.top, opacity: still ? 1 : between(t, body - 200, body + 300, 0, 1) }}>
+        <Animated.View pointerEvents="none" testID="story-dragon" style={{ position: 'absolute', left: dragonBox.left, top: dragonBox.top, opacity: still ? 1 : between(t, body - 200, body + 300, 0, 1) }}>
           <Dragon art={dragonArt} size={dragonBox.size} bob={bob} still={still} label="Rồng Con đang kể" />
         </Animated.View>
         <View pointerEvents="none" style={{ position: 'absolute', left: 10, top: 10, backgroundColor: 'rgba(43,29,18,0.78)', borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 }}>

@@ -1650,12 +1650,15 @@ export class SagaService {
         // câu để trống (nộp bài khi chưa trả lời): vẫn ghi đáp án đúng, giống trang xem lại của Moodle
         const review = slot.done && !slot.blank ? { ...(slot.detail ?? {}), ...this.explainLocal(stage, item) } : slot.done ? { ...solutionOf(item), ...this.explainLocal(stage, item) } : null;
         return { ...publicItem(item, slot), score: slot.done ? slot.score : null, points: slot.points ?? null, timeout: Boolean(slot.timeout), blank: Boolean(slot.blank), generated: Boolean(slot.gen), read_s: 0, limit_s: 0, review,
-          draft: slot.done ? null : slot.draft ?? null };
+          draft: slot.done ? null : slot.draft ?? null,
+          // 13/12/2026 (trang "Xem lại" như Moodle): câu đã chấm gửi kèm câu trả lời em đã nộp (thứ tự em xếp, cặp em ghép) để so với đáp án
+          ...(slot.done && !slot.blank && slot.draft != null ? { answer: slot.draft } : {}) };
       }),
     ]);
     return {
       ...head, mode: 'quiz', total: st.slots.length, pass: Math.min(QUIZ_PASS, st.slots.length), right, answered, wrong: answered - right, points: st.slots.reduce((n, s) => n + (s.points ?? 0), 0),
       index: index < 0 ? st.slots.length : index, items, timer: row.status === 'active' ? this.quizTimer(st) : null, bag, hearts,
+      started_at: Number.isFinite(st.started_at) ? new Date(st.started_at).toISOString() : row.started_at,
     };
   }
 

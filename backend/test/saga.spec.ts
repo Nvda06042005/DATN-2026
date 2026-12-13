@@ -628,6 +628,10 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     expect(s2.body.finished).toMatchObject({ passed: false, right: 2, answered: 2, blank: 8, timeout: false, bonus: 0, attempt: 1, attempts_allowed: 3 });
     expect(s2.body.view.items.filter((i: any) => i.blank).every((i: any) => !i.timeout)).toBe(true);
     expect(s2.body.view.items.filter((i: any) => !i.blank).every((i: any) => i.score === 1 && i.review)).toBe(true);
+    // 13/12/2026 (trang "Xem lại" riêng như Moodle): câu đã chấm gửi kèm câu trả lời em đã nộp; phiên có giờ bắt đầu ("Bắt đầu lúc", "Thời gian làm bài")
+    expect(s2.body.view.items.find((i: any) => i.id === g0.id).answer).toEqual(await councilAnswer(sub.session_id, g0, true));
+    expect(s2.body.view.items.filter((i: any) => i.blank).every((i: any) => i.answer === undefined)).toBe(true);
+    expect(Number.isNaN(Date.parse(s2.body.view.started_at))).toBe(false);
     // 12/12/2026: trang xem lại ghi đáp án đúng cả ở câu để trống (như Moodle): câu chọn có correct_id, câu xếp thứ tự có thứ tự đúng, câu ghép cặp có các cặp
     for (const it of s2.body.view.items.filter((i: any) => i.blank) as any[]) {
       if (it.kind === 'quiz' || it.kind === 'tactic' || it.kind === 'locate') expect(it.options?.some((o: any) => o.id === it.review.correct_id) ?? it.review.labels.some((l: any) => l.id === it.review.correct_id)).toBe(true);

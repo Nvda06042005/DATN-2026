@@ -170,6 +170,8 @@ interface ItemBase {
   blank?: boolean; review?: ItemReview | null;
   /** câu trả lời em đang chọn, chưa chấm (mọi câu trên một trang, nộp bài mới chấm) */
   draft?: Record<string, unknown> | null;
+  /** câu đã chấm: câu trả lời em đã nộp (thứ tự em xếp, cặp em ghép, phương án em chọn) – trang Xem lại so với đáp án (13/12/2026) */
+  answer?: Record<string, unknown> | null;
 }
 export interface ItemReview { chosen?: string | null; correct_id?: string; explanation?: string; objective_text?: string | null; source?: SourceRef | null; feedback?: string | null; best_feedback?: string | null; right?: boolean[]; order?: Array<{ id: string; text: string; when: string | null }>; labels?: Array<{ id: string; label: string }>; pairs?: Array<{ id: string; left: string; right: string }>; [k: string]: unknown }
 export interface Choice { id: string; text: string }
@@ -241,6 +243,8 @@ export interface TimedSession { session_id: number; seq: number; index: number; 
 export type QuizSession = SessionHead & {
   kind: 'practice'; mode: 'quiz'; session_id: number; seq: number; index: number; items: PracticeItem[]; total: number; pass: number; right: number; answered: number; wrong: number; points: number;
   timer: { limit_s: number; left_ms: number } | null; bag: Partial<Record<FishCode, number>>; hearts: Hud['hearts'];
+  /** lúc em bấm Bắt đầu (trang Xem lại ghi "Bắt đầu lúc", "Thời gian làm bài") */
+  started_at?: string;
 };
 export interface QuizFinished {
   mode: 'quiz'; passed: boolean; right: number; answered: number; wrong: number; total: number; pass: number; percent: number; accuracy: number; points: number; bonus: number; timeout: boolean; blank?: number;

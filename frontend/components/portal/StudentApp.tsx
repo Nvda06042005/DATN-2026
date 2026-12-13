@@ -167,7 +167,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   const toast = useToast();
   const router = useRouter();
   const pathname = usePathname();
-  const params = useLocalSearchParams<{ tab?: string | string[]; c?: string | string[]; s?: string | string[]; v?: string | string[]; pin?: string | string[] }>();
+  const params = useLocalSearchParams<{ tab?: string | string[]; c?: string | string[]; s?: string | string[]; v?: string | string[]; n?: string | string[]; pin?: string | string[] }>();
   const [tab, setTab] = usePortalTab<SagaTab>('bang-dieu-khien', TABS);
   // mã PIN phòng thi trên đường dẫn (?pin=, đường dẫn thầy cô gửi): mở Thách đấu, điền sẵn mã rồi bỏ mã khỏi đường dẫn (05/12/2026)
   const [livePin, setLivePinState] = useState<string | null>(() => (pendingPin && pendingPin.token === session.token ? pendingPin.pin : null));
@@ -229,8 +229,8 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   useEffect(() => { if (soundEnabled()) setSound(false); }, []);
   const [cite, setCite] = useState<{ type: string; id: number } | null>(null);
 
-  const cNo = idOf(one(params.c)), stageId = idOf(one(params.s)), v = one(params.v);
-  const route: SagaRoute = useMemo(() => ({ tab, c: cNo && cNo >= 1 && cNo <= 3 ? cNo : null, s: stageId, v: STEPS.includes(v as SagaStep) ? (v as SagaStep) : null }), [tab, cNo, stageId, v]);
+  const cNo = idOf(one(params.c)), stageId = idOf(one(params.s)), v = one(params.v), attemptNo = v === 'luyen' ? idOf(one(params.n)) : null;
+  const route: SagaRoute = useMemo(() => ({ tab, c: cNo && cNo >= 1 && cNo <= 3 ? cNo : null, s: stageId, v: STEPS.includes(v as SagaStep) ? (v as SagaStep) : null, n: attemptNo }), [tab, cNo, stageId, v, attemptNo]);
 
   // bước 4 · Vào trận đánh phủ kín màn hình: không dựng nền mây, cột mục / thanh mục dưới đáy, kẻo trên điện thoại thanh mục đè lên nút của trận (06/12/2026)
   const inBattle = route.tab === 'chien-dich' && route.s !== null && route.v === 'tran';
@@ -240,12 +240,12 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   useEffect(() => { if (sky.rise && rank !== null) toast(`Em lên ${RANKS[rank].name}! Bầu trời của em đổi màu rồi.`); }, [sky.rise]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const go = useCallback<SagaNav['go']>((next, to = {}, mode = 'push') => {
-    const target = { c: to.c ?? null, s: to.s ?? null, v: to.v ?? null };
-    if (next === route.tab && target.c === route.c && target.s === route.s && target.v === route.v) return; // đang ở đúng màn này
-    const extra = { c: target.c ? String(target.c) : undefined, s: target.s ? String(target.s) : undefined, v: target.v ?? undefined };
+    const target = { c: to.c ?? null, s: to.s ?? null, v: to.v ?? null, n: to.n ?? null };
+    if (next === route.tab && target.c === route.c && target.s === route.s && target.v === route.v && target.n === (route.n ?? null)) return; // đang ở đúng màn này
+    const extra = { c: target.c ? String(target.c) : undefined, s: target.s ? String(target.s) : undefined, v: target.v ?? undefined, n: target.n ? String(target.n) : undefined };
     if (mode === 'params') { router.setParams({ ...extra, tab: next }); return; }
     if (mode === 'push') { setTab(next, extra); return; }
-    const keep = Object.fromEntries(Object.entries(params as Record<string, unknown>).filter(([k, val]) => !['school', 'tab', 'c', 's', 'v'].includes(k) && val !== undefined));
+    const keep = Object.fromEntries(Object.entries(params as Record<string, unknown>).filter(([k, val]) => !['school', 'tab', 'c', 's', 'v', 'n'].includes(k) && val !== undefined));
     router.replace({ pathname, params: { ...keep, ...extra, tab: next } } as Href);
   }, [params, pathname, route, router, setTab]);
 
@@ -255,7 +255,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
     const p = prev?.params ?? {}, q = cur?.params ?? {};
     const prevTab = TABS.includes(one(p.tab) as SagaTab) ? one(p.tab) : 'chien-dich';
     const near = Boolean(prev && cur) && prev!.name === cur!.name && one(p.school) === one(q.school) && one(p.role) === one(q.role) && prevTab === tabTo;
-    const same = near && idOf(one(p.c)) === (to.c ?? null) && idOf(one(p.s)) === (to.s ?? null) && (one(p.v) || null) === (to.v ?? null);
+    const same = near && idOf(one(p.c)) === (to.c ?? null) && idOf(one(p.s)) === (to.s ?? null) && (one(p.v) || null) === (to.v ?? null) && idOf(one(p.n)) === (to.n ?? null);
     if (same && router.canGoBack()) { router.back(); return; }
     // 12/12/2026: về bản đồ Hành trình (có hay không bảng chặng, cùng hay khác phần) khi trước đó là mục bản đồ: ghi phần / chặng vào chính
     // mục bản đồ đó rồi lùi về nó. Không thay bước bằng một mục bản đồ thứ hai – đóng bảng chặng rồi bấm quay lại sẽ gặp lại bản đồ.

@@ -405,9 +405,15 @@ const CloudSky = memo(function CloudSky({ level, inset, bus, home = false, hero 
   const townW = roomy ? 430 * k : 250, townAt = roomy ? 1 : 0, townX = roomy ? room / 2 : 60 + townW / 2;
   // mặt trời / mặt trăng theo giờ: buổi sáng và đầu đêm ở lề trái (hướng đông), chiều và sau nửa đêm ở lề phải (hướng tây); lên cao nhất lúc trưa / nửa đêm
   const clock = useDayClock(), light = DAY_LIGHT[clock.part], night = clock.body === 'moon';
-  // 13/12/2026: nằm cao, trên tầng mây xa (trước đây thấp quá, mây và huy chương che gần hết); trang có cột Mục học tập thì mặt trời / trăng ở trong cột (SideSky)
-  const sunX = clock.side === 'left' ? (phone ? width * 0.13 : inset + (roomy ? room / 2 : 60)) : (phone ? width * 0.87 : width - BAR - townX);
-  const sun = { cx: sunX, cy: h * (0.115 - 0.055 * clock.rise), r: (roomy || phone ? 64 : 52) * k * (night ? 0.9 : 1) };
+  // 13/12/2026: nằm cao, trên tầng mây xa (trước đây thấp quá, mây và huy chương che gần hết); trang có cột Mục học tập thì mặt trời / trăng ở trong cột (SideSky).
+  // Trang công khai (trang chủ, Điều khoản, Câu hỏi thường gặp – người dùng: "áp dụng cho toàn bộ"): thanh đầu nằm thẳng trên trời, logo bên trái, nút bên phải
+  // che mất góc trời, nên mặt trời / trăng ở khoảng trời trống của hàng thanh đầu: sáng ở một phần tư bên trái, chiều và tối ở một phần tư bên phải
+  // (điện thoại: hàng thanh đầu chỉ còn trống giữa logo và lá cờ – mặt trời / trăng nhỏ hơn, sáng lệch trái, chiều tối lệch phải trong khoảng đó)
+  const pub = home;
+  const sunX = pub ? width * (phone ? (clock.side === 'left' ? 0.25 : 0.36) : clock.side === 'left' ? 0.25 : 0.75)
+    : clock.side === 'left' ? (phone ? width * 0.13 : inset + (roomy ? room / 2 : 60)) : (phone ? width * 0.87 : width - BAR - townX);
+  const sun = pub ? { cx: sunX, cy: (phone ? 40 : 50) - (phone ? 6 : 10) * clock.rise, r: (phone ? 20 : 30) * (night ? 0.92 : 1) }
+    : { cx: sunX, cy: h * (0.115 - 0.055 * clock.rise), r: (roomy || phone ? 64 : 52) * k * (night ? 0.9 : 1) };
   const disc = inset === 0;
 
   // năm tầng mây, rồi những thứ đi cùng tầng của mình: Hoàng thành, thuyền, voi, thuyền giặc, tháp, bốn mốc huy chương (9 + i)

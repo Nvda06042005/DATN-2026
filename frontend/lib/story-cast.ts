@@ -1,37 +1,37 @@
 /**
  * Nhân vật đi theo phụ đề (12/12/2026, người dùng gửi ảnh trang bản đồ của bước 1: "cho nhân vật đi theo caption đi cho nó hay nha áp dụng cho video luôn").
  * Câu đang đọc (phụ đề của video, hay câu đang sáng ở bản đọc) nhắc tới ai thì người đó hiện ra; trang bản đồ thì nhân vật đi tới đúng địa danh câu đó nhắc.
- * Chỉ nhận ra tên có trong danh sách dưới đây (tên theo sử sách, như câu chuyện của chặng); hình là chân dung cách điệu của dự án, không phải chân dung thật.
+ * Chỉ nhận ra tên có trong danh sách dưới đây (tên theo sử sách, như câu chuyện của chặng). Hình là ảnh chibi 2D của người dùng (`CHIBI_HEAD`, `CHIBI_FULL` trong
+ * `components/portal/HallMedia.ts`, 13/12/2026) – không phải chân dung thật; người chưa có ảnh thì video không hiện ô cho người đó.
  */
 
 export type CastSide = 'ta' | 'giac';
-/** Mã chân dung (`Portrait` trong SagaKit) và mã tranh toàn thân (HALL_ART) nếu có */
-export type CastPerson = { code: string; name: string; side: CastSide; art?: CastArt };
-export type CastArt = 'tranThuDo' | 'vuaTran' | 'tranNhanTong' | 'tranHungDao' | 'tranQuangKhai' | 'tranKhanhDu' | 'tranNhatDuat' | 'yetKieu' | 'tuongNguyenMong';
+/** `code`: mã nhân vật – cũng là mã ảnh chibi (`CHIBI_HEAD` / `CHIBI_FULL`) và mã hình vẽ cũ (`Portrait`) */
+export type CastPerson = { code: string; name: string; side: CastSide };
 
 type Entry = { re: RegExp; person: CastPerson };
-const P = (code: string, name: string, side: CastSide, names: string[], art?: CastArt): Entry => ({
+const P = (code: string, name: string, side: CastSide, names: string[]): Entry => ({
   // chữ cái đầu / sau khoảng trắng: tên ghép như "Quang Khải" không khớp nhầm giữa một từ khác
   re: new RegExp(`(?:^|[^\\p{L}])(?:${names.map((n) => n.replace(/\s+/g, '\\s+')).join('|')})(?![\\p{L}])`, 'u'),
-  person: { code, name, side, ...(art ? { art } : {}) },
+  person: { code, name, side },
 });
 
 /** Tên dài đứng trước tên ngắn (Trần Thái Tông trước Thái Tông) để một câu không nhận một người hai lần */
 const PEOPLE: Entry[] = [
-  P('tran-thu-do', 'Trần Thủ Độ', 'ta', ['Trần Thủ Độ', 'Thái sư Thủ Độ', 'Thủ Độ'], 'tranThuDo'),
+  P('tran-thu-do', 'Trần Thủ Độ', 'ta', ['Trần Thủ Độ', 'Thái sư Thủ Độ', 'Thủ Độ']),
   P('ly-chieu-hoang', 'Lý Chiêu Hoàng', 'ta', ['Lý Chiêu Hoàng', 'Chiêu Hoàng', 'Lý Phật Kim']),
   P('ly-hue-tong', 'Lý Huệ Tông', 'ta', ['Lý Huệ Tông', 'Huệ Tông']),
-  P('tran-thai-tong', 'Trần Thái Tông', 'ta', ['Trần Thái Tông', 'Thái Tông', 'Trần Cảnh'], 'vuaTran'),
-  P('tran-thanh-tong', 'Trần Thánh Tông', 'ta', ['Trần Thánh Tông', 'Thượng hoàng Thánh Tông', 'Thánh Tông', 'Trần Hoảng'], 'vuaTran'),
-  P('tran-nhan-tong', 'Trần Nhân Tông', 'ta', ['Trần Nhân Tông', 'vua Nhân Tông', 'Nhân Tông'], 'tranNhanTong'),
-  P('tran-hung-dao', 'Trần Hưng Đạo', 'ta', ['Trần Hưng Đạo', 'Hưng Đạo vương', 'Hưng Đạo Vương', 'Trần Quốc Tuấn', 'Quốc Tuấn', 'Quốc công Tiết chế'], 'tranHungDao'),
-  P('tran-quang-khai', 'Trần Quang Khải', 'ta', ['Trần Quang Khải', 'Chiêu Minh vương', 'Quang Khải'], 'tranQuangKhai'),
-  P('tran-nhat-duat', 'Trần Nhật Duật', 'ta', ['Trần Nhật Duật', 'Chiêu Văn vương', 'Nhật Duật'], 'tranNhatDuat'),
-  P('tran-khanh-du', 'Trần Khánh Dư', 'ta', ['Trần Khánh Dư', 'Nhân Huệ vương', 'Khánh Dư'], 'tranKhanhDu'),
+  P('tran-thai-tong', 'Trần Thái Tông', 'ta', ['Trần Thái Tông', 'Thái Tông', 'Trần Cảnh']),
+  P('tran-thanh-tong', 'Trần Thánh Tông', 'ta', ['Trần Thánh Tông', 'Thượng hoàng Thánh Tông', 'Thánh Tông', 'Trần Hoảng']),
+  P('tran-nhan-tong', 'Trần Nhân Tông', 'ta', ['Trần Nhân Tông', 'vua Nhân Tông', 'Nhân Tông']),
+  P('tran-hung-dao', 'Trần Hưng Đạo', 'ta', ['Trần Hưng Đạo', 'Hưng Đạo vương', 'Hưng Đạo Vương', 'Trần Quốc Tuấn', 'Quốc Tuấn', 'Quốc công Tiết chế']),
+  P('tran-quang-khai', 'Trần Quang Khải', 'ta', ['Trần Quang Khải', 'Chiêu Minh vương', 'Quang Khải']),
+  P('tran-nhat-duat', 'Trần Nhật Duật', 'ta', ['Trần Nhật Duật', 'Chiêu Văn vương', 'Nhật Duật']),
+  P('tran-khanh-du', 'Trần Khánh Dư', 'ta', ['Trần Khánh Dư', 'Nhân Huệ vương', 'Khánh Dư']),
   P('tran-binh-trong', 'Trần Bình Trọng', 'ta', ['Trần Bình Trọng', 'Bảo Nghĩa vương', 'Bình Trọng']),
   P('tran-quoc-toan', 'Trần Quốc Toản', 'ta', ['Trần Quốc Toản', 'Hoài Văn hầu', 'Quốc Toản']),
   P('pham-ngu-lao', 'Phạm Ngũ Lão', 'ta', ['Phạm Ngũ Lão', 'Ngũ Lão']),
-  P('yet-kieu', 'Yết Kiêu', 'ta', ['Yết Kiêu'], 'yetKieu'),
+  P('yet-kieu', 'Yết Kiêu', 'ta', ['Yết Kiêu']),
   P('le-phu-tran', 'Lê Tần', 'ta', ['Lê Phụ Trần', 'Lê Tần']),
   P('tran-nhat-hieu', 'Trần Nhật Hiệu', 'ta', ['Trần Nhật Hiệu', 'Nhật Hiệu']),
   P('linh-tu', 'Linh Từ', 'ta', ['Linh Từ']),
@@ -41,18 +41,20 @@ const PEOPLE: Entry[] = [
   P('nguyen-khoai', 'Nguyễn Khoái', 'ta', ['Nguyễn Khoái']),
   P('ngo-quyen', 'Ngô Quyền', 'ta', ['Ngô Quyền']),
   P('tran-ich-tac', 'Trần Ích Tắc', 'ta', ['Trần Ích Tắc', 'Ích Tắc']),
-  P('thanh-cat-tu-han', 'Thành Cát Tư Hãn', 'giac', ['Thành Cát Tư Hãn', 'Thiết Mộc Chân'], 'tuongNguyenMong'),
-  P('mong-kha', 'Mông Kha', 'giac', ['Mông Kha'], 'tuongNguyenMong'),
-  P('hot-tat-liet', 'Hốt Tất Liệt', 'giac', ['Hốt Tất Liệt'], 'tuongNguyenMong'),
-  P('ngot-luong-hop-thai', 'Ngột Lương Hợp Thai', 'giac', ['Ngột Lương Hợp Thai'], 'tuongNguyenMong'),
-  P('a-truat', 'A Truật', 'giac', ['A Truật'], 'tuongNguyenMong'),
-  P('triet-triet-do', 'Triệt Triệt Đô', 'giac', ['Triệt Triệt Đô'], 'tuongNguyenMong'),
-  P('thoat-hoan', 'Thoát Hoan', 'giac', ['Thoát Hoan'], 'tuongNguyenMong'),
-  P('toa-do', 'Toa Đô', 'giac', ['Toa Đô'], 'tuongNguyenMong'),
-  P('o-ma-nhi', 'Ô Mã Nhi', 'giac', ['Ô Mã Nhi'], 'tuongNguyenMong'),
-  P('truong-van-ho', 'Trương Văn Hổ', 'giac', ['Trương Văn Hổ'], 'tuongNguyenMong'),
-  P('pham-tiep', 'Phàn Tiếp', 'giac', ['Phàn Tiếp'], 'tuongNguyenMong'),
-  P('trinh-bang-phi', 'Trình Bằng Phi', 'giac', ['Trình Bằng Phi'], 'tuongNguyenMong'),
+  // không phải một người: các bô lão ở hội nghị Diên Hồng (có ảnh chibi riêng)
+  P('bo-lao', 'Các bô lão', 'ta', ['bô lão', 'Bô lão']),
+  P('thanh-cat-tu-han', 'Thành Cát Tư Hãn', 'giac', ['Thành Cát Tư Hãn', 'Thiết Mộc Chân']),
+  P('mong-kha', 'Mông Kha', 'giac', ['Mông Kha']),
+  P('hot-tat-liet', 'Hốt Tất Liệt', 'giac', ['Hốt Tất Liệt']),
+  P('ngot-luong-hop-thai', 'Ngột Lương Hợp Thai', 'giac', ['Ngột Lương Hợp Thai']),
+  P('a-truat', 'A Truật', 'giac', ['A Truật']),
+  P('triet-triet-do', 'Triệt Triệt Đô', 'giac', ['Triệt Triệt Đô']),
+  P('thoat-hoan', 'Thoát Hoan', 'giac', ['Thoát Hoan']),
+  P('toa-do', 'Toa Đô', 'giac', ['Toa Đô']),
+  P('o-ma-nhi', 'Ô Mã Nhi', 'giac', ['Ô Mã Nhi']),
+  P('truong-van-ho', 'Trương Văn Hổ', 'giac', ['Trương Văn Hổ']),
+  P('pham-tiep', 'Phàn Tiếp', 'giac', ['Phàn Tiếp']),
+  P('trinh-bang-phi', 'Trình Bằng Phi', 'giac', ['Trình Bằng Phi']),
 ];
 
 /** Người được nhắc trong một câu, theo thứ tự xuất hiện (mỗi người một lần) */
