@@ -62,9 +62,10 @@ export const CastBadge: React.FC<{ person: CastPerson; size: number; maxW?: numb
 /**
  * Người được nhắc trong câu đang đọc: chân dung tròn trượt vào (tối đa 2 người có ảnh chibi, bỏ người đang đứng toàn thân `skip`).
  * `at`: chỗ đặt (góc trên phải / trên trái); `stack` + `width`: xếp thành cột giữa khung rộng `width` (trang chân dung: khoảng trống giữa nhân vật và Rồng Con).
+ * `campaignNo`: cuộc kháng chiến của chặng – nhận cả tước hiệu đứng một mình ("Thượng hoàng" năm 1285 / 1288 là Trần Thánh Tông, xem `peopleIn`).
  */
-export const CastCameos: React.FC<{ text: string; size: number; still: boolean; skip?: string | null; at: { left?: number; right?: number; top: number }; stack?: boolean; width?: number }> = ({ text, size, still, skip = null, at, stack = false, width }) => {
-  const people = useMemo(() => peopleIn(text).filter((p) => p.code !== skip && hasHead(p)).slice(0, 2), [text, skip]);
+export const CastCameos: React.FC<{ text: string; size: number; still: boolean; skip?: string | null; at: { left?: number; right?: number; top: number }; stack?: boolean; width?: number; campaignNo?: number }> = ({ text, size, still, skip = null, at, stack = false, width, campaignNo }) => {
+  const people = useMemo(() => peopleIn(text, campaignNo).filter((p) => p.code !== skip && hasHead(p)).slice(0, 2), [text, skip, campaignNo]);
   if (!people.length) return null;
   const right = at.right !== undefined;
   return (
@@ -80,10 +81,12 @@ export const CastCameos: React.FC<{ text: string; size: number; still: boolean; 
 
 /**
  * Người được nhắc trong một đoạn chữ, dạng chip nhỏ nằm cùng dòng chữ (13/12/2026, người dùng: ảnh nhân vật "đồng bộ … bộ thẻ, video, bài học, chặng xuất trận"):
- * lời kể trong trận đánh và khung đọc thẻ kiến thức. Chỉ người có ảnh chibi; bỏ người đang nói `skip`; không hoạt ảnh.
+ * lời kể trong trận đánh, khung đọc thẻ kiến thức, câu hỏi của bài quiz và Thách đấu. Chỉ người có ảnh chibi; bỏ người đang nói `skip`; không hoạt ảnh.
+ * `exact` (câu hỏi): chỉ người có đúng tên hiển thị trong câu – câu hỏi gọi bằng tước hiệu ("Hoài Văn hầu là ai?") thì không hiện, vì nhãn tên sẽ lộ đáp án.
+ * `campaignNo` (lời thoại trận đánh, thẻ kiến thức): như `CastCameos`, nhận cả tước hiệu đứng một mình theo cuộc kháng chiến của chặng.
  */
-export const CastChips: React.FC<{ text: string; size: number; skip?: string | null; max?: number; testID?: string }> = ({ text, size, skip = null, max = 3, testID = 'cast-chips' }) => {
-  const people = useMemo(() => peopleIn(text).filter((p) => p.code !== skip && hasHead(p)).slice(0, max), [text, skip, max]);
+export const CastChips: React.FC<{ text: string; size: number; skip?: string | null; max?: number; exact?: boolean; campaignNo?: number; testID?: string }> = ({ text, size, skip = null, max = 3, exact = false, campaignNo, testID = 'cast-chips' }) => {
+  const people = useMemo(() => peopleIn(text, campaignNo).filter((p) => p.code !== skip && hasHead(p) && (!exact || text.includes(p.name))).slice(0, max), [text, skip, max, exact, campaignNo]);
   if (!people.length) return null;
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }} testID={testID}>
@@ -108,7 +111,7 @@ export function useCastLead(pageKey: string, art: string | null | undefined, cam
   const lead = useRef<{ page: string; person: CastPerson | null }>({ page: '', person: null });
   return useMemo(() => {
     if (lead.current.page !== pageKey) lead.current = { page: pageKey, person: personOfArt(art, campaignNo) };
-    const next = peopleIn(text).find((p) => castArt(p));
+    const next = peopleIn(text, campaignNo).find((p) => castArt(p));
     if (next) lead.current.person = next;
     return lead.current.person;
   }, [pageKey, art, campaignNo, text]);
@@ -181,7 +184,7 @@ export const CastMap: React.FC<{ text: string; campaignNo: number; pageKey: stri
   // mỗi câu tính một lần: đường đi của từng người (từ chỗ đang đứng qua các địa danh câu nhắc), nhớ chỗ đứng mới cho câu sau
   const { places, moves, keep } = useMemo(() => {
     if (where.current.page !== pageKey) where.current = { page: pageKey, at: new Map(), shown: [] };
-    const people = peopleIn(text).slice(0, 2);
+    const people = peopleIn(text, campaignNo).slice(0, 2);
     const pls = placesIn(text, campaignNo);
     const mv = people.map((p) => {
       const from = where.current.at.get(p.code) ?? homeOf(p.side, campaignNo);

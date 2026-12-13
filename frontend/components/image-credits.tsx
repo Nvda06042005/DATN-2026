@@ -45,6 +45,7 @@ function ImageCredits() {
         <View testID="hall-art-credit" style={[{ gap: 8, padding: wide ? 28 : 20, borderWidth: 1, borderRadius: 28 }, SKY_CARD]}>
           <Txt f="heavy" size={wide ? 24 : 20} color={c.logoInk} accessibilityRole="header">Tranh minh họa nhân vật, danh hiệu và Bảng vàng</Txt>
           <Txt color={c.logoInk}>Tranh chibi nhân vật thời Trần, tranh năm danh hiệu, cảnh Hoàng thành, khung Bảng vàng và tranh bàn kế trận Bạch Đằng là bộ minh họa của nhóm Đông A (nhánh giao diện học sinh). Đây là hình cách điệu, không phải chân dung thật: không có chân dung đương thời nào của các nhân vật này còn lại.</Txt>
+          <Txt color={c.logoInk}>Ảnh chibi các nhân vật trong câu chuyện, Bộ thẻ và trận đánh của trang học sinh (vua, tướng nhà Lý, nhà Trần, Ngô Quyền và các tướng Mông Cổ – Nguyên) do nhóm Đông A cung cấp; chân dung tròn là phần đầu cắt từ chính các ảnh này. Đây cũng là hình cách điệu, không phải chân dung thật.</Txt>
         </View>
         <View testID="login-art-credit" style={[{ gap: 8, padding: wide ? 28 : 20, borderWidth: 1, borderRadius: 28 }, SKY_CARD]}>
           <Txt f="heavy" size={wide ? 24 : 20} color={c.logoInk} accessibilityRole="header">Ảnh 3D ở trang đăng nhập</Txt>

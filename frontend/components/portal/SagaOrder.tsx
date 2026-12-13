@@ -499,7 +499,7 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
                   {readArt && frameW && H && !(askAt && !rereading) ? (
                     readArt.fit === 'map'
                       ? <CastMap text={readText} campaignNo={campaignNo} pageKey={`read-${page}`} box={containBox(frameW, H, readArt.aspect)} still={still} />
-                      : <CastCameos text={readText} size={Math.round(Math.max(48, H * 0.2))} still={still} skip={readArt.fit === 'portrait' ? readLead?.code : null} at={{ right: 10, top: 10 }} />
+                      : <CastCameos text={readText} size={Math.round(Math.max(48, H * 0.2))} still={still} skip={readArt.fit === 'portrait' ? readLead?.code : null} at={{ right: 10, top: 10 }} campaignNo={campaignNo} />
                   ) : null}
                 </View>
                 <View style={{ position: 'absolute', left: 12, top: 12, backgroundColor: 'rgba(43,29,18,0.78)', borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 }}>

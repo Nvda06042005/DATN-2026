@@ -1488,6 +1488,23 @@ test('13/12/2026: nhân vật đi theo câu đang đọc – nhận ra người 
   assert.equal(cast.personOfArt('vua-tran', 1).code, 'tran-thai-tong');
   assert.equal(cast.personOfArt('vua-tran', 2).code, 'tran-nhan-tong');
   assert.deepEqual(cast.sentencesOf('Câu một. Câu hai! Câu ba?'), ['Câu một.', 'Câu hai!', 'Câu ba?']);
+  // 14/12/2026 ("tiếp tục"): tước hiệu và tên khác trong lời kể; tước hiệu đứng một mình chỉ tính theo cuộc kháng chiến của chặng (1258 / 1285 / 1288)
+  const inCampaign = (t, no) => cast.peopleIn(t, no).map((p) => p.code);
+  assert.deepEqual(codes('Năm 1284, Hốt Tất Liệt phong con trai là Thoát Hoan làm Trấn Nam vương.'), ['hot-tat-liet', 'thoat-hoan']);
+  assert.deepEqual(codes('Trấn Nam vương bỏ chạy.'), ['thoat-hoan']);
+  assert.deepEqual(codes('Thua hai lần, vua Nguyên tức giận lắm, quyết sang phục thù.'), ['hot-tat-liet']);
+  assert.deepEqual(codes('Thái tử Trần Khâm lên ngôi.'), ['tran-nhan-tong']);
+  assert.deepEqual(codes('Vua nhường ngôi cho Thái tử Hoảng.'), ['tran-thanh-tong']);
+  assert.deepEqual(codes('Thượng hoàng kể rõ thế giặc mạnh, rồi hỏi các cụ: nên hòa hay nên đánh?'), []);
+  assert.deepEqual(inCampaign('Thượng hoàng kể rõ thế giặc mạnh, rồi hỏi các cụ: nên hòa hay nên đánh?', 2), ['tran-thanh-tong']);
+  assert.deepEqual(inCampaign('Ở Thanh Hóa, Thượng hoàng và vua Nhân Tông nhận tin thắng trận trong niềm vui khôn xiết.', 2), ['tran-thanh-tong', 'tran-nhan-tong']);
+  assert.deepEqual(inCampaign('Thượng hoàng và vua Nhân Tông tha tội cho Trần Khánh Dư.', 3), ['tran-thanh-tong', 'tran-nhan-tong', 'tran-khanh-du']);
+  assert.deepEqual(inCampaign('Năm 1278, vua Thánh Tông nhường ngôi cho Thái tử Trần Khâm, tức vua Trần Nhân Tông, rồi lên làm Thượng hoàng.', 2), ['tran-thanh-tong', 'tran-nhan-tong']);
+  assert.deepEqual(inCampaign('Ông không mang miếu hiệu Thái Tổ mà chỉ là Thái Tông, vì cha ông là Trần Thừa vẫn còn sống và được tôn làm Thượng hoàng.', 1), ['tran-thai-tong']);
+  assert.deepEqual(inCampaign('Ngày 24 tháng Chạp, ta cùng Thái tử ngự lâu thuyền từ sông Thiên Mạc ngược lên, đánh vào Đông Bộ Đầu!', 1), ['tran-thanh-tong']);
+  assert.deepEqual(inCampaign('Ngày 24 tháng Chạp, ta cùng Thái tử ngự lâu thuyền từ sông Thiên Mạc ngược lên, đánh vào Đông Bộ Đầu!', 2), []);
+  assert.deepEqual(inCampaign('Năm ấy, vua Thái Tông nhường ngôi cho Thái tử Hoảng, tức vua Trần Thánh Tông, rồi lên làm Thái thượng hoàng.', 1), ['tran-thai-tong', 'tran-thanh-tong']);
+  assert.deepEqual(inCampaign('Thượng hoàng Thánh Tông mời các bô lão về điện Diên Hồng.', 2), ['tran-thanh-tong', 'bo-lao']);
   // chân dung của mọi người trong danh sách đều có hình: ảnh chibi của người dùng hoặc hình vẽ cũ (không rơi về chân dung mặc định)
   const kit = read('components', 'portal', 'SagaKit.tsx');
   const media = read('components', 'portal', 'HallMedia.ts');
@@ -1523,7 +1540,19 @@ test('13/12/2026: nhân vật đi theo câu đang đọc – nhận ra người 
   for (const code of ['le-phu-tran', 'tran-thu-do', 'tran-thai-tong', 'tran-quoc-toan', 'tran-thanh-tong', 'tran-binh-trong', 'tran-nhat-duat', 'tran-quang-khai', 'tran-nhan-tong', 'pham-ngu-lao', 'tran-khanh-du', 'nguyen-khoai', 'tran-hung-dao', 'ngo-quyen']) assert.ok(media.includes(`'${code}': require(`), code);
   assert.doesNotMatch(read('lib', 'story-cast.ts'), /'tuongNguyenMong'|'tranNhatDuat'|'yetKieu'/);
   const castSrc = read('components', 'portal', 'SagaCast.tsx');
-  assert.match(castSrc, /peopleIn\(text\)\.filter\(\(p\) => p\.code !== skip && hasHead\(p\)\)\.slice\(0, 2\)/);
+  // ảnh người được nhắc (CastChips): lời thoại trận đánh, thẻ kiến thức ở trang kết quả; câu hỏi của quiz, trang xem lại và Thách đấu chỉ hiện người có đúng tên trong câu (không lộ đáp án qua tước hiệu)
+  assert.match(castSrc, /\(!exact \|\| text\.includes\(p\.name\)\)/);
+  const learnSrc = read('components', 'portal', 'SagaLearn.tsx');
+  for (const re of [/<CastChips text=\{shown\.prompt\} size=\{28\} exact /, /<CastChips text=\{item\.prompt\} size=\{30\} exact testID=\{`quiz-q-/, /<CastChips text=\{item\.prompt\} size=\{30\} exact testID=\{`quiz-review-/, /<CastChips text=\{`\$\{card\.title\}\. \$\{card\.body\}`\}/]) assert.match(learnSrc, re);
+  assert.match(read('components', 'portal', 'TopDownGameScreen.tsx'), /<CastChips text=\{say\.text\} skip=\{say\.who\}/);
+  assert.match(castSrc, /peopleIn\(text, campaignNo\)\.filter\(\(p\) => p\.code !== skip && hasHead\(p\)\)\.slice\(0, 2\)/);
+  // mọi nơi hiện ảnh theo lời kể đều biết chặng thuộc cuộc kháng chiến nào (tước hiệu đứng một mình); câu hỏi (exact) thì không cần
+  assert.equal((castSrc.match(/peopleIn\(text, campaignNo\)/g) || []).length, 4);
+  assert.doesNotMatch(castSrc, /peopleIn\(text\)/);
+  assert.match(read('components', 'portal', 'TopDownGameScreen.tsx'), /max=\{compact \? 2 : 3\} campaignNo=\{chapter\.campaignNo\} testID="vn-cast"/);
+  assert.match(learnSrc, /size=\{34\} max=\{4\} campaignNo=\{campaignNo\} testID="summary-card-cast"/);
+  assert.equal((read('components', 'portal', 'SagaStoryVideo.tsx').match(/<CastCameos [^\n]*campaignNo=\{campaignNo\} \/>/g) || []).length, 2);
+  assert.match(read('components', 'portal', 'SagaOrder.tsx'), /<CastCameos [^\n]*campaignNo=\{campaignNo\} \/>/);
   // trang về Trần Quang Khải / Trần Nhật Duật / Yết Kiêu hiện ảnh đúng người (ảnh người dùng gửi thêm)
   const orderSrc = read('components', 'portal', 'SagaOrder.tsx');
   assert.match(orderSrc, /'tran-quang-khai': HALL_ART\.tranQuangKhai, 'tran-khanh-du': HALL_ART\.tranKhanhDu, 'tran-nhat-duat': HALL_ART\.tranNhatDuat,/);

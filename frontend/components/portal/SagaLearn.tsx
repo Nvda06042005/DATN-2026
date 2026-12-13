@@ -595,6 +595,7 @@ export const TimedQuestion: React.FC<{ session: Session; q: TimedRun; aid?: Reac
       <Card flat pad={16} style={{ borderRadius: 14, backgroundColor: '#1f3328', borderColor: '#1f4a26', gap: 4 }} testID={`practice-item-${shown.kind}`}>
         <Txt f="bold" size={11.5} color="#f2c66d" upper>{shown.generated ? 'Điền từ còn thiếu' : shown.kind_label}</Txt>
         <Txt f="bold" size={18} color="#ffffff" accessibilityRole="header" style={{ lineHeight: 26 }}>{shown.prompt}</Txt>
+        <View style={{ marginTop: 4 }}><CastChips text={shown.prompt} size={28} exact testID="duel-cast" /></View>
       </Card>
       {!clock || outcome ? null : clock.reading && item ? <ReadingBar leftMs={clock.leftMs} totalMs={clock.total} seconds={item.limit_s} busy={busy} onStart={() => { void q.begin(); }} /> : <Countdown leftMs={clock.leftMs} limitS={clock.total / 1000} />}
       {outcome ? null : aid}
@@ -842,6 +843,7 @@ const QuestionBlock: React.FC<{ no: number; item: PracticeItem; draft: Draft; di
       <Card flat pad={14} style={{ flex: narrow ? undefined : 1, borderRadius: 14, backgroundColor: '#eef7fb', borderColor: '#cfe5ef', gap: 10 }}>
         <Txt f="bold" size={11.5} color={c.sonChu} upper>{item.generated ? 'Điền từ còn thiếu' : item.kind_label}</Txt>
         <Txt f="bold" size={17} color={c.logoInk} style={{ lineHeight: 25 }}>{item.prompt}</Txt>
+        <CastChips text={item.prompt} size={30} exact testID={`quiz-q-${no}-cast`} />
         {aid}
         <DraftBody session={session} item={item} draft={draft} disabled={disabled} onDraft={onDraft} />
       </Card>
@@ -1004,6 +1006,7 @@ const ReviewBlock: React.FC<{ no: number; item: PracticeItem; narrow: boolean }>
       <Card flat pad={14} style={{ flex: narrow ? undefined : 1, borderRadius: 14, backgroundColor: '#eef7fb', borderColor: '#cfe5ef', gap: 10 }}>
         <Txt f="bold" size={11.5} color={c.sonChu} upper>{item.generated ? 'Điền từ còn thiếu' : item.kind_label}</Txt>
         <Txt f="bold" size={17} color={c.logoInk} style={{ lineHeight: 25 }}>{item.prompt}</Txt>
+        <CastChips text={item.prompt} size={30} exact testID={`quiz-review-${no}-cast`} />
         {look === 'blank' ? <Txt f="semibold" size={14} color="#b3261e">Em chưa trả lời câu này – máy tính là sai.</Txt> : null}
         <ReviewAnswer item={item} />
         {typeof r.explanation === 'string' && r.explanation ? (
@@ -2005,7 +2008,7 @@ const CardSheet: React.FC<{ title: string | null; card: LessonCard | null; error
             <Image source={art.src} accessibilityIgnoresInvertColors resizeMode={art.fit === 'scene' ? 'cover' : 'contain'} style={{ width: '100%', height: '100%' }} />
           </View>
           <Txt f="serif" size={17} color={c.logoInk} style={{ lineHeight: 27 }}>{card.body}</Txt>
-          <CastChips text={`${card.title}. ${card.body}`} size={34} max={4} testID="summary-card-cast" />
+          <CastChips text={`${card.title}. ${card.body}`} size={34} max={4} campaignNo={campaignNo} testID="summary-card-cast" />
           {card.facts.length ? (
             <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: '#e3eef4', paddingTop: 10 }}>
               {card.facts.map((f) => (

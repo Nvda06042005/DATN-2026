@@ -22,12 +22,12 @@ const PEOPLE: Entry[] = [
   P('ly-chieu-hoang', 'Lý Chiêu Hoàng', 'ta', ['Lý Chiêu Hoàng', 'Chiêu Hoàng', 'Lý Phật Kim']),
   P('ly-hue-tong', 'Lý Huệ Tông', 'ta', ['Lý Huệ Tông', 'Huệ Tông']),
   P('tran-thai-tong', 'Trần Thái Tông', 'ta', ['Trần Thái Tông', 'Thái Tông', 'Trần Cảnh']),
-  P('tran-thanh-tong', 'Trần Thánh Tông', 'ta', ['Trần Thánh Tông', 'Thượng hoàng Thánh Tông', 'Thánh Tông', 'Trần Hoảng']),
-  P('tran-nhan-tong', 'Trần Nhân Tông', 'ta', ['Trần Nhân Tông', 'vua Nhân Tông', 'Nhân Tông']),
+  P('tran-thanh-tong', 'Trần Thánh Tông', 'ta', ['Trần Thánh Tông', 'Thượng hoàng Thánh Tông', 'Thánh Tông', 'Trần Hoảng', 'Thái tử Hoảng']),
+  P('tran-nhan-tong', 'Trần Nhân Tông', 'ta', ['Trần Nhân Tông', 'vua Nhân Tông', 'Nhân Tông', 'Trần Khâm']),
   P('tran-hung-dao', 'Trần Hưng Đạo', 'ta', ['Trần Hưng Đạo', 'Hưng Đạo vương', 'Hưng Đạo Vương', 'Trần Quốc Tuấn', 'Quốc Tuấn', 'Quốc công Tiết chế']),
   P('tran-quang-khai', 'Trần Quang Khải', 'ta', ['Trần Quang Khải', 'Chiêu Minh vương', 'Quang Khải']),
-  P('tran-nhat-duat', 'Trần Nhật Duật', 'ta', ['Trần Nhật Duật', 'Chiêu Văn vương', 'Nhật Duật']),
-  P('tran-khanh-du', 'Trần Khánh Dư', 'ta', ['Trần Khánh Dư', 'Nhân Huệ vương', 'Khánh Dư']),
+  P('tran-nhat-duat', 'Trần Nhật Duật', 'ta', ['Trần Nhật Duật', 'Chiêu Văn vương', 'Chiêu Văn Vương', 'Nhật Duật']),
+  P('tran-khanh-du', 'Trần Khánh Dư', 'ta', ['Trần Khánh Dư', 'Nhân Huệ vương', 'Nhân Huệ Vương', 'Khánh Dư']),
   P('tran-binh-trong', 'Trần Bình Trọng', 'ta', ['Trần Bình Trọng', 'Bảo Nghĩa vương', 'Bình Trọng']),
   P('tran-quoc-toan', 'Trần Quốc Toản', 'ta', ['Trần Quốc Toản', 'Hoài Văn hầu', 'Quốc Toản']),
   P('pham-ngu-lao', 'Phạm Ngũ Lão', 'ta', ['Phạm Ngũ Lão', 'Ngũ Lão']),
@@ -45,11 +45,12 @@ const PEOPLE: Entry[] = [
   P('bo-lao', 'Các bô lão', 'ta', ['bô lão', 'Bô lão']),
   P('thanh-cat-tu-han', 'Thành Cát Tư Hãn', 'giac', ['Thành Cát Tư Hãn', 'Thiết Mộc Chân']),
   P('mong-kha', 'Mông Kha', 'giac', ['Mông Kha']),
-  P('hot-tat-liet', 'Hốt Tất Liệt', 'giac', ['Hốt Tất Liệt']),
+  // "vua Nguyên": nhà Nguyên do Hốt Tất Liệt lập (1271), ông làm vua tới năm 1294 – suốt hai lần kháng chiến 1285 và 1288
+  P('hot-tat-liet', 'Hốt Tất Liệt', 'giac', ['Hốt Tất Liệt', 'vua Nguyên']),
   P('ngot-luong-hop-thai', 'Ngột Lương Hợp Thai', 'giac', ['Ngột Lương Hợp Thai']),
   P('a-truat', 'A Truật', 'giac', ['A Truật']),
   P('triet-triet-do', 'Triệt Triệt Đô', 'giac', ['Triệt Triệt Đô']),
-  P('thoat-hoan', 'Thoát Hoan', 'giac', ['Thoát Hoan']),
+  P('thoat-hoan', 'Thoát Hoan', 'giac', ['Thoát Hoan', 'Trấn Nam vương']),
   P('toa-do', 'Toa Đô', 'giac', ['Toa Đô']),
   P('o-ma-nhi', 'Ô Mã Nhi', 'giac', ['Ô Mã Nhi']),
   P('truong-van-ho', 'Trương Văn Hổ', 'giac', ['Trương Văn Hổ']),
@@ -57,12 +58,35 @@ const PEOPLE: Entry[] = [
   P('trinh-bang-phi', 'Trình Bằng Phi', 'giac', ['Trình Bằng Phi']),
 ];
 
-/** Người được nhắc trong một câu, theo thứ tự xuất hiện (mỗi người một lần) */
-export function peopleIn(text: string): CastPerson[] {
+/**
+ * Tước hiệu đứng một mình (không có tên viết hoa ngay sau) chỉ một người tùy cuộc kháng chiến của chặng (`campaignNo`: 1 – năm 1258, 2 – năm 1285, 3 – năm 1288), theo Toàn thư (14/12/2026):
+ * "Thái tử" năm 1258 là Thái tử Trần Hoảng, sau là vua Trần Thánh Tông ("Vua cùng Thái tử ngự lâu thuyền" ở Đông Bộ Đầu);
+ * "Thượng hoàng" năm 1285 và 1288 là Trần Thánh Tông – nhường ngôi năm 1278, mất năm 1290 (hội nghị Diên Hồng, hỏi tội Trần Khánh Dư ở Vân Đồn).
+ * Chặng năm 1258 không tính "Thượng hoàng": khi ấy chưa có ai làm Thượng hoàng (câu "Trần Thừa … được tôn làm Thượng hoàng" nói về năm 1226). Không biết chặng thì không đoán.
+ */
+const bare = (names: string[]): RegExp => new RegExp(`(?:^|[^\\p{L}])(?:${names.map((n) => n.replace(/\s+/g, '\\s+')).join('|')})(?![\\p{L}])(?!\\s+\\p{Lu})`, 'u');
+const BARE: Array<{ campaigns: number[]; re: RegExp; code: string }> = [
+  { campaigns: [1], re: bare(['Thái tử']), code: 'tran-thanh-tong' },
+  { campaigns: [2, 3], re: bare(['Thái thượng hoàng', 'Thượng hoàng']), code: 'tran-thanh-tong' },
+];
+
+/** Người được nhắc trong một câu, theo thứ tự xuất hiện (mỗi người một lần); `campaignNo` của chặng thì nhận cả tước hiệu đứng một mình (`BARE`) */
+export function peopleIn(text: string, campaignNo?: number | null): CastPerson[] {
   const hits: Array<{ at: number; p: CastPerson }> = [];
+  const add = (at: number, p: CastPerson): void => {
+    const had = hits.find((h) => h.p.code === p.code);
+    if (!had) hits.push({ at, p });
+    else if (at < had.at) had.at = at;
+  };
   for (const e of PEOPLE) {
     const m = e.re.exec(text);
-    if (m && !hits.some((h) => h.p.code === e.person.code)) hits.push({ at: m.index, p: e.person });
+    if (m) add(m.index, e.person);
+  }
+  for (const b of campaignNo ? BARE : []) {
+    if (!b.campaigns.includes(campaignNo as number)) continue;
+    const m = b.re.exec(text);
+    const p = m ? PEOPLE.find((e) => e.person.code === b.code)?.person : undefined;
+    if (m && p) add(m.index, p);
   }
   return hits.sort((a, b) => a.at - b.at).map((h) => h.p);
 }

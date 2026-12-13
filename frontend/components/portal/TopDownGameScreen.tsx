@@ -406,7 +406,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
                     <View style={{ alignSelf: 'flex-start', backgroundColor: narrator ? '#2f6b45' : RED, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 3 }}>
                       <Txt f="heavy" size={14.5} color="#fff6df">{SPEAKERS[say.who]}</Txt>
                     </View>
-                    <CastChips text={say.text} skip={say.who} size={compact ? 26 : 30} max={compact ? 2 : 3} testID="vn-cast" />
+                    <CastChips text={say.text} skip={say.who} size={compact ? 26 : 30} max={compact ? 2 : 3} campaignNo={chapter.campaignNo} testID="vn-cast" />
                   </View>
                   <Txt size={compact ? 15 : 16} color={INK} style={{ lineHeight: compact ? 23 : 25 }}>
                     {say.text.slice(0, shown)}

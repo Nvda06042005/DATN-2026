@@ -658,7 +658,7 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
               <NameTag name={lead.name} side={lead.side} size={Math.round(H * 0.17)} maxW={cw} testID="cast-lead-name" />
             </View>
           ) : null}
-          {castOn && badge >= 30 ? <CastCameos text={cueNow} size={badge} still={still} skip={lead?.code} stack width={bandW} at={{ left: bandL, top: Math.round(H * 0.07) }} /> : null}
+          {castOn && badge >= 30 ? <CastCameos text={cueNow} size={badge} still={still} skip={lead?.code} stack width={bandW} at={{ left: bandL, top: Math.round(H * 0.07) }} campaignNo={campaignNo} /> : null}
         </>
       );
     } else {
@@ -680,7 +680,7 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
     return (
       <>
         {pic}
-        {castOn && art.fit === 'scene' ? <CastCameos text={cueNow} size={Math.round(H * 0.2)} still={still} at={{ right: 10, top: watched ? 44 : 10 }} /> : null}
+        {castOn && art.fit === 'scene' ? <CastCameos text={cueNow} size={Math.round(H * 0.2)} still={still} at={{ right: 10, top: watched ? 44 : 10 }} campaignNo={campaignNo} /> : null}
         <Animated.View pointerEvents="none" testID="story-dragon" style={{ position: 'absolute', left: dragonBox.left, top: dragonBox.top, opacity: still ? 1 : between(t, body - 200, body + 300, 0, 1) }}>
           <Dragon art={dragonArt} size={dragonBox.size} bob={bob} still={still} label="Rồng Con đang kể" />
         </Animated.View>
