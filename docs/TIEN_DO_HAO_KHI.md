@@ -1824,6 +1824,7 @@ Người dùng: "xóa luôn dữ liệu cũ trong khắc ấn database luôn". M
 
 Người dùng: "xóa luôn dữ liệu cũ hội đồng quân sư đi". Migration 112 (người dùng cho phép xóa):
 
-- Xóa phiên `practice` kiểu cũ v1 / v2 (Hội đồng quân sự) và phiên trận "trận hội đồng" (`mode = 'council'`) trong `hk_saga_sessions`, cùng nhật ký `hk_saga_actions`. Giữ câu hỏi (quiz tổng, Thách đấu), câu trả lời đã ghi, tiến độ, điểm, sao.
+- Xóa phiên `practice` kiểu cũ v1 / v2 (Hội đồng quân sự) và phiên trận "trận hội đồng" (`mode = 'council'`) trong `hk_saga_sessions`, cùng nhật ký `hk_saga_actions`. Giữ câu hỏi (quiz tổng, Thách đấu), tiến độ, điểm, sao.
+- Người dùng: "xóa lun câu trả lời đi" – migration 113 xóa câu trả lời đã ghi trong các lượt Hội đồng cũ (`hk_saga_answers` mode `practice` không còn phiên sau 112); câu trả lời của quiz tổng, Thách đấu, ôn tập giữ nguyên. Thống kê số câu trả lời, đúng / sai của giáo viên giảm theo.
 - Trang kết quả của chặng qua bằng Hội đồng cũ (chưa làm quiz tổng) không còn phần quiz lượt cũ; thống kê thời gian học không còn tính các phiên đã xóa. Chi tiết: `docs/HANH_TRINH_DONG_A.md` mục 26.
-- Kiểm thử: backend `migrations.spec.ts` (ca 111, 112, chạy đủ mọi migration) 4/4, `saga.spec.ts` + `saga_engine.spec.ts` 49/49.
+- Kiểm thử: backend `migrations.spec.ts` (ca 111, 112, 113, chạy đủ mọi migration) 5/5, `saga.spec.ts` + `saga_engine.spec.ts` 49/49.

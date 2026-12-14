@@ -1066,4 +1066,33 @@ describe('file migration', () => {
     await sql(url, readFileSync(join(dir, change), 'utf8'));
     expect(await count('SELECT count(*) AS n FROM hk_saga_sessions WHERE user_id = 91120')).toBe(5);
   });
+
+  test('113 sau 112 xóa câu trả lời đã ghi trong lượt Hội đồng quân sự cũ; câu trả lời của quiz tổng, Thách đấu, ôn tập giữ nguyên', async () => {
+    const changes = readdirSync(dir).filter((name) => /^11[23]_/.test(name)).sort();
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 112)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    const ble = (await sql<{ id: number }>(url, "SELECT id FROM hk_saga_stages WHERE code = 'binh-le-nguyen'"))[0].id;
+    const item = (await sql<{ id: number }>(url, 'SELECT id FROM hk_saga_items WHERE stage_id = $1 ORDER BY id LIMIT 1', [ble]))[0].id;
+    await sql(url, "INSERT INTO app_users(id,username,full_name,role,password_hash,is_active,created_at) VALUES (91130,'answers.old','Học sinh có câu trả lời cũ','student','fixture-hash',1,'2026-01-01')");
+    const add = async (kind: string, state: object) =>
+      (await sql<{ id: number }>(url, "INSERT INTO hk_saga_sessions(user_id, stage_id, kind, status, state) VALUES (91130, $1, $2, 'done', $3) RETURNING id::int AS id", [kind === 'practice' ? ble : null, kind, JSON.stringify(state)]))[0].id;
+    const v1 = await add('practice', { v: 1, slots: [] });
+    const v2 = await add('practice', { v: 2, target: 6, slots: [], used: [] });
+    const v3 = await add('practice', { v: 3, slots: [], started_at: 0, limit_ms: 900000 });
+    const duel = await add('duel', { v: 1, duel: 1, slots: [] });
+    const review = await add('review', { v: 1, slots: [], streak: 0, best_streak: 0 });
+    // trước 112: hai câu của Hội đồng cũ (v1, v2), một câu quiz tổng, một câu Thách đấu, hai câu ôn tập (một câu không gắn phiên)
+    await sql(url, `INSERT INTO hk_saga_answers(user_id, item_id, stage_id, session_id, mode, correct) VALUES
+      (91130, ${item}, ${ble}, ${v1}, 'practice', true), (91130, ${item}, ${ble}, ${v2}, 'practice', false), (91130, ${item}, ${ble}, ${v3}, 'practice', true),
+      (91130, ${item}, ${ble}, ${duel}, 'duel', true), (91130, ${item}, ${ble}, ${review}, 'review', false), (91130, ${item}, ${ble}, NULL, 'review', true)`);
+    for (const name of changes) renameSync(join(dir, `${name}.held`), join(dir, name));
+    expect(await m.applyMigrations(url, dir)).toEqual(changes);
+    expect(changes.map((name) => name.slice(0, 3))).toEqual(['112', '113']);
+    expect(await sql(url, 'SELECT session_id::int AS s, mode, correct FROM hk_saga_answers WHERE user_id = 91130 ORDER BY id')).toEqual([
+      { s: v3, mode: 'practice', correct: true }, { s: duel, mode: 'duel', correct: true }, { s: review, mode: 'review', correct: false }, { s: null, mode: 'review', correct: true },
+    ]);
+    // chạy lại không đổi gì thêm
+    await sql(url, readFileSync(join(dir, changes[1]), 'utf8'));
+    expect(await count('SELECT count(*) AS n FROM hk_saga_answers WHERE user_id = 91130')).toBe(4);
+  });
 });
