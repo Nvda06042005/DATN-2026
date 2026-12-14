@@ -26,6 +26,8 @@ export interface BattleCanvasProps {
   tacticBuff: boolean;
   paused: boolean;
   weaponCode?: string | null;
+  /** Trang phục thời Trần đang mặc: vị tướng trong trận mặc đúng bộ đó (lib/tran-costumes.ts) */
+  outfitCode?: string | null;
   /** Câu thoại / bước đang hiện (intro-0…, tactic, battle, outro-0…): nhân vật vẽ trong tranh diễn theo */
   cue?: string | null;
   /** Nhân vật đang diễn việc mà câu thoại phải chờ (nút Tiếp đợi) */

@@ -55,6 +55,13 @@ function ImageCredits() {
           <Txt f="heavy" size={wide ? 24 : 20} color={c.logoInk} accessibilityRole="header">Tranh 12 trận đánh</Txt>
           <Txt color={c.logoInk}>Chiến trường của bước Vào trận đánh trong trang học sinh là các tranh minh họa do nhóm Đông A cung cấp. Nhân vật, ngựa, thuyền và cọc gỗ trong trận được cắt từ chính các tranh này. Đây là tranh cách điệu, không phải bản đồ hay hình ảnh thật của trận đánh.</Txt>
         </View>
+        <View testID="costume-art-credit" style={[{ gap: 8, padding: wide ? 28 : 20, borderWidth: 1, borderRadius: 28 }, SKY_CARD]}>
+          <Txt f="heavy" size={wide ? 24 : 20} color={c.logoInk} accessibilityRole="header">Trang phục thời Trần</Txt>
+          <Txt color={c.logoInk}>Chín bộ trang phục ở Cửa hàng và bảng Chuẩn bị vào trận của trang học sinh học theo mục trang phục thời Trần của trang Lược sử Việt: tên bộ, ba chi tiết nhận biết và màu chủ đạo. Ảnh trang phục và hình vị tướng mặc từng bộ trong trận là tranh của nhóm Đông A, tô lại từ ảnh áo có sẵn của dự án và vẽ thêm chi tiết; không dùng ảnh của trang Lược sử Việt. Đây là hình minh họa, không phải hiện vật hay khảo chứng.</Txt>
+          <Pressable accessibilityRole="link" accessibilityLabel="Trang Lược sử Việt" onPress={() => { void Linking.openURL('https://luocsuviet.online/'); }} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Txt color={c.logoRed} style={{ textDecorationLine: 'underline' }}>Lược sử Việt · luocsuviet.online ↗</Txt>
+          </Pressable>
+        </View>
       </View>
     </InfoBand>
   );

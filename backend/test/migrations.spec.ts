@@ -468,7 +468,7 @@ describe('file migration', () => {
     await m.applyMigrations(url, dir);
     expect(await sql(url, 'SELECT level, xp_required FROM hk_levels ORDER BY level')).toEqual([0, 100, 250, 450, 700, 1000, 1400, 1900, 2500, 3200].map((xp, i) => ({ level: i + 1, xp_required: xp })));
     expect((await sql<{ code: string }>(url, 'SELECT code FROM hk_character_classes ORDER BY sort_order')).map((r) => r.code)).toEqual(['tuong_quan', 'quan_su', 'luong_y']);
-    expect(await count('SELECT count(*) AS n FROM hk_shop_items')).toBe(26); // 14 (021) + 5 vũ khí (086) + 6 bảo vật (087) + Phục hồi chuỗi (104)
+    expect(await count('SELECT count(*) AS n FROM hk_shop_items')).toBe(30); // 14 (021) + 5 vũ khí (086) + 6 bảo vật (087) + Phục hồi chuỗi (104) + 4 trang phục thời Trần (110)
     expect(await count("SELECT count(*) AS n FROM hk_shop_items WHERE kind IN ('outfit', 'weapon', 'banner') AND price = 0 AND min_level = 1")).toBe(3); // mỗi loại một đồ mặc định miễn phí
     expect(await count('SELECT count(*) AS n FROM hk_quest_templates')).toBe(22); // 8 (021) + 2 (083 của main, tắt ở 090) + 12 (089)
     expect(await count("SELECT count(*) AS n FROM hk_quest_templates WHERE period = 'daily'")).toBe(12);
@@ -950,5 +950,43 @@ describe('file migration', () => {
     expect(faq[2].answer).toContain('em xem lại video ở bước 1: mỗi câu hỏi trả lời đúng được 1 tim');
     expect(faq[2].answer).not.toContain('mỗi thẻ đúng');
     expect(faq[3].answer).toBe('Câu trường tự soạn.');
+  });
+
+  test('110 trang phục thời Trần: 5 trang phục cũ giữ mã, giá, cấp, đồ đã mua và đồ đang mặc, chỉ đổi tên; thêm 4 bộ mua bằng vàng; bản riêng của trường giữ nguyên', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('110_'))!;
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 110)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    await sql(url, `INSERT INTO app_schools(id,school_code,name) VALUES(9110,'9110','Trường có cửa hàng riêng');
+      INSERT INTO hk_shop_items(school_id, code, kind, name, description, price, min_level, sort_order) VALUES (9110, 'ao-dan-binh', 'outfit', 'Áo dân binh của trường', 'Bản riêng của trường.', 0, 1, 1);
+      INSERT INTO app_users(id,username,full_name,role,password_hash,is_active,created_at) VALUES (91100,'wear.old','Học sinh đã mua giáp','student','fixture-hash',1,'2026-01-01');
+      INSERT INTO hk_inventory(user_id, item_id, qty) SELECT 91100, id, 1 FROM hk_shop_items WHERE school_id IS NULL AND code = 'giap-sat';
+      INSERT INTO hk_players(user_id, appearance) SELECT 91100, jsonb_build_object('outfit_id', id) FROM hk_shop_items WHERE school_id IS NULL AND code = 'giap-sat'`);
+    const before = await sql(url, "SELECT id, code, kind, price, min_level, is_active FROM hk_shop_items WHERE school_id IS NULL AND kind = 'outfit' ORDER BY id");
+    expect(before.map((r: any) => r.code)).toEqual(['ao-dan-binh', 'giap-da', 'giap-sat', 'chien-bao-do', 'chien-bao-vang']);
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    // mã, id, giá, cấp của 5 bộ cũ không đổi; đồ đã mua và đồ đang mặc giữ nguyên
+    expect(await sql(url, "SELECT id, code, kind, price, min_level, is_active FROM hk_shop_items WHERE school_id IS NULL AND code IN ('ao-dan-binh', 'giap-da', 'giap-sat', 'chien-bao-do', 'chien-bao-vang') ORDER BY id")).toEqual(before);
+    expect(await sql(url, "SELECT i.code, v.qty FROM hk_inventory v JOIN hk_shop_items i ON i.id = v.item_id WHERE v.user_id = 91100")).toEqual([{ code: 'giap-sat', qty: 1 }]);
+    expect(await sql(url, "SELECT i.code, i.name FROM hk_players p JOIN hk_shop_items i ON i.id = (p.appearance->>'outfit_id')::int WHERE p.user_id = 91100")).toEqual([{ code: 'giap-sat', name: 'Giáp vảy võ sĩ' }]);
+    // 9 bộ theo thứ tự; bộ mặc định miễn phí vẫn là Áo dân nam
+    expect(await sql(url, "SELECT code, name, price, min_level FROM hk_shop_items WHERE school_id IS NULL AND kind = 'outfit' ORDER BY sort_order, id")).toEqual([
+      { code: 'ao-dan-binh', name: 'Áo dân nam', price: 0, min_level: 1 },
+      { code: 'ao-dan-nu', name: 'Áo dân nữ', price: 100, min_level: 1 },
+      { code: 'giap-da', name: 'Quân phục lính Lý – Trần', price: 120, min_level: 1 },
+      { code: 'giap-sat', name: 'Giáp vảy võ sĩ', price: 150, min_level: 1 },
+      { code: 'ao-giao-linh', name: 'Áo tứ thân giao lĩnh', price: 160, min_level: 2 },
+      { code: 'chien-bao-do', name: 'Chiến bào Trần Quốc Toản', price: 300, min_level: 5 },
+      { code: 'quan-phuc-bao-tia', name: 'Quan phục bào tía', price: 320, min_level: 4 },
+      { code: 'chien-bao-vang', name: 'Võ phục Trần Hưng Đạo', price: 380, min_level: 1 },
+      { code: 'thuong-trieu-vua', name: 'Thường triều vua Trần', price: 500, min_level: 6 },
+    ]);
+    expect(await count("SELECT count(*) AS n FROM hk_shop_items WHERE school_id IS NULL AND kind = 'outfit' AND price = 0 AND min_level = 1")).toBe(1);
+    expect(await count("SELECT count(*) AS n FROM hk_shop_items WHERE school_id IS NULL AND kind = 'outfit' AND (description IS NULL OR length(description) < 40)")).toBe(0);
+    // bản riêng của trường không bị đổi
+    expect(await sql(url, "SELECT name, description FROM hk_shop_items WHERE school_id = 9110")).toEqual([{ name: 'Áo dân binh của trường', description: 'Bản riêng của trường.' }]);
+    // chạy lại không đổi gì thêm (không thêm dòng trùng)
+    await sql(url, readFileSync(join(dir, change), 'utf8'));
+    expect(await count("SELECT count(*) AS n FROM hk_shop_items WHERE school_id IS NULL AND kind = 'outfit'")).toBe(9);
   });
 });

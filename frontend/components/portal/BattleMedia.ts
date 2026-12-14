@@ -19,6 +19,8 @@ export const BATTLE_ART: Record<BattleArt, ImageSourcePropType> = {
   'bach-dang': require('@/assets/battle/bach-dang.webp') as ImageSourcePropType,
 };
 export const BATTLE_SPRITES = require('@/assets/battle/nhan-vat.webp') as ImageSourcePropType;
+/** Vị tướng cưỡi ngựa (ô 'hero') mặc 9 bộ trang phục thời Trần, mỗi ô 225 × 250, ô 0 là hình gốc (14/12/2026, xem lib/tran-costumes.ts) */
+export const BATTLE_HERO_LOOKS = require('@/assets/battle/tuong-trang-phuc.webp') as ImageSourcePropType;
 /** Ảnh nhỏ 12 trận cho bảng chọn trận: một tấm 4 × 3 */
 export const BATTLE_THUMBS = require('@/assets/battle/tran-nho.webp') as ImageSourcePropType;
 /** Riêng các cọc gỗ của trận Bạch Đằng */

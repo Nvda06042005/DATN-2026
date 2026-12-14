@@ -1794,3 +1794,11 @@ Người dùng gửi 6 ảnh và 6 việc; chọn qua câu hỏi "quiz ở bư�
 6. Bước 2 thêm bài quiz tổng 15 phút dùng 3 gợi ý câu cá; bước 3 thành Xếp diễn biến (kéo thả sự kiện vào dòng thời gian).
 
 Migration 107. Kiểm thử: backend `saga.spec.ts` 27/27 (thêm ca câu hỏi trong video, quiz tổng, Xếp diễn biến, nội dung 107), frontend 250/250. Nội dung mới (51 câu hỏi, 78 sự kiện) cần giáo viên Lịch sử rà lại.
+
+## Chọn vũ khí, trang phục thời Trần trước trận; bày kế không bắt buộc (14/12/2026)
+
+Người dùng: "ở chỗ vào trận á thì cho tôi chỗ nào chọn vũ khí đi. Và chỗ trang phục bạn học hỏi ở chỗ trang web này (luocsuviet.online) … chỉ học trang phục thời nhà Trần … Vũ khí chỉ chọn thui nè chứ không càn trả lời câu hỏi rồi mới cho chạy".
+
+- Bảng "Chuẩn bị vào trận" thay bảng chọn kế: chọn vũ khí (đủ mọi món, món chưa có khóa kèm giá), chọn trang phục thời Trần (ba chi tiết đánh số của từng bộ), Bày kế không bắt buộc, nút Vào trận luôn bấm được; vị tướng trong trận mặc đúng bộ đã chọn.
+- 9 bộ trang phục thời Trần (migration 110): 5 bộ cũ giữ mã / giá / cấp / đồ đã mua, đổi tên và lời giới thiệu; thêm Áo dân nữ, Áo tứ thân giao lĩnh, Quan phục bào tía, Thường triều vua Trần. Ảnh là tranh của dự án (tô lại từ ảnh áo cũ, vẽ thêm chi tiết), không lấy ảnh của trang tham khảo; trang Thông tin hình ảnh ghi công Lược sử Việt.
+- Chi tiết `docs/HANH_TRINH_DONG_A.md` mục 23. Lời giới thiệu trang phục cần giáo viên Lịch sử rà lại.

@@ -105,7 +105,7 @@ const userRow = async (id: number) => (await db.query<any>('SELECT * FROM app_us
   test('HK.HS.012 ngoại hình: mặc định là đồ miễn phí, chỉ mặc được đồ đã sở hữu và đúng loại', async () => {
     const shop = await api('GET', '/api/game/shop');
     const item = (code: string) => shop.body.items.find((i: any) => i.code === code);
-    expect((await me()).appearance).toMatchObject({ outfit: { name: 'Áo dân binh' }, weapon: { name: 'Gậy tre' }, banner: { name: 'Cờ Đông A' } });
+    expect((await me()).appearance).toMatchObject({ outfit: { name: 'Áo dân nam' }, weapon: { name: 'Gậy tre' }, banner: { name: 'Cờ Đông A' } }); // migration 110: tên trang phục thời Trần
     expect(item('giap-sat')).toMatchObject({ owned: false, price: 150 });
     expect(item('giap-da')).toMatchObject({ owned: false, locked: false, free_unlock: false, price: 120 }); // migration 085: đổi sang mua bằng vàng
     expect((await api('PUT', '/api/game/appearance', { outfit_id: item('giap-sat').id })).status).toBe(403); // chưa mua
@@ -113,6 +113,20 @@ const userRow = async (id: number) => (await db.query<any>('SELECT * FROM app_us
     expect((await api('PUT', '/api/game/appearance', { weapon_id: item('gay-tre').id, banner_id: item('co-dong-a').id })).body.weapon.name).toBe('Gậy tre');
     expect((await api('POST', `/api/game/shop/${item('giap-sat').id}/buy`)).status).toBe(409); // chưa đủ vàng
     expect((await api('POST', `/api/game/shop/${item('ao-dan-binh').id}/buy`)).status).toBe(409); // đồ miễn phí không cần mua
+    // migration 110 (14/12/2026): 9 bộ trang phục thời Trần theo thứ tự; 5 mã cũ giữ giá, cấp; 4 bộ mới mua bằng vàng, chưa ai có
+    const outfits = shop.body.items.filter((i: any) => i.kind === 'outfit');
+    expect(outfits.map((o: any) => o.code)).toEqual(['ao-dan-binh', 'ao-dan-nu', 'giap-da', 'giap-sat', 'ao-giao-linh', 'chien-bao-do', 'quan-phuc-bao-tia', 'chien-bao-vang', 'thuong-trieu-vua']);
+    expect(outfits.map((o: any) => o.name)).toEqual([
+      'Áo dân nam', 'Áo dân nữ', 'Quân phục lính Lý – Trần', 'Giáp vảy võ sĩ', 'Áo tứ thân giao lĩnh',
+      'Chiến bào Trần Quốc Toản', 'Quan phục bào tía', 'Võ phục Trần Hưng Đạo', 'Thường triều vua Trần',
+    ]);
+    expect(item('chien-bao-do')).toMatchObject({ price: 300, min_level: 5 });
+    expect(item('chien-bao-vang')).toMatchObject({ price: 380, min_level: 1 });
+    expect(item('ao-dan-nu')).toMatchObject({ owned: false, price: 100, min_level: 1 });
+    expect(item('ao-giao-linh')).toMatchObject({ owned: false, price: 160, min_level: 2 });
+    expect(item('quan-phuc-bao-tia')).toMatchObject({ owned: false, price: 320, min_level: 4 });
+    expect(item('thuong-trieu-vua')).toMatchObject({ owned: false, price: 500, min_level: 6 });
+    expect((await api('PUT', '/api/game/appearance', { outfit_id: item('ao-dan-nu').id })).status).toBe(403); // chưa mua
   });
 
   // ------------------------------------------------------------------ HK.HS.062–064, 068, HK.SYS.001/008
@@ -248,7 +262,7 @@ const userRow = async (id: number) => (await db.query<any>('SELECT * FROM app_us
     expect((await me()).streak.freezes).toBe(2);
     expect((await api('POST', `/api/game/shop/${item('chien-bao-do').id}/buy`)).status).toBe(200); // đã đủ cấp 5 và đủ vàng
     expect((await api('POST', `/api/game/shop/${item('chien-bao-do').id}/buy`)).status).toBe(409); // đã sở hữu
-    expect((await api('PUT', '/api/game/appearance', { outfit_id: item('chien-bao-do').id })).body.outfit.name).toBe('Chiến bào đỏ Đông A');
+    expect((await api('PUT', '/api/game/appearance', { outfit_id: item('chien-bao-do').id })).body.outfit.name).toBe('Chiến bào Trần Quốc Toản');
   });
 
   // ------------------------------------------------------------------ HK.HS.064/065, HK.SYS.003

@@ -525,7 +525,7 @@ test('05/12/2026: Thách đấu có ô "Thi cùng lớp" – nhập mã PIN th�
   assert.doesNotMatch(live, /awardXp|addGold/);
 });
 
-test('Bộ 179 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ bộ 120 ảnh & 8 vũ khí, +17 ảnh ngày 07/12/2026, +4 cảnh thời Trần và +4 huy chương trên nền mây ngày 08/12/2026) + Trang phục khoác trực tiếp lên nhân vật + Chọn vũ khí Xuất trận', () => {
+test('Bộ 183 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ bộ 120 ảnh & 8 vũ khí, +17 ảnh ngày 07/12/2026, +4 cảnh thời Trần và +4 huy chương trên nền mây ngày 08/12/2026, 9 trang phục thời Trần ngày 14/12/2026) + Trang phục khoác trực tiếp lên nhân vật + Chọn vũ khí Xuất trận', () => {
   const media = read('components', 'portal', 'StudentPackMedia.ts');
   const look = read('components', 'portal', 'SagaLook.tsx');
   const profile = read('components', 'portal', 'StudentProfile.tsx');
@@ -542,7 +542,7 @@ test('Bộ 179 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   const tdCanvas = read('components', 'portal', 'TopDownCanvas.web.tsx');
 
   const requires = [...media.matchAll(/require\('@\/assets\/(student-pack\/[^']+)'\)/g)].map((m) => m[1]);
-  assert.equal(requires.length, 179, `Cần đủ 179 tài nguyên hình ảnh, hiện có ${requires.length}`);
+  assert.equal(requires.length, 183, `Cần đủ 183 tài nguyên hình ảnh, hiện có ${requires.length}`);
   for (const rel of requires) {
     assert.ok(exists('assets', ...rel.split('/')), `Thiếu tệp ảnh: ${rel}`);
   }
@@ -639,6 +639,55 @@ test('Bộ 179 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   // bước 2 không còn nhặt thẻ trên bản đồ (30/11/2026) và không còn thẻ lật tự bấm "Đã nhớ" (03/12/2026, xem bài "Khắc ấn Binh thư")
   assert.doesNotMatch(learn, /FlipCard|flash-remember/);
   assert.match(quizPlayer, /DongAInteractiveMap/);
+});
+
+test('14/12/2026: bảng "Chuẩn bị vào trận" – chọn vũ khí và trang phục thời Trần ngay trước trận, bày kế không bắt buộc, vị tướng trong trận mặc đúng bộ đã chọn', () => {
+  const screen = read('components', 'portal', 'TopDownGameScreen.tsx');
+  const canvas = read('components', 'portal', 'TopDownCanvas.web.tsx');
+  const media = read('components', 'portal', 'StudentPackMedia.ts');
+  const battleMedia = read('components', 'portal', 'BattleMedia.ts');
+  const look = read('components', 'portal', 'SagaLook.tsx');
+  const costumes = read('lib', 'tran-costumes.ts');
+  const migration = fs.readFileSync(path.join(__dirname, '..', '..', 'database', 'migrations', '110_trang_phuc_thoi_tran.sql'), 'utf8');
+  // người dùng: "vũ khí chỉ chọn thôi, không cần trả lời câu hỏi rồi mới cho chạy": nút Vào trận không chờ chọn kế
+  assert.match(screen, /<Btn title="Vào trận" icon=\{Swords\} size="lg" full=\{swipe\} onPress=\{launch\} testID="tactic-launch-battle" \/>/);
+  assert.doesNotMatch(screen, /disabled=\{!picked\}/);
+  assert.match(screen, /<Section title="Bày kế" note="Không bắt buộc" testID="battle-tactic">/);
+  // mọi vũ khí luôn hiện (món chưa có khóa kèm giá), cùng trang phục thời Trần và ba chi tiết đánh số của bộ đang xem
+  for (const id of ['battle-weapon-picker', 'battle-weapon-list', 'battle-outfit-picker', 'battle-outfit-list', 'battle-outfit-info', 'battle-loadout', 'ready-go-shop', 'tactic-banner']) {
+    assert.ok(screen.includes(`testID="${id}"`), id);
+  }
+  assert.match(screen, /testID=\{`battle-weapon-\$\{w\.code\}`\}/);
+  assert.match(screen, /testID=\{`battle-outfit-\$\{o\.code\}`\}/);
+  assert.match(screen, /game\.setAppearance\(session\.token, \{ outfit_id: o\.id \}\)/);
+  assert.match(screen, /game\.setAppearance\(session\.token, \{ weapon_id: w\.id \}\)/);
+  // nút Vào trận nằm ở chân bảng, phần chọn cuộn riêng (không phải cuộn mới thấy nút)
+  assert.match(screen, /const ReadySheet: React\.FC/);
+  assert.match(screen, /<ScrollView style=\{\{ flexShrink: 1 \}\}/);
+  // vị tướng trong trận mặc bộ đã chọn: một tấm 10 ô 225 × 250, ô 0 là hình gốc
+  assert.match(screen, /outfitCode=\{outfitCode\}/);
+  assert.match(battleMedia, /BATTLE_HERO_LOOKS = require\('@\/assets\/battle\/tuong-trang-phuc\.webp'\)/);
+  assert.ok(exists('assets', 'battle', 'tuong-trang-phuc.webp'));
+  assert.match(canvas, /heroCell\(live\.current\.outfitCode\)/);
+  assert.match(canvas, /loadImage\(BATTLE_HERO_LOOKS\)\.catch\(\(\) => null\)/);
+  // 9 bộ trang phục thời Trần: giữ 5 mã cũ (đồ đã mua, đang mặc giữ nguyên), thêm 4 mã mới; ô trong tấm hình không trùng
+  const codes = ['ao-dan-binh', 'ao-dan-nu', 'ao-giao-linh', 'giap-da', 'giap-sat', 'chien-bao-do', 'chien-bao-vang', 'quan-phuc-bao-tia', 'thuong-trieu-vua'];
+  const cells = new Set();
+  for (const code of codes) {
+    assert.ok(look.includes(`'${code}'`), `WEARABLE_OUTFIT_CODES thiếu ${code}`);
+    assert.ok(media.includes(`'${code}': require('@/assets/student-pack/shop/`), `SHOP_ITEM_ART thiếu ${code}`);
+    const m = costumes.match(new RegExp(`'${code}': \\{ who: '[^']+', details: \\['[^']+', '[^']+', '[^']+'\\], basis: '[^']+', cell: (\\d+) \\}`));
+    assert.ok(m, `TRAN_COSTUMES thiếu ${code}`);
+    cells.add(m[1]);
+    assert.ok(migration.includes(`'${code}'`), `migration 110 thiếu ${code}`);
+  }
+  assert.equal(cells.size, codes.length);
+  // chỉ học trang phục thời Trần: không đưa đồ của quân giặc hay của nhà sư vào cửa hàng
+  assert.doesNotMatch(migration, /Mông Cổ|Nguyên Mông|cà sa/i);
+  assert.doesNotMatch(migration, /\b(BEGIN|COMMIT|ROLLBACK)\b/);
+  for (const old of ['ao-dan-binh.png', 'giap-da.png', 'giap-sat.png', 'chien-bao-do.png', 'chien-bao-vang.png']) {
+    assert.ok(!exists('assets', 'student-pack', 'shop', old), `ảnh cũ ${old} đã thay`);
+  }
 });
 
 test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026; 12/12/2026 còn 4 bước): Rồng Con tự đi tới chặng kế khi bấm một phím, nghe kể chuyện có câu hỏi trong video + xếp diễn biến cuối video + câu 3 gợi ý, học thẻ rồi quiz tổng 15 phút kiểu Moodle, vào trận đánh, xem kết quả chi tiết', () => {

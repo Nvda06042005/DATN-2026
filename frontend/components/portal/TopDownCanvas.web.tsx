@@ -5,13 +5,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, type ImageSourcePropType, Pressable, View, useWindowDimensions } from 'react-native';
 import { Anchor, Flame, Footprints, Hammer, Lightbulb, Sparkles, Swords, TriangleAlert, Waves } from 'lucide-react-native';
-import { BATTLE_ART, BATTLE_CAST_ART, BATTLE_EXTRA, BATTLE_SPRITES, BATTLE_STAKES, SPRITES } from '@/components/portal/BattleMedia';
+import { BATTLE_ART, BATTLE_CAST_ART, BATTLE_EXTRA, BATTLE_HERO_LOOKS, BATTLE_SPRITES, BATTLE_STAKES, SPRITES } from '@/components/portal/BattleMedia';
 import { Btn, Txt } from '@/components/ui';
 import { type Battle, type BattleCanvasProps, type CastState, createBattle, type Foe } from '@/lib/battle-engine';
 import {
   BACH_DANG_CREEKS, BACH_DANG_PATCH, BACH_DANG_STAKES, BATTLE_H, BATTLE_SCENES, BATTLE_W, PHU_LO_SPANS, QUAN_CANG_PATCH, QUAN_CANG_SHIPS, type Shape,
 } from '@/lib/battle-scenes';
 import { clipUri } from '@/lib/story-voice';
+import { heroCell } from '@/lib/tran-costumes';
 
 const FONT = 'Manrope_700Bold, Manrope, system-ui, sans-serif';
 /** màn cảm ứng (điện thoại, máy tính bảng): nhãn đọc màn hình của nút Đánh / nút chính không nhắc phím J, Space (09/12/2026) */
@@ -50,7 +51,8 @@ const loadImage = (src: ImageSourcePropType) => new Promise<HTMLImageElement>((o
 });
 
 type Sheet = HTMLCanvasElement | HTMLImageElement;
-interface Art { bg: HTMLImageElement; sprites: Sheet; extra: HTMLImageElement | null; stakes: HTMLImageElement | null; cast: HTMLImageElement | null }
+/** heroes: vị tướng mặc từng bộ trang phục thời Trần (tải không được thì vẫn dùng hình gốc trong sprites) */
+interface Art { bg: HTMLImageElement; sprites: Sheet; heroes: Sheet | null; extra: HTMLImageElement | null; stakes: HTMLImageElement | null; cast: HTMLImageElement | null }
 
 /** Nhân vật trong cảnh đêm, cảnh chiều ngả theo màu trời của tranh */
 function tint(img: HTMLImageElement, tone?: 'dem' | 'chieu'): Sheet {
@@ -66,7 +68,7 @@ function tint(img: HTMLImageElement, tone?: 'dem' | 'chieu'): Sheet {
   return c;
 }
 
-function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, chapterId: number, calm: boolean) {
+function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, chapterId: number, calm: boolean, look: () => number) {
   const { scene, state: s } = battle;
   const night = scene.tone === 'dem';
   const view = { x: 0, y: 0, z: 0, w: 1, h: 1, dpr: 1 };
@@ -143,10 +145,14 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     if (dir !== p.face) g.scale(-1, 1);
     if (o.rot) g.rotate(dir === p.face ? o.rot : -o.rot);
     g.globalAlpha = o.alpha ?? 1;
-    g.drawImage(art.sprites, sx, sy, sw, sh, -w / 2, -h * foot, w, h);
+    // vị tướng mặc bộ trang phục đang chọn: lấy ô tương ứng trên tấm tuong-trang-phuc (ô 225 × 250 giống ô 'hero')
+    const cell = key === 'hero' && art.heroes ? look() : 0;
+    const src = cell > 0 && art.heroes ? art.heroes : art.sprites;
+    const fromX = cell > 0 ? cell * sw : sx; const fromY = cell > 0 ? 0 : sy;
+    g.drawImage(src, fromX, fromY, sw, sh, -w / 2, -h * foot, w, h);
     if (o.flash) {
       g.globalCompositeOperation = 'lighter'; g.globalAlpha = Math.min(0.8, o.flash * 4);
-      g.drawImage(art.sprites, sx, sy, sw, sh, -w / 2, -h * foot, w, h);
+      g.drawImage(src, fromX, fromY, sw, sh, -w / 2, -h * foot, w, h);
     }
     g.restore();
     return h * foot;
@@ -651,12 +657,12 @@ const MEDAL_SHADOW = '0 0 0 3px rgba(43, 26, 12, 0.85), 0 6px 16px rgba(0, 0, 0,
 const MEDAL_GOLD = { backgroundImage: 'radial-gradient(circle at 35% 30%, #ffd27a 0%, #e48c18 48%, #9a4a08 100%)', boxShadow: `${MEDAL_SHADOW}, 0 0 22px rgba(255, 190, 70, 0.6)` };
 const MEDAL_RED = { backgroundImage: 'radial-gradient(circle at 35% 30%, #e8604f 0%, #a82018 55%, #6d0f0a 100%)', boxShadow: MEDAL_SHADOW };
 
-export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff, paused, weaponCode, cue, onCastBusy, onFinish, onHudTick }) => {
+export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff, paused, weaponCode, outfitCode, cue, onCastBusy, onFinish, onHudTick }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const battleRef = useRef<Battle | null>(null);
-  const live = useRef({ paused, weaponCode, cue, onCastBusy, onFinish, onHudTick });
-  live.current = { paused, weaponCode, cue, onCastBusy, onFinish, onHudTick };
+  const live = useRef({ paused, weaponCode, outfitCode, cue, onCastBusy, onFinish, onHudTick });
+  live.current = { paused, weaponCode, outfitCode, cue, onCastBusy, onFinish, onHudTick };
   const [load, setLoad] = useState<'loading' | 'ready' | 'error'>('loading');
   const [tries, setTries] = useState(0);
   const [ui, setUi] = useState<ReturnType<Battle['hud']> | null>(null);
@@ -676,7 +682,7 @@ export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff
     const start = (art: Art, calm: boolean) => {
       const battle = createBattle(chapter, { buff: tacticBuff, weapon: live.current.weaponCode, calm, onFinish: (r) => live.current.onFinish(r) });
       if (carry.current) Object.assign(battle.state, carry.current);
-      const painter = createPainter(g, art, battle, chapter.id, calm);
+      const painter = createPainter(g, art, battle, chapter.id, calm, () => heroCell(live.current.outfitCode));
       battleRef.current = battle;
       if (live.current.cue) battle.cue(live.current.cue);
       const resize = () => {
@@ -745,8 +751,10 @@ export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff
     const people = BATTLE_CAST_ART[scene.art];
     Promise.all([
       loadImage(BATTLE_ART[scene.art]), loadImage(BATTLE_SPRITES), extra ? loadImage(extra) : null, chapter.id === 12 ? loadImage(BATTLE_STAKES) : null,
-      people ? loadImage(people) : null, AccessibilityInfo.isReduceMotionEnabled().catch(() => false),
-    ]).then(([bg, sprites, more, stakes, cast, calm]) => { if (!off) start({ bg, sprites: tint(sprites, scene.tone), extra: more, stakes, cast }, Boolean(calm)); })
+      people ? loadImage(people) : null, AccessibilityInfo.isReduceMotionEnabled().catch(() => false), loadImage(BATTLE_HERO_LOOKS).catch(() => null),
+    ]).then(([bg, sprites, more, stakes, cast, calm, heroes]) => {
+      if (!off) start({ bg, sprites: tint(sprites, scene.tone), heroes: heroes ? tint(heroes, scene.tone) : null, extra: more, stakes, cast }, Boolean(calm));
+    })
       .catch(() => { if (!off) setLoad('error'); });
     return () => {
       off = true; cancelAnimationFrame(frame); stop();

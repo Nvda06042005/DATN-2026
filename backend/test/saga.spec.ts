@@ -897,7 +897,7 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     // trang chủ trả cả trang bị đang mặc (kèm mã code để hiển thị hình trên khung đại diện)
     const homeWithEq = (await api('GET', '/api/saga/home')).body;
     expect(homeWithEq.equipment).toMatchObject({
-      outfit: { code: 'ao-dan-binh', name: 'Áo dân binh' },
+      outfit: { code: 'ao-dan-binh', name: 'Áo dân nam' },
       weapon: { code: 'gay-tre', name: 'Gậy tre' },
       banner: { code: 'co-dong-a', name: 'Cờ Đông A' },
     });

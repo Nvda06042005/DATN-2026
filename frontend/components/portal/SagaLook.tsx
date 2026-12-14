@@ -140,11 +140,17 @@ const DefaultStudentAvatar: React.FC<{ name: string; uri?: string | null; size: 
 /** Chỉ các mã Trang phục (outfit) mới được khoác trực tiếp lên nhân vật — tuyệt đối không gắn kỹ năng/vật phẩm hỗ trợ lên thân nhân vật */
 export const WEARABLE_OUTFIT_CODES: ReadonlySet<string> = new Set([
   'ao-dan-binh',
+  'ao-dan-nu',
+  'ao-giao-linh',
   'giap-da',
   'giap-sat',
   'chien-bao-do',
   'chien-bao-vang',
+  'quan-phuc-bao-tia',
+  'thuong-trieu-vua',
 ]);
+/** Hai bộ áo bào vẽ hẹp trong ô ảnh (cùng dáng chiến bào Trần Quốc Toản) cần khung khoác rộng hơn */
+const NARROW_ROBES: ReadonlySet<string> = new Set(['chien-bao-do', 'quan-phuc-bao-tia']);
 
 /** Ảnh tròn của một nhân vật có sẵn (hỗ trợ khoác trực tiếp Trang phục đang mặc lên thân nhân vật) */
 export const CharacterAvatar: React.FC<{ code: string; size?: number; outfitCode?: string | null }> = ({ code, size = 40, outfitCode }) => {
@@ -153,7 +159,7 @@ export const CharacterAvatar: React.FC<{ code: string; size?: number; outfitCode
   const art = AVATAR_ART[code];
   const validOutfit = outfitCode && WEARABLE_OUTFIT_CODES.has(outfitCode) ? SHOP_ITEM_ART[outfitCode] : undefined;
   const isDragon = code.startsWith('rong-');
-  const isNarrowRobe = outfitCode === 'chien-bao-do';
+  const isNarrowRobe = Boolean(outfitCode && NARROW_ROBES.has(outfitCode));
   const overlayBox = validOutfit
     ? isDragon
       ? {
