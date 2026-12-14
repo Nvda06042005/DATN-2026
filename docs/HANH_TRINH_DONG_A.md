@@ -53,7 +53,7 @@ Mục đang mở nằm trên URL: `tab`, `c` (cuộc kháng chiến 1–3), `s` 
 | `content.ts` | Cấu trúc nội dung một chặng (mục tiêu, thẻ kiến thức, nguồn, cảnh, trận, tổng kết) |
 | `saga.service.ts`, `saga.controller.ts` | Tiến độ, khóa chặng, phiên chơi, lệnh, phần thưởng, ôn tập, bộ thẻ, kho tư liệu |
 
-API chính (đều cần đăng nhập): `GET /api/saga/home`, `GET /campaigns/:no`, `GET /stages/:id`, `GET /stages/:id/lesson`, `POST /stages/:id/lesson/complete`, `POST /stages/:id/practice|explore|battle`, `GET /stages/:id/summary`, `GET /sessions/:id`, `POST /sessions/:id/actions`, `GET /review`, `POST /review/start`, `GET /cards`, `GET /archive` (học sinh); `GET /teacher/classes/:classId` (giáo viên, quản trị trường); `GET /admin/overview`, `GET /admin/stages/:id`, `PUT /admin/maps/:no`, `PUT /admin/stages/:id/position`, `PUT /admin/stages/:id`, `PATCH /admin/stages/:id/status`, `PUT /admin/items/:id` (quản trị tổng).
+API chính (đều cần đăng nhập): `GET /api/saga/home`, `GET /campaigns/:no`, `GET /stages/:id`, `GET /stages/:id/lesson`, `POST /stages/:id/practice|explore|battle`, `GET /stages/:id/summary`, `GET /sessions/:id`, `POST /sessions/:id/actions`, `GET /review`, `POST /review/start`, `GET /cards`, `GET /archive` (học sinh); `GET /teacher/classes/:classId` (giáo viên, quản trị trường); `GET /admin/overview`, `GET /admin/stages/:id`, `PUT /admin/maps/:no`, `PUT /admin/stages/:id/position`, `PUT /admin/stages/:id`, `PATCH /admin/stages/:id/status`, `PUT /admin/items/:id` (quản trị tổng).
 
 Thứ tự trong một chặng do máy chủ giữ: luyện tập cần học xong; nhập vai cần đạt ngưỡng luyện tập (mặc định 70%); trận đánh lần đầu chỉ mở khi cảnh nhập vai đang ở bước chạm trán; chặng sau mở khi chặng điều kiện hoàn thành. Gọi thẳng API không vượt được các điều kiện này.
 
@@ -200,7 +200,7 @@ Người dùng gửi ảnh bản đồ chiến dịch, bảng "Năm bước củ
   - Gợi ý vào túi riêng của chặng (`hk_players.appearance.saga_fish`). Túi chỉ dùng trong Hội đồng của chặng đó, dùng trước vật phẩm trong kho, xong lượt Hội đồng thì bỏ phần còn thừa.
   - Chặng chưa có tài liệu nguồn gốc thì Sửu Nhi kể tóm tắt chặng (`storyView`).
   - Câu cá đủ 3 lượt mới học được bước 2 (chặng đã học trước đó coi như đã nhận lệnh).
-- **Bước 2 · Học thẻ Binh thư** là trò **"Khắc ấn Binh thư"** (`LessonScreen` trong `SagaSeal.tsx`, migration 097, 03/12/2026 – thay thẻ lật tự bấm "Đã nhớ"):
+- **Bước 2 · Học thẻ Binh thư** là trò **"Khắc ấn Binh thư"** (`LessonScreen` trong `SagaSeal.tsx`, migration 097, 03/12/2026 – thay thẻ lật tự bấm "Đã nhớ"). **Đã gỡ hẳn**: giao diện ngày 13/12/2026 (mục 20), phần máy chủ ngày 14/12/2026 (mục 24); đoạn dưới là lịch sử:
   - Em đọc thẻ, thẻ úp lại (giấu cả tiêu đề vì tiêu đề có thể lộ đáp án), rồi điền một chỗ trống trong ba lựa chọn. Không tính giờ.
   - Đúng ngay lần đầu: ấn vàng. Sai: thẻ mở lại để đọc rồi chọn tiếp, đúng thì được ấn son.
   - Đủ thẻ: màn hoàn thành có sao (3 sao = ấn vàng mọi thẻ, 2 sao = từ một nửa), kinh nghiệm, gợi ý mang theo, quyển Binh thư mở lại được từng thẻ, nút khắc lại và nút vào Hội đồng quân sự. Khắc lại không cộng thêm kinh nghiệm.
@@ -209,10 +209,10 @@ Người dùng gửi ảnh bản đồ chiến dịch, bảng "Năm bước củ
     - Chỉ nhầm thì câu đó hiện "Câu này đúng", thẻ mở ra để so lại. Chỉ đúng thì câu kể được sửa ngay tại chỗ.
     - Chỉ ra ngay lần đầu: ấn son thành ấn vàng. Ấn vàng đã có thì không mất.
     - Còn thẻ chưa có ấn vàng thì chỉ chơi các thẻ đó; đủ ấn vàng rồi thì chơi lại cả quyển. Thẻ chưa có ấn nào (học theo kiểu thẻ lật cũ) vẫn đọc thẻ rồi điền chỗ trống.
-  - Máy chủ chấm: `POST /api/saga/stages/:id/lore/:cardId` với `{ answer }` (câu điền) hoặc `{ line }` (bắt lỗi, chỉ nhận khi thẻ đã có ấn); ấn lưu ở `hk_players.appearance.saga_seals`; dữ liệu gửi học sinh không có đáp án. Bước chỉ xong khi mọi thẻ đã đóng ấn.
+  - Máy chủ chấm (đã gỡ 14/12/2026): `POST /api/saga/stages/:id/lore/:cardId` với `{ answer }` (câu điền) hoặc `{ line }` (bắt lỗi, chỉ nhận khi thẻ đã có ấn); ấn lưu ở `hk_players.appearance.saga_seals`; dữ liệu gửi học sinh không có đáp án. Bước chỉ xong khi mọi thẻ đã đóng ấn.
   - Em học xong trước ngày này vẫn giữ tiến độ, có thể khắc ấn thêm. Em đã xem đủ thẻ nhưng chưa bấm hoàn thành thì khắc ấn từ thẻ đầu.
   - Điện thoại: thẻ nằm trên khung câu hỏi nên giữ gấp; chữ cần đọc lại hiện ngay trong khung câu hỏi.
-  - Thêm thẻ mới cho một chặng (bằng migration) phải có `seal`, `pic` và `slip`; câu điền và ba câu kể lấy ý từ chính nội dung thẻ.
+  - Thêm thẻ mới cho một chặng (bằng migration) phải có `seal` và `pic` (từ 14/12/2026 không cần `slip`); `seal` là câu hỏi của quiz tổng, lấy ý từ chính nội dung thẻ.
 - **Bước 3 · Hội đồng quân sự** (state `v: 2` trong `hk_saga_sessions`):
   - Mỗi câu 10 giây do máy chủ giữ giờ (lệnh `ready`, `timeout`).
   - Sai hoặc hết giờ thì bổ sung câu mới, theo thứ tự: câu chưa hỏi của chặng → câu điền chỗ trống của một thẻ Binh thư vừa học, chọn ngẫu nhiên (`cardQuizzes`) → hỏi lại câu đã sai, đổi thứ tự phương án.
@@ -393,3 +393,31 @@ Người dùng: "ở chỗ vào trận á thì cho tôi chỗ nào chọn vũ kh
 - **Ảnh**: 9 ảnh `assets/student-pack/shop/` (256 × 256) là tranh của dự án: tô lại màu từ 5 ảnh áo cũ (giữ độ sáng, đổi sắc theo màu chủ đạo của từng bộ) rồi vẽ thêm cổ áo tròn, giáp ngực đồng, hộ tâm, đai; không lấy ảnh của Lược sử Việt (ảnh ở đó cũng là tranh minh họa). Kịch bản ngoài repo: `wt9_tmp/v65/trang-phuc/tp_art.py` (ảnh áo; bản gốc lưu ở `goc/`) và `tp_hero.py` (10 ô vị tướng). Trang Thông tin hình ảnh có mục "Trang phục thời Trần" ghi công Lược sử Việt.
 - **Nguồn lời giới thiệu**: tên, ba chi tiết theo mục trang phục thời Trần của Lược sử Việt; quan phục theo sách *Ngàn năm áo mũ* (Trần Quang Đức); lá cờ sáu chữ "Phá cường địch, báo hoàng ân" của Trần Quốc Toản theo Toàn thư. Câu "theo ghi chép của sứ nhà Nguyên Trần Cương Trung" của trang đó về áo dân nữ chưa đối chiếu được nguyên văn nên không đưa vào. Nội dung cần giáo viên Lịch sử rà lại như các nội dung khởi tạo khác.
 - Kiểm thử: `frontend/tests/student-nav.test.cjs` (bảng chuẩn bị, 9 mã, ô hình không trùng, migration không có BEGIN / COMMIT), backend `game.spec.ts` (thứ tự, tên, giá, cấp của 9 bộ; bộ mới chưa mua thì không mặc được), `saga.spec.ts`.
+
+## 24. Gỡ nốt trò đóng ấn ở máy chủ, trận đánh bớt giật (14/12/2026, lần 2)
+
+Người dùng: "2 cái đó bỏ rồi thì bỏ luôn trên website trên word luôn đi" (Phiếu Binh thư – trò "Khắc ấn Binh thư" / "Bắt lỗi Rồng Con" – và "Hội đồng quân sự", giao diện đã gỡ ngày 13/12/2026) và "xuất trận kiểm tra coi sao mà nó cứ lag suốt khi nhân vật đọc trò chuyện gì á rồi vô diễn biến xong r nó cứ bị lag map suốt chỉnh lại đi". Không có migration.
+
+**Gỡ trò đóng ấn ở máy chủ.**
+
+- Bỏ `POST /api/saga/stages/:id/lore/:card` (chấm câu điền, bắt lỗi Rồng Con) và `POST /api/saga/stages/:id/lesson/complete`; trang cũ còn mở gọi vào thì nhận 404, không ghi gì. `GET …/lesson` chỉ trả thẻ để đọc (`lessonView`: không kèm `seal`, `slip`, đáp án, `seals`, `reward_xp`). Trang kết quả và lời nhận xét không còn phần ấn vàng / ấn son.
+- Phần học thẻ của bước 2 xong khi em vào quiz tổng lần đầu (như từ 12/12/2026), thưởng `hq:lesson` một lần. Câu điền của thẻ (`cards[].seal`) vẫn là câu hỏi của quiz tổng và Thách đấu.
+- **Dữ liệu giữ nguyên**: cột `hk_saga_progress.lore` (083), khóa `saga_lore`, `saga_seals` trong `hk_players.appearance`, trường `slip` của 53 thẻ (099) không xóa vì đây là thay đổi phá hủy dữ liệu cần người dùng cho phép; máy chủ chỉ không đọc nữa.
+- Phiếu Word cho giáo viên (ngoài Git, thư mục làm việc của người dùng): "Khắc ấn Binh thư" thành **"Phiếu rà soát câu hỏi lịch sử - Thẻ kiến thức.docx"** (53 thẻ và câu điền, bỏ phần Rồng Con kể lại), "Hội đồng quân sự" thành **"Phiếu rà soát câu hỏi lịch sử - Quiz tổng.docx"** (79 câu của chặng, thêm 12 câu ghép cặp; bỏ đồng hồ 10 giây của Hội đồng, chỉ còn ghi Thách đấu 10 giây mỗi câu). Bỏ dòng "ma hay quỷ nước Nam" ở bảng chỗ tài liệu ghi khác nhau vì đã chốt "ma" ngày 06/12/2026. Bản cũ lưu ở `wt9_tmp/phieu-cu/`; kịch bản `wt9_tmp/word/phieu_the.cjs`, `wt9_tmp/word2/phieu_quiz.cjs`.
+
+**Trận đánh bớt giật.** Đo trên máy của dự án ở cửa sổ 1366 × 657 (Chrome thật có card đồ họa, Chrome không có card đồ họa, và hạ tốc CPU 2 – 4 lần):
+
+| Nguyên nhân | Sửa |
+|---|---|
+| Chữ chạy của lời thoại đổi state của cả `TopDownGameScreen` 30 ms một lần: vẽ lại cả màn trận, thanh nút, biểu tượng | `TypeLine` (React.memo) giữ chữ chạy riêng; màn trận chỉ biết câu đã hiện hết (`typedKey === sayKey`); `BarBtn`, `TopDownCanvas` là `React.memo`, hàm mở bảng dùng `useCallback` |
+| Thanh trận (`setUi`, `onHudTick`) vẽ lại cả khối nút và biểu tượng SVG mỗi lần số đổi | `HudTip`, `StrikeBtn`, `SkillBtn` (React.memo); máu / số quân chỉ đặt state khi số đổi |
+| Mỗi khung hình tạo lại dải màu (bóng nhân vật, thanh máu, khiên, đèn, vệt tên, chỗ cần tới) và bóng mờ `shadowBlur` của nhãn trên tranh | Dải màu tạo một lần (`radial`, `linear`, `glow`); nhãn vẽ sẵn vào khung phụ (`pins`, cả bóng mờ) rồi dán |
+| Máy không có card đồ họa: góc tối (dải màu tròn cả màn hình) mất khoảng 14 ms, phóng tranh nền mất khoảng 12 ms mỗi khung hình | Góc tối vẽ sẵn theo cỡ màn hình (`vig`); tranh nền phóng sẵn đúng mức phóng của máy quay (`paintBg`, dán ở điểm ảnh nguyên; đang đổi mức phóng thì vẽ thẳng) |
+| Bảng chọn / câu hỏi che trận mà khung vẽ vẫn chạy đủ tốc độ | Khi bị che (trừ lúc mở đầu / kết thúc), vẽ cách một khung hình |
+| Máy mất ngữ cảnh card đồ họa (thiếu RAM, card tích hợp): khung phụ để trên card bị xóa, tranh nền vẽ sẵn thành màu đen | Mọi khung phụ dùng `KEEP = { willReadFrequently: true }` (giữ trên bộ nhớ thường); khung vẽ chính vẽ lại mỗi khung hình nên không cần |
+
+Số đo (cũ → mới): có card đồ họa, lúc nhân vật nói thời gian chạy mã 2,1 → 1,3 giây mỗi 10 giây, lúc đánh 1,13 → 0,35 giây, 116 → 144 khung hình / giây, khung lâu nhất 35 → 14 ms. Không có card đồ họa: 30 → 60 khung hình / giây lúc nói và lúc đánh; hạ CPU 2 lần: 12 – 14 → 31 – 42. Có card, hạ CPU 4 lần: lúc nói 49 – 74 → 88 – 102, khung trên 50 ms 27/62 → 1 – 5.
+
+- Máy của dự án có lúc đứng 0,6 – 0,9 giây khi card đồ họa khởi động lại (cả bản cũ và mới, do máy thiếu RAM); bản mới vẽ lại đúng sau đó (thử bằng `Browser.crashGpuProcess`).
+- Kịch bản đo (ngoài repo, `wt9_tmp/v65`): `s220_so_sanh.cjs` (so hai bản, `CHAM` hạ CPU), `s222_khung_dai.cjs` (khung hình dài theo từng đoạn), `s223_tach_ve.cjs` (tắt từng lớp vẽ để tìm lớp tốn), `s224_anh_tran.cjs`, `s226_mat_noi_dung.cjs`, `s227_gpu_hong.cjs`. Chạy xong nhớ đưa thẻ Chrome thử về trang trắng (`blank_tab.cjs`): để thẻ đứng ở trận đánh trong Chrome không có card đồ họa ăn 6 – 8 nhân CPU.
+- Kiểm thử: `frontend/tests/student-nav.test.cjs` (ca "14/12/2026 … chữ chạy, thanh trận và khung vẽ không làm việc thừa"), backend `saga.spec.ts` (ca "Thẻ kiến thức (14/12/2026 …)": không còn khóa đáp án, `/lore/c1` và `/lesson/complete` trả 404; trang kết quả không nhắc ấn).

@@ -97,8 +97,6 @@ const STAGE_COLS = `s.id, s.code, s.campaign_no, s.position, s.title, s.place, s
   (jsonb_typeof(s.content->'battle') = 'object') AS has_battle, s.content->'battle'->>'mode' AS battle_mode,
   jsonb_array_length(s.content->'cards')::int AS cards_total`;
 const SESSION_COLS = 'id::int AS id, user_id, stage_id, kind, status, seq, state, result, started_at';
-/** Ấn của một thẻ kiến thức đang lưu cho học sinh */
-interface SealMark { s?: 'vang' | 'son'; m?: 1 }
 const XP = { story: 5, lesson: 10, practice: 30, timeline: 20, battle: 50, duel: 5 };
 /** Thách đấu: mỗi câu 10 giây */
 const COUNCIL_LIMIT_S = 10;
@@ -426,21 +424,6 @@ export class SagaService {
         if (Number.isInteger(id) && Array.isArray(v)) out.set(id, v.filter((x): x is string => typeof x === 'string'));
       }
     }
-    return out;
-  }
-
-  /**
-   * Ấn của từng thẻ ở một chặng (hk_players.appearance.saga_seals): `s` = ấn đã đóng (vàng: đúng ngay lần đầu; son: đúng sau khi đọc lại),
-   * `m` = lần này đã chọn sai, nên chọn đúng tiếp theo chỉ được ấn son
-   */
-  private async sealMarks(q: Q, userId: number, stageId: number): Promise<Record<string, SealMark>> {
-    return this.sealsIn((await q<{ appearance: unknown }>('SELECT appearance FROM hk_players WHERE user_id = $1', [userId]))[0]?.appearance, stageId);
-  }
-
-  private sealsIn(look: unknown, stageId: number): Record<string, SealMark> {
-    const raw = isObj(look) && isObj(look.saga_seals) ? look.saga_seals[String(stageId)] : null;
-    const out: Record<string, SealMark> = {};
-    if (isObj(raw)) for (const [card, v] of Object.entries(raw)) if (isObj(v)) out[card] = { ...(v.s === 'vang' || v.s === 'son' ? { s: v.s } : {}), ...(v.m ? { m: 1 } : {}) };
     return out;
   }
 
@@ -1269,15 +1252,16 @@ export class SagaService {
     });
   }
 
-  // ------------------------------------------------------------------ Học thẻ kiến thức (đóng ấn)
+  // ------------------------------------------------------------------ Thẻ kiến thức (đọc lại ở trang kết quả)
+  // 14/12/2026 (người dùng: "2 cái đó bỏ rồi thì bỏ luôn trên website"): trò "Khắc ấn Binh thư" và "Bắt lỗi Rồng Con" đã gỡ hẳn – không còn API đóng ấn
+  // (POST …/lore/:card, …/lesson/complete), thẻ không gửi câu điền / câu kể sai, không còn ấn vàng / ấn son. Ấn cũ (appearance.saga_seals) giữ nguyên, không dùng.
   async lesson(user: UserRow, stageId: number) {
-    const [{ stage, progress }, map, marks] = await Promise.all([this.openStage(this.read, user, stageId), this.loreMap(this.read, user.id), this.sealMarks(this.read, user.id, stageId)]);
+    const [{ stage, progress }, map] = await Promise.all([this.openStage(this.read, user, stageId), this.loreMap(this.read, user.id)]);
     const validIds = stage.content.cards.map((c) => c.id);
     const lore = progress?.lesson_done_at ? validIds : (map.get(stage.id) ?? []).filter((id) => validIds.includes(id));
     await logEvent(this.db, user, 'view_lesson', 'saga_stage', stage.id);
     return {
       stage: { id: stage.id, title: stage.title, place: stage.place, date_label: stage.date_label, campaign_no: stage.campaign_no }, ...lessonView(stage.content), lore, done: Boolean(progress?.lesson_done_at),
-      seals: Object.fromEntries(validIds.map((id) => [id, marks[id]?.s ?? null])), reward_xp: XP.lesson,
     };
   }
 
@@ -1288,67 +1272,6 @@ export class SagaService {
     await this.game.onLessonCompleted(q, user);
     await logEvent(null, user, 'lesson_complete', 'saga_stage', stage.id, null, null, null, q);
     return (await this.game.awardXp(q, user, XP.lesson, 'lesson', `hq:lesson:${stage.id}`)) ? XP.lesson : 0;
-  }
-
-  /** Khóa dòng tiến độ và dòng người chơi trong một lượt; dòng người chơi chứa sẵn thẻ đã xong, ấn và túi câu cá (hk_players.appearance) */
-  private async learning(q: Q, user: UserRow, stageId: number): Promise<{ p: ProgressRow; look: Record<string, any> }> {
-    const [p, player] = await Promise.all([this.lockProgress(q, user, stageId), this.game.fresh(q, user)]);
-    const look: unknown = player.appearance;
-    return { p, look: isObj(look) ? look : {} };
-  }
-
-  /**
-   * Đóng ấn một thẻ kiến thức (bước 2, 03/12/2026): chọn đúng chữ còn thiếu thì thẻ được đóng ấn – đúng ngay lần đầu là ấn vàng, sai rồi mới đúng là ấn son
-   * (học lại sau đó vẫn lấy được ấn vàng). Chọn sai chỉ ghi nhận, em đọc lại thẻ rồi chọn tiếp. Đủ thẻ thì xong bước và mở phần trả lời câu hỏi.
-   * Học lại thẻ đã có ấn là trò "Bắt lỗi Rồng Con" (04/12/2026): `line` = câu em cho là Rồng Con kể sai, để không lặp câu điền cũ; luật ấn vàng / son giữ nguyên.
-   */
-  async collectLore(user: UserRow, stageId: number, cardId: string, answer?: string, line?: number) {
-    return this.db.tx(async (q) => {
-      const { stage } = await this.openStage(q, user, stageId);
-      const validIds = stage.content.cards.map((c) => c.id);
-      const card = stage.content.cards.find((c) => c.id === cardId);
-      if (!card) throw notFound('thẻ kiến thức');
-      const { p, look } = await this.learning(q, user, stage.id);
-      this.assertOrdered(stage.id, p, look);
-      const existing = p.lesson_done_at ? validIds : (this.loreIn(look).get(stage.id) ?? []).filter((id) => validIds.includes(id));
-      const marks = this.sealsIn(look, stage.id);
-      const old = marks[cardId] ?? {};
-      const put = (key: 'saga_lore' | 'saga_seals', value: unknown) => ({ [key]: { ...(isObj(look[key]) ? look[key] : {}), [String(stage.id)]: value } });
-      const save = async (patch: Record<string, unknown>): Promise<void> => {
-        if (Object.keys(patch).length) await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [user.id, JSON.stringify(patch)]);
-      };
-      const slip = line === undefined ? null : card.slip;
-      if (line !== undefined && !(slip && old.s)) throw new ConflictException('Em học thẻ này trước rồi mới bắt lỗi Rồng Con nhé.');
-      if (!slip && card.seal && !card.seal.options.some((o) => o.id === answer)) throw new BadRequestException('Bước học thẻ đã có cách chơi mới. Em tải lại trang rồi chọn một đáp án nhé.');
-      if (slip ? line !== slip.wrong : card.seal && answer !== card.seal.correct) {
-        if (!old.m) await save(put('saga_seals', { ...marks, [cardId]: { ...old, m: 1 } }));
-        return { card: cardId, correct: false, seal: old.s ?? null, fresh: false, lore: existing, total: validIds.length, done: Boolean(p.lesson_done_at), first_done: false, xp: 0 };
-      }
-      const seal = old.s === 'vang' || !old.m ? 'vang' : 'son';
-      const fresh = !existing.includes(cardId);
-      const lore = fresh ? [...existing, cardId] : existing;
-      await save({ ...(old.s !== seal || old.m ? put('saga_seals', { ...marks, [cardId]: { s: seal } }) : {}), ...(fresh ? put('saga_lore', lore) : {}) });
-      // làm đúng một thẻ là một lần học: tính ngày học và hồi tim (đường lấy lại tim miễn phí khi em hết tim ở bước trả lời câu hỏi)
-      await this.game.markStudy(q, user);
-      const gained = await this.game.gainHearts(q, user, (await this.game.cfg()).hearts.per_practice_correct);
-      const complete = validIds.every((id) => lore.includes(id));
-      const xp = complete ? await this.finishLesson(q, user, stage, p) : 0;
-      const hearts = await this.game.heartsInfo(q, user, await this.game.peek(q, user));
-      return { card: cardId, correct: true, seal, fresh, lore, total: validIds.length, done: complete, first_done: xp > 0, xp, hearts, heart_gain: hearts.enabled ? gained : 0, ...(slip ? { fix: { said: slip.said, right: slip.right } } : {}) };
-    });
-  }
-
-  async completeLesson(user: UserRow, stageId: number) {
-    return this.db.tx(async (q) => {
-      const { stage } = await this.openStage(q, user, stageId);
-      const { p, look } = await this.learning(q, user, stage.id);
-      this.assertOrdered(stage.id, p, look);
-      // bước học thẻ chỉ xong khi mọi thẻ đã đóng ấn (collectLore); không có đường tắt bỏ qua câu hỏi
-      const have = this.loreIn(look).get(stage.id) ?? [];
-      if (!p.lesson_done_at && !stage.content.cards.every((c) => have.includes(c.id))) throw new ConflictException('Còn thẻ kiến thức em chưa học xong');
-      const xp = await this.finishLesson(q, user, stage, p);
-      return { done: true, first: !p.lesson_done_at, xp };
-    });
   }
 
   /** Bước 2 chỉ mở sau khi nghe kể chuyện và câu đủ 3 gợi ý (chặng đã học xong trước 30/11/2026 coi như đã xong bước 1) */
@@ -1945,7 +1868,7 @@ export class SagaService {
       completion = await this.db.tx(async (t) => this.maybeComplete(t, user, (await this.openStage(t, user, stageId)).stage));
       if (!completion) throw new ConflictException('Em chưa hoàn thành chặng này');
     }
-    const [stage, all, progress, [player], [quizBest], [tlBest], [quizV3], bank, seals] = await Promise.all([
+    const [stage, all, progress, [player], [quizBest], [tlBest], [quizV3], bank] = await Promise.all([
       this.stage(q, stageId), this.stages(q), this.progressMap(q, user.id), q<{ appearance: unknown }>('SELECT appearance FROM hk_players WHERE user_id = $1', [user.id]),
       // lượt quiz tổng qua bài có phần trăm cao nhất (bằng nhau thì nhiều điểm hơn, rồi lượt mới hơn) và lượt Xếp diễn biến nhiều điểm nhất
       q<{ state: Record<string, any>; result: Record<string, any> }>(
@@ -1959,7 +1882,6 @@ export class SagaService {
         `SELECT state FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = 'practice' AND status = 'done' AND state->>'v' = '3'
          ORDER BY (result->>'percent')::numeric DESC NULLS LAST, id DESC LIMIT 1`, [user.id, stageId]),
       q<{ id: number; kind: ItemKind; prompt: string; objective: string }>('SELECT id, kind, prompt, objective FROM hk_saga_items WHERE stage_id = $1', [stageId]),
-      this.sealMarks(q, user.id, stageId),
     ]);
     const p = progress.get(stage.id)!;
     const next = all.find((s) => s.unlock_after === stage.code) ?? null;
@@ -1984,9 +1906,7 @@ export class SagaService {
       total: num0(tl.total) || events, mistakes: num0(tl.mistakes), stars: num0(tl.stars), accuracy: num0(tl.accuracy), points: num0(tl.points), best: p.timeline_best, tries: p.timeline_tries,
     } : null;
 
-    // bước 2: thẻ kiến thức (ấn vàng = điền đúng ngay lần đầu) và lượt quiz tổng tốt nhất, từng câu
-    const marks = Object.values(seals);
-    const cards = { total: stage.content.cards.length, gold: marks.filter((m) => m?.s === 'vang').length, red: marks.filter((m) => m?.s === 'son').length };
+    // bước 2: lượt quiz tổng tốt nhất, từng câu (14/12/2026: thẻ kiến thức không còn ấn vàng / ấn son)
     const byId = new Map(bank.map((b) => [b.id, b]));
     const slots: QuizSlot[] = quizBest && (quizBest.state as { v?: number }).v === 3 ? (quizBest.state as QuizState).slots : quizV3 ? (quizV3.state as QuizState).slots ?? [] : [];
     const quizItems = slots.map((sl, i) => {
@@ -2030,14 +1950,14 @@ export class SagaService {
       video: video?.points ?? 0, timeline: timeline?.points ?? 0, quiz: quiz?.points ?? 0, battle: battle?.score ?? 0,
       total: (video?.points ?? 0) + (timeline?.points ?? 0) + (quiz?.points ?? 0) + (battle?.score ?? 0),
     };
-    const analysis = this.stageAdvice(stage, { video, timeline, cards, quiz, battle, objectives, knowledge: p.practice_best });
+    const analysis = this.stageAdvice(stage, { video, timeline, quiz, battle, objectives, knowledge: p.practice_best });
     return {
       stage: { id: stage.id, title: stage.title, place: stage.place, date_label: stage.date_label, campaign_no: stage.campaign_no },
       result: {
         stars: p.stars, knowledge_percent: p.practice_best, practice_tries: p.practice_tries, battle: battle ? { stars: battle.stars, score: battle.score, tries: battle.tries, title: battle.title } : null,
         timeline: p.timeline_passed_at ? { best: p.timeline_best, tries: p.timeline_tries } : null, total_points: score.total,
       },
-      parts: { video, timeline, cards, quiz, battle }, score, objectives, analysis,
+      parts: { video, timeline, quiz, battle }, score, objectives, analysis,
       rules: { quiz_pass: QUIZ_PASS, stars: [{ stars: 3, from: 95 }, { stars: 2, from: 75 }, { stars: 1, from: 0 }], events },
       rewards: { xp: stage.reward_xp, gold: stage.reward_gold },
       next: next ? { id: next.id, title: next.title, campaign_no: next.campaign_no } : null,
@@ -2048,7 +1968,7 @@ export class SagaService {
   /** Điểm mạnh, phần cần ôn và việc nên làm sau một chặng – luật cố định, câu ngắn cho học sinh THCS */
   private stageAdvice(stage: StageRow, d: {
     video: { total: number; first_right: number; items: Array<{ page: number; prompt: string; first: boolean; ok: boolean }> } | null;
-    timeline: { mistakes: number; total: number } | null; cards: { total: number; gold: number }; quiz: { percent: number; items: Array<{ blank: boolean }> } | null;
+    timeline: { mistakes: number; total: number } | null; quiz: { percent: number; items: Array<{ blank: boolean }> } | null;
     battle: { title: string; stars: number } | null; objectives: Array<{ id: string; text: string; right: number; total: number; percent: number | null }>; knowledge: number;
   }) {
     const strengths: string[] = [];
@@ -2099,7 +2019,6 @@ export class SagaService {
       `Chặng: ${sum.stage.title} (${sum.stage.date_label}). Sao của chặng: ${sum.result.stars}/3. Tổng điểm: ${sum.score.total}.`,
       sum.parts.video ? `Câu hỏi trong video: đúng ngay lần đầu ${sum.parts.video.first_right}/${sum.parts.video.total} câu.` : '',
       sum.parts.timeline ? `Xếp diễn biến ${sum.parts.timeline.total} sự kiện: đặt sai ${sum.parts.timeline.mistakes} lần.` : '',
-      `Thẻ kiến thức: ấn vàng ${sum.parts.cards.gold}/${sum.parts.cards.total} thẻ.`,
       sum.parts.quiz ? `Quiz tổng (lượt tốt nhất): đúng ${sum.parts.quiz.right}/${sum.parts.quiz.total} câu = ${sum.parts.quiz.percent}%, làm ${sum.parts.quiz.tries} lượt.` : '',
       sum.parts.battle ? `Trận “${sum.parts.battle.title}”: ${sum.parts.battle.stars} sao, ${sum.parts.battle.score} điểm.` : '',
       ...sum.objectives.filter((o) => o.percent !== null).map((o) => `Mục tiêu “${o.text}”: nắm ${o.percent}%.`),

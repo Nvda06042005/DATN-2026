@@ -2,7 +2,7 @@
  * Bước "Vào trận đánh": trận đánh diễn ra ngay trên tranh. Tệp này chỉ vẽ và nhận điều khiển, luật chơi ở lib/battle-engine.ts.
  * Chạm (hoặc giữ) để đi, phím mũi tên hay WASD để đi, Space là nút chính, J là đánh.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, type ImageSourcePropType, Pressable, View, useWindowDimensions } from 'react-native';
 import { Anchor, Flame, Footprints, Hammer, Lightbulb, Sparkles, Swords, TriangleAlert, Waves } from 'lucide-react-native';
 import { BATTLE_ART, BATTLE_CAST_ART, BATTLE_EXTRA, BATTLE_HERO_LOOKS, BATTLE_SPRITES, BATTLE_STAKES, SPRITES } from '@/components/portal/BattleMedia';
@@ -26,13 +26,20 @@ const rgba = (hex: string, a: number): string => {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 };
+/**
+ * Tấm vẽ sẵn (đốm bụi, hình tô màu theo cảnh, tranh nền phóng sẵn, góc tối, nhãn…) giữ trong bộ nhớ thường, không giữ trên card đồ họa
+ * (14/12/2026): card đồ họa mất ngữ cảnh (driver khởi động lại, thiếu bộ nhớ – đo thấy trên máy thử) thì tấm trên card bị xóa trắng và
+ * không ai vẽ lại – tranh nền thành màu đen. Tấm trong bộ nhớ thường còn nguyên, trình duyệt tự đưa lại lên card. Khung vẽ chính vẽ lại
+ * mỗi khung hình nên vẫn để trên card.
+ */
+const KEEP: CanvasRenderingContext2DSettings = { willReadFrequently: true };
 /** Đốm mềm (tâm đậm, mép tan) vẽ sẵn theo màu: khói bụi, tia lửa không phải tạo dải màu mỗi khung hình */
 const BLOBS = new Map<string, HTMLCanvasElement>();
 const blob = (color: string): HTMLCanvasElement | null => {
   const old = BLOBS.get(color);
   if (old) return old;
   const c = document.createElement('canvas'); c.width = 64; c.height = 64;
-  const b = c.getContext('2d');
+  const b = c.getContext('2d', KEEP);
   if (!b) return null;
   const gr = b.createRadialGradient(32, 32, 0, 32, 32, 32);
   gr.addColorStop(0, rgba(color, 1)); gr.addColorStop(0.42, rgba(color, 0.55)); gr.addColorStop(1, rgba(color, 0));
@@ -59,7 +66,7 @@ function tint(img: HTMLImageElement, tone?: 'dem' | 'chieu'): Sheet {
   if (!tone) return img;
   const c = document.createElement('canvas');
   c.width = img.naturalWidth; c.height = img.naturalHeight;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', KEEP);
   if (!g) return img;
   g.drawImage(img, 0, 0);
   g.globalCompositeOperation = 'source-atop';
@@ -85,6 +92,24 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
     g.closePath();
   };
+  // chỗ tranh che người đứng sau (cổng thành…): cắt sẵn một lần thành tấm nhỏ, mỗi khung hình chỉ dán tấm đó
+  // thay vì cắt rồi vẽ lại cả bức tranh (14/12/2026)
+  const covers = (scene.cover ?? []).map((k) => {
+    const xs = k.shape.filter((_, i) => i % 2 === 0); const ys = k.shape.filter((_, i) => i % 2 === 1);
+    const x0 = Math.floor(Math.min(...xs)); const y0 = Math.floor(Math.min(...ys));
+    const w = Math.ceil(Math.max(...xs)) - x0; const h = Math.ceil(Math.max(...ys)) - y0;
+    const kx = (art.bg.naturalWidth || BATTLE_W) / BATTLE_W; const ky = (art.bg.naturalHeight || BATTLE_H) / BATTLE_H;
+    const cut = document.createElement('canvas');
+    cut.width = Math.max(1, Math.round(w * kx)); cut.height = Math.max(1, Math.round(h * ky));
+    const q = cut.getContext('2d', KEEP);
+    if (!q) return { base: k.base, go: () => { g.save(); path(k.shape); g.clip(); g.drawImage(art.bg, 0, 0, BATTLE_W, BATTLE_H); g.restore(); } };
+    q.scale(kx, ky); q.translate(-x0, -y0);
+    q.beginPath(); q.moveTo(k.shape[0], k.shape[1]);
+    for (let i = 2; i < k.shape.length; i += 2) q.lineTo(k.shape[i], k.shape[i + 1]);
+    q.closePath(); q.clip();
+    q.drawImage(art.bg, 0, 0, BATTLE_W, BATTLE_H);
+    return { base: k.base, go: () => { g.drawImage(cut, x0, y0, w, h); } };
+  });
   const oval = (x: number, y: number, rx: number, ry = rx * 0.4) => { g.beginPath(); g.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, Math.PI * 2); };
   const fillStroke = (fill: string, width = 2.4) => { g.fillStyle = fill; g.fill(); g.lineWidth = width; g.strokeStyle = INK; g.stroke(); };
   /** Hình chữ nhật bo góc (tự vẽ vì roundRect chưa có trên trình duyệt cũ) */
@@ -121,17 +146,67 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     }
     g.globalAlpha = 1;
   };
-  // bốn góc màn hình tối nhẹ để mắt nhìn vào giữa trận
-  let vig: CanvasGradient | null = null; let vigKey = '';
+  /**
+   * Dải màu tạo một lần rồi dùng lại (14/12/2026, người dùng: trận đánh "cứ lag"): trước đây mỗi khung hình tạo lại dải màu cho bóng của từng nhân vật,
+   * quầng chỗ cần tới, thanh máu, vệt tên… (tạo dải màu và đọc chuỗi màu tốn hơn cả vẽ). Dải màu vẽ theo hệ tọa độ đang dùng nên vẽ một dải cỡ 1
+   * rồi phóng (`scale`) là ra đúng hình bầu dục cần vẽ.
+   */
+  const grads = new Map<string, CanvasGradient>();
+  const radial = (key: string, inner: number, stops: [number, string][]): CanvasGradient => {
+    let gr = grads.get(key);
+    if (!gr) { gr = g.createRadialGradient(0, 0, inner, 0, 0, 1); for (const [at, color] of stops) gr.addColorStop(at, color); grads.set(key, gr); }
+    return gr;
+  };
+  const linear = (key: string, x0: number, y0: number, x1: number, y1: number, stops: [number, string][]): CanvasGradient => {
+    let gr = grads.get(key);
+    if (!gr) { gr = g.createLinearGradient(x0, y0, x1, y1); for (const [at, color] of stops) gr.addColorStop(at, color); grads.set(key, gr); }
+    return gr;
+  };
+  /** Hình bầu dục tô dải màu tròn cỡ 1: tâm (x, y), bán kính rx × ry */
+  const glow = (gr: CanvasGradient, x: number, y: number, rx: number, ry: number) => {
+    g.save(); g.translate(x, y); g.scale(Math.max(0.01, rx), Math.max(0.01, ry));
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, Math.PI * 2); g.fill();
+    g.restore();
+  };
+
+  // bốn góc màn hình tối nhẹ để mắt nhìn vào giữa trận. Vẽ sẵn một lần theo cỡ màn hình rồi dán (14/12/2026): máy không có card đồ họa
+  // tô dải màu tròn cả màn hình mỗi khung hình mất khoảng 14 ms – một nửa thời gian của khung hình (đo bằng wt9_tmp/v65/s223_tach_ve.cjs)
+  let vig: HTMLCanvasElement | null = null; let vigKey = '';
   const vignette = () => {
-    const key = `${view.w}x${view.h}`;
+    const key = `${view.w}x${view.h}x${view.dpr}`;
     if (!vig || key !== vigKey) {
-      vigKey = key;
+      const c = vig ?? document.createElement('canvas');
+      c.width = Math.max(1, Math.round(view.w * view.dpr)); c.height = Math.max(1, Math.round(view.h * view.dpr));
+      const q = c.getContext('2d', KEEP);
+      if (!q) return;
+      q.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
       const r = Math.hypot(view.w, view.h) / 2;
-      vig = g.createRadialGradient(view.w / 2, view.h / 2, r * 0.5, view.w / 2, view.h / 2, r);
-      vig.addColorStop(0, 'rgba(24, 12, 4, 0)'); vig.addColorStop(1, night ? 'rgba(6, 8, 24, 0.5)' : 'rgba(34, 18, 6, 0.34)');
+      const gr = q.createRadialGradient(view.w / 2, view.h / 2, r * 0.5, view.w / 2, view.h / 2, r);
+      gr.addColorStop(0, 'rgba(24, 12, 4, 0)'); gr.addColorStop(1, night ? 'rgba(6, 8, 24, 0.5)' : 'rgba(34, 18, 6, 0.34)');
+      q.fillStyle = gr; q.fillRect(0, 0, view.w, view.h);
+      vig = c; vigKey = key;
     }
-    g.fillStyle = vig; g.fillRect(0, 0, view.w, view.h);
+    g.drawImage(vig, 0, 0, view.w, view.h);
+  };
+
+  /**
+   * Tranh nền phóng sẵn đúng mức phóng của máy quay (14/12/2026): máy không có card đồ họa phải nội suy lại cả bức tranh mỗi khung hình
+   * (khoảng 12 ms). Mức phóng đứng yên (gần như suốt trận) thì chỉ dán tấm đã phóng ở điểm ảnh nguyên; đang đổi mức phóng (thắng trận
+   * lùi máy quay ra) thì vẫn vẽ thẳng. `z`: điểm ảnh thật cho một đơn vị tranh, (ox, oy): góc trái trên của tranh trên khung vẽ.
+   */
+  let bgArt: HTMLCanvasElement | null = null; let bgFor = 0; let zWas = 0;
+  const paintBg = (z: number, ox: number, oy: number) => {
+    const still = z === zWas; zWas = z;
+    const w = Math.round(BATTLE_W * z); const h = Math.round(BATTLE_H * z);
+    // tấm phóng sẵn lớn quá (màn hình rất nét) thì thôi, máy đó thường có card đồ họa
+    if (still && bgFor !== z && w * h <= 4200000) {
+      const c = bgArt ?? document.createElement('canvas');
+      c.width = w; c.height = h;
+      const q = c.getContext('2d', { ...KEEP, alpha: false });
+      if (q) { q.imageSmoothingQuality = 'high'; q.drawImage(art.bg, 0, 0, w, h); bgArt = c; bgFor = z; }
+    }
+    if (bgArt && bgFor === z) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(bgArt, Math.round(ox), Math.round(oy)); g.restore(); }
+    else g.drawImage(art.bg, 0, 0, BATTLE_W, BATTLE_H);
   };
 
   /** Vẽ một nhân vật, chân đặt tại (x, y); trả về chiều cao để đặt thanh máu phía trên */
@@ -202,10 +277,11 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
       rrect(e.x - w / 2, y, w, bh, bh / 2); g.fillStyle = '#efe0c0'; g.fill();
       const f = Math.max(0, e.hp / e.maxHp);
       if (f > 0) {
-        rrect(e.x - w / 2, y, Math.max(bh, w * f), bh, bh / 2);
-        const fill = g.createLinearGradient(0, y, 0, y + bh);
-        fill.addColorStop(0, e.boss ? '#ff6b57' : '#f6a35c'); fill.addColorStop(1, e.boss ? '#b3121b' : '#c2410c');
-        g.fillStyle = fill; g.fill();
+        // dải màu theo chiều cao thanh (tạo một lần cho mỗi loại thanh), vẽ quanh gốc y = 0 rồi dời xuống
+        g.save(); g.translate(0, y);
+        rrect(e.x - w / 2, 0, Math.max(bh, w * f), bh, bh / 2);
+        g.fillStyle = linear(`hp-${e.boss ? 1 : 0}`, 0, 0, 0, bh, [[0, e.boss ? '#ff6b57' : '#f6a35c'], [1, e.boss ? '#b3121b' : '#c2410c']]); g.fill();
+        g.restore();
       }
     }
   };
@@ -256,13 +332,9 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     path([-19 * k, 0, -24 * k, -4 * k, -21 * k, 0, -24 * k, 4 * k]); fillStroke('#efe6d4', 1);
     g.restore();
   };
-  /** Bóng mềm hình bầu dục: đậm ở giữa, tan dần ra mép */
+  /** Bóng mềm hình bầu dục: đậm ở giữa, tan dần ra mép (dải màu tạo một lần cho mỗi màu bóng) */
   const softShadow = (x: number, y: number, rx: number, ry: number, rgb: string, a: number) => {
-    g.save(); g.translate(x, y); g.scale(1, ry / Math.max(1, rx));
-    const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx);
-    gr.addColorStop(0, `rgba(${rgb}, ${a})`); gr.addColorStop(0.55, `rgba(${rgb}, ${a * 0.7})`); gr.addColorStop(1, `rgba(${rgb}, 0)`);
-    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill();
-    g.restore();
+    glow(radial(`shadow-${rgb}-${a}`, 0, [[0, `rgba(${rgb}, ${a})`], [0.55, `rgba(${rgb}, ${a * 0.7})`], [1, `rgba(${rgb}, 0)`]]), x, y, rx, ry);
   };
   /** Mũi tên chỉ để nhìn của các nhân vật trong tranh */
   const drawDarts = () => {
@@ -325,11 +397,7 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     }
     if (h.shield > 0) {
       const R = (water ? 96 : 60) * k;
-      g.save(); g.translate(h.x, h.y); g.scale(1, 0.36);
-      const glow = g.createRadialGradient(0, 0, 0, 0, 0, R * 1.2);
-      glow.addColorStop(0, 'rgba(147, 197, 253, 0.34)'); glow.addColorStop(1, 'rgba(147, 197, 253, 0)');
-      g.fillStyle = glow; g.beginPath(); g.arc(0, 0, R * 1.2, 0, Math.PI * 2); g.fill();
-      g.restore();
+      glow(radial('shield', 0, [[0, 'rgba(147, 197, 253, 0.34)'], [1, 'rgba(147, 197, 253, 0)']]), h.x, h.y, R * 1.2, R * 1.2 * 0.36);
       planks(false, k, water);
     }
     let high: number;
@@ -383,10 +451,12 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     });
     for (const e of s.foes) {
       if (e.hp <= 0) continue;
+      // đèn tuần: hình quạt tô dải màu cỡ 1 (tạo một lần cho mỗi tầm đèn), phóng ra bán kính r
       const r = e.route ? 230 : 200; const y = e.y - 24;
-      const light = g.createRadialGradient(e.x, y, 8, e.x, y, r);
-      light.addColorStop(0, 'rgba(255, 224, 130, 0.5)'); light.addColorStop(1, 'rgba(255, 214, 110, 0)');
-      g.fillStyle = light; g.beginPath(); g.moveTo(e.x, y); g.arc(e.x, y, r, e.lamp - 0.36, e.lamp + 0.36); g.closePath(); g.fill();
+      g.save(); g.translate(e.x, y); g.scale(r, r);
+      g.fillStyle = radial(`lamp-${r}`, 8 / r, [[0, 'rgba(255, 224, 130, 0.5)'], [1, 'rgba(255, 214, 110, 0)']]);
+      g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 1, e.lamp - 0.36, e.lamp + 0.36); g.closePath(); g.fill();
+      g.restore();
     }
   };
 
@@ -414,9 +484,8 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
         continue;
       }
       g.rotate(Math.atan2(p.vy, p.vx));
-      // vệt bay mờ sau mũi tên
-      const trail = g.createLinearGradient(-46, 0, -16, 0);
-      trail.addColorStop(0, 'rgba(255, 250, 230, 0)'); trail.addColorStop(1, p.mine ? 'rgba(255, 236, 170, 0.6)' : 'rgba(255, 255, 255, 0.42)');
+      // vệt bay mờ sau mũi tên (dải màu theo hệ tọa độ của mũi tên nên dùng chung cho mọi mũi tên)
+      const trail = linear(`trail-${p.mine ? 1 : 0}`, -46, 0, -16, 0, [[0, 'rgba(255, 250, 230, 0)'], [1, p.mine ? 'rgba(255, 236, 170, 0.6)' : 'rgba(255, 255, 255, 0.42)']]);
       g.beginPath(); g.moveTo(-46, 0); g.lineTo(-16, 0); g.strokeStyle = trail; g.lineWidth = 3; g.stroke();
       g.beginPath(); g.moveTo(-18, 0); g.lineTo(8, 0);
       g.strokeStyle = INK; g.lineWidth = 5; g.stroke(); g.strokeStyle = p.mine ? '#f3d08a' : '#c9b8a0'; g.lineWidth = 2.2; g.stroke();
@@ -474,11 +543,7 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
   /** Chỗ cần tới: quầng vàng trên mặt đất, vòng ngoài thở nhẹ, vòng nét đứt quay chậm */
   const taskMark = (x: number, y: number) => {
     const r = 34 + (calm ? 0 : Math.sin(t * 3) * 3);
-    g.save(); g.translate(x, y); g.scale(1, 0.4);
-    const halo = g.createRadialGradient(0, 0, r * 0.15, 0, 0, r * 1.3);
-    halo.addColorStop(0, 'rgba(255, 222, 120, 0.42)'); halo.addColorStop(1, 'rgba(255, 222, 120, 0)');
-    g.fillStyle = halo; g.beginPath(); g.arc(0, 0, r * 1.3, 0, Math.PI * 2); g.fill();
-    g.restore();
+    glow(radial('task', 0.15 / 1.3, [[0, 'rgba(255, 222, 120, 0.42)'], [1, 'rgba(255, 222, 120, 0)']]), x, y, r * 1.3, r * 1.3 * 0.4);
     oval(x, y, r); g.lineWidth = 3; g.strokeStyle = GOLD; g.stroke();
     g.setLineDash([6, 8]); g.lineDashOffset = calm ? 0 : -t * 14;
     oval(x, y, r * 0.7); g.lineWidth = 2; g.strokeStyle = 'rgba(255, 248, 220, 0.9)'; g.stroke();
@@ -493,29 +558,56 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     g.lineJoin = 'round'; g.lineWidth = size * 0.3; g.strokeStyle = 'rgba(30, 16, 6, 0.85)'; g.strokeText(text, x, y);
     g.fillStyle = color; g.fillText(text, x, y);
   };
-  /** Bảng chữ nhỏ có mũi nhọn chỉ xuống chỗ cần tới */
+  /**
+   * Bảng chữ nhỏ có mũi nhọn chỉ xuống chỗ cần tới. Vẽ sẵn mỗi bảng (chữ, kiểu, cỡ) một lần vào tấm riêng rồi mỗi khung hình chỉ dán tấm đó
+   * (14/12/2026): bóng đổ mờ (`shadowBlur`) và chữ vẽ lại từng khung hình là phần tốn nhất của lớp chữ trên tranh.
+   */
+  const PIN_PAD = 12;
+  const pins = new Map<string, { art: HTMLCanvasElement; w: number; h: number }>();
+  const pinArt = (text: string, hot: boolean, size: number) => {
+    // phông chưa tải xong thì vẽ tạm, tải xong vẽ lại đúng phông
+    const ready = typeof document === 'undefined' || !document.fonts || document.fonts.status === 'loaded';
+    const key = `${text}|${hot ? 1 : 0}|${size}|${view.dpr}|${ready ? 1 : 0}`;
+    const old = pins.get(key);
+    if (old) return old;
+    g.font = `700 ${size}px ${FONT}`;
+    const w = g.measureText(text).width + (hot ? 34 : 22); const h = size + 14;
+    const art = document.createElement('canvas');
+    art.width = Math.ceil((w + PIN_PAD * 2) * view.dpr); art.height = Math.ceil((h + 10 + PIN_PAD * 2) * view.dpr);
+    const q = art.getContext('2d', KEEP);
+    if (q) {
+      q.scale(view.dpr, view.dpr);
+      const x = PIN_PAD + w / 2; const r = h / 2; const l = PIN_PAD; const u = PIN_PAD;
+      q.beginPath();
+      q.moveTo(l + r, u); q.arcTo(l + w, u, l + w, u + h, r); q.arcTo(l + w, u + h, l, u + h, r);
+      q.lineTo(x + 7, u + h); q.lineTo(x, u + h + 10); q.lineTo(x - 7, u + h);
+      q.arcTo(l, u + h, l, u, r); q.arcTo(l, u, l + w, u, r); q.closePath();
+      // nhãn giấy có bóng đổ; chỗ gần nhất có viền vàng và chấm son
+      // bóng đổ tính theo điểm ảnh thật, không theo phép phóng (giống lúc vẽ thẳng lên tranh)
+      q.save(); q.shadowColor = 'rgba(20, 10, 4, 0.42)'; q.shadowBlur = 8; q.shadowOffsetY = 2; q.fillStyle = hot ? '#fff6dc' : '#f2e7cf'; q.fill(); q.restore();
+      q.lineWidth = 2; q.strokeStyle = INK; q.stroke();
+      if (hot) {
+        q.beginPath(); q.moveTo(l + r + 2, u + 3); q.arcTo(l + w - 3, u + 3, l + w - 3, u + h - 3, r - 3); q.arcTo(l + w - 3, u + h - 3, l + 3, u + h - 3, r - 3);
+        q.arcTo(l + 3, u + h - 3, l + 3, u + 3, r - 3); q.arcTo(l + 3, u + 3, l + w - 3, u + 3, r - 3); q.closePath();
+        q.lineWidth = 1.6; q.strokeStyle = '#d4a23a'; q.stroke();
+        q.fillStyle = '#c0261b'; q.beginPath(); q.arc(l + 13, u + h / 2, 3.4, 0, Math.PI * 2); q.fill();
+      }
+      q.font = `700 ${size}px ${FONT}`; q.textAlign = 'center'; q.textBaseline = 'middle';
+      q.fillStyle = hot ? '#9b1c13' : '#4b3621'; q.fillText(text, x + (hot ? 6 : 0), u + h / 2 + 0.5);
+    }
+    const made = { art, w, h };
+    if (pins.size > 60) pins.delete(pins.keys().next().value as string);
+    pins.set(key, made);
+    return made;
+  };
   const pin = (text: string, wx: number, wy: number, hot: boolean) => {
     const size = view.w < 640 ? 12.5 : 14;
-    g.font = `700 ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const w = g.measureText(text).width + (hot ? 34 : 22); const h = size + 14; const px = sx(wx);
+    const { art, w, h } = pinArt(text, hot, size);
+    const px = sx(wx);
     const y = sy(wy) - 24 + (hot && !calm ? Math.sin(t * 4) * 4 : 0);
     if (px < -w / 2 || px > view.w + w / 2 || y < 0 || y > view.h + 40) return;
     const x = Math.max(w / 2 + 6, Math.min(view.w - w / 2 - 6, px));
-    const r = h / 2; const l = x - w / 2; const u = y - h;
-    g.beginPath();
-    g.moveTo(l + r, u); g.arcTo(l + w, u, l + w, u + h, r); g.arcTo(l + w, u + h, l, u + h, r);
-    g.lineTo(x + 7, u + h); g.lineTo(x, u + h + 10); g.lineTo(x - 7, u + h);
-    g.arcTo(l, u + h, l, u, r); g.arcTo(l, u, l + w, u, r); g.closePath();
-    // nhãn giấy có bóng đổ; chỗ gần nhất có viền vàng và chấm son
-    g.save(); g.shadowColor = 'rgba(20, 10, 4, 0.42)'; g.shadowBlur = 8; g.shadowOffsetY = 2; g.fillStyle = hot ? '#fff6dc' : '#f2e7cf'; g.fill(); g.restore();
-    g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
-    if (hot) {
-      g.beginPath(); g.moveTo(l + r + 2, u + 3); g.arcTo(l + w - 3, u + 3, l + w - 3, u + h - 3, r - 3); g.arcTo(l + w - 3, u + h - 3, l + 3, u + h - 3, r - 3);
-      g.arcTo(l + 3, u + h - 3, l + 3, u + 3, r - 3); g.arcTo(l + 3, u + 3, l + w - 3, u + 3, r - 3); g.closePath();
-      g.lineWidth = 1.6; g.strokeStyle = '#d4a23a'; g.stroke();
-      g.fillStyle = '#c0261b'; g.beginPath(); g.arc(l + 13, u + h / 2, 3.4, 0, Math.PI * 2); g.fill();
-    }
-    g.fillStyle = hot ? '#9b1c13' : '#4b3621'; g.fillText(text, x + (hot ? 6 : 0), y - h / 2 + 0.5);
+    g.drawImage(art, x - w / 2 - PIN_PAD, y - h - PIN_PAD, w + PIN_PAD * 2, h + 10 + PIN_PAD * 2);
   };
   /** Mũi tên ở mép màn hình chỉ về chỗ cần tới hoặc quân địch ở ngoài tầm nhìn */
   const pointer = (wx: number, wy: number, color: string) => {
@@ -572,7 +664,7 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     const z = view.z * view.dpr;
     const jx = (Math.random() - 0.5) * s.shake; const jy = (Math.random() - 0.5) * s.shake;
     g.setTransform(z, 0, 0, z, (jx - view.x) * z, (jy - view.y) * z);
-    g.drawImage(art.bg, 0, 0, BATTLE_W, BATTLE_H);
+    paintBg(z, (jx - view.x) * z, (jy - view.y) * z);
 
     g.lineWidth = 2; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = night ? '#a9c6ff' : '#ffffff';
     for (const w of glints) {
@@ -595,7 +687,7 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     for (const a of s.cast) if (a.alpha > 0.01) list.push({ y: a.z, go: () => drawActor(a) });
     for (const e of s.foes) list.push({ y: e.y, go: () => drawFoe(e) });
     for (const k of s.tasks) if (k.done) list.push({ y: k.y, go: () => { sprite('flag', k.x, k.y, battle.sizeAt(k.y), 1); } });
-    for (const k of scene.cover ?? []) list.push({ y: k.base, go: () => { g.save(); path(k.shape); g.clip(); g.drawImage(art.bg, 0, 0, BATTLE_W, BATTLE_H); g.restore(); } });
+    for (const k of covers) list.push({ y: k.base, go: k.go });
     for (const a of s.heroAway ? [] : s.allies) {
       list.push({ y: a.y, go: () => {
         const k = battle.sizeAt(a.y); const gallop = Math.sin(a.walk * 12);
@@ -657,7 +749,58 @@ const MEDAL_SHADOW = '0 0 0 3px rgba(43, 26, 12, 0.85), 0 6px 16px rgba(0, 0, 0,
 const MEDAL_GOLD = { backgroundImage: 'radial-gradient(circle at 35% 30%, #ffd27a 0%, #e48c18 48%, #9a4a08 100%)', boxShadow: `${MEDAL_SHADOW}, 0 0 22px rgba(255, 190, 70, 0.6)` };
 const MEDAL_RED = { backgroundImage: 'radial-gradient(circle at 35% 30%, #e8604f 0%, #a82018 55%, #6d0f0a 100%)', boxShadow: MEDAL_SHADOW };
 
-export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff, paused, weaponCode, outfitCode, cue, onCastBusy, onFinish, onHudTick }) => {
+// Các phần trên tranh tách riêng và ghi nhớ (14/12/2026): máu, lời nhắc hay vòng hồi chiêu (4 lần mỗi giây) đổi thì chỉ phần đó dựng lại,
+// không dựng lại cả nút và hình biểu tượng – máy chậm từng khựng mỗi lần thanh nút đổi
+const HudTip = React.memo(({ tip, bad }: { tip: string; bad: boolean }) => (
+  <View pointerEvents="none" style={{ position: 'absolute', top: 68, left: 12, right: 12, alignItems: 'center' }}>
+    <View style={{
+      flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 560, borderRadius: 16, borderWidth: 2, paddingHorizontal: 14, paddingVertical: 8,
+      backgroundColor: bad ? 'rgba(146, 22, 16, 0.95)' : 'rgba(36, 22, 10, 0.9)', borderColor: bad ? '#ffb4a8' : '#e0b860',
+      ...({ boxShadow: '0 6px 18px rgba(0, 0, 0, 0.35)' } as object),
+    }}>
+      {bad ? <TriangleAlert size={17} color="#ffd9d2" /> : <Lightbulb size={17} color="#ffe08a" />}
+      <Txt f="bold" size={14} color="#fff6df" style={{ flexShrink: 1 }}>{tip}</Txt>
+    </View>
+  </View>
+));
+
+const StrikeBtn = React.memo(({ onPress }: { onPress: () => void }) => (
+  <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={KEY_HINT ? 'Đánh (phím J)' : 'Đánh'} testID="topdown-attack-btn"
+    style={({ pressed }) => ({
+      width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: '#ffe9b0',
+      transform: [{ scale: pressed ? 0.93 : 1 }], ...(MEDAL_RED as object),
+    })}>
+    <Swords size={27} color="#ffffff" />
+  </Pressable>
+));
+
+const SkillBtn = React.memo(({ label, ready, cooldown, cooldownMax, icon: Icon, onPress }: {
+  label: string; ready: boolean; cooldown: number; cooldownMax: number; icon: typeof Sparkles; onPress: () => void;
+}) => (
+  <View pointerEvents="box-none" style={{ alignItems: 'center', gap: 6 }}>
+    <View pointerEvents="none" style={{ backgroundColor: '#fbf3df', borderRadius: 9, borderWidth: 2, borderColor: '#b48a3e', paddingHorizontal: 11, paddingVertical: 3 }}>
+      <Txt f="heavy" size={12.5} color="#3b2410" numberOfLines={1}>{label}</Txt>
+    </View>
+    <Pressable onPress={onPress} disabled={!ready} accessibilityRole="button" accessibilityLabel={`${label}${KEY_HINT ? ' (phím Space)' : ''}`} testID="topdown-skill-btn"
+      style={({ pressed }) => {
+        // đang hồi chiêu: vòng vàng chạy quanh nút cho tới khi dùng lại được
+        const sweep = Math.round((1 - Math.min(1, cooldown / Math.max(0.1, cooldownMax))) * 360);
+        return {
+          width: 86, height: 86, borderRadius: 43, alignItems: 'center', justifyContent: 'center', borderWidth: 4,
+          borderColor: ready ? '#ffe9b0' : '#a3927a', transform: [{ scale: pressed ? 0.94 : 1 }],
+          ...((ready ? MEDAL_GOLD : { backgroundImage: `conic-gradient(rgba(255, 206, 84, 0.95) 0deg ${sweep}deg, rgba(48, 36, 24, 0.94) ${sweep}deg 360deg)`, boxShadow: MEDAL_SHADOW }) as object),
+        };
+      }}>
+      {ready ? <Icon size={36} color="#ffffff" /> : (
+        <View style={{ width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(40, 28, 18, 0.96)' }}>
+          <Txt f="heavy" size={24} color="#ffe9b0">{Math.ceil(cooldown)}</Txt>
+        </View>
+      )}
+    </Pressable>
+  </View>
+));
+
+const BattleCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff, paused, weaponCode, outfitCode, cue, onCastBusy, onFinish, onHudTick }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const battleRef = useRef<Battle | null>(null);
@@ -715,11 +858,19 @@ export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff
       for (const [name, fn] of events) window.addEventListener(name, fn as EventListener);
       stop = () => { ro?.disconnect(); canvas.removeEventListener('pointerdown', onDown); for (const [name, fn] of events) window.removeEventListener(name, fn as EventListener); };
 
-      let last = performance.now(); let tick = 0; let seen = ''; let wasBusy = false;
+      let last = performance.now(); let tick = 0; let seen = ''; let wasBusy = false; let owe = 0; let odd = false;
       const loop = (now: number) => {
         if (off) return;
         frame = requestAnimationFrame(loop);
-        const dt = Math.min(0.034, Math.max(0.001, (now - last) / 1000)); last = now;
+        let dt = Math.min(0.034, Math.max(0.001, (now - last) / 1000)); last = now;
+        // bảng chuẩn bị vào trận, bảng kết quả hay sổ tay đang che tranh: vẽ cách một khung hình (khoảng 30 khung mỗi giây) cho nhẹ máy;
+        // lúc nghe lời thoại và lúc đánh vẫn vẽ đủ mọi khung hình
+        if (live.current.paused && !/^(intro|outro)/.test(live.current.cue ?? '')) {
+          odd = !odd;
+          if (odd) { owe += dt; return; }
+          dt = Math.min(0.068, dt + owe);
+        }
+        owe = 0;
         if (live.current.paused) {
           keys.clear(); held = null;
           // đang nghe kể chuyện hoặc chọn kế: trận dừng nhưng người, voi, ngựa trong tranh vẫn diễn theo lời thoại
@@ -765,6 +916,8 @@ export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff
   }, [chapter, tacticBuff, tries]);
 
   const { width } = useWindowDimensions();
+  const strike = useCallback(() => { battleRef.current?.strike(); }, []);
+  const act = useCallback(() => { battleRef.current?.act(); }, []);
   const Icon = !ui || ui.label === chapter.skill.name ? Sparkles : iconOf(ui.label);
   const on = load === 'ready' && !paused;
   // màn hình rộng đã có việc phải làm ở thanh trên cùng
@@ -787,53 +940,21 @@ export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff
         </View>
       ) : null}
 
-      {on && ui && tip ? (
-        <View pointerEvents="none" style={{ position: 'absolute', top: 68, left: 12, right: 12, alignItems: 'center' }}>
-          <View style={{
-            flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 560, borderRadius: 16, borderWidth: 2, paddingHorizontal: 14, paddingVertical: 8,
-            backgroundColor: ui.bad ? 'rgba(146, 22, 16, 0.95)' : 'rgba(36, 22, 10, 0.9)', borderColor: ui.bad ? '#ffb4a8' : '#e0b860',
-            ...({ boxShadow: '0 6px 18px rgba(0, 0, 0, 0.35)' } as object),
-          }}>
-            {ui.bad ? <TriangleAlert size={17} color="#ffd9d2" /> : <Lightbulb size={17} color="#ffe08a" />}
-            <Txt f="bold" size={14} color="#fff6df" style={{ flexShrink: 1 }}>{tip}</Txt>
-          </View>
-        </View>
-      ) : null}
+      {on && ui && tip ? <HudTip tip={tip} bad={Boolean(ui.bad)} /> : null}
 
       {on && ui ? (
         <View pointerEvents="box-none" style={{ position: 'absolute', right: 14, bottom: 14, flexDirection: 'row', alignItems: 'flex-end', gap: 12 }}>
-          {ui.canStrike ? (
-            <Pressable onPress={() => battleRef.current?.strike()} accessibilityRole="button" accessibilityLabel={KEY_HINT ? 'Đánh (phím J)' : 'Đánh'} testID="topdown-attack-btn"
-              style={({ pressed }) => ({
-                width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: '#ffe9b0',
-                transform: [{ scale: pressed ? 0.93 : 1 }], ...(MEDAL_RED as object),
-              })}>
-              <Swords size={27} color="#ffffff" />
-            </Pressable>
-          ) : null}
-          <View pointerEvents="box-none" style={{ alignItems: 'center', gap: 6 }}>
-            <View pointerEvents="none" style={{ backgroundColor: '#fbf3df', borderRadius: 9, borderWidth: 2, borderColor: '#b48a3e', paddingHorizontal: 11, paddingVertical: 3 }}>
-              <Txt f="heavy" size={12.5} color="#3b2410" numberOfLines={1}>{ui.label}</Txt>
-            </View>
-            <Pressable onPress={() => battleRef.current?.act()} disabled={!ui.ready} accessibilityRole="button" accessibilityLabel={`${ui.label}${KEY_HINT ? ' (phím Space)' : ''}`} testID="topdown-skill-btn"
-              style={({ pressed }) => {
-                // đang hồi chiêu: vòng vàng chạy quanh nút cho tới khi dùng lại được
-                const sweep = Math.round((1 - Math.min(1, ui.cooldown / Math.max(0.1, ui.cooldownMax))) * 360);
-                return {
-                  width: 86, height: 86, borderRadius: 43, alignItems: 'center', justifyContent: 'center', borderWidth: 4,
-                  borderColor: ui.ready ? '#ffe9b0' : '#a3927a', transform: [{ scale: pressed ? 0.94 : 1 }],
-                  ...((ui.ready ? MEDAL_GOLD : { backgroundImage: `conic-gradient(rgba(255, 206, 84, 0.95) 0deg ${sweep}deg, rgba(48, 36, 24, 0.94) ${sweep}deg 360deg)`, boxShadow: MEDAL_SHADOW }) as object),
-                };
-              }}>
-              {ui.ready ? <Icon size={36} color="#ffffff" /> : (
-                <View style={{ width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(40, 28, 18, 0.96)' }}>
-                  <Txt f="heavy" size={24} color="#ffe9b0">{Math.ceil(ui.cooldown)}</Txt>
-                </View>
-              )}
-            </Pressable>
-          </View>
+          {ui.canStrike ? <StrikeBtn onPress={strike} /> : null}
+          {/* hồi chiêu làm tròn tới 1/4 giây: cùng nhịp với lần thanh nút đổi, nút không dựng lại khi chỉ máu hay lời nhắc đổi */}
+          <SkillBtn label={ui.label} ready={ui.ready} cooldown={Math.ceil(ui.cooldown * 4) / 4} cooldownMax={ui.cooldownMax} icon={Icon} onPress={act} />
         </View>
       ) : null}
     </View>
   );
 };
+
+/**
+ * Trận đánh chỉ vẽ lại khi chính nó đổi (14/12/2026): màn bọc ngoài đổi máu, số việc, chữ lời thoại… thì khung tranh và các nút
+ * không phải dựng lại.
+ */
+export const TopDownCanvas = React.memo(BattleCanvas);

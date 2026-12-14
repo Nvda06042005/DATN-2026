@@ -85,14 +85,42 @@ const Panel: React.FC<{ id: string; title: string; max?: number; onClose?: () =>
   </View>
 );
 
-/** Nút tròn trên thanh trận; có `text` thì thành nút dài có chữ cạnh biểu tượng (nút Bản đồ trên màn rộng) */
-const BarBtn: React.FC<{ icon: IconType; label: string; text?: string; onPress: () => void; testID: string }> = ({ icon: Icon, label, text, onPress, testID }) => (
+/**
+ * Nút tròn trên thanh trận; có `text` thì thành nút dài có chữ cạnh biểu tượng (nút Bản đồ trên màn rộng).
+ * `memo` (14/12/2026): máu, số giặc đổi thì thanh trận vẽ lại phần máu, không vẽ lại các nút (biểu tượng là hình SVG, vẽ lại tốn).
+ */
+const BarBtn = React.memo(({ icon: Icon, label, text, onPress, testID }: { icon: IconType; label: string; text?: string; onPress: () => void; testID: string }) => (
   <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} testID={testID}
     style={({ pressed }) => ({ minWidth: 44, height: 44, borderRadius: 22, flexDirection: 'row', gap: 4, paddingLeft: text ? 10 : 0, paddingRight: text ? 14 : 0, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? '#5a3518' : 'rgba(36, 22, 10, 0.86)', borderWidth: 2, borderColor: '#e0b860' })}>
     <Icon size={20} color="#ffe9b0" />
     {text ? <Txt f="heavy" size={13.5} color="#ffe9b0">{text}</Txt> : null}
   </Pressable>
-);
+));
+
+/**
+ * Lời thoại hiện dần từng chữ (14/12/2026, người dùng: "nhân vật đọc trò chuyện … nó cứ lag"): chữ chạy nằm trong thành phần riêng, mỗi nhịp 30 ms
+ * chỉ vẽ lại đúng dòng chữ này. Trước đây cả màn trận đánh (thanh trên, chân dung, ảnh người được nhắc, khung vẽ trận) vẽ lại theo từng nhịp.
+ * `full`: hiện hết ngay (em bấm Tiếp khi chữ còn chạy, hoặc máy bật giảm chuyển động); chạy hết chữ thì gọi `onDone` một lần.
+ * Phần chưa hiện vẫn nằm đó (trong suốt) để khung lời thoại không đổi cỡ khi chữ chạy.
+ */
+const TypeLine = React.memo(({ text, full, size, lineHeight, onDone }: { text: string; full: boolean; size: number; lineHeight: number; onDone: () => void }) => {
+  const [shown, setShown] = useState(full ? text.length : 0);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    const len = text.length;
+    if (full) { setShown(len); return undefined; }
+    let n = 0;
+    const id = setInterval(() => { n = Math.min(len, n + 2); setShown(n); if (n >= len) { clearInterval(id); done.current(); } }, 30);
+    return () => clearInterval(id);
+  }, [text, full]);
+  return (
+    <Txt size={size} color={INK} style={{ lineHeight }}>
+      {text.slice(0, shown)}
+      <Txt size={size} color="transparent">{text.slice(shown)}</Txt>
+    </Txt>
+  );
+});
 
 /** Ba cách làm để chọn: chọn xong hiện đúng / sai và lời giải thích */
 const Choices: React.FC<{ options: readonly TacticalOption[]; picked: TacticalOption | null; onPick: (o: TacticalOption) => void; testID: string }> = ({ options, picked, onPick, testID }) => (
@@ -275,12 +303,18 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   const [hud, setHud] = useState({ hp: 120, maxHp: 120, count: 0, target: 1 });
   const [calm, setCalm] = useState(false);
   const [banner, setBanner] = useState(false);
-  const [shown, setShown] = useState(0);
+  // câu thoại đã hiện hết chữ (khóa của câu đó; chữ chạy nằm trong TypeLine)
+  const [typedKey, setTypedKey] = useState('');
   // người, voi, thuyền trong tranh còn đang diễn câu thoại này: phải xong mới sang câu sau (bấm Tiếp lúc đó thì tự sang khi xong)
   const [castBusy, setCastBusy] = useState(false);
   const pendingNext = useRef(false);
   useEffect(() => { AccessibilityInfo.isReduceMotionEnabled().then(setCalm).catch(() => undefined); }, []);
   const hideBanner = useCallback(() => setBanner(false), []);
+  // khung tranh báo máu / số việc mỗi khi thanh nút của nó đổi (cả lúc vòng hồi chiêu chạy, 4 lần mỗi giây):
+  // chỉ dựng lại màn khi máu hay số việc đổi thật (14/12/2026)
+  const onHudTick = useCallback((h: { hp: number; maxHp: number; count: number; target: number }) => {
+    setHud((p) => (p.hp === h.hp && p.maxHp === h.maxHp && p.count === h.count && p.target === h.target ? p : h));
+  }, []);
 
   const chapter: TopDownChapter = useMemo(() => chapterById(chapterId), [chapterId]);
   const scene = BATTLE_SCENES[chapter.id];
@@ -329,6 +363,10 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
     const el = document.querySelector('[data-testid="topdown-game-screen"]') ?? document.documentElement;
     void el.requestFullscreen?.().catch(() => undefined);
   }, []);
+  // nút trên thanh trận giữ cùng một hàm qua các lần dựng lại (BarBtn đã ghi nhớ)
+  const openWeapon = useCallback(() => setOpen('weapon'), []);
+  const openMap = useCallback(() => setOpen('map'), []);
+  const openBook = useCallback(() => { setPage(chapter.id); setOpen('book'); }, [chapter.id]);
 
   const startChapter = useCallback((id: number) => {
     setChapterId(id); setPage(id); setRunKey((k) => k + 1);
@@ -356,26 +394,21 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   const say = talk[line] ?? null;
   const narrator = say?.who === 'rong-con';
   const afterTalk: Phase = phase === 'intro' ? 'tactic' : chapter.epilogue ? 'epilogue' : 'victory';
-  // lời thoại hiện dần từng chữ; bấm Tiếp khi chưa hiện hết thì hiện hết ngay
-  useEffect(() => {
-    if (!say) return undefined;
-    const len = say.text.length;
-    if (calm) { setShown(len); return undefined; }
-    let n = 0; setShown(0);
-    const id = setInterval(() => { n = Math.min(len, n + 2); setShown(n); if (n >= len) clearInterval(id); }, 30);
-    return () => clearInterval(id);
-  }, [say, calm]);
+  // lời thoại hiện dần từng chữ (TypeLine); bấm Tiếp khi chưa hiện hết thì hiện hết ngay
+  const sayKey = say ? `${runKey}-${phase}-${line}` : '';
+  const typed = Boolean(say) && (calm || typedKey === sayKey);
+  const onTyped = useCallback(() => setTypedKey(sayKey), [sayKey]);
   const next = useCallback(() => {
-    if (say && shown < say.text.length) { setShown(say.text.length); return; }
+    if (say && !typed) { setTypedKey(sayKey); return; }
     if (castBusy) { pendingNext.current = true; return; }
     pendingNext.current = false;
     if (line + 1 < talk.length) setLine(line + 1); else setPhase(afterTalk);
-  }, [afterTalk, castBusy, line, talk.length, say, shown]);
+  }, [afterTalk, castBusy, line, talk.length, say, typed, sayKey]);
   const nextRef = useRef(next);
   nextRef.current = next;
   // diễn xong rồi mà em đã bấm Tiếp: sang câu sau luôn
   useEffect(() => { if (!castBusy && pendingNext.current) { pendingNext.current = false; nextRef.current(); } }, [castBusy]);
-  const waiting = Boolean(say && castBusy && shown >= say.text.length);
+  const waiting = Boolean(say && castBusy && typed);
 
   // Space / Enter để xem câu tiếp theo
   useEffect(() => {
@@ -443,7 +476,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
     <View testID="topdown-game-screen"
       style={Platform.OS === 'web' ? ({ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 90, backgroundColor: '#1d2a1c' } as object) : { flex: 1, backgroundColor: '#1d2a1c' }}>
       <TopDownCanvas key={`${chapter.id}-${runKey}`} chapter={chapter} tacticBuff={tacticBuff} paused={phase !== 'battle' || open !== null} weaponCode={weaponCode} outfitCode={outfitCode}
-        cue={phase === 'intro' || phase === 'outro' ? `${phase}-${line}` : phase === 'tactic' || phase === 'battle' ? phase : null} onCastBusy={setCastBusy} onFinish={onFinish} onHudTick={setHud} />
+        cue={phase === 'intro' || phase === 'outro' ? `${phase}-${line}` : phase === 'tactic' || phase === 'battle' ? phase : null} onCastBusy={setCastBusy} onFinish={onFinish} onHudTick={onHudTick} />
 
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 10, right: 10, top: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         {/* 12/12/2026 (người dùng: "trong trận đánh quá trời chỗ quay lại"): một nút quay lại duy nhất – về bản đồ Hành trình; "Bước 3/4" chỉ là chữ trong ô tên trận */}
@@ -475,9 +508,9 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
           ) : <Txt f="bold" size={14.5} color="#fff6df" numberOfLines={1} accessibilityLabel={`Bước 3 trên 4, Vào trận đánh: ${chapter.shortTitle}`} testID="topdown-step">Bước 3/4 · {chapter.shortTitle}</Txt>}
         </View>
         <View pointerEvents="none" style={{ flex: 1 }} />
-        <BarBtn icon={Swords} label="Chọn vũ khí" onPress={() => setOpen('weapon')} testID="topdown-weapon-btn" />
-        <BarBtn icon={MapIcon} label="Chọn trận khác" onPress={() => setOpen('map')} testID="topdown-open-map" />
-        {!compact ? <BarBtn icon={BookOpen} label="Sổ tay lịch sử" onPress={() => { setPage(chapter.id); setOpen('book'); }} testID="topdown-open-book" /> : null}
+        <BarBtn icon={Swords} label="Chọn vũ khí" onPress={openWeapon} testID="topdown-weapon-btn" />
+        <BarBtn icon={MapIcon} label="Chọn trận khác" onPress={openMap} testID="topdown-open-map" />
+        {!compact ? <BarBtn icon={BookOpen} label="Sổ tay lịch sử" onPress={openBook} testID="topdown-open-book" /> : null}
         {!compact && Platform.OS === 'web' ? <BarBtn icon={full ? Minimize2 : Maximize2} label={full ? 'Thu nhỏ' : 'Toàn màn hình'} onPress={toggleFull} testID="topdown-fullscreen-btn" /> : null}
       </View>
 
@@ -507,10 +540,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
                     </View>
                     <CastChips text={say.text} skip={say.who} size={compact ? 26 : 30} max={compact ? 2 : 3} campaignNo={chapter.campaignNo} testID="vn-cast" />
                   </View>
-                  <Txt size={compact ? 15 : 16} color={INK} style={{ lineHeight: compact ? 23 : 25 }}>
-                    {say.text.slice(0, shown)}
-                    <Txt size={compact ? 15 : 16} color="transparent">{say.text.slice(shown)}</Txt>
-                  </Txt>
+                  <TypeLine key={sayKey} text={say.text} full={typed} size={compact ? 15 : 16} lineHeight={compact ? 23 : 25} onDone={onTyped} />
                 </View>
               </View>
               <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10 }}>

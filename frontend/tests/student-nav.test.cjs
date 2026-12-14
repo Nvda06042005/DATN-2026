@@ -484,7 +484,7 @@ test('Bước 4 Vào trận đánh (05/12/2026): 12 trận đánh ngay trên tra
   for (const t of ['const plank = ', 'const drawMotes = ', 'vignette();', 'const taskMark = ', 'conic-gradient(', 'MEDAL_GOLD', 'TriangleAlert', 'roundRect chưa có']) assert.ok(canvasWeb.includes(t), t);
   assert.doesNotMatch(canvasWeb, /\.roundRect\(|createConicGradient|\.filter = /);
   assert.match(engine, /cooldownMax: skillMax/);
-  for (const t of ['testID="topdown-battle-banner"', 'testID="tactic-banner"', '<PopStars n={outcome.stars}', '<CountUp to={outcome.score}', 'say.text.slice(0, shown)', 'isReduceMotionEnabled', 'ribbon>']) assert.ok(screen.includes(t), t);
+  for (const t of ['testID="topdown-battle-banner"', 'testID="tactic-banner"', '<PopStars n={outcome.stars}', '<CountUp to={outcome.score}', 'text.slice(0, shown)', '<TypeLine key={sayKey} text={say.text}', 'isReduceMotionEnabled', 'ribbon>']) assert.ok(screen.includes(t), t);
   // Lời thoại, chọn kế, câu hỏi sau trận, bảng chọn 12 trận, sổ tay và đồng bộ máy chủ
   for (const id of ['topdown-game-screen', 'topdown-tactic-modal', 'topdown-epilogue-modal', 'topdown-campaign-map', 'topdown-handbook-modal', 'topdown-rank-pill']) {
     assert.ok(screen.includes(id), id);
@@ -639,6 +639,12 @@ test('Bộ 183 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   // bước 2 không còn nhặt thẻ trên bản đồ (30/11/2026) và không còn thẻ lật tự bấm "Đã nhớ" (03/12/2026, xem bài "Khắc ấn Binh thư")
   assert.doesNotMatch(learn, /FlipCard|flash-remember/);
   assert.match(quizPlayer, /DongAInteractiveMap/);
+  // 14/12/2026 (người dùng: "2 cái đó bỏ rồi thì bỏ luôn trên website"): trò "Khắc ấn Binh thư" / "Bắt lỗi Rồng Con" gỡ cả API –
+  // không còn collectLore, thẻ đọc lại ở trang kết quả không kèm câu điền / câu kể lại, trang kết quả không còn ấn vàng / ấn son
+  const noComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  assert.doesNotMatch(noComments(read('lib', 'saga-api.ts')), /collectLore|\/lore\//);
+  assert.doesNotMatch(noComments(read('types', 'saga.ts')), /LoreCollect|CardSealMark|slip\?:|seals\?:|gold: number; red: number/);
+  assert.ok(!exists('components', 'portal', 'SagaSeal.tsx'));
 });
 
 test('14/12/2026: bảng "Chuẩn bị vào trận" – chọn vũ khí và trang phục thời Trần ngay trước trận, bày kế không bắt buộc, vị tướng trong trận mặc đúng bộ đã chọn', () => {
@@ -1372,7 +1378,9 @@ test('thanh đầu, Bảng điều khiển và trận đánh trên điện tho�
   const canvas = read('components', 'portal', 'TopDownCanvas.web.tsx');
   assert.match(canvas, /const KEY_HINT = !\(typeof matchMedia === 'function' && matchMedia\('\(pointer: coarse\)'\)\.matches\);/);
   assert.match(canvas, /accessibilityLabel=\{KEY_HINT \? 'Đánh \(phím J\)' : 'Đánh'\} testID="topdown-attack-btn"/);
-  assert.match(canvas, /accessibilityLabel=\{`\$\{ui\.label\}\$\{KEY_HINT \? ' \(phím Space\)' : ''\}`\} testID="topdown-skill-btn"/);
+  // 14/12/2026: nút Đánh / kỹ năng tách thành StrikeBtn / SkillBtn (React.memo) để thanh trận không vẽ lại cả khối mỗi lần số đổi
+  assert.match(canvas, /accessibilityLabel=\{`\$\{label\}\$\{KEY_HINT \? ' \(phím Space\)' : ''\}`\} testID="topdown-skill-btn"/);
+  assert.match(canvas, /<SkillBtn label=\{ui\.label\} ready=\{ui\.ready\}/);
   // mục Khóa học: ô tìm lớp phủ hết khung trắng 46 px, nút lọc cao 44 px (13/12/2026: nút Tin nhắn riêng đã bỏ – Tin nhắn nằm trên thanh đầu trang)
   const classes = read('components', 'portal', 'StudentClasses.tsx');
   assert.match(classes, /style=\{\{ flex: 1, alignSelf: 'stretch', fontSize: 15, color: K\.ink, paddingVertical: 8, outlineStyle: 'none' \} as object\}/);
@@ -1666,4 +1674,38 @@ test('13/12/2026: nền trời theo giờ của máy – sáng mặt trời lề
   for (const id of ['side-sky', 'side-moon', 'side-sun']) assert.ok(cs.includes(`testID="${id}"`), id);
   const ws = read('components', 'portal', 'StudentWorkspace.tsx');
   assert.match(ws, /\{WEB && Math\.max\(220, height - 170\) >= 50 \+ nav\.length \* 63 \+ 25 \+ SIDE_SKY_H \? <SideSky width=\{sideW - 22\} height=\{SIDE_SKY_H\} \/> : null\}/);
+});
+
+test('14/12/2026 (người dùng: trận đánh "cứ lag suốt khi nhân vật đọc trò chuyện… vô diễn biến xong cứ bị lag map"): chữ chạy, thanh trận và khung vẽ không làm việc thừa mỗi khung hình', () => {
+  const screen = read('components', 'portal', 'TopDownGameScreen.tsx');
+  const canvas = read('components', 'portal', 'TopDownCanvas.web.tsx');
+  // chữ chạy của lời thoại nằm riêng trong TypeLine: 30 ms một lần chỉ vẽ lại dòng chữ, không vẽ lại cả màn trận đánh
+  assert.match(screen, /const TypeLine = React\.memo\(\(\{ text, full, size, lineHeight, onDone \}/);
+  assert.equal((screen.match(/const \[shown, setShown\]/g) || []).length, 1);
+  const typeLine = screen.indexOf('const TypeLine = React.memo(');
+  assert.ok(screen.indexOf('const [shown, setShown]') > typeLine && screen.indexOf('const [shown, setShown]') - typeLine < 400);
+  assert.match(screen, /const typed = Boolean\(say\) && \(calm \|\| typedKey === sayKey\);/);
+  // thanh máu / đếm quân chỉ đổi khi số đổi; nút trên thanh và khung vẽ giữ nguyên khi màn trận vẽ lại
+  assert.match(screen, /setHud\(\(p\) => \(p\.hp === h\.hp && p\.maxHp === h\.maxHp && p\.count === h\.count && p\.target === h\.target \? p : h\)\);/);
+  assert.match(screen, /onHudTick=\{onHudTick\}/);
+  assert.match(screen, /const BarBtn = React\.memo\(/);
+  for (const t of ['onPress={openWeapon}', 'onPress={openMap}', 'onPress={openBook}']) assert.ok(screen.includes(t), t);
+  assert.match(canvas, /export const TopDownCanvas = React\.memo\(BattleCanvas\);/);
+  for (const t of ['const HudTip = React.memo(', 'const StrikeBtn = React.memo(', 'const SkillBtn = React.memo(', '<StrikeBtn onPress={strike} />', 'onPress={act} />']) assert.ok(canvas.includes(t), t);
+  // khung vẽ phụ giữ trên bộ nhớ thường: máy mất ngữ cảnh card đồ họa thì tranh nền vẽ sẵn không thành màu đen
+  assert.match(canvas, /const KEEP: CanvasRenderingContext2DSettings = \{ willReadFrequently: true \};/);
+  assert.ok((canvas.match(/getContext\('2d', KEEP\)/g) || []).length >= 5);
+  assert.ok(canvas.includes("getContext('2d', { ...KEEP, alpha: false })"));
+  assert.equal((canvas.match(/getContext\('2d'\)/g) || []).length, 1);
+  // góc tối và tranh nền vẽ sẵn rồi dán; dải màu tạo một lần rồi dùng lại; nhãn trên tranh vẽ sẵn cả bóng mờ
+  assert.match(canvas, /g\.drawImage\(vig, 0, 0, view\.w, view\.h\);/);
+  assert.match(canvas, /paintBg\(z, \(jx - view\.x\) \* z, \(jy - view\.y\) \* z\);/);
+  assert.match(canvas, /g\.drawImage\(bgArt, Math\.round\(ox\), Math\.round\(oy\)\);/);
+  const shadow = canvas.slice(canvas.indexOf('const softShadow = '), canvas.indexOf('const softShadow = ') + 400);
+  assert.match(shadow, /glow\(radial\(`shadow-/);
+  assert.doesNotMatch(shadow, /createRadialGradient/);
+  assert.match(canvas, /const pins = new Map</);
+  assert.match(canvas, /g\.drawImage\(art, x - w \/ 2 - PIN_PAD, y - h - PIN_PAD,/);
+  // khung trận bị bảng chọn kế / câu hỏi che thì vẽ cách một khung hình
+  assert.match(canvas, /if \(odd\) \{ owe \+= dt; return; \}/);
 });

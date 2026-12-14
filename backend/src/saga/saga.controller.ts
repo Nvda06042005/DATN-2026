@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, UseGuards } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Matches, Max, Min, ValidateIf } from 'class-validator';
 import { AuthGuard, CurrentUser, Roles } from '../auth/auth.guard';
@@ -15,12 +15,6 @@ class StoryCheckDto {
 }
 /** Xem xong câu chuyện bằng video hay đọc từng trang */
 class StoryDoneDto { @IsIn(['video', 'read']) mode: 'video' | 'read'; }
-/** Học thẻ kiến thức: mã lựa chọn em điền vào chỗ trống */
-class SealDto {
-  @IsOptional() @Matches(/^[a-z0-9-]{1,30}$/) answer?: string;
-  /** Bắt lỗi Rồng Con: vị trí câu em cho là sai */
-  @IsOptional() @IsInt() @Min(0) @Max(3) line?: number;
-}
 /** Thách đấu: bạn em muốn thách (trống = Rồng Con), hoặc lời thách em nhận */
 class DuelDto {
   @IsOptional() @IsInt() @Min(1) opponent?: number;
@@ -84,14 +78,8 @@ export class SagaController {
   /** Mở hòm báu trên bản đồ (17/11/2026) */
   @Post('chests/:key/open') @Roles('student') @HttpCode(200) openChest(@CurrentUser() user: UserRow, @Param('key') key: string) { return this.saga.openChest(user, key); }
   @Get('stages/:id') @Roles('student') stage(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.saga.stageDetail(user, id); }
+  /** Thẻ kiến thức của chặng – đọc lại ở trang kết quả. Trò "Khắc ấn Binh thư" / "Bắt lỗi Rồng Con" (POST …/lore/:card, …/lesson/complete) đã gỡ ngày 14/12/2026 */
   @Get('stages/:id/lesson') @Roles('student') lesson(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.saga.lesson(user, id); }
-  /** Học một thẻ kiến thức (bước 2): máy chủ chấm chữ em điền, hoặc câu em chỉ ra khi bắt lỗi Rồng Con */
-  @Post('stages/:id/lore/:card') @Roles('student') @HttpCode(200)
-  collectLore(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Param('card') card: string, @Body() body: SealDto) {
-    if (!/^[a-z0-9-]{1,30}$/.test(card)) throw new NotFoundException('Không tìm thấy thẻ kiến thức');
-    return this.saga.collectLore(user, id, card, body.answer, body.line);
-  }
-  @Post('stages/:id/lesson/complete') @Roles('student') @HttpCode(200) lessonDone(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.saga.completeLesson(user, id); }
   /** Bước 1: câu cá 3 lượt, mỗi lượt máy chủ trao một gợi ý khác nhau dùng khi làm quiz tổng của chặng (30/11/2026) */
   @Post('stages/:id/fish') @Roles('student') @HttpCode(200)
   fish(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Body() body: FishDto) { return this.saga.fish(user, id, Boolean(body.fresh)); }

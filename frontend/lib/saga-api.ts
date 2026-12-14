@@ -3,7 +3,7 @@
  * thư mục đó đã đủ 12 tệp nên thêm tệp thứ 13 làm bước triển khai thất bại (16/11/2026) dù bản dựng vẫn xong. */
 import { apiRequest } from '@/api/client';
 import type {
-  ActResult, BattleSession, BoosterBuyResult, CampaignView, CardAlbum, ChestOpen, CosmeticBuyResult, DuelSession, DuelsView, FishResult, LessonView, LoreCollect, QuizSession, SagaHome, StageAnalysis, StageDetail, StageSummary,
+  ActResult, BattleSession, BoosterBuyResult, CampaignView, CardAlbum, ChestOpen, CosmeticBuyResult, DuelSession, DuelsView, FishResult, LessonView, QuizSession, SagaHome, StageAnalysis, StageDetail, StageSummary,
   StoryCheckResult, StoryDoneResult, StudyBoosterCode, StudyBoostersView, TimelineSession, TopDownCompleteResult, TopDownProgress, Wardrobe,
 } from '@/types/saga';
 
@@ -21,9 +21,8 @@ export const boosters = (token: string) => apiRequest<StudyBoostersView>('/api/s
 export const buyBooster = (token: string, code: StudyBoosterCode) => apiRequest<BoosterBuyResult>('/api/saga/boosters/buy', { token, body: { code } });
 export const activateBooster = (token: string, code: StudyBoosterCode) => apiRequest<StudyBoostersView>('/api/saga/boosters/activate', { token, body: { code } });
 export const stage = (token: string, id: number) => apiRequest<StageDetail>(`/api/saga/stages/${id}`, { token });
+/** Thẻ kiến thức của chặng – đọc lại ở trang kết quả (trò "Khắc ấn Binh thư" / "Bắt lỗi Rồng Con" và API `collectLore` đã gỡ ngày 14/12/2026) */
 export const lesson = (token: string, id: number) => apiRequest<LessonView>(`/api/saga/stages/${id}/lesson`, { token });
-/** Học một thẻ kiến thức: máy chủ chấm chữ em điền; đủ thẻ của chặng thì mở bước trả lời câu hỏi */
-export const collectLore = (token: string, id: number, card: string, pick: { answer?: string; line?: number } = {}) => apiRequest<LoreCollect>(`/api/saga/stages/${id}/lore/${encodeURIComponent(card)}`, { token, body: pick });
 /** Bước 1: câu cá một lượt (máy chủ chọn gợi ý); `fresh` = lượt đầu của một lần nghe kể chuyện mới */
 export const fish = (token: string, id: number, fresh = false) => apiRequest<FishResult>(`/api/saga/stages/${id}/fish`, { token, body: { fresh } });
 /** Bước 1 (09/12/2026): trả lời một câu hỏi trong video / bài đọc; báo đã xem xong câu chuyện */

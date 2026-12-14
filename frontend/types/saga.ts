@@ -146,18 +146,9 @@ export interface FishResult { cast: number; total: number; item: FishItem; caugh
 
 export interface SourceRef { key: string; title: string; publisher: string; url: string | null; note: string | null }
 export interface LessonCard { id: string; kind: 'who' | 'where' | 'when' | 'why' | 'how'; kind_label: string; tag?: string; title: string; body: string; facts: Array<{ label: string; value: string }>; objective: string; objective_text: string | null; source: SourceRef | null; art: string | null;
-  /** Mã tranh của thẻ và câu điền chỗ trống (không kèm đáp án) */
-  pic?: string | null; seal?: { before: string; after: string; options: Choice[] } | null;
-  /** Bắt lỗi Rồng Con (04/12/2026): ba câu Rồng Con kể lại thẻ, một câu kể sai (không kèm đáp án) */
-  slip?: { lines: string[] } | null }
-/** Ấn của thẻ: vàng = đúng ngay lần đầu, son = đúng sau khi đọc lại */
-export type CardSealMark = 'vang' | 'son';
-export interface LessonView { stage: StageRef; objectives: Array<{ id: string; text: string }>; cards: LessonCard[]; sources: SourceRef[]; lore?: string[]; done: boolean; seals?: Record<string, CardSealMark | null>; reward_xp?: number }
-export interface LoreCollect { card: string; correct: boolean; seal: CardSealMark | null; fresh: boolean; lore: string[]; total: number; done: boolean; first_done: boolean; xp: number;
-  /** chỗ Rồng Con kể nhầm, gửi về khi em đã chỉ ra đúng câu sai */
-  fix?: { said: string; right: string };
-  /** tim sau khi làm đúng thẻ; `heart_gain` = số tim vừa được hồi (0 khi tim đã đầy hoặc lớp tắt tim) */
-  hearts?: Hud['hearts']; heart_gain?: number }
+  /** Mã tranh của thẻ (14/12/2026: thẻ không còn kèm câu điền / câu Rồng Con kể lại – trò Khắc ấn, Bắt lỗi Rồng Con đã gỡ) */
+  pic?: string | null }
+export interface LessonView { stage: StageRef; objectives: Array<{ id: string; text: string }>; cards: LessonCard[]; sources: SourceRef[]; lore?: string[]; done: boolean }
 export interface StageRef { id: number; title: string; place: string; date_label: string; campaign_no: number }
 
 // ---------------------------------------------------------------------- câu hỏi có giờ: bước 3 của chặng và Thách đấu
@@ -280,7 +271,6 @@ export interface StageSummary {
   parts?: {
     video: { total: number; first_right: number; right: number; done: boolean; points: number; items: Array<{ id: string; page: number; prompt: string; ok: boolean; first: boolean; tries: number }> } | null;
     timeline: { total: number; mistakes: number; stars: number; accuracy: number; points: number; best: number; tries: number } | null;
-    cards: { total: number; gold: number; red: number };
     quiz: { percent: number; right: number; total: number; points: number; bonus: number; tries: number; pass: number; items: Array<{ no: number; prompt: string; kind_label: string; objective: string | null; ok: boolean; half: boolean; blank: boolean; points: number }> } | null;
     battle: { title: string; stars: number; score: number; tries: number } | null;
   };
