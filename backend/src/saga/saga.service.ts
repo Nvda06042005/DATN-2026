@@ -1337,9 +1337,8 @@ export class SagaService {
         this.lockProgress(q, user, stage.id),
         q<SessionRow>(`SELECT ${SESSION_COLS} FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = $3 AND status = 'active' FOR UPDATE`, [user.id, stage.id, kind]),
       ]);
-      // 09/12/2026 phần trả lời câu hỏi thành quiz tổng: phiên kiểu cũ (10 giây mỗi câu) đang mở thì mở phiên mới theo luật mới
-      const legacy = kind === 'practice' && active && (active.state as { v?: number }).v !== 3;
-      if (active && !restart && !legacy) return { ...(await this.view(q, user, active, stage)), resumed: true, events: [] };
+      // phiên practice chỉ còn kiểu quiz tổng (v3): phiên Hội đồng quân sự kiểu cũ (v1, v2) đã xóa ở migration 112 theo yêu cầu người dùng
+      if (active && !restart) return { ...(await this.view(q, user, active, stage)), resumed: true, events: [] };
       if (active) await q("UPDATE hk_saga_sessions SET status = 'abandoned', finished_at = now(), updated_at = now() WHERE id = $1", [active.id]);
 
       let state: Record<string, any>;
@@ -1859,7 +1858,8 @@ export class SagaService {
       q<{ result: Record<string, any> }>(
         `SELECT result FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = 'timeline' AND status = 'done' AND coalesce(result->>'failed', 'false') <> 'true'
          ORDER BY (result->>'points')::numeric DESC NULLS LAST, id DESC LIMIT 1`, [user.id, stageId]),
-      // lượt bài kiểm tra kiểu mới (từng câu có mục tiêu) có phần trăm cao nhất – dùng cho mức nắm từng mục tiêu khi lượt tốt nhất là kiểu cũ
+      // lượt quiz tổng (từng câu có mục tiêu) có phần trăm cao nhất kể cả lượt chưa qua – dùng cho mức nắm từng mục tiêu khi em chưa có lượt qua bài
+      // (em qua bước này bằng Hội đồng quân sự cũ: lượt cũ đã xóa ở migration 112, trang kết quả không còn phần quiz, sao và phần trăm giữ ở hk_saga_progress)
       q<{ state: Record<string, any> }>(
         `SELECT state FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = 'practice' AND status = 'done' AND state->>'v' = '3'
          ORDER BY (result->>'percent')::numeric DESC NULLS LAST, id DESC LIMIT 1`, [user.id, stageId]),

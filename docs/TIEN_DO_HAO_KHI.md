@@ -1819,3 +1819,11 @@ Người dùng: "xóa luôn dữ liệu cũ trong khắc ấn database luôn". M
 - Xóa `slip` của 53 thẻ (099), khóa `saga_seals` / `saga_lore` trong `hk_players.appearance`, cột `hk_saga_progress.lore` (083). Giữ câu điền `seal` (câu hỏi của quiz tổng, Thách đấu) và tranh `pic` của thẻ.
 - Máy chủ thôi đọc `saga_lore`; số thẻ của bước 2 ở bảng chặng tính đủ khi bước 2 xong, trước đó là 0. Chi tiết: `docs/HANH_TRINH_DONG_A.md` mục 25.
 - Kiểm thử: backend `migrations.spec.ts` (ca 111, chạy đủ mọi migration) 4/4, `saga.spec.ts` + `saga_engine.spec.ts` 49/49; frontend 273/273.
+
+## Xóa dữ liệu cũ của Hội đồng quân sự (14/12/2026, lần 4)
+
+Người dùng: "xóa luôn dữ liệu cũ hội đồng quân sư đi". Migration 112 (người dùng cho phép xóa):
+
+- Xóa phiên `practice` kiểu cũ v1 / v2 (Hội đồng quân sự) và phiên trận "trận hội đồng" (`mode = 'council'`) trong `hk_saga_sessions`, cùng nhật ký `hk_saga_actions`. Giữ câu hỏi (quiz tổng, Thách đấu), câu trả lời đã ghi, tiến độ, điểm, sao.
+- Trang kết quả của chặng qua bằng Hội đồng cũ (chưa làm quiz tổng) không còn phần quiz lượt cũ; thống kê thời gian học không còn tính các phiên đã xóa. Chi tiết: `docs/HANH_TRINH_DONG_A.md` mục 26.
+- Kiểm thử: backend `migrations.spec.ts` (ca 111, 112, chạy đủ mọi migration) 4/4, `saga.spec.ts` + `saga_engine.spec.ts` 49/49.

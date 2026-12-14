@@ -1025,4 +1025,45 @@ describe('file migration', () => {
     expect(await count(cards + "c.card ? 'slip'")).toBe(0);
     expect(await count(cards + "c.card ? 'seal' AND c.card ? 'pic'")).toBe(kept);
   });
+
+  test('112 xóa lượt chơi cũ của Hội đồng quân sự (phiên practice v1, v2, trận hội đồng) cùng nhật ký thao tác; quiz tổng, trận đánh, Xếp diễn biến, Thách đấu, ôn tập, câu trả lời, câu hỏi và tiến độ giữ nguyên', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('112_'))!;
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 112)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    const stage = async (code: string) => (await sql<{ id: number }>(url, 'SELECT id FROM hk_saga_stages WHERE code = $1', [code]))[0].id;
+    const ble = await stage('binh-le-nguyen');
+    const dh = await stage('dien-hong');
+    const item = (await sql<{ id: number }>(url, 'SELECT id FROM hk_saga_items WHERE stage_id = $1 ORDER BY id LIMIT 1', [ble]))[0].id;
+    const items = await count('SELECT count(*) AS n FROM hk_saga_items');
+    // trước 112: một em đã qua chặng bằng Hội đồng cũ, có đủ các loại phiên
+    await sql(url, `INSERT INTO app_users(id,username,full_name,role,password_hash,is_active,created_at) VALUES (91120,'council.old','Học sinh qua Hội đồng cũ','student','fixture-hash',1,'2026-01-01');
+      INSERT INTO hk_saga_progress(user_id, stage_id, lesson_done_at, practice_best, practice_tries, practice_passed_at, stars, completed_at)
+        VALUES (91120, ${ble}, '2026-12-01T03:00:00Z', 83, 2, '2026-12-01T03:10:00Z', 2, '2026-12-01T04:00:00Z')`);
+    const add = async (stageId: number | null, kind: string, status: string, state: object) =>
+      (await sql<{ id: number }>(url, 'INSERT INTO hk_saga_sessions(user_id, stage_id, kind, status, state) VALUES (91120, $1, $2, $3, $4) RETURNING id::int AS id', [stageId, kind, status, JSON.stringify(state)]))[0].id;
+    const v1 = await add(ble, 'practice', 'done', { v: 1, slots: [] });
+    const v2 = await add(ble, 'practice', 'done', { v: 2, target: 6, slots: [], used: [] });
+    await add(dh, 'practice', 'active', { v: 2, target: 6, slots: [], used: [] });
+    await add(dh, 'battle', 'done', { v: 1, mode: 'council', engine: {}, knowledge: 0 });
+    const v3 = await add(ble, 'practice', 'done', { v: 3, slots: [], started_at: 0, limit_ms: 900000 });
+    const tactics = await add(ble, 'battle', 'done', { v: 1, mode: 'tactics', engine: {}, knowledge: 83 });
+    const timeline = await add(ble, 'timeline', 'done', { v: 1, order: [], deck: [], locked: [], mistakes: 0, checks: 0 });
+    const duel = await add(null, 'duel', 'done', { v: 1, duel: 1, slots: [] });
+    const review = await add(null, 'review', 'done', { v: 1, slots: [], streak: 0, best_streak: 0 });
+    await sql(url, `INSERT INTO hk_saga_actions(session_id, seq, user_id, action_id, action, outcome) VALUES (${v1}, 1, 91120, 'luyen-tap-cu-1', '{}', '{}'), (${v2}, 1, 91120, 'hoi-dong-cu-1', '{}', '{}'), (${v3}, 1, 91120, 'quiz-tong-01', '{}', '{}');
+      INSERT INTO hk_saga_answers(user_id, item_id, stage_id, session_id, mode, correct) VALUES (91120, ${item}, ${ble}, ${v2}, 'practice', true), (91120, ${item}, ${ble}, ${v3}, 'practice', false)`);
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    // chỉ còn quiz tổng, trận chiến thuật, Xếp diễn biến, Thách đấu, ôn tập; nhật ký thao tác của phiên cũ xóa theo
+    expect((await sql<{ id: number }>(url, 'SELECT id::int AS id FROM hk_saga_sessions WHERE user_id = 91120 ORDER BY id')).map((r) => r.id)).toEqual([v3, tactics, timeline, duel, review]);
+    expect(await sql(url, 'SELECT session_id::int AS s, action_id FROM hk_saga_actions WHERE user_id = 91120')).toEqual([{ s: v3, action_id: 'quiz-tong-01' }]);
+    // câu trả lời giữ nguyên, câu của phiên đã xóa chỉ mất liên kết tới phiên
+    expect(await sql(url, 'SELECT session_id::int AS s, correct FROM hk_saga_answers WHERE user_id = 91120 ORDER BY id')).toEqual([{ s: null, correct: true }, { s: v3, correct: false }]);
+    expect(await sql(url, 'SELECT practice_best, practice_tries, stars, practice_passed_at IS NOT NULL AS passed, completed_at IS NOT NULL AS done FROM hk_saga_progress WHERE user_id = 91120'))
+      .toEqual([{ practice_best: 83, practice_tries: 2, stars: 2, passed: true, done: true }]);
+    expect(await count('SELECT count(*) AS n FROM hk_saga_items')).toBe(items);
+    // chạy lại không đổi gì thêm
+    await sql(url, readFileSync(join(dir, change), 'utf8'));
+    expect(await count('SELECT count(*) AS n FROM hk_saga_sessions WHERE user_id = 91120')).toBe(5);
+  });
 });
