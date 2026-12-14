@@ -1803,11 +1803,11 @@ Người dùng: "ở chỗ vào trận á thì cho tôi chỗ nào chọn vũ kh
 - 9 bộ trang phục thời Trần (migration 110): 5 bộ cũ giữ mã / giá / cấp / đồ đã mua, đổi tên và lời giới thiệu; thêm Áo dân nữ, Áo tứ thân giao lĩnh, Quan phục bào tía, Thường triều vua Trần. Ảnh là tranh của dự án (tô lại từ ảnh áo cũ, vẽ thêm chi tiết), không lấy ảnh của trang tham khảo; trang Thông tin hình ảnh ghi công Lược sử Việt.
 - Chi tiết `docs/HANH_TRINH_DONG_A.md` mục 23. Lời giới thiệu trang phục cần giáo viên Lịch sử rà lại.
 
-## Gỡ nốt trò đóng ấn, phiếu Word mới, trận đánh bớt giật (14/12/2026, lần 2)
+## Gỡ nốt trò đóng ấn, bỏ hai phiếu Word, trận đánh bớt giật (14/12/2026, lần 2)
 
 Người dùng: "2 cái đó bỏ rồi thì bỏ luôn trên website trên word luôn đi" và "xuất trận kiểm tra coi sao mà nó cứ lag suốt khi nhân vật đọc trò chuyện … vô diễn biến xong r nó cứ bị lag map suốt chỉnh lại đi". Không có migration.
 
 - Máy chủ bỏ `collectLore` / `completeLesson` và hai đường dẫn của chúng (trả 404); thẻ đọc lại không kèm câu điền, câu kể lại hay đáp án. Dữ liệu cũ (`lore`, `saga_lore`, `slip` của 099) giữ nguyên, chỉ không đọc nữa.
-- Hai phiếu Word ở thư mục làm việc của người dùng đổi thành "Phiếu rà soát câu hỏi lịch sử - Thẻ kiến thức.docx" (53 thẻ, câu điền) và "… - Quiz tổng.docx" (79 câu, có ghép cặp); không còn nhắc Khắc ấn, ấn vàng / ấn son, Bắt lỗi Rồng Con, Hội đồng quân sự; bỏ dòng "ma / quỷ nước Nam" đã chốt. Bản cũ ở `wt9_tmp/phieu-cu/`. Hai mục phiếu ngày 04/12/2026 ở trên là lịch sử.
+- Hai phiếu Word ở thư mục làm việc của người dùng được viết lại thành "Phiếu rà soát câu hỏi lịch sử - Thẻ kiến thức.docx" (53 thẻ, câu điền) và "… - Quiz tổng.docx" (79 câu, có ghép cặp), rồi **xóa hẳn cùng ngày** theo yêu cầu người dùng ("xóa"). Bản cũ ở `wt9_tmp/phieu-cu/`. Hai mục phiếu ngày 04/12/2026 ở trên là lịch sử.
 - Trận đánh: chữ chạy của lời thoại không còn vẽ lại cả màn trận; thanh trận, khung vẽ là `React.memo`; dải màu, nhãn trên tranh, góc tối, tranh nền vẽ sẵn rồi dán; khung phụ giữ trên bộ nhớ thường để máy mất ngữ cảnh card đồ họa không bị nền đen. Có card đồ họa: 116 → 144 khung hình / giây lúc đánh; không có card: 30 → 60. Chi tiết, số đo: `docs/HANH_TRINH_DONG_A.md` mục 24.
 - Kiểm thử: frontend 273/273, backend `saga.spec.ts` + `saga_engine.spec.ts` 49/49, `check:browsers` đạt.
