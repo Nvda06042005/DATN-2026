@@ -209,7 +209,7 @@ Người dùng gửi ảnh bản đồ chiến dịch, bảng "Năm bước củ
     - Chỉ nhầm thì câu đó hiện "Câu này đúng", thẻ mở ra để so lại. Chỉ đúng thì câu kể được sửa ngay tại chỗ.
     - Chỉ ra ngay lần đầu: ấn son thành ấn vàng. Ấn vàng đã có thì không mất.
     - Còn thẻ chưa có ấn vàng thì chỉ chơi các thẻ đó; đủ ấn vàng rồi thì chơi lại cả quyển. Thẻ chưa có ấn nào (học theo kiểu thẻ lật cũ) vẫn đọc thẻ rồi điền chỗ trống.
-  - Máy chủ chấm (đã gỡ 14/12/2026): `POST /api/saga/stages/:id/lore/:cardId` với `{ answer }` (câu điền) hoặc `{ line }` (bắt lỗi, chỉ nhận khi thẻ đã có ấn); ấn lưu ở `hk_players.appearance.saga_seals`; dữ liệu gửi học sinh không có đáp án. Bước chỉ xong khi mọi thẻ đã đóng ấn.
+  - Máy chủ chấm (đã gỡ 14/12/2026): `POST /api/saga/stages/:id/lore/:cardId` với `{ answer }` (câu điền) hoặc `{ line }` (bắt lỗi, chỉ nhận khi thẻ đã có ấn); ấn lưu ở `hk_players.appearance.saga_seals` (đã xóa ở migration 111); dữ liệu gửi học sinh không có đáp án. Bước chỉ xong khi mọi thẻ đã đóng ấn.
   - Em học xong trước ngày này vẫn giữ tiến độ, có thể khắc ấn thêm. Em đã xem đủ thẻ nhưng chưa bấm hoàn thành thì khắc ấn từ thẻ đầu.
   - Điện thoại: thẻ nằm trên khung câu hỏi nên giữ gấp; chữ cần đọc lại hiện ngay trong khung câu hỏi.
   - Thêm thẻ mới cho một chặng (bằng migration) phải có `seal` và `pic` (từ 14/12/2026 không cần `slip`); `seal` là câu hỏi của quiz tổng, lấy ý từ chính nội dung thẻ.
@@ -402,7 +402,7 @@ Người dùng: "2 cái đó bỏ rồi thì bỏ luôn trên website trên word
 
 - Bỏ `POST /api/saga/stages/:id/lore/:card` (chấm câu điền, bắt lỗi Rồng Con) và `POST /api/saga/stages/:id/lesson/complete`; trang cũ còn mở gọi vào thì nhận 404, không ghi gì. `GET …/lesson` chỉ trả thẻ để đọc (`lessonView`: không kèm `seal`, `slip`, đáp án, `seals`, `reward_xp`). Trang kết quả và lời nhận xét không còn phần ấn vàng / ấn son.
 - Phần học thẻ của bước 2 xong khi em vào quiz tổng lần đầu (như từ 12/12/2026), thưởng `hq:lesson` một lần. Câu điền của thẻ (`cards[].seal`) vẫn là câu hỏi của quiz tổng và Thách đấu.
-- **Dữ liệu giữ nguyên**: cột `hk_saga_progress.lore` (083), khóa `saga_lore`, `saga_seals` trong `hk_players.appearance`, trường `slip` của 53 thẻ (099) không xóa vì đây là thay đổi phá hủy dữ liệu cần người dùng cho phép; máy chủ chỉ không đọc nữa.
+- **Dữ liệu cũ**: lúc gỡ còn giữ (thay đổi phá hủy dữ liệu cần người dùng cho phép), cùng ngày người dùng cho xóa nên đã xóa ở migration 111 – xem mục 25.
 - Phiếu Word cho giáo viên (ngoài Git, thư mục làm việc của người dùng): hai phiếu "Khắc ấn Binh thư" và "Hội đồng quân sự" được viết lại thành "Phiếu rà soát câu hỏi lịch sử - Thẻ kiến thức.docx" (53 thẻ và câu điền) và "… - Quiz tổng.docx" (79 câu của chặng, có 12 câu ghép cặp), rồi **xóa hẳn cùng ngày theo yêu cầu người dùng** ("xóa", sau đó "xóa luôn bản sao của phiếu cũ", rồi "xóa luôn mã tạo phiếu đi"): không còn bản nào của bốn phiếu (Word, PDF, ảnh chụp trang), kể cả bản sao lưu phiếu cũ ngày 04/12/2026; mã tạo phiếu và dữ liệu đi kèm (`wt9_tmp/word`, `wt9_tmp/word2`) cũng đã xóa. Không tạo lại phiếu khi người dùng chưa yêu cầu; câu hỏi và thẻ vẫn nằm nguyên trong cơ sở dữ liệu.
 
 **Trận đánh bớt giật.** Đo trên máy của dự án ở cửa sổ 1366 × 657 (Chrome thật có card đồ họa, Chrome không có card đồ họa, và hạ tốc CPU 2 – 4 lần):
@@ -421,3 +421,14 @@ Số đo (cũ → mới): có card đồ họa, lúc nhân vật nói thời gia
 - Máy của dự án có lúc đứng 0,6 – 0,9 giây khi card đồ họa khởi động lại (cả bản cũ và mới, do máy thiếu RAM); bản mới vẽ lại đúng sau đó (thử bằng `Browser.crashGpuProcess`).
 - Kịch bản đo (ngoài repo, `wt9_tmp/v65`): `s220_so_sanh.cjs` (so hai bản, `CHAM` hạ CPU), `s222_khung_dai.cjs` (khung hình dài theo từng đoạn), `s223_tach_ve.cjs` (tắt từng lớp vẽ để tìm lớp tốn), `s224_anh_tran.cjs`, `s226_mat_noi_dung.cjs`, `s227_gpu_hong.cjs`. Chạy xong nhớ đưa thẻ Chrome thử về trang trắng (`blank_tab.cjs`): để thẻ đứng ở trận đánh trong Chrome không có card đồ họa ăn 6 – 8 nhân CPU.
 - Kiểm thử: `frontend/tests/student-nav.test.cjs` (ca "14/12/2026 … chữ chạy, thanh trận và khung vẽ không làm việc thừa"), backend `saga.spec.ts` (ca "Thẻ kiến thức (14/12/2026 …)": không còn khóa đáp án, `/lore/c1` và `/lesson/complete` trả 404; trang kết quả không nhắc ấn).
+
+## 25. Xóa dữ liệu cũ của trò Khắc ấn (14/12/2026, lần 3)
+
+Người dùng: "xóa luôn dữ liệu cũ trong khắc ấn database luôn". Migration `111_xoa_du_lieu_cu_khac_an.sql` (người dùng cho phép xóa, không lấy lại được):
+
+- Xóa khóa `slip` (ba câu Rồng Con kể lại có một câu sai, migration 099) của 53 thẻ trong `hk_saga_stages.content.cards`.
+- Xóa khóa `saga_seals` (ấn vàng / ấn son của từng thẻ) và `saga_lore` (thẻ đã đóng ấn ở từng chặng) trong `hk_players.appearance`; các khóa khác (trang phục, vũ khí, câu cá, video…) giữ nguyên.
+- Bỏ cột `hk_saga_progress.lore` (thẻ Binh thư đã nhặt của trang "Binh thư Sát Thát" cũ, migration 083); mọi cột tiến độ khác giữ nguyên.
+- **Giữ**: câu điền `seal` (câu hỏi của quiz tổng và Thách đấu) và tranh `pic` của thẻ (migration 097). Kho dữ liệu đã xóa (`app_deleted_records`) và bản sao lưu cũ (`hk_backups`) không sửa.
+- Máy chủ thôi đọc `saga_lore`: ô "x/y thẻ" của bước 2 ở bảng chặng là 0 cho tới khi bước 2 xong (vào quiz tổng lần đầu) rồi đủ; trạng thái "đang học" của chặng chỉ tính theo tiến độ bước 2 – 3. `GET …/lesson` không còn trường `lore`.
+- Kiểm thử: `migrations.spec.ts` ca "111 …" (gieo dữ liệu cũ ở bản 110, chạy 111: mất đúng các khóa / cột trên, câu điền, tranh, trang phục, câu cá và tiến độ giữ nguyên, chạy lại không đổi gì), `saga.spec.ts` ca "Thẻ kiến thức" (không còn khóa `lore`).

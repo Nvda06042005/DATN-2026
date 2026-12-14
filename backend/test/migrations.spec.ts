@@ -989,4 +989,40 @@ describe('file migration', () => {
     await sql(url, readFileSync(join(dir, change), 'utf8'));
     expect(await count("SELECT count(*) AS n FROM hk_shop_items WHERE school_id IS NULL AND kind = 'outfit'")).toBe(9);
   });
+
+  test('111 xóa dữ liệu cũ của trò Khắc ấn Binh thư: câu kể sai (slip) của 53 thẻ, ấn và thẻ đã đóng ấn trong appearance, cột hk_saga_progress.lore; câu điền, tranh, trang phục, câu cá và tiến độ giữ nguyên', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('111_'))!;
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 111)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    const cards = "SELECT count(*) AS n FROM hk_saga_stages s, jsonb_array_elements(s.content->'cards') AS c(card) WHERE ";
+    expect(await count(cards + "c.card ? 'slip'")).toBe(53);
+    const kept = await count(cards + "c.card ? 'seal' AND c.card ? 'pic'");
+    expect(kept).toBeGreaterThanOrEqual(53);
+    const before = await sql(url, "SELECT code, jsonb_path_query_array(content, '$.cards[*].seal') AS seals, jsonb_path_query_array(content, '$.cards[*].pic') AS pics, content - 'cards' AS rest FROM hk_saga_stages ORDER BY code");
+    // trước 111: một em đóng ấn dở ở một chặng (cột lore cũ cũng có thẻ), một em chưa chơi
+    await sql(url, `INSERT INTO app_users(id,username,full_name,role,password_hash,is_active,created_at) VALUES
+        (91110,'seal.half','Học sinh đóng ấn dở','student','fixture-hash',1,'2026-01-01'), (91111,'seal.none','Học sinh chưa chơi','student','fixture-hash',1,'2026-01-01');
+      INSERT INTO hk_players(user_id, appearance) VALUES
+        (91110, '{"outfit_id": 7, "saga_fish": {"1": {"casts": ["a"], "bag": {}, "at": ""}}, "saga_seals": {"1": {"c1": {"s": "vang"}, "c2": {"s": "son", "m": 1}}}, "saga_lore": {"1": ["c1", "c2"]}}'),
+        (91111, '{"outfit_id": 3}');
+      INSERT INTO hk_saga_progress(user_id, stage_id, lesson_done_at, practice_best, lore) SELECT 91110, id, '2026-12-03T03:00:00Z', 80, ARRAY['c1', 'c2', 'c3', 'c4'] FROM hk_saga_stages WHERE code = 'binh-le-nguyen'`);
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    // thẻ: chỉ mất slip – câu điền (quiz tổng, Thách đấu), tranh và phần khác của chặng giữ nguyên
+    expect(await count(cards + "c.card ? 'slip'")).toBe(0);
+    expect(await count(cards + "c.card ? 'seal' AND c.card ? 'pic'")).toBe(kept);
+    expect(await sql(url, "SELECT code, jsonb_path_query_array(content, '$.cards[*].seal') AS seals, jsonb_path_query_array(content, '$.cards[*].pic') AS pics, content - 'cards' AS rest FROM hk_saga_stages ORDER BY code")).toEqual(before);
+    // appearance: chỉ mất saga_seals và saga_lore
+    expect(await sql(url, 'SELECT user_id, appearance FROM hk_players WHERE user_id IN (91110, 91111) ORDER BY user_id')).toEqual([
+      { user_id: 91110, appearance: { outfit_id: 7, saga_fish: { 1: { casts: ['a'], bag: {}, at: '' } } } },
+      { user_id: 91111, appearance: { outfit_id: 3 } },
+    ]);
+    // cột lore cũ không còn; tiến độ khác giữ nguyên
+    expect(await count("SELECT count(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'hk_saga_progress' AND column_name = 'lore'")).toBe(0);
+    expect(await sql(url, 'SELECT user_id, practice_best, lesson_done_at IS NOT NULL AS done FROM hk_saga_progress WHERE user_id = 91110')).toEqual([{ user_id: 91110, practice_best: 80, done: true }]);
+    // chạy lại không đổi gì thêm
+    await sql(url, readFileSync(join(dir, change), 'utf8'));
+    expect(await count(cards + "c.card ? 'slip'")).toBe(0);
+    expect(await count(cards + "c.card ? 'seal' AND c.card ? 'pic'")).toBe(kept);
+  });
 });

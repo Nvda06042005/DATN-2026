@@ -15,7 +15,7 @@ export const CARD_KIND_LABEL: Record<CardKind, string> = { who: 'Nhân vật', w
 /**
  * Câu điền chỗ trống của thẻ kiến thức (migration 097). Trò "Khắc ấn Binh thư" dùng nó đã gỡ (13/12/2026 khỏi giao diện, 14/12/2026 khỏi máy chủ);
  * nay câu này là câu hỏi của bài quiz tổng ở bước 2 và Thách đấu (`cardQuizzes`), chỉ ở máy chủ – thẻ gửi cho học sinh không kèm câu này.
- * Phần "Bắt lỗi Rồng Con" (`slip`, migration 099) còn trong dữ liệu nhưng không đọc nữa.
+ * Phần "Bắt lỗi Rồng Con" (`slip`, migration 099) đã xóa khỏi dữ liệu ở migration 111 (14/12/2026, người dùng yêu cầu).
  */
 export interface CardSeal { before: string; after: string; options: Array<{ id: string; text: string }>; correct: string }
 /** `pic`: mã tranh của website cho thẻ (cùng bộ mã với câu chuyện ở bước 1) */
@@ -188,7 +188,7 @@ export const LORE_TAG: Record<CardKind, string> = { who: 'Nhân vật', where: '
 
 /**
  * Thẻ kiến thức gửi cho học sinh (đọc lại ở trang kết quả), kèm nguồn đầy đủ để bấm "Xem nguồn". Chỉ chép đúng các trường cần đọc:
- * câu điền (`seal`, là câu hỏi của quiz tổng) và phần "Bắt lỗi Rồng Con" (`slip`) còn trong dữ liệu không gửi đi (14/12/2026).
+ * câu điền (`seal`, là câu hỏi của quiz tổng) không gửi đi (14/12/2026).
  */
 export function lessonView(c: StageContent): Record<string, unknown> {
   const source = (key: string): StageSource | null => c.sources.find((s) => s.key === key) ?? null;

@@ -1807,7 +1807,15 @@ Người dùng: "ở chỗ vào trận á thì cho tôi chỗ nào chọn vũ kh
 
 Người dùng: "2 cái đó bỏ rồi thì bỏ luôn trên website trên word luôn đi" và "xuất trận kiểm tra coi sao mà nó cứ lag suốt khi nhân vật đọc trò chuyện … vô diễn biến xong r nó cứ bị lag map suốt chỉnh lại đi". Không có migration.
 
-- Máy chủ bỏ `collectLore` / `completeLesson` và hai đường dẫn của chúng (trả 404); thẻ đọc lại không kèm câu điền, câu kể lại hay đáp án. Dữ liệu cũ (`lore`, `saga_lore`, `slip` của 099) giữ nguyên, chỉ không đọc nữa.
+- Máy chủ bỏ `collectLore` / `completeLesson` và hai đường dẫn của chúng (trả 404); thẻ đọc lại không kèm câu điền, câu kể lại hay đáp án. Dữ liệu cũ (`lore`, `saga_lore`, `slip` của 099) lúc này giữ nguyên, chỉ không đọc nữa (sau đó đã xóa ở migration 111, mục dưới).
 - Hai phiếu Word ở thư mục làm việc của người dùng được viết lại thành "Phiếu rà soát câu hỏi lịch sử - Thẻ kiến thức.docx" (53 thẻ, câu điền) và "… - Quiz tổng.docx" (79 câu, có ghép cặp), rồi **xóa hẳn cùng ngày** theo yêu cầu người dùng ("xóa"); sau đó xóa luôn bản sao của hai phiếu cũ ngày 04/12/2026 ("xóa luôn bản sao của phiếu cũ đi liên quan binh thư và hội đồng quân sự") và mọi bản PDF, ảnh chụp trang, rồi cả mã tạo phiếu ("xóa luôn mã tạo phiếu đi"). Hai mục phiếu ngày 04/12/2026 ở trên là lịch sử, các tệp đó không còn.
 - Trận đánh: chữ chạy của lời thoại không còn vẽ lại cả màn trận; thanh trận, khung vẽ là `React.memo`; dải màu, nhãn trên tranh, góc tối, tranh nền vẽ sẵn rồi dán; khung phụ giữ trên bộ nhớ thường để máy mất ngữ cảnh card đồ họa không bị nền đen. Có card đồ họa: 116 → 144 khung hình / giây lúc đánh; không có card: 30 → 60. Chi tiết, số đo: `docs/HANH_TRINH_DONG_A.md` mục 24.
 - Kiểm thử: frontend 273/273, backend `saga.spec.ts` + `saga_engine.spec.ts` 49/49, `check:browsers` đạt.
+
+## Xóa dữ liệu cũ của trò Khắc ấn (14/12/2026, lần 3)
+
+Người dùng: "xóa luôn dữ liệu cũ trong khắc ấn database luôn". Migration 111 (người dùng cho phép xóa):
+
+- Xóa `slip` của 53 thẻ (099), khóa `saga_seals` / `saga_lore` trong `hk_players.appearance`, cột `hk_saga_progress.lore` (083). Giữ câu điền `seal` (câu hỏi của quiz tổng, Thách đấu) và tranh `pic` của thẻ.
+- Máy chủ thôi đọc `saga_lore`; số thẻ của bước 2 ở bảng chặng tính đủ khi bước 2 xong, trước đó là 0. Chi tiết: `docs/HANH_TRINH_DONG_A.md` mục 25.
+- Kiểm thử: backend `migrations.spec.ts` (ca 111, chạy đủ mọi migration) 4/4, `saga.spec.ts` + `saga_engine.spec.ts` 49/49; frontend 273/273.

@@ -428,8 +428,9 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     const id = stageId['binh-le-nguyen'];
     const lesson = await api('GET', `/api/saga/stages/${id}/lesson`);
     expect(lesson.body.cards).toHaveLength(4);
-    expect(lesson.body).toMatchObject({ lore: [], done: false });
-    for (const secret of ['correct', 'seal', 'slip', 'seals', 'reward_xp', 'wrong', 'said', 'right']) expect([secret, keysOf(lesson.body).has(secret)]).toEqual([secret, false]);
+    expect(lesson.body).toMatchObject({ done: false });
+    // 111: dữ liệu cũ của trò (thẻ đã đóng ấn `lore`, ấn, câu kể sai) đã xóa, không còn khóa nào trả về
+    for (const secret of ['correct', 'seal', 'slip', 'seals', 'lore', 'reward_xp', 'wrong', 'said', 'right']) expect([secret, keysOf(lesson.body).has(secret)]).toEqual([secret, false]);
     for (const c of lesson.body.cards) {
       expect(c.source.url).toMatch(/^https:\/\//); expect(typeof c.objective_text).toBe('string'); expect(typeof c.pic).toBe('string');
       expect(Object.keys(c).sort()).toEqual(['art', 'body', 'facts', 'id', 'kind', 'kind_label', 'objective', 'objective_text', 'pic', 'source', 'tag', 'title']);

@@ -148,7 +148,7 @@ export interface SourceRef { key: string; title: string; publisher: string; url:
 export interface LessonCard { id: string; kind: 'who' | 'where' | 'when' | 'why' | 'how'; kind_label: string; tag?: string; title: string; body: string; facts: Array<{ label: string; value: string }>; objective: string; objective_text: string | null; source: SourceRef | null; art: string | null;
   /** Mã tranh của thẻ (14/12/2026: thẻ không còn kèm câu điền / câu Rồng Con kể lại – trò Khắc ấn, Bắt lỗi Rồng Con đã gỡ) */
   pic?: string | null }
-export interface LessonView { stage: StageRef; objectives: Array<{ id: string; text: string }>; cards: LessonCard[]; sources: SourceRef[]; lore?: string[]; done: boolean }
+export interface LessonView { stage: StageRef; objectives: Array<{ id: string; text: string }>; cards: LessonCard[]; sources: SourceRef[]; done: boolean }
 export interface StageRef { id: number; title: string; place: string; date_label: string; campaign_no: number }
 
 // ---------------------------------------------------------------------- câu hỏi có giờ: bước 3 của chặng và Thách đấu

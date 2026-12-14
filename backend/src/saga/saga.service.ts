@@ -410,23 +410,6 @@ export class SagaService {
     return new Map(rows.map((r) => [r.stage_id, r]));
   }
 
-  /** Thẻ kiến thức em đã học ở từng chặng (lưu trong hk_players.appearance.saga_lore để không đổi cấu trúc bảng) */
-  private async loreMap(q: Q, userId: number): Promise<Map<number, string[]>> {
-    return this.loreIn((await q<{ appearance: unknown }>('SELECT appearance FROM hk_players WHERE user_id = $1', [userId]))[0]?.appearance);
-  }
-
-  private loreIn(look: unknown): Map<number, string[]> {
-    const raw = isObj(look) ? look.saga_lore : null;
-    const out = new Map<number, string[]>();
-    if (isObj(raw)) {
-      for (const [k, v] of Object.entries(raw)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && Array.isArray(v)) out.set(id, v.filter((x): x is string => typeof x === 'string'));
-      }
-    }
-    return out;
-  }
-
   /** Lượt câu cá gần nhất ở từng chặng (hk_players.appearance.saga_fish) */
   private parseFish(raw: unknown): Record<string, FishRun> {
     const out: Record<string, FishRun> = {};
@@ -454,10 +437,10 @@ export class SagaService {
     return `Hoàn thành chặng “${need.title}” để mở`;
   }
 
-  private stateOf(p: ProgressRow | undefined, lock: string | null, loreCount = 0): StageState {
+  private stateOf(p: ProgressRow | undefined, lock: string | null): StageState {
     if (p?.completed_at) return 'done';
     if (lock) return 'locked';
-    return loreCount > 0 || (p && (p.lesson_done_at || p.practice_tries > 0 || p.timeline_tries > 0)) ? 'learning' : 'ready';
+    return p && (p.lesson_done_at || p.practice_tries > 0 || p.timeline_tries > 0) ? 'learning' : 'ready';
   }
 
   /**
@@ -481,15 +464,16 @@ export class SagaService {
     return { order, lesson, practice, timeline, battle, summary, next };
   }
 
-  private brief(stage: StageBrief, all: StageBrief[], progress: Map<number, ProgressRow>, lore: Map<number, string[]> = new Map(), fish: Map<number, FishRun> = new Map()) {
+  // `lore.have`: thẻ của bước 2 tính đủ khi bước 2 xong (vào quiz tổng lần đầu), trước đó là 0 – thẻ đã đóng ấn của trò cũ (saga_lore) xóa ở migration 111
+  private brief(stage: StageBrief, all: StageBrief[], progress: Map<number, ProgressRow>, fish: Map<number, FishRun> = new Map()) {
     const p = progress.get(stage.id);
     const lock = this.lockOf(stage, all, progress);
     const inCampaign = all.filter((s) => s.campaign_no === stage.campaign_no);
-    const have = p?.lesson_done_at ? stage.cards_total : Math.min(stage.cards_total, (lore.get(stage.id) ?? []).length);
+    const have = p?.lesson_done_at ? stage.cards_total : 0;
     return {
       id: stage.id, code: stage.code, campaign_no: stage.campaign_no, position: stage.position, order: inCampaign.findIndex((s) => s.id === stage.id) + 1, title: stage.title, place: stage.place,
       date_label: stage.date_label, kind: stage.kind, icon: stage.icon, summary: stage.summary, map_x: stage.map_x, map_y: stage.map_y, anchor_x: stage.anchor_x, anchor_y: stage.anchor_y,
-      has_battle: stage.has_battle, battle_mode: stage.battle_mode, state: this.stateOf(p, lock, have), lock_reason: p?.completed_at ? null : lock,
+      has_battle: stage.has_battle, battle_mode: stage.battle_mode, state: this.stateOf(p, lock), lock_reason: p?.completed_at ? null : lock,
       stars: p?.stars ?? 0, knowledge_percent: p?.practice_best ?? 0, battle_stars: p?.battle_stars ?? 0,
       lore: { have, total: stage.cards_total }, steps: this.steps(stage, p, Boolean(lock) && !p?.completed_at, (fish.get(stage.id)?.casts.length ?? 0) >= FISH_CASTS),
     };
@@ -503,13 +487,13 @@ export class SagaService {
 
   private async homeIn(q: Q, user: UserRow) {
     const hud = await this.game.me(user);
-    const [quests, all, progress, lore, maps, fish, streakChest, wardrobe, [duels]] = await Promise.all([
-      this.game.quests(user), this.stages(q), this.progressMap(q, user.id), this.loreMap(q, user.id),
+    const [quests, all, progress, maps, fish, streakChest, wardrobe, [duels]] = await Promise.all([
+      this.game.quests(user), this.stages(q), this.progressMap(q, user.id),
       q<Record<string, any>>('SELECT campaign_no, title, short_title, years, enemy, places, summary FROM hk_saga_maps ORDER BY campaign_no'),
       this.fishMap(q, user.id), this.streakChestState(q, user.id, hud.streak.current), this.wardrobe(q, user, true),
       q<{ n: number }>(`SELECT count(*)::int AS n FROM hk_duels WHERE opponent_id = $1 AND user_points IS NOT NULL AND opponent_points IS NULL AND created_at > now() - interval '${DUEL_DAYS} days'`, [user.id]),
     ]);
-    const briefs = all.map((s) => this.brief(s, all, progress, lore, fish));
+    const briefs = all.map((s) => this.brief(s, all, progress, fish));
     const campaigns = maps.map((m) => {
       const list = briefs.filter((b) => b.campaign_no === m.campaign_no);
       const done = list.filter((b) => b.state === 'done').length;
@@ -534,13 +518,13 @@ export class SagaService {
 
   async campaign(user: UserRow, campaignNo: number) {
     const q = this.read;
-    const [maps, all, progress, lore, fish, opened] = await Promise.all([
+    const [maps, all, progress, fish, opened] = await Promise.all([
       q<Record<string, any>>('SELECT campaign_no, title, short_title, years, enemy, places, summary, image_key, image_url, image_w, image_h, credit, credit_url FROM hk_saga_maps WHERE campaign_no = $1', [campaignNo]),
-      this.stages(q), this.progressMap(q, user.id), this.loreMap(q, user.id), this.fishMap(q, user.id), this.openedChests(q, user.id),
+      this.stages(q), this.progressMap(q, user.id), this.fishMap(q, user.id), this.openedChests(q, user.id),
     ]);
     const map = maps[0];
     if (!map) throw notFound('cuộc kháng chiến');
-    const stages = all.filter((s) => s.campaign_no === campaignNo).map((s) => this.brief(s, all, progress, lore, fish));
+    const stages = all.filter((s) => s.campaign_no === campaignNo).map((s) => this.brief(s, all, progress, fish));
     const done = stages.filter((s) => s.state === 'done').length;
     return { map, stages, current_stage_id: (stages.find((s) => s.state === 'learning') ?? stages.find((s) => s.state === 'ready'))?.id ?? null,
       totals: { stages: stages.length, done, stars: stages.reduce((n, s) => n + s.stars, 0), max_stars: stages.length * 3 },
@@ -1039,9 +1023,8 @@ export class SagaService {
       q<SessionRow>(`SELECT ${SESSION_COLS} FROM hk_saga_sessions WHERE user_id = $1 AND stage_id = $2 AND kind = 'practice' AND status = 'active' LIMIT 1`, [user.id, stageId]),
     ]);
     const look = player?.appearance;
-    const lore = this.loreIn(look);
     const fish = new Map(Object.entries(this.parseFish(isObj(look) ? look.saga_fish : null)).map(([k, v]) => [Number(k), v]));
-    const brief = this.brief(stage, all, progress, lore, fish);
+    const brief = this.brief(stage, all, progress, fish);
     const run = fish.get(stage.id);
     const p = progress.get(stage.id);
     const cardView = (x: Record<string, any> | undefined) => (x ? { code: x.code, name: x.name, title: x.title, rarity: x.rarity, portrait: x.portrait, hidden: !x.owned && !p?.completed_at } : null);
@@ -1254,14 +1237,13 @@ export class SagaService {
 
   // ------------------------------------------------------------------ Thẻ kiến thức (đọc lại ở trang kết quả)
   // 14/12/2026 (người dùng: "2 cái đó bỏ rồi thì bỏ luôn trên website"): trò "Khắc ấn Binh thư" và "Bắt lỗi Rồng Con" đã gỡ hẳn – không còn API đóng ấn
-  // (POST …/lore/:card, …/lesson/complete), thẻ không gửi câu điền / câu kể sai, không còn ấn vàng / ấn son. Ấn cũ (appearance.saga_seals) giữ nguyên, không dùng.
+  // (POST …/lore/:card, …/lesson/complete), thẻ không gửi câu điền, không còn ấn vàng / ấn son. Dữ liệu cũ của trò (ấn saga_seals, thẻ đã đóng ấn saga_lore,
+  // câu kể sai slip, cột hk_saga_progress.lore) đã xóa ở migration 111 theo yêu cầu người dùng.
   async lesson(user: UserRow, stageId: number) {
-    const [{ stage, progress }, map] = await Promise.all([this.openStage(this.read, user, stageId), this.loreMap(this.read, user.id)]);
-    const validIds = stage.content.cards.map((c) => c.id);
-    const lore = progress?.lesson_done_at ? validIds : (map.get(stage.id) ?? []).filter((id) => validIds.includes(id));
+    const { stage, progress } = await this.openStage(this.read, user, stageId);
     await logEvent(this.db, user, 'view_lesson', 'saga_stage', stage.id);
     return {
-      stage: { id: stage.id, title: stage.title, place: stage.place, date_label: stage.date_label, campaign_no: stage.campaign_no }, ...lessonView(stage.content), lore, done: Boolean(progress?.lesson_done_at),
+      stage: { id: stage.id, title: stage.title, place: stage.place, date_label: stage.date_label, campaign_no: stage.campaign_no }, ...lessonView(stage.content), done: Boolean(progress?.lesson_done_at),
     };
   }
 
