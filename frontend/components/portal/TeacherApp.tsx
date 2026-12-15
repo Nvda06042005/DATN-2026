@@ -26,7 +26,7 @@ import { AdminUiContext } from '@/components/ui';
 import { usePortalTab } from '@/hooks/use-portal-tab';
 
 type Tab = 'classes' | 'analytics' | 'library' | 'journeys' | 'questions' | 'quizzes' | 'live' | 'ai' | 'shares' | 'notices' | 'help';
-const TEMP_HIDDEN_TEACHER_TABS: Tab[] = ['journeys', 'quizzes'];
+const TEMP_HIDDEN_TEACHER_TABS: Tab[] = ['journeys', 'quizzes', 'ai'];
 const NAV = [
   { id: 'classes' as const, label: 'Lớp học', icon: Users },
   { id: 'analytics' as const, label: 'Thống kê lớp', icon: ChartColumn },

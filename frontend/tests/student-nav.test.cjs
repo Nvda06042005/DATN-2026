@@ -131,7 +131,7 @@ test('giao diện không giữ đáp án và không tự quyết định điểm
 test('trang giáo viên ẩn Hành trình học, Bộ đề và bỏ Trò chơi hóa', () => {
   const teacher = read('components', 'portal', 'TeacherApp.tsx');
   const hiddenTeacher = [...teacher.slice(teacher.indexOf('TEMP_HIDDEN_TEACHER_TABS: Tab[] = ['), teacher.indexOf('];', teacher.indexOf('TEMP_HIDDEN_TEACHER_TABS: Tab[] = ['))).matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
-  assert.deepEqual(hiddenTeacher, ['journeys', 'quizzes']);
+  assert.deepEqual(hiddenTeacher, ['journeys', 'quizzes', 'ai']);
   assert.match(teacher, /const VISIBLE_NAV = NAV\.filter\(\(it\) => !TEMP_HIDDEN_TEACHER_TABS\.includes\(it\.id\)\);/);
   assert.match(teacher, /nav=\{VISIBLE_NAV\}/);
   assert.ok(!teacher.includes('TeacherGame') && !teacher.includes('Trò chơi hóa'), 'TeacherApp không còn mục Trò chơi hóa');

@@ -127,14 +127,16 @@ test('TeacherApp removes Mở Sa bàn 3D and AiTeacher synchronizes with AI Hub 
   assert.doesNotMatch(teacherApp, /Mở Sa bàn 3D/);
   assert.doesNotMatch(teacherApp, /SandPresenter/);
   assert.doesNotMatch(teacherApp, /sand-open/);
+  assert.match(teacherApp, /TEMP_HIDDEN_TEACHER_TABS: Tab\[\] = \['journeys', 'quizzes', 'ai'\]/);
 
   const aiTeacher = read('components/admin/AiTeacher.tsx');
-  assert.match(aiTeacher, /Trợ lý AI Giảng dạy Đông A/);
-  assert.match(aiTeacher, /teacher-ai-ask-card/);
-  assert.match(aiTeacher, /teacher-ai-smart-exam-card/);
-  assert.doesNotMatch(aiTeacher, /teacher-ai-authoring-card|Soạn Câu hỏi & Kịch bản|TEACHER_ROLEPLAY_FIGURES|Nhập vai Danh tướng/);
-  assert.match(aiTeacher, /<ConversationSidebar session=\{session\} activeId=\{activeId\}/);
-  assert.match(aiTeacher, /SmartExamStudio/);
+  assert.match(aiTeacher, /<PageHeader/);
+  assert.match(aiTeacher, /title="Trợ lý AI"/);
+  assert.match(aiTeacher, /Tra cứu Sử liệu/);
+  assert.match(aiTeacher, /Học sinh đang hỏi gì/);
+  assert.match(aiTeacher, /cleanTopicTitle/);
+  assert.doesNotMatch(aiTeacher, /👋|SmartExamStudio|Số hóa Đề Word|teacher-ai-authoring-card|Soạn Câu hỏi & Kịch bản|TEACHER_ROLEPLAY_FIGURES|Nhập vai Danh tướng/);
+  assert.match(aiTeacher, /<ConversationSidebar/);
 
   const tt = read('components/portal/TieuTuong.tsx');
   assert.match(tt, /Nội dung tra cứu của thầy cô/);
