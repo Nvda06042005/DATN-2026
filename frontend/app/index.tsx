@@ -15,7 +15,7 @@ import {
 import { useIsFocused } from 'expo-router';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { BackToTop, Header, HomeSections, NAV, SKY_W } from '@/components/home';
-import { MusicButton, useSiteMusic } from '@/components/site-music';
+import { MusicButton, MusicGate, useSiteMusic } from '@/components/site-music';
 import { openShowcaseTab } from '@/components/home-hall';
 import { FxProvider } from '@/components/motion';
 import { SkyStage, useHomeSky } from '@/components/portal/CloudSky';
@@ -134,6 +134,8 @@ function HomePage() {
       {/* nút nhạc nền ở góc dưới bên trái (09/12/2026; 22/12/2026 vào trang là tự bật; 23/12/2026 nhạc chung của các trang công khai, chạy liền khi sang
           trang đăng nhập / trang thông tin, dừng khi vào trang học sinh / giáo viên / quản trị) */}
       <MusicButton />
+      {/* trình duyệt chặn tiếng: màn chào "Vào trang", bấm là nhạc phát (23/12/2026) */}
+      <MusicGate />
     </View>
   );
 }

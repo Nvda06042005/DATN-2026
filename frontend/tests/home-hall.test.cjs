@@ -286,7 +286,7 @@ test('nhạc nền tự bật khi vào trang, chờ thao tác đầu tiên khi t
   // không ở trang công khai: không phát; quay lại thì phát tiếp (cả khi nhạc chưa phát được lần nào)
   assert.match(music, /if \(!want\.current \|\| held\.current \|\| \(typeof document !== 'undefined' && document\.hidden\)\) return Promise\.resolve\(false\);/);
   assert.match(music, /if \(held\.current\) return;/);
-  assert.match(music, /if \(document\.hidden\) \{ if \(a && !a\.paused\) a\.pause\(\); return; \}\s*void resume\(\);/);
+  assert.match(music, /if \(document\.hidden\) \{ if \(a && !a\.paused\) a\.pause\(\); return; \}\s*if \(!held\.current\) probe\(\);\s*void resume\(\);/);
 });
 
 // 23/12/2026 (người dùng: "vô toàn bộ này là nổi nhạc lên nè", chọn "Các trang công khai"): nhạc chung của trang chủ, trang đăng nhập và ba trang thông tin,
@@ -331,6 +331,41 @@ test('nhạc nền chung của các trang công khai: chạy liền khi chuyển
   // nút chỉ hiện ở trang công khai đang xem; trang chủ không còn mã nhạc riêng
   assert.match(music, /if \(!WEB \|\| !music \|\| !music\.active \|\| !focused\) return null;/);
   assert.doesNotMatch(code(read('components', 'home.tsx')), /new window\.Audio|MusicButton|hao-khi-dong-a\.m4a/);
+});
+
+// 23/12/2026 lần 2 (người dùng: "khi vô trang là nhạc tự nó mở luôn mà nó chưa có được mở kìa", chọn "Màn chào Bấm để vào"): trình duyệt chặn tiếng thì
+// trang chủ hiện màn chào "Vào trang" – bấm là nhạc phát. Biết trình duyệt chặn nhờ phát thử đoạn im lặng (data URI, không qua mạng) lúc vào trang.
+test('màn chào "Vào trang" của trang chủ khi trình duyệt chặn tiếng', () => {
+  const music = code(read('components', 'site-music.tsx'));
+  // chỉ trang chủ đặt màn chào; trang đăng nhập / trang thông tin vẫn phát ở lần bấm đầu tiên
+  assert.match(code(read('app', 'index.tsx')), /<MusicButton \/>\s*(?:\{\}\s*)?<MusicGate \/>/);
+  for (const f of [['components', 'info-page.tsx'], ['components', 'login-layout.tsx'], ['app', '_layout.tsx']]) assert.doesNotMatch(code(read(...f)), /MusicGate/);
+  // phát thử đoạn im lặng: chỉ "NotAllowedError" mới là chặn; quá 1,5 giây chưa trả lời, lỗi khác, tab chạy nền hay người xem đã thao tác thì không hiện
+  assert.match(music, /const SILENT = 'data:audio\/wav;base64,UklGR[A-Za-z0-9+/=]+';/);
+  assert.match(music, /const PROBE_MS = 1500;/);
+  assert.match(music, /if \(probed\.current \|\| typeof window === 'undefined' \|\| typeof window\.Audio !== 'function' \|\| document\.hidden\) return;/);
+  assert.match(music, /if \(interacted\(\)\) return;\s*const p = new window\.Audio\(SILENT\);/);
+  assert.match(music, /\(err: unknown\) => end\(\(err as \{ name\?: string \} \| null\)\?\.name === 'NotAllowedError'\)/);
+  assert.match(music, /if \(no && !interacted\(\)\) setBlocked\(true\);/);
+  assert.match(music, /tried\.current = true;\s*probe\(\);/);
+  // Firefox cho phát ở âm lượng 0 rồi tự dừng khi tiếng to lên: bắt đầu từ 0,01 để trình duyệt chặn nào cũng báo chặn ngay
+  assert.match(music, /if \(a\.volume === 0\) \{ try \{ a\.volume = 0\.01; \} catch \{[^}]*\} \}\s*return a\.play\(\)/);
+  // thao tác đầu tiên: Esc / phím Shift, Ctrl, Alt, Win không tính; màn chào đang hiện thì chỉ Enter / Space; nút "Vào trang không bật nhạc" không bật nhạc
+  assert.match(music, /if \(key === 'Escape' \|\| key === 'Shift' \|\| key === 'Control' \|\| key === 'Alt' \|\| key === 'Meta'\) return;/);
+  assert.match(music, /if \(gateOpen\.current && key && key !== 'Enter' && key !== ' '\) return;/);
+  assert.match(music, /t\?\.closest\?\.\(`\[data-testid="\$\{BUTTON\}"\], \[data-testid="\$\{QUIET\}"\]`\)/);
+  assert.match(music, /const quiet = useCallback\(\(\): void => \{ want\.current = false; setHint\(false\); if \(on\) stop\(\); \}, \[on, stop\]\);/);
+  // màn chào: chỉ mở một lần khi trình duyệt chặn và em chưa thao tác; Esc đóng cả lúc đang hiện dần; giảm chuyển động thì không mờ dần
+  const gate = music.slice(music.indexOf('export const MusicGate'));
+  assert.match(gate, /if \(!music\.interacted\(\) && !music\.on\) setOpen\(true\);/);
+  assert.match(gate, /<Modal visible=\{visible\} transparent animationType=\{reduce \? 'none' : 'fade'\} onRequestClose=\{\(\) => setOpen\(false\)\}/);
+  assert.match(gate, /document\.addEventListener\('keydown', esc, true\);/);
+  // nút đủ vùng chạm; nền là thẻ div thường (Tab không dừng ở nền), nằm sau tấm chào trong DOM, bấm nền cũng là vào trang
+  assert.match(gate, /testID="site-music-gate-enter" onPress=\{enter\}[\s\S]{0,260}minHeight: 56/);
+  assert.match(gate, /testID=\{QUIET\} onPress=\{quiet\}[\s\S]{0,200}minHeight: 44/);
+  assert.match(gate, /<View testID="site-music-gate-backdrop" aria-hidden \{\.\.\.\(\{ onClick: enter \} as object\)\}/);
+  assert.ok(gate.indexOf('site-music-gate-card') < gate.indexOf('site-music-gate-backdrop'), 'nền phải đứng sau tấm chào');
+  assert.doesNotMatch(gate, /backdropFilter/);
 });
 
 // 22/12/2026 (người dùng: "xóa video giới thiệu đi ồn ào quá xóa vĩnh viễn"): khối video giới thiệu của trang chủ đã xóa hẳn – mã, tệp video, ảnh chờ,
