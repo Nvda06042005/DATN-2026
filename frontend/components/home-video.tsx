@@ -60,7 +60,7 @@ function DetailVideo({ player }: { player: VideoPlayer }) {
   );
 }
 
-export function HomeVideo({ wide, onImmersiveChange }: { wide: boolean; onImmersiveChange: (on: boolean) => void }) {
+export function HomeVideo({ wide, onImmersiveChange, onSoundChange }: { wide: boolean; onImmersiveChange: (on: boolean) => void; onSoundChange?: (on: boolean) => void }) {
   const { c } = useTheme();
   const { width, height } = useWindowDimensions();
   const reduce = useReduceMotion();
@@ -75,6 +75,8 @@ export function HomeVideo({ wide, onImmersiveChange }: { wide: boolean; onImmers
   const [ready, setReady] = useState(false);
   const [previewMuted, setPreviewMuted] = useState(true);
   const soundWanted = useRef(true);
+  /** người xem chưa tắt tiếng video (bản sao của `soundWanted` để báo cho trang chủ) */
+  const [soundWant, setSoundWant] = useState(true);
   const startPreview = useRef<() => void>(() => undefined);
   const pin = WEB && wide && !reduce;
   const dragging = useDragScroll(trigger, pin);
@@ -128,6 +130,16 @@ export function HomeVideo({ wide, onImmersiveChange }: { wide: boolean; onImmers
       player.pause();
     };
   }, [player, visible, open, reduce, previewStatus]);
+
+  // 22/12/2026 (nhạc nền trang chủ tự bật): báo cho trang chủ khi video có tiếng – khung xem trước đang hiện, đang chạy mà người xem chưa tắt tiếng, hoặc bảng
+  // phát video đang mở – để nhạc nền tạm dừng, không phát chồng hai tiếng. Tính theo ý người xem chứ không theo lúc trình duyệt còn chặn tiếng, để nút nhạc không
+  // chớp ẩn / hiện ở lần thử phát đầu tiên.
+  useEffect(() => {
+    if (!onSoundChange) return;
+    const previewSound = WEB && visible && !open && !reduce && previewStatus === 'readyToPlay' && soundWant;
+    onSoundChange(open || previewSound);
+  }, [onSoundChange, visible, open, reduce, previewStatus, soundWant]);
+  useEffect(() => () => onSoundChange?.(false), [onSoundChange]);
 
   useEffect(() => {
     if (!WEB) { setVisible(true); return undefined; }
@@ -206,6 +218,7 @@ export function HomeVideo({ wide, onImmersiveChange }: { wide: boolean; onImmers
               accessibilityLabel={previewMuted ? 'Bật tiếng video' : 'Tắt tiếng video'}
               onPress={() => {
                 soundWanted.current = previewMuted;
+                setSoundWant(previewMuted);
                 startPreview.current();
               }}
               style={{ position: 'absolute', right: 12, bottom: 12, zIndex: 2, minHeight: 44, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 24, borderWidth: 1, borderColor: c.logoGold, backgroundColor: c.logoInk }}

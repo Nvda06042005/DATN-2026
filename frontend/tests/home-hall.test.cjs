@@ -258,8 +258,8 @@ test('Điều khoản và Câu hỏi thường gặp: bỏ ô thông báo cũ, k
 });
 
 // 09/12/2026 tối (người dùng: "sửa này trên điện thoại đi"): Safari trên iPhone không cho trang đổi âm lượng nên vòng giảm âm lượng cũ chờ mãi và nhạc
-// không tắt được; ngón tay chỉ được tính là thao tác lúc nhấc lên nên nhạc đã bật lần trước không bao giờ phát lại trên điện thoại
-test('nút nhạc nền trên điện thoại: tắt được trên iPhone, nhạc đã bật lần trước phát lại từ lần chạm đầu tiên, tệp nhạc nén sẵn ở mức nhỏ', () => {
+// không tắt được; ngón tay chỉ được tính là thao tác lúc nhấc lên nên nhạc chờ thao tác đầu tiên không bao giờ phát trên điện thoại
+test('nút nhạc nền trên điện thoại: tắt được trên iPhone, nhạc chờ thao tác phát từ lần chạm đầu tiên, tệp nhạc nén sẵn ở mức nhỏ', () => {
   const home = code(read('components', 'home.tsx'));
   assert.match(home, /const MUSIC_VOLUME = 1;/);
   // giảm âm lượng đếm đúng 20 nhịp rồi tạm dừng, không chờ volume về 0
@@ -273,6 +273,36 @@ test('nút nhạc nền trên điện thoại: tắt được trên iPhone, nh�
   assert.match(home, /return a\.play\(\)\.then\(\(\) => \{ setOn\(true\); ramp\(MUSIC_VOLUME\); return true; \}\)\.catch\(\(\) => \{ setOn\(false\); return false; \}\);/);
   const size = fs.statSync(path.join(root, 'assets', 'nhac', 'hao-khi-dong-a.m4a')).size;
   assert.ok(size > 600_000 && size < 1_600_000, `tệp nhạc ${size} byte`);
+});
+
+// 22/12/2026 (người dùng: "giờ này cho nó vô trang là nhạc luôn tự bật đi"): vào trang là nhạc tự bật (trước đây mặc định tắt, nhớ lựa chọn "bật" trên máy);
+// trình duyệt chặn tiếng khi chưa có thao tác thì phát ở lần chạm / bấm phím đầu tiên. Video giới thiệu đang có tiếng, phóng toàn màn hình, hay đã sang trang
+// khác (expo-router giữ trang chủ ở dưới) thì nhạc nhường, hết thì phát tiếp – không phát chồng hai tiếng, không phát tiếp ở trang đăng nhập.
+test('nhạc nền trang chủ tự bật khi vào trang, nhường tiếng cho video và khi đã sang trang khác', () => {
+  const home = code(read('components', 'home.tsx'));
+  const music = home.slice(home.indexOf('export const MusicButton'), home.indexOf('const COURT = {'));
+  assert.ok(music.length > 1000, 'tìm thấy MusicButton');
+  // mặc định muốn nghe; không còn lựa chọn lưu trên máy
+  assert.match(music, /const want = useRef\(true\);/);
+  assert.doesNotMatch(home, /donga_home_music|MUSIC_KEY|localStorage/);
+  // thử phát khi trang rảnh; lắng nghe thao tác đầu tiên ngay khi vào trang
+  assert.match(music, /window\.requestIdleCallback\(\(\) => \{ void resume\(\)\.then\(\(ok\) => \{ if \(ok\) off\(\); \}\); \}, \{ timeout: 1500 \}\);/);
+  assert.match(music, /for \(const k of KINDS\) window\.addEventListener\(k, first, true\);/);
+  assert.match(music, /return \(\) => \{ off\(\); window\.cancelIdleCallback\(idle\); \};/);
+  // video có tiếng / đã sang trang khác: không phát chen vào; hết thì phát tiếp (cả khi nhạc chưa phát được lần nào)
+  assert.match(music, /if \(!want\.current \|\| held\.current \|\| \(typeof document !== 'undefined' && document\.hidden\)\) return Promise\.resolve\(false\);/);
+  assert.match(music, /if \(held\.current\) return;/);
+  assert.match(music, /if \(hold\) \{ if \(a && !a\.paused\) a\.pause\(\); return; \}\s*void resume\(\);/);
+  assert.match(music, /if \(document\.hidden\) \{ if \(a && !a\.paused\) a\.pause\(\); return; \}\s*void resume\(\);/);
+  const index = code(read('app', 'index.tsx'));
+  assert.match(index, /<MusicButton hold=\{videoImmersive \|\| videoSound \|\| !here\} \/>/);
+  assert.match(index, /onVideoSoundChange=\{setVideoSound\}/);
+  assert.match(home, /<HomeVideo wide=\{wide\} onImmersiveChange=\{onVideoImmersiveChange\} onSoundChange=\{onVideoSoundChange\} \/>/);
+  const video = code(read('components', 'home-video.tsx'));
+  assert.match(video, /const previewSound = WEB && visible && !open && !reduce && previewStatus === 'readyToPlay' && soundWant;/);
+  assert.match(video, /onSoundChange\(open \|\| previewSound\);/);
+  assert.match(video, /soundWanted\.current = previewMuted;\s*setSoundWant\(previewMuted\);/);
+  assert.match(video, /useEffect\(\(\) => \(\) => onSoundChange\?\.\(false\), \[onSoundChange\]\);/);
 });
 
 // 10/12/2026 (vòng "tiếp tục" thứ hai, rà ở 320 – 1920 px): ô đang chọn trong hàng ảnh của khu trưng bày từng thấp hơn ô bên cạnh 2 – 3 px vì cả ô

@@ -1828,3 +1828,12 @@ Người dùng: "xóa luôn dữ liệu cũ hội đồng quân sư đi". Migrat
 - Người dùng: "xóa lun câu trả lời đi" – migration 113 xóa câu trả lời đã ghi trong các lượt Hội đồng cũ (`hk_saga_answers` mode `practice` không còn phiên sau 112); câu trả lời của quiz tổng, Thách đấu, ôn tập giữ nguyên. Thống kê số câu trả lời, đúng / sai của giáo viên giảm theo.
 - Trang kết quả của chặng qua bằng Hội đồng cũ (chưa làm quiz tổng) không còn phần quiz lượt cũ; thống kê thời gian học không còn tính các phiên đã xóa. Chi tiết: `docs/HANH_TRINH_DONG_A.md` mục 26.
 - Kiểm thử: backend `migrations.spec.ts` (ca 111, 112, 113, chạy đủ mọi migration) 5/5, `saga.spec.ts` + `saga_engine.spec.ts` 49/49.
+
+## Nhạc nền trang chủ tự bật (22/12/2026)
+
+Người dùng: "giờ này cho nó vô trang là nhạc luôn tự bật đi". Không có migration.
+
+- Vào trang chủ là nhạc "Hào khí Đông A" tự bật (trước: mặc định tắt, phải bấm nút). Trình duyệt chặn tiếng khi người xem chưa thao tác gì trên trang, nên lần đầu nhạc phát ở lần bấm chuột / chạm / gõ phím đầu tiên ở bất cứ đâu (vuốt cuộn không tính); trình duyệt đã cho trang phát tiếng thì phát ngay.
+- Bấm nút nhạc là tắt trong lần xem đó; không còn nhớ lựa chọn trên máy (`donga_home_music`), tải lại trang thì nhạc lại tự bật.
+- Nhạc tạm dừng, nút ẩn khi video giới thiệu đang có tiếng (khung xem trước hoặc bảng phát video), khi sang trang đăng nhập (trước đây nhạc vẫn phát ở `/portal` vì trang chủ còn mở bên dưới) và khi rời tab; hết thì phát tiếp.
+- Kiểm thử: frontend `npm test` 274/274 (`home-hall.test.cjs` thêm ca tự bật), `typecheck`; trên trình duyệt `wt9_tmp/v65/s228_nhac_tu_bat.cjs` 20/20 (Chrome như máy thật, Chrome cho tự phát, Android, iPhone giả lập) và `wt9_tmp/pw/kt_nhac_tu_bat.cjs` 5/5 (Firefox, WebKit).

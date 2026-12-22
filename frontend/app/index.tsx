@@ -2,7 +2,7 @@
  * Trang chủ công khai theo phong cách Papumba (các khối nằm ở components/home.tsx): khung trang luôn dùng bảng màu sáng (không có nút đổi sáng/tối),
  * thanh điều hướng cố định co hẹp khi cuộn có đánh dấu mục đang xem, nút lên đầu trang, cuộn mượt khi lăn chuột và hiệu ứng theo cuộn (components/motion.tsx).
  * 08/12/2026: nền là bầu trời tầng mây của trang học sinh (components/portal/CloudSky.tsx, `home`), đứng yên phía sau trang cuộn; người dùng: "áp dụng bên trang chủ luôn".
- * 09/12/2026: nút nhạc nền "Hào khí Đông A" ở góc dưới bên trái (MusicButton trong components/home.tsx).
+ * 09/12/2026: nút nhạc nền "Hào khí Đông A" ở góc dưới bên trái (MusicButton trong components/home.tsx); từ 22/12/2026 vào trang là nhạc tự bật.
  * expo-router bắt buộc tên index cho đường dẫn "/".
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -48,6 +48,8 @@ function HomePage() {
   const [stuck, setStuck] = useState(false);
   const [showTop, setShowTop] = useState(false);
   const [videoImmersive, setVideoImmersive] = useState(false);
+  /** video giới thiệu đang có tiếng (khung xem trước chưa tắt tiếng đang hiện, hoặc bảng phát video đang mở): nhạc nền nhường */
+  const [videoSound, setVideoSound] = useState(false);
   const { bus, slide } = useHomeSky(SKY_W);
   const here = useIsFocused(); // đã sang trang khác thì gỡ nền mây cho nhẹ máy
 
@@ -123,13 +125,14 @@ function HomePage() {
       {here ? <SkyStage home hero level={0} inset={0} bus={bus} /> : null}
       <FxProvider scrollY={scrollY}>
         <ScrollView ref={scrollRef} onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ flexGrow: 1 }}>
-          <HomeSections wide={wide} go={go} onSection={onSection} onVideoImmersiveChange={setVideoImmersive} />
+          <HomeSections wide={wide} go={go} onSection={onSection} onVideoImmersiveChange={setVideoImmersive} onVideoSoundChange={setVideoSound} />
         </ScrollView>
       </FxProvider>
       {!videoImmersive && <Header width={width} scrollY={scrollY} stuck={stuck} active={active} go={go} revealOnScroll paper />}
       {!videoImmersive && <BackToTop scrollY={scrollY} visible={showTop} onPress={() => go('home')} />}
-      {/* nút nhạc nền (09/12/2026): giữ nguyên khi video mở toàn màn hình để nhạc chỉ tạm dừng, không mất trạng thái */}
-      <MusicButton hold={videoImmersive} />
+      {/* nút nhạc nền (09/12/2026; 22/12/2026 vào trang là tự bật): tạm dừng – không mất trạng thái – khi video có tiếng hoặc phóng toàn màn hình, và khi đã sang
+          trang khác (expo-router giữ trang chủ ở dưới, không gỡ, nên nếu không dừng thì nhạc phát tiếp ở trang đăng nhập); quay lại trang chủ thì phát tiếp */}
+      <MusicButton hold={videoImmersive || videoSound || !here} />
     </View>
   );
 }
