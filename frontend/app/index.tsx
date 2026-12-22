@@ -2,7 +2,8 @@
  * Trang chủ công khai theo phong cách Papumba (các khối nằm ở components/home.tsx): khung trang luôn dùng bảng màu sáng (không có nút đổi sáng/tối),
  * thanh điều hướng cố định co hẹp khi cuộn có đánh dấu mục đang xem, nút lên đầu trang, cuộn mượt khi lăn chuột và hiệu ứng theo cuộn (components/motion.tsx).
  * 08/12/2026: nền là bầu trời tầng mây của trang học sinh (components/portal/CloudSky.tsx, `home`), đứng yên phía sau trang cuộn; người dùng: "áp dụng bên trang chủ luôn".
- * 09/12/2026: nút nhạc nền "Hào khí Đông A" ở góc dưới bên trái (MusicButton trong components/home.tsx); từ 22/12/2026 vào trang là nhạc tự bật.
+ * 09/12/2026: nút nhạc nền "Hào khí Đông A" ở góc dưới bên trái; từ 22/12/2026 vào trang là nhạc tự bật; từ 23/12/2026 nhạc chung của các trang công khai
+ * (components/site-music.tsx: một thẻ Audio ở app/_layout.tsx, chạy liền khi sang trang đăng nhập / trang thông tin).
  * 22/12/2026 (người dùng: "xóa video giới thiệu đi ồn ào quá xóa vĩnh viễn"): khối video giới thiệu đã xóa hẳn, không thêm lại.
  * expo-router bắt buộc tên index cho đường dẫn "/".
  */
@@ -13,7 +14,8 @@ import {
 } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { useDocumentTitle } from '@/hooks/use-document-title';
-import { BackToTop, Header, HomeSections, MusicButton, NAV, SKY_W } from '@/components/home';
+import { BackToTop, Header, HomeSections, NAV, SKY_W } from '@/components/home';
+import { MusicButton, useSiteMusic } from '@/components/site-music';
 import { openShowcaseTab } from '@/components/home-hall';
 import { FxProvider } from '@/components/motion';
 import { SkyStage, useHomeSky } from '@/components/portal/CloudSky';
@@ -50,6 +52,7 @@ function HomePage() {
   const [showTop, setShowTop] = useState(false);
   const { bus, slide } = useHomeSky(SKY_W);
   const here = useIsFocused(); // đã sang trang khác thì gỡ nền mây cho nhẹ máy
+  useSiteMusic(); // trang công khai: có nhạc nền (23/12/2026)
 
   const landings = useRef<Record<string, number>>({});
   /** landing: độ lệch cần cuộn thêm khi bấm menu, dùng cho cảnh ghim để đáp xuống lúc nội dung đã hiện đủ */
@@ -128,9 +131,9 @@ function HomePage() {
       </FxProvider>
       <Header width={width} scrollY={scrollY} stuck={stuck} active={active} go={go} revealOnScroll paper />
       <BackToTop scrollY={scrollY} visible={showTop} onPress={() => go('home')} />
-      {/* nút nhạc nền (09/12/2026; 22/12/2026 vào trang là tự bật): tạm dừng – không mất trạng thái – khi đã sang trang khác (expo-router giữ trang chủ ở dưới,
-          không gỡ, nên nếu không dừng thì nhạc phát tiếp ở trang đăng nhập); quay lại trang chủ thì phát tiếp */}
-      <MusicButton hold={!here} />
+      {/* nút nhạc nền ở góc dưới bên trái (09/12/2026; 22/12/2026 vào trang là tự bật; 23/12/2026 nhạc chung của các trang công khai, chạy liền khi sang
+          trang đăng nhập / trang thông tin, dừng khi vào trang học sinh / giáo viên / quản trị) */}
+      <MusicButton />
     </View>
   );
 }

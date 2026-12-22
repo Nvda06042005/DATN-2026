@@ -18,6 +18,7 @@ import { PALETTES } from '@/constants/theme';
 import { ReduceMotionContext, useSystemReduceMotion } from '@/hooks/use-motion';
 import { ErrorPage } from '@/components/error-page';
 import { ToastProvider } from '@/components/ui';
+import { SiteMusic } from '@/components/site-music';
 import { wakeServer } from '@/api/client';
 import { ThemeContext } from '@/hooks/use-theme';
 import { useAppFonts } from '@/hooks/use-app-fonts';
@@ -49,7 +50,10 @@ export default function RootLayout() {
           <StatusBar style="dark" />
           {/* Thông báo ngắn ("Đã sao chép", "Đã lưu"…) của mọi màn hình; thiếu lớp này thì các lệnh toast() im lặng không hiện gì */}
           <ToastProvider>
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: PALETTES.light.giay }, animation: 'fade' }} />
+            {/* nhạc nền của các trang công khai (23/12/2026): một thẻ Audio chung để nhạc chạy liền khi chuyển giữa trang chủ, trang đăng nhập và trang thông tin */}
+            <SiteMusic>
+              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: PALETTES.light.giay }, animation: 'fade' }} />
+            </SiteMusic>
           </ToastProvider>
         </ThemeContext.Provider>
       </ReduceMotionContext.Provider>

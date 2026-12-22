@@ -256,11 +256,12 @@ test('Điều khoản và Câu hỏi thường gặp: bỏ ô thông báo cũ, k
 // 09/12/2026 tối (người dùng: "sửa này trên điện thoại đi"): Safari trên iPhone không cho trang đổi âm lượng nên vòng giảm âm lượng cũ chờ mãi và nhạc
 // không tắt được; ngón tay chỉ được tính là thao tác lúc nhấc lên nên nhạc chờ thao tác đầu tiên không bao giờ phát trên điện thoại
 test('nút nhạc nền trên điện thoại: tắt được trên iPhone, nhạc chờ thao tác phát từ lần chạm đầu tiên, tệp nhạc nén sẵn ở mức nhỏ', () => {
-  const home = code(read('components', 'home.tsx'));
+  // từ 23/12/2026 phần nhạc nằm ở components/site-music.tsx (nhạc chung của các trang công khai)
+  const home = code(read('components', 'site-music.tsx'));
   assert.match(home, /const MUSIC_VOLUME = 1;/);
   // giảm âm lượng đếm đúng 20 nhịp rồi tạm dừng, không chờ volume về 0
   assert.match(home, /try \{ a\.volume = Math\.min\(1, Math\.max\(0, from \+ \(\(to - from\) \* k\) \/ 20\)\); \} catch \{/);
-  assert.match(home, /if \(k < 20\) return;[\s\S]{0,120}if \(to === 0\) a\.pause\(\);/);
+  assert.match(home, /if \(k < 20\) return;[\s\S]{0,200}if \(to === 0\) a\.pause\(\);/);
   assert.doesNotMatch(home, /Math\.abs\(to - a\.volume\)/);
   // lắng nghe cả lúc nhấc ngón tay; chỉ thôi lắng nghe khi nhạc phát được thật
   assert.match(home, /const KINDS = \['pointerdown', 'pointerup', 'touchend', 'keydown'\] as const;/);
@@ -274,24 +275,62 @@ test('nút nhạc nền trên điện thoại: tắt được trên iPhone, nh�
 // 22/12/2026 (người dùng: "giờ này cho nó vô trang là nhạc luôn tự bật đi"): vào trang là nhạc tự bật (trước đây mặc định tắt, nhớ lựa chọn "bật" trên máy);
 // trình duyệt chặn tiếng khi chưa có thao tác thì phát ở lần chạm / bấm phím đầu tiên. Đã sang trang khác (expo-router giữ trang chủ ở dưới) thì nhạc
 // nhường, quay lại thì phát tiếp – không phát tiếp ở trang đăng nhập. (Video giới thiệu, từng làm nhạc nhường tiếng, đã xóa cùng ngày.)
-test('nhạc nền trang chủ tự bật khi vào trang, dừng khi đã sang trang khác', () => {
-  const home = code(read('components', 'home.tsx'));
-  const music = home.slice(home.indexOf('export const MusicButton'), home.indexOf('const COURT = {'));
-  assert.ok(music.length > 1000, 'tìm thấy MusicButton');
+test('nhạc nền tự bật khi vào trang, chờ thao tác đầu tiên khi trình duyệt chặn, không nhớ lựa chọn tắt', () => {
+  const music = code(read('components', 'site-music.tsx'));
   // mặc định muốn nghe; không còn lựa chọn lưu trên máy
   assert.match(music, /const want = useRef\(true\);/);
-  assert.doesNotMatch(home, /donga_home_music|MUSIC_KEY|localStorage/);
-  // thử phát khi trang rảnh; lắng nghe thao tác đầu tiên ngay khi vào trang
-  assert.match(music, /window\.requestIdleCallback\(\(\) => \{ void resume\(\)\.then\(\(ok\) => \{ if \(ok\) off\(\); \}\); \}, \{ timeout: 1500 \}\);/);
-  assert.match(music, /for \(const k of KINDS\) window\.addEventListener\(k, first, true\);/);
-  assert.match(music, /return \(\) => \{ off\(\); window\.cancelIdleCallback\(idle\); \};/);
-  // đã sang trang khác: không phát; quay lại thì phát tiếp (cả khi nhạc chưa phát được lần nào)
+  for (const t of [music, code(read('components', 'home.tsx'))]) assert.doesNotMatch(t, /donga_home_music|MUSIC_KEY|localStorage/);
+  // lần đầu thử khi trang rảnh; lắng nghe thao tác đầu tiên ngay khi vào trang
+  assert.match(music, /const idle = window\.requestIdleCallback\(\(\) => \{ void resume\(\); \}, \{ timeout: 1500 \}\);/);
+  assert.match(music, /for \(const k of KINDS\) window\.addEventListener\(k, first, true\);\s*return off;/);
+  // không ở trang công khai: không phát; quay lại thì phát tiếp (cả khi nhạc chưa phát được lần nào)
   assert.match(music, /if \(!want\.current \|\| held\.current \|\| \(typeof document !== 'undefined' && document\.hidden\)\) return Promise\.resolve\(false\);/);
   assert.match(music, /if \(held\.current\) return;/);
-  assert.match(music, /if \(hold\) \{ if \(a && !a\.paused\) a\.pause\(\); return; \}\s*void resume\(\);/);
   assert.match(music, /if \(document\.hidden\) \{ if \(a && !a\.paused\) a\.pause\(\); return; \}\s*void resume\(\);/);
+});
+
+// 23/12/2026 (người dùng: "vô toàn bộ này là nổi nhạc lên nè", chọn "Các trang công khai"): nhạc chung của trang chủ, trang đăng nhập và ba trang thông tin,
+// chạy liền khi chuyển giữa các trang đó (một thẻ Audio ở app/_layout.tsx); vào trang học sinh / giáo viên / quản trị hay màn chờ trước khi vào tài khoản thì dừng.
+test('nhạc nền chung của các trang công khai: chạy liền khi chuyển trang, dừng ở trang học sinh / giáo viên / quản trị', () => {
+  const music = code(read('components', 'site-music.tsx'));
+  assert.match(code(read('app', '_layout.tsx')), /<SiteMusic>\s*<Stack /);
+  // chỉ trang công khai dùng nhạc: khung chung, trang chủ, ba trang thông tin (InfoShell), khung đăng nhập (cổng học tập, trường, quản lý tổng, tài khoản đã lưu)
+  const users = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      const rel = path.join(dir, e.name);
+      if (e.isDirectory()) walk(rel);
+      else if (/\.tsx?$/.test(e.name) && /from '@\/components\/site-music'/.test(read(rel))) users.push(rel.split(path.sep).join('/'));
+    }
+  };
+  for (const d of ['app', 'components', 'hooks', 'lib']) walk(d);
+  assert.deepEqual(users.sort(), ['app/_layout.tsx', 'app/index.tsx', 'components/info-page.tsx', 'components/login-layout.tsx']);
   const index = code(read('app', 'index.tsx'));
-  assert.match(index, /<MusicButton hold=\{!here\} \/>/);
+  assert.match(index, /useSiteMusic\(\);/);
+  assert.match(index, /<MusicButton \/>/);
+  const info = code(read('components', 'info-page.tsx'));
+  assert.match(info, /useSiteMusic\(\);/);
+  assert.match(info, /<BackToTop scrollY=\{scrollY\} visible=\{showTop\} onPress=\{top\} \/>\s*<MusicButton \/>/);
+  const login = code(read('components', 'login-layout.tsx'));
+  const layout = login.slice(login.indexOf('export function LoginLayout'), login.indexOf('export function LoginHeading'));
+  assert.match(layout, /useSiteMusic\(\);/);
+  // máy tính / điện thoại xoay ngang: cạnh nút "Về trang chủ" (hàng cao sẵn 56 px, nút về trang chủ không xê dịch); dải ảnh đủ rộng: góc trên bên phải dải;
+  // điện thoại dọc: cuối hàng logo trong khung trắng (hàng cao sẵn 48 px) – trên dải ảnh hẹp nút che thuyền rồng
+  assert.match(layout, /bottom: 12, height: 56, flexDirection: 'row'[\s\S]{0,700}<MusicButton place="card" size=\{56\} \/>/);
+  assert.match(layout, /\{over && <View pointerEvents="box-none"[^\n]*<MusicButton place="card" size=\{48\} \/>/);
+  assert.match(layout, /\{!wide && !over && <View style=\{\{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 \}\}>\s*<View testID=\{`\$\{prefix\}-brand`\}[^\n]*\s*<MusicButton place="card" size=\{48\} \/>/);
+  // màn chờ ngay trước khi vào tài khoản không có nhạc
+  assert.doesNotMatch(login.slice(login.indexOf('export function LoginWait'), login.indexOf('const tallArt')), /useSiteMusic|MusicButton/);
+  // trang chỉ tính khi đang hiện (expo-router giữ trang đã qua ở dưới); chuyển giữa hai trang công khai không ngắt nhạc
+  assert.match(music, /if \(!WEB \|\| !zones \|\| !on \|\| !focused\) return undefined;/);
+  assert.match(music, /const LEAVE_MS = 700;/);
+  assert.match(music, /leaving\.current = setTimeout\(\(\) => \{ leaving\.current = null; if \(!zones\.current\.size\) setActive\(false\); \}, LEAVE_MS\);/);
+  // rời trang công khai: nhỏ dần rồi dừng; quay lại (kể cả lúc đang nhỏ dần) thì phát tiếp
+  assert.match(music, /if \(a && !a\.paused && fadingTo\.current !== 0\) ramp\(0\);/);
+  assert.match(music, /if \(audio\.current && !audio\.current\.paused && fadingTo\.current !== 0\) return Promise\.resolve\(true\);/);
+  // nút chỉ hiện ở trang công khai đang xem; trang chủ không còn mã nhạc riêng
+  assert.match(music, /if \(!WEB \|\| !music \|\| !music\.active \|\| !focused\) return null;/);
+  assert.doesNotMatch(code(read('components', 'home.tsx')), /new window\.Audio|MusicButton|hao-khi-dong-a\.m4a/);
 });
 
 // 22/12/2026 (người dùng: "xóa video giới thiệu đi ồn ào quá xóa vĩnh viễn"): khối video giới thiệu của trang chủ đã xóa hẳn – mã, tệp video, ảnh chờ,

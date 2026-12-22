@@ -10,6 +10,7 @@ import { Animated, Platform, Pressable, ScrollView, View, useWindowDimensions, t
 import { useIsFocused, useRouter } from 'expo-router';
 import { Plus, X } from 'lucide-react-native';
 import { BackToTop, FooterSection, Header, INK_LINE, INK_SOFT, SKY_W, SkyBand } from '@/components/home';
+import { MusicButton, useSiteMusic } from '@/components/site-music';
 import { SkyStage, cloudEdgeHeight, useHomeSky } from '@/components/portal/CloudSky';
 import { Txt } from '@/components/ui';
 import type { FaqParagraph } from '@/constants/faq';
@@ -117,6 +118,7 @@ const Page: React.FC<{ active: InfoTab; scrollRef: React.RefObject<ScrollViewIns
   const [showTop, setShowTop] = useState(false);
   const { bus, slide } = useHomeSky(SKY_W);
   const here = useIsFocused(); // đã sang trang khác thì gỡ nền mây cho nhẹ máy
+  useSiteMusic(); // trang công khai: nhạc nền chạy tiếp từ trang chủ (23/12/2026)
 
   /** Như trang chủ: thanh điều hướng to ở đầu trang, co thành viên thuốc trắng khi cuộn xuống (stuck) */
   const onScroll = useMemo(
@@ -152,6 +154,7 @@ const Page: React.FC<{ active: InfoTab; scrollRef: React.RefObject<ScrollViewIns
       </ScrollView>
       <Header width={width} scrollY={scrollY} stuck={stuck} active={ACTIVE_ID[active]} go={go} items={INFO_NAV} paper />
       <BackToTop scrollY={scrollY} visible={showTop} onPress={top} />
+      <MusicButton />
     </View>
   );
 };

@@ -59,7 +59,8 @@ test('không chép được bằng cách nào thì trả false (không ném lỗ
 test('thông báo toàn ứng dụng: ToastProvider bao quanh Stack ở bố cục gốc', () => {
   const layout = read('app', '_layout.tsx');
   assert.match(layout, /import \{ ToastProvider \} from '@\/components\/ui';/);
-  assert.match(layout, /<ToastProvider>\s*<Stack screenOptions=\{\{ headerShown: false[^\n]*\/>\s*<\/ToastProvider>/);
+  // 23/12/2026: nhạc nền chung của các trang công khai (SiteMusic) nằm giữa ToastProvider và Stack
+  assert.match(layout, /<ToastProvider>\s*(?:\{\/\*[^\n]*\*\/\}\s*)?<SiteMusic>\s*<Stack screenOptions=\{\{ headerShown: false[^\n]*\/>\s*<\/SiteMusic>\s*<\/ToastProvider>/);
   // ToastProvider nằm trong ThemeContext để vẽ được màu và linh vật, trong SafeAreaProvider để tính lề
   assert.ok(layout.indexOf('<ThemeContext.Provider') < layout.indexOf('<ToastProvider>') && layout.indexOf('<SafeAreaProvider>') < layout.indexOf('<ToastProvider>'));
 });

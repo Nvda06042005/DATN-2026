@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line, Polygon } from 'react-native-svg';
 import { ArrowLeft, ArrowRight, Eye, EyeOff } from 'lucide-react-native';
 import { BrandLogo } from '@/components/art';
+import { MusicButton, useSiteMusic } from '@/components/site-music';
 import { SkyStage, useHomeSky } from '@/components/portal/CloudSky';
 import { Txt } from '@/components/ui';
 import { FONT, HOME_PALETTE, SKY_COURT } from '@/constants/theme';
@@ -59,7 +60,10 @@ const stripArt = (w: number, h: number): ImageStyle => {
   return { position: 'absolute', width, height, left: w - width, top: (h - height) * 0.4 };
 };
 
-/** Khung chung của mọi trang đăng nhập: nền mây, thẻ trắng viền vàng, ảnh 3D một bên và form một bên. */
+/**
+ * Khung chung của mọi trang đăng nhập: nền mây, thẻ trắng viền vàng, ảnh 3D một bên và form một bên. Trang đăng nhập là trang công khai nên có nhạc nền chạy
+ * tiếp từ trang chủ (23/12/2026, components/site-music.tsx); nút nhạc: máy tính / điện thoại xoay ngang cạnh nút "Về trang chủ" ở góc dưới ảnh, dải ảnh đủ rộng ở góc trên bên phải dải, điện thoại dọc ở cuối hàng logo (dải ảnh hẹp, nút sẽ che thuyền rồng).
+ */
 export function LoginLayout({ kind, subtitle, children, onHome, brand }: { kind: 'admin' | 'school'; subtitle: string; children: React.ReactNode; onHome?: () => void; /** Thay logo hệ thống, ví dụ nhận diện của một trường ở đường dẫn riêng của trường */ brand?: React.ReactNode }) {
   const { c } = useTheme();
   const { width, height } = useWindowDimensions();
@@ -78,6 +82,7 @@ export function LoginLayout({ kind, subtitle, children, onHome, brand }: { kind:
   const low = dense ? Math.max(64, Math.round(w * 0.21)) : Math.min(215, Math.round(w / 3.6));
   const logo = brand ?? <BrandLogo subtitle={subtitle} />;
   const home = onHome ? { onPress: onHome, accessibilityRole: 'link', accessibilityLabel: 'Về trang chủ' } as const : null;
+  useSiteMusic();
   return <KeyboardAvoidingView testID={`${prefix}-shell`} style={{ flex: 1, minHeight: 0, overflow: 'hidden', backgroundColor: c.giay2 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <LoginSky />
     <View style={{ flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center', paddingHorizontal: edge, paddingTop: insets.top + edge, paddingBottom: insets.bottom + edge }}>
@@ -91,11 +96,16 @@ export function LoginLayout({ kind, subtitle, children, onHome, brand }: { kind:
             <Line x1={w * 0.46} y1={-4} x2={w * 0.41} y2={h + 4} stroke={SKY_COURT.gold} strokeWidth={4} />
           </Svg>
           <View testID={`${prefix}-brand`} style={[PLATE, { position: 'absolute', left: 18, top: 18, maxWidth: Math.min(300, w * 0.46 - 44), borderRadius: 20, paddingVertical: 9, paddingLeft: 10, paddingRight: 16 }]}>{logo}</View>
-          {home && <Pressable {...home} style={({ pressed }) => [PLATE, { position: 'absolute', left: 18, bottom: 18, minHeight: 44, borderRadius: 22, paddingLeft: 14, paddingRight: 18, flexDirection: 'row', alignItems: 'center', gap: 8, opacity: pressed ? 0.8 : 1 }]}>
-            <ArrowLeft size={18} color={c.logoInk} /><Txt f="bold" size={13} color={c.logoInk}>Về trang chủ</Txt>
-          </Pressable>}
+          {/* góc dưới của ảnh: nút về trang chủ và nút nhạc nền; hàng cao sẵn 56 px để nút về trang chủ không xê dịch khi nút nhạc hiện ra */}
+          <View testID={`${prefix}-corner`} pointerEvents="box-none" style={{ position: 'absolute', left: 18, bottom: 12, height: 56, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            {home && <Pressable {...home} style={({ pressed }) => [PLATE, { minHeight: 44, borderRadius: 22, paddingLeft: 14, paddingRight: 18, flexDirection: 'row', alignItems: 'center', gap: 8, opacity: pressed ? 0.8 : 1 }]}>
+              <ArrowLeft size={18} color={c.logoInk} /><Txt f="bold" size={13} color={c.logoInk}>Về trang chủ</Txt>
+            </Pressable>}
+            <MusicButton place="card" size={56} />
+          </View>
         </> : <View testID={`${prefix}-art`} onLayout={(e) => setStripH(Math.round(e.nativeEvent.layout.height))} style={{ minHeight: low, justifyContent: dense || !over ? 'center' : 'flex-end', alignItems: 'flex-start', padding: dense ? 8 : 12, overflow: 'hidden', backgroundColor: SKY, borderBottomWidth: 3, borderBottomColor: SKY_COURT.gold }}>
           <Image source={STRIP} accessibilityLabel={ART_LABEL} accessibilityIgnoresInvertColors style={stripArt(w, Math.max(low, stripH))} />
+          {over && <View pointerEvents="box-none" style={{ position: 'absolute', right: dense ? 6 : 10, top: dense ? 6 : 10 }}><MusicButton place="card" size={48} /></View>}
           {home && <Pressable {...home} style={({ pressed }) => [PLATE, { maxWidth: '50%', minWidth: 44, minHeight: 44, borderRadius: over ? 16 : 22, paddingVertical: over ? 5 : 0, paddingHorizontal: over ? 10 : 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: pressed ? 0.8 : 1 }]}>
             <View><ArrowLeft size={18} color={c.logoInk} /></View>{over && <View testID={`${prefix}-brand`} style={{ flexShrink: 1 }}>{logo}</View>}
           </Pressable>}
@@ -104,7 +114,11 @@ export function LoginLayout({ kind, subtitle, children, onHome, brand }: { kind:
         <View testID={`${prefix}-panel`} style={wide ? { position: 'absolute', left: '44%', right: 0, top: 0, bottom: 0 } : { flex: 1, minHeight: 0 }}>
           <ScrollView testID={`${prefix}-form`} keyboardShouldPersistTaps="handled" style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: wide && w > 780 ? 32 : 20, paddingVertical: dense ? 10 : 16 }}>
             <View testID={`${prefix}-content`} style={{ width: '100%', maxWidth: 460, alignSelf: 'center', gap: dense ? 10 : 14 }}>
-              {!wide && !over && <View testID={`${prefix}-brand`}>{logo}</View>}
+              {/* điện thoại dọc: nút nhạc nằm cuối hàng logo, không che thuyền rồng trên dải ảnh hẹp; hàng cao sẵn 48 px để nút hiện ra không đẩy form xuống */}
+              {!wide && !over && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }}>
+                <View testID={`${prefix}-brand`} style={{ flex: 1, minWidth: 0 }}>{logo}</View>
+                <MusicButton place="card" size={48} />
+              </View>}
               {children}
               <Txt f="body" size={dense ? 10 : 11} color={c.muc3} center>© 2026 · Bản quyền thuộc quản lý Đông A</Txt>
             </View>

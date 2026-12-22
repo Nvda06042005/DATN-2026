@@ -17,7 +17,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path as SvgPath } from 'react-native-svg';
 import {
-  ArrowDown, ArrowRight, CalendarDays, Joystick, Landmark, MapPin, Milestone, Music, Quote, Sword,
+  ArrowDown, ArrowRight, CalendarDays, Joystick, Landmark, MapPin, Milestone, Quote, Sword,
   Trophy, Users, X, ZoomIn, ArrowUp, ArrowUpRight, FileSpreadsheet, Plus, Menu,
 } from 'lucide-react-native';
 import { BrandLogo, CornerSwirls, CourtBackdrop, PatternOverlay, VietnamFlag } from '@/components/art';
@@ -31,8 +31,7 @@ import { PhaseGallery } from '@/components/phase-gallery';
 import { CAMPAIGNS, SAGA_STAGES, STAGE_KIND_LABEL, STAGE_SPOT } from '@/constants/campaigns';
 import { FAQ_HOME } from '@/constants/faq';
 import { SKY_COURT as K, type Palette } from '@/constants/theme';
-import { Bob, Lift, Loop, Reveal, useScrollY } from '@/components/motion';
-import { clipUri } from '@/lib/story-voice';
+import { Bob, Lift, Reveal, useScrollY } from '@/components/motion';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { useTheme } from '@/hooks/use-theme';
 import type { IconType } from '@/types/game';
@@ -338,168 +337,7 @@ export const BackToTop: React.FC<{ scrollY: Animated.Value; visible: boolean; on
   );
 };
 
-// ---------------------------------------------------------------------- nhạc nền
-/**
- * Nút nhạc nền trang chủ (09/12/2026, người dùng gửi ảnh nút nốt nhạc đỏ: "tạo cho tôi nút button nhạc ... nhạc nào hào hùng với lịch sử thời Trần ... phù hợp với
- * gamification"). Bản "Hào khí Đông A" do Đông A tự soạn và tự tổng hợp (trống trận, chiêng, sáo trúc, đàn tranh, kèn; điệu ngũ cung Rê, 104 nhịp / phút, 74 giây
- * lặp liền mạch) – các bài hát nổi tiếng về thời Trần còn trong thời hạn bản quyền nên không dùng.
- * 22/12/2026 (người dùng: "cho nó vô trang là nhạc luôn tự bật đi"): vào trang là nhạc tự bật (trước đây mặc định tắt). Trang thử phát ngay khi rảnh; Chrome,
- * Safari, Firefox chặn tiếng khi người xem chưa thao tác gì trên trang, lúc đó nhạc phát ở lần chạm / bấm chuột / bấm phím đầu tiên ở bất cứ chỗ nào. Bấm nút
- * là tắt trong lần xem này; tải lại trang hay mở trang chủ lần sau thì nhạc lại tự bật (không nhớ lựa chọn tắt). `hold` – đã sang trang khác – thì nhạc
- * tạm dừng và nút ẩn, hết `hold` thì nhạc phát tiếp. Rời tab thì tạm dừng, quay lại thì phát tiếp. Bật giảm chuyển động: nút đứng yên. Video giới thiệu
- * (từng làm nhạc nhường tiếng) đã xóa hẳn ngày 22/12/2026.
- */
-const MUSIC = require('../assets/nhac/hao-khi-dong-a.m4a');
-/** Tệp nhạc đã nén sẵn ở mức nhỏ (0,32 bản gốc, 09/12/2026) nên phát ở âm lượng đầy: iPhone không cho trang chỉnh `volume`, nhờ vậy vẫn nghe nhỏ như máy khác */
-const MUSIC_VOLUME = 1;
-const SPIN: Keyframe[] = [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }];
-const BARS: Keyframe[][] = [0.35, 0.9, 0.55].map((lo, i) => [{ transform: `scaleY(${lo})` }, { transform: `scaleY(${i === 1 ? 0.3 : 1})` }, { transform: `scaleY(${lo})` }]);
-
-export const MusicButton: React.FC<{ hold?: boolean }> = ({ hold = false }) => {
-  const insets = useSafeAreaInsets();
-  const [on, setOn] = useState(false);
-  const [hint, setHint] = useState(true);
-  const audio = useRef<HTMLAudioElement | null>(null);
-  const fade = useRef<ReturnType<typeof setInterval> | null>(null);
-  /** em muốn nghe nhạc: vào trang là bật (22/12/2026), bấm nút thì tắt trong lần xem này */
-  const want = useRef(true);
-  /** đã sang trang khác: nhạc nhường (đọc trong các hàm lắng nghe, không cần dựng lại) */
-  const held = useRef(hold);
-  held.current = hold;
-  const ensure = useCallback((): HTMLAudioElement | null => {
-    if (!WEB || typeof window === 'undefined' || typeof window.Audio !== 'function') return null;
-    if (!audio.current) {
-      const uri = clipUri(MUSIC);
-      if (!uri) return null;
-      const a = new window.Audio(uri);
-      a.loop = true;
-      a.preload = 'auto';
-      a.volume = 0;
-      audio.current = a;
-    }
-    return audio.current;
-  }, []);
-  /**
-   * Tăng / giảm âm lượng dần trong ~0,6 giây cho êm tai; giảm về 0 thì tạm dừng. Đếm đúng 20 nhịp rồi dừng hẳn: Safari trên iPhone / iPad
-   * không cho trang đổi `volume` (luôn đọc ra 1), nếu chờ âm lượng về 0 thì không bao giờ tới và nhạc không tắt được (09/12/2026, sửa trên điện thoại).
-   */
-  const ramp = useCallback((to: number): void => {
-    const a = audio.current;
-    if (!a) return;
-    if (fade.current) clearInterval(fade.current);
-    const from = a.volume;
-    let k = 0;
-    fade.current = setInterval(() => {
-      k += 1;
-      try { a.volume = Math.min(1, Math.max(0, from + ((to - from) * k) / 20)); } catch { /* iPhone: âm lượng chỉ đọc */ }
-      if (k < 20) return;
-      if (fade.current) clearInterval(fade.current);
-      fade.current = null;
-      if (to === 0) a.pause();
-    }, 30);
-  }, []);
-  /** phát nhạc; trả về false khi trình duyệt chặn (chưa có thao tác thật của người dùng) */
-  const start = useCallback((): Promise<boolean> => {
-    const a = ensure();
-    if (!a) return Promise.resolve(false);
-    return a.play().then(() => { setOn(true); ramp(MUSIC_VOLUME); return true; }).catch(() => { setOn(false); return false; });
-  }, [ensure, ramp]);
-  const stop = useCallback((): void => { setOn(false); ramp(0); }, [ramp]);
-  /** phát nếu em muốn nghe, tab đang mở và đang ở trang chủ; nhạc đang phát thì thôi. Trả về false khi chưa phát (chờ, hoặc trình duyệt chặn) */
-  const resume = useCallback((): Promise<boolean> => {
-    if (!want.current || held.current || (typeof document !== 'undefined' && document.hidden)) return Promise.resolve(false);
-    if (audio.current && !audio.current.paused) return Promise.resolve(true);
-    return start();
-  }, [start]);
-  const toggle = (): void => {
-    setHint(false);
-    want.current = !on;
-    if (on) stop(); else void start();
-  };
-  // vào trang là nhạc tự bật (22/12/2026): thử phát khi trang rảnh (tệp nhạc không tranh đường tải với ảnh đầu trang); trình duyệt chặn vì người xem chưa
-  // thao tác gì thì phát ở lần chạm / bấm chuột / bấm phím đầu tiên ở bất cứ đâu. Chuột được tính lúc nhấn xuống, còn ngón tay chỉ được tính lúc nhấc lên
-  // (pointerup / touchend) – lần thử lúc ngón tay vừa chạm bị chặn, nên giữ lắng nghe tới khi nhạc phát được thật (09/12/2026). Đã sang trang khác thì không
-  // phát: chờ quay lại trang chủ (effect `hold` bên dưới phát tiếp).
-  useEffect(() => {
-    if (!WEB || typeof window === 'undefined') return undefined;
-    const KINDS = ['pointerdown', 'pointerup', 'touchend', 'keydown'] as const;
-    const off = (): void => { for (const k of KINDS) window.removeEventListener(k, first, true); };
-    function first(e: Event): void {
-      const t = e.target as HTMLElement | null;
-      if (t?.closest?.('[data-testid="home-music"]')) return; // bấm thẳng vào nút nhạc thì để nút xử lý
-      if (!want.current || (audio.current && !audio.current.paused)) { off(); return; } // em đã tắt, hoặc nhạc đang phát
-      if (held.current) return; // đã sang trang khác: chờ quay lại trang chủ
-      if (e.type === 'pointerdown' && (e as PointerEvent).pointerType !== 'mouse') return; // ngón tay: chờ lúc nhấc lên
-      void start().then((ok) => { if (ok) off(); });
-    }
-    for (const k of KINDS) window.addEventListener(k, first, true);
-    const idle = window.requestIdleCallback(() => { void resume().then((ok) => { if (ok) off(); }); }, { timeout: 1500 });
-    return () => { off(); window.cancelIdleCallback(idle); };
-  }, [start, resume]);
-  // rời tab: tạm dừng; quay lại: phát tiếp nếu em muốn nghe (cả khi trang mở ở tab nền, nhạc chưa phát lần nào)
-  useEffect(() => {
-    if (!WEB || typeof document === 'undefined') return undefined;
-    const vis = (): void => {
-      const a = audio.current;
-      if (document.hidden) { if (a && !a.paused) a.pause(); return; }
-      void resume();
-    };
-    document.addEventListener('visibilitychange', vis);
-    return () => document.removeEventListener('visibilitychange', vis);
-  }, [resume]);
-  // đã sang trang khác: nhạc tạm dừng (giữ `on` để biết phát tiếp); quay lại trang chủ thì phát tiếp, kể cả khi nhạc chưa phát được lần nào.
-  // Lần chạy đầu (lúc vào trang) bỏ qua: việc thử phát đầu tiên chờ trang rảnh ở effect trên.
-  const lastHold = useRef(hold);
-  useEffect(() => {
-    if (lastHold.current === hold) return;
-    lastHold.current = hold;
-    const a = audio.current;
-    if (hold) { if (a && !a.paused) a.pause(); return; }
-    void resume();
-  }, [hold, resume]);
-  // rời trang chủ: dừng hẳn và trả tài nguyên
-  useEffect(() => () => {
-    if (fade.current) clearInterval(fade.current);
-    const a = audio.current;
-    if (a) { a.pause(); a.removeAttribute('src'); a.load(); }
-    audio.current = null;
-  }, []);
-  useEffect(() => {
-    const t = setTimeout(() => setHint(false), 9000);
-    return () => clearTimeout(t);
-  }, []);
-  if (!WEB || hold) return null;
-  return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: 18, bottom: 20 + insets.bottom, zIndex: 41, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <Pressable onPress={toggle} accessibilityRole="switch" accessibilityState={{ checked: on }} aria-checked={on} testID="home-music"
-        accessibilityLabel={on ? 'Tắt nhạc nền Hào khí Đông A' : 'Bật nhạc nền Hào khí Đông A'}
-        style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ width: 60, height: 60, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.94 : hovered ? 1.06 : 1 }] })}>
-        {/* vòng viền vàng nét đứt quay chậm khi đang phát */}
-        {on ? (
-          <Loop frames={SPIN} ms={9000} tick={60} pointerEvents="none" style={{ position: 'absolute', width: 60, height: 60, borderRadius: 30, borderWidth: 3, borderStyle: 'dashed', borderColor: K.gold }} />
-        ) : <View pointerEvents="none" style={{ position: 'absolute', width: 60, height: 60, borderRadius: 30, borderWidth: 3, borderColor: 'rgba(255,255,255,0.85)' }} />}
-        <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: K.red, borderWidth: 2, borderColor: K.redDeep, alignItems: 'center', justifyContent: 'center',
-          ...(WEB ? { boxShadow: on ? '0 0 0 4px rgba(255, 205, 80, 0.35), 0 8px 18px rgba(80, 20, 10, 0.35)' : '0 6px 14px rgba(40, 20, 10, 0.3)' } as object : {}) }}>
-          {on ? (
-            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 22 }} accessible={false}>
-              {BARS.map((f, i) => <Loop key={i} frames={f} ms={620 + i * 140} tick={40} style={{ width: 5, height: 22, borderRadius: 3, backgroundColor: '#ffffff', transform: [{ scaleY: [0.35, 0.9, 0.55][i] }] }} />)}
-            </View>
-          ) : <Music size={24} color="#ffffff" strokeWidth={2.6} />}
-        </View>
-        {!on ? (
-          <View pointerEvents="none" style={{ position: 'absolute', right: 2, top: 2, width: 18, height: 18, borderRadius: 9, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: K.redDeep }}>
-            <X size={10} color={K.redDeep} strokeWidth={3.4} />
-          </View>
-        ) : null}
-      </Pressable>
-      {hint || on ? (
-        <View pointerEvents="none" style={{ backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: 14, borderWidth: 2, borderColor: K.gold, paddingHorizontal: 10, paddingVertical: 4 }} testID="home-music-label">
-          <Txt f="heavy" size={12.5} color={K.redDeep}>{on ? 'Đang phát: Hào khí Đông A' : 'Bật nhạc Hào khí Đông A'}</Txt>
-        </View>
-      ) : null}
-    </View>
-  );
-};
+// Nút nhạc nền (09/12/2026) chuyển sang components/site-music.tsx ngày 23/12/2026: nhạc chung của mọi trang công khai.
 
 // ---------------------------------------------------------------------- hero
 /** Màu cảnh Hoàng thành ở khung đầu trang (như sảnh mở đầu của nhánh feat/giao_dien_hs_than_thien): biển gỗ, viền vàng, chữ vàng kim, kem */
