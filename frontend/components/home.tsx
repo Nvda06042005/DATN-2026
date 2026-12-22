@@ -22,7 +22,6 @@ import {
 } from 'lucide-react-native';
 import { BrandLogo, CornerSwirls, CourtBackdrop, PatternOverlay, VietnamFlag } from '@/components/art';
 import { Txt } from '@/components/ui';
-import { HomeVideo } from '@/components/home-video';
 import { GallerySection, TranShowcase, TrangNguyenSection } from '@/components/home-hall';
 import { ClosingTitle, HERO_INK, HeroTitle } from '@/components/hero-title';
 import { HALL_ART } from '@/components/portal/HallMedia';
@@ -346,9 +345,9 @@ export const BackToTop: React.FC<{ scrollY: Animated.Value; visible: boolean; on
  * lặp liền mạch) – các bài hát nổi tiếng về thời Trần còn trong thời hạn bản quyền nên không dùng.
  * 22/12/2026 (người dùng: "cho nó vô trang là nhạc luôn tự bật đi"): vào trang là nhạc tự bật (trước đây mặc định tắt). Trang thử phát ngay khi rảnh; Chrome,
  * Safari, Firefox chặn tiếng khi người xem chưa thao tác gì trên trang, lúc đó nhạc phát ở lần chạm / bấm chuột / bấm phím đầu tiên ở bất cứ chỗ nào. Bấm nút
- * là tắt trong lần xem này; tải lại trang hay mở trang chủ lần sau thì nhạc lại tự bật (không nhớ lựa chọn tắt). `hold` – video giới thiệu đang có tiếng
- * (khung xem trước đang hiện mà chưa tắt tiếng, bảng phát video, phóng toàn màn hình) hoặc đã sang trang khác – thì nhạc tạm dừng và nút ẩn, hết `hold` thì
- * nhạc phát tiếp. Rời tab thì tạm dừng, quay lại thì phát tiếp. Bật giảm chuyển động: nút đứng yên.
+ * là tắt trong lần xem này; tải lại trang hay mở trang chủ lần sau thì nhạc lại tự bật (không nhớ lựa chọn tắt). `hold` – đã sang trang khác – thì nhạc
+ * tạm dừng và nút ẩn, hết `hold` thì nhạc phát tiếp. Rời tab thì tạm dừng, quay lại thì phát tiếp. Bật giảm chuyển động: nút đứng yên. Video giới thiệu
+ * (từng làm nhạc nhường tiếng) đã xóa hẳn ngày 22/12/2026.
  */
 const MUSIC = require('../assets/nhac/hao-khi-dong-a.m4a');
 /** Tệp nhạc đã nén sẵn ở mức nhỏ (0,32 bản gốc, 09/12/2026) nên phát ở âm lượng đầy: iPhone không cho trang chỉnh `volume`, nhờ vậy vẫn nghe nhỏ như máy khác */
@@ -364,7 +363,7 @@ export const MusicButton: React.FC<{ hold?: boolean }> = ({ hold = false }) => {
   const fade = useRef<ReturnType<typeof setInterval> | null>(null);
   /** em muốn nghe nhạc: vào trang là bật (22/12/2026), bấm nút thì tắt trong lần xem này */
   const want = useRef(true);
-  /** video của trang đang có tiếng / đã sang trang khác: nhạc nhường (đọc trong các hàm lắng nghe, không cần dựng lại) */
+  /** đã sang trang khác: nhạc nhường (đọc trong các hàm lắng nghe, không cần dựng lại) */
   const held = useRef(hold);
   held.current = hold;
   const ensure = useCallback((): HTMLAudioElement | null => {
@@ -406,7 +405,7 @@ export const MusicButton: React.FC<{ hold?: boolean }> = ({ hold = false }) => {
     return a.play().then(() => { setOn(true); ramp(MUSIC_VOLUME); return true; }).catch(() => { setOn(false); return false; });
   }, [ensure, ramp]);
   const stop = useCallback((): void => { setOn(false); ramp(0); }, [ramp]);
-  /** phát nếu em muốn nghe, tab đang mở và video không có tiếng; nhạc đang phát thì thôi. Trả về false khi chưa phát (chờ, hoặc trình duyệt chặn) */
+  /** phát nếu em muốn nghe, tab đang mở và đang ở trang chủ; nhạc đang phát thì thôi. Trả về false khi chưa phát (chờ, hoặc trình duyệt chặn) */
   const resume = useCallback((): Promise<boolean> => {
     if (!want.current || held.current || (typeof document !== 'undefined' && document.hidden)) return Promise.resolve(false);
     if (audio.current && !audio.current.paused) return Promise.resolve(true);
@@ -419,8 +418,8 @@ export const MusicButton: React.FC<{ hold?: boolean }> = ({ hold = false }) => {
   };
   // vào trang là nhạc tự bật (22/12/2026): thử phát khi trang rảnh (tệp nhạc không tranh đường tải với ảnh đầu trang); trình duyệt chặn vì người xem chưa
   // thao tác gì thì phát ở lần chạm / bấm chuột / bấm phím đầu tiên ở bất cứ đâu. Chuột được tính lúc nhấn xuống, còn ngón tay chỉ được tính lúc nhấc lên
-  // (pointerup / touchend) – lần thử lúc ngón tay vừa chạm bị chặn, nên giữ lắng nghe tới khi nhạc phát được thật (09/12/2026). Video đang có tiếng thì không
-  // phát chen vào: chờ video xong (effect `hold` bên dưới phát tiếp).
+  // (pointerup / touchend) – lần thử lúc ngón tay vừa chạm bị chặn, nên giữ lắng nghe tới khi nhạc phát được thật (09/12/2026). Đã sang trang khác thì không
+  // phát: chờ quay lại trang chủ (effect `hold` bên dưới phát tiếp).
   useEffect(() => {
     if (!WEB || typeof window === 'undefined') return undefined;
     const KINDS = ['pointerdown', 'pointerup', 'touchend', 'keydown'] as const;
@@ -429,7 +428,7 @@ export const MusicButton: React.FC<{ hold?: boolean }> = ({ hold = false }) => {
       const t = e.target as HTMLElement | null;
       if (t?.closest?.('[data-testid="home-music"]')) return; // bấm thẳng vào nút nhạc thì để nút xử lý
       if (!want.current || (audio.current && !audio.current.paused)) { off(); return; } // em đã tắt, hoặc nhạc đang phát
-      if (held.current) return; // video đang có tiếng: chờ video xong
+      if (held.current) return; // đã sang trang khác: chờ quay lại trang chủ
       if (e.type === 'pointerdown' && (e as PointerEvent).pointerType !== 'mouse') return; // ngón tay: chờ lúc nhấc lên
       void start().then((ok) => { if (ok) off(); });
     }
@@ -448,7 +447,7 @@ export const MusicButton: React.FC<{ hold?: boolean }> = ({ hold = false }) => {
     document.addEventListener('visibilitychange', vis);
     return () => document.removeEventListener('visibilitychange', vis);
   }, [resume]);
-  // video của trang có tiếng: nhạc tạm dừng (giữ `on` để biết phát tiếp); video xong thì phát tiếp, kể cả khi nhạc chưa phát được lần nào.
+  // đã sang trang khác: nhạc tạm dừng (giữ `on` để biết phát tiếp); quay lại trang chủ thì phát tiếp, kể cả khi nhạc chưa phát được lần nào.
   // Lần chạy đầu (lúc vào trang) bỏ qua: việc thử phát đầu tiên chờ trang rảnh ở effect trên.
   const lastHold = useRef(hold);
   useEffect(() => {
@@ -1253,7 +1252,7 @@ export const FooterSection: React.FC<{ wide: boolean; go: (id: string) => void; 
 };
 
 /** Toàn bộ nội dung trang chủ, theo thứ tự từ trên xuống (onSection báo vị trí các phần có neo cho thanh điều hướng) */
-export const HomeSections: React.FC<{ wide: boolean; go: (id: string) => void; onSection: (id: string, y: number) => void; onVideoImmersiveChange: (on: boolean) => void; onVideoSoundChange?: (on: boolean) => void }> = ({ wide, go, onSection, onVideoImmersiveChange, onVideoSoundChange }) => {
+export const HomeSections: React.FC<{ wide: boolean; go: (id: string) => void; onSection: (id: string, y: number) => void }> = ({ wide, go, onSection }) => {
   const { c } = useTheme();
   return (
   <>
@@ -1262,7 +1261,7 @@ export const HomeSections: React.FC<{ wide: boolean; go: (id: string) => void; o
     <PhaseCampaignGallery wide={wide} onSection={onSection} />
     {/* 27/11/2026: "Muốn làm Trạng nguyên?", Bậc danh hiệu và Bảng vàng lấy từ sảnh của nhánh feat/giao_dien_hs_than_thien (components/home-hall.tsx) */}
     <TrangNguyenSection wide={wide} />
-    <HomeVideo wide={wide} onImmersiveChange={onVideoImmersiveChange} onSoundChange={onVideoSoundChange} />
+    {/* 22/12/2026 (người dùng: "xóa video giới thiệu đi ồn ào quá xóa vĩnh viễn"): khối video giới thiệu (home-video.tsx, tệp video và ảnh chờ) đã xóa hẳn, không thêm lại */}
     {/* 06/12/2026: đã xóa khối "Nơi học sinh khám phá lịch sử" (Tính năng) và sân khấu Bảng vàng */}
     {/* Mục "Danh tướng" của thanh điều hướng: khu Bậc danh hiệu / Nhân vật thời Trần (thay khối "Các vị vua thời Trần" đã xóa ngày 27/11/2026) */}
     <View id="danh-tuong" onLayout={(e) => onSection('danh-tuong', e.nativeEvent.layout.y)} style={ANCHOR}>

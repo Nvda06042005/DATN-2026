@@ -1837,3 +1837,12 @@ Người dùng: "giờ này cho nó vô trang là nhạc luôn tự bật đi". 
 - Bấm nút nhạc là tắt trong lần xem đó; không còn nhớ lựa chọn trên máy (`donga_home_music`), tải lại trang thì nhạc lại tự bật.
 - Nhạc tạm dừng, nút ẩn khi video giới thiệu đang có tiếng (khung xem trước hoặc bảng phát video), khi sang trang đăng nhập (trước đây nhạc vẫn phát ở `/portal` vì trang chủ còn mở bên dưới) và khi rời tab; hết thì phát tiếp.
 - Kiểm thử: frontend `npm test` 274/274 (`home-hall.test.cjs` thêm ca tự bật), `typecheck`; trên trình duyệt `wt9_tmp/v65/s228_nhac_tu_bat.cjs` 20/20 (Chrome như máy thật, Chrome cho tự phát, Android, iPhone giả lập) và `wt9_tmp/pw/kt_nhac_tu_bat.cjs` 5/5 (Firefox, WebKit).
+
+## Xóa video giới thiệu trang chủ (22/12/2026, lần 2)
+
+Người dùng: "xóa video giới thiệu đi ồn ào quá xóa vĩnh viễn". Không có migration.
+
+- Trang chủ không còn khối video giới thiệu (khung phim phóng to khi cuộn, bảng phát video, nút bật / tắt tiếng): "Muốn làm Trạng nguyên?" nối thẳng khu "Bậc danh hiệu / Nhân vật thời Trần".
+- Đã xóa `components/home-video.tsx`, tệp `assets/gioi-thieu-dong-a.mp4` (10 giây, có lời nói và nhạc nền chưa rõ nguồn) và ảnh chờ `gioi-thieu-dong-a-poster.jpg`, móc `hooks/use-drag-scroll.ts`, thư viện `expo-video` cùng plugin trong `app.json` (chỉ khối video dùng; `package-lock.json` cập nhật bằng npm 10.9.4).
+- Nhạc nền chỉ còn dừng khi sang trang khác và khi rời tab; thanh đầu, nút về đầu trang không còn ẩn theo video phóng toàn màn hình.
+- `tests/home-hall.test.cjs` có ca chặn đưa lại video (tệp, mã, `expo-video`). Tệp video chỉ còn trong lịch sử Git cũ (không viết lại lịch sử, không force-push).

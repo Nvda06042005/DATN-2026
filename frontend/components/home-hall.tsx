@@ -1,7 +1,7 @@
 /**
  * Các khối trang chủ lấy từ sảnh của nhánh feat/giao_dien_hs_than_thien (27/11/2026, người dùng gửi ảnh từng khối và chỗ đặt):
  *  - TrangNguyenSection: "Muốn làm Trạng nguyên?" – ba cách học (ảnh feature-*.png), đặt dưới "Mười ba chặng hành trình".
- *  - TranShowcase: hai thẻ "Bậc danh hiệu (5)" / "Nhân vật thời Trần (9)" sau khung video (khu "Nơi học sinh khám phá lịch sử" đã xóa 06/12/2026; mục "Danh tướng" của thanh điều hướng
+ *  - TranShowcase: hai thẻ "Bậc danh hiệu (5)" / "Nhân vật thời Trần (9)" ngay sau "Muốn làm Trạng nguyên?" (khung video giới thiệu ở giữa đã xóa 22/12/2026; khu "Nơi học sinh khám phá lịch sử" đã xóa 06/12/2026; mục "Danh tướng" của thanh điều hướng
  *    cuộn tới đây và mở thẻ Nhân vật – openShowcaseTab). Khối "Các vị vua thời Trần" cũ đã xóa theo yêu cầu.
  *  - Sân khấu Bảng vàng (BoardStage) đã xóa ngày 06/12/2026 theo yêu cầu người dùng ("xóa Bảng vàng").
  *  - GallerySection: "THƯ VIỆN – Sống động & sáng tạo", 10 tranh tự đổi chỗ, đặt sau "Lời ông cha còn vang mãi".

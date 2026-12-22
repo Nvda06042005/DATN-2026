@@ -46,7 +46,6 @@
           }
         }
       ],
-      "expo-video",
       "expo-secure-store"
     ],
     "extra": {

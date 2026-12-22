@@ -19,7 +19,7 @@ const code = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, 
 test('thứ tự khối trang chủ và neo "danh-tuong"; khối Các vị vua thời Trần, Tính năng và Bảng vàng đã xóa', () => {
   const home = read('components', 'home.tsx');
   const body = home.slice(home.indexOf('export const HomeSections'));
-  const order = ['<PhaseCampaignGallery', '<TrangNguyenSection', '<HomeVideo', 'id="danh-tuong"', '<TranShowcase initial="ranks"', '<ExplorerSection', '<QuotesSection', '<GallerySection', '<HowSection', '<ClosingSection'];
+  const order = ['<PhaseCampaignGallery', '<TrangNguyenSection', 'id="danh-tuong"', '<TranShowcase initial="ranks"', '<ExplorerSection', '<QuotesSection', '<GallerySection', '<HowSection', '<ClosingSection'];
   let at = -1;
   for (const tag of order) {
     const i = body.indexOf(tag);
@@ -153,13 +153,9 @@ test('"Mười ba chặng hành trình" chép đúng 13 chặng của trang họ
   assert.match(read('lib', 'scholar-rank.ts'), /need: 'Đủ sao cả ba phần'/);
 });
 
-test('khung phim nằm trên nền mây, hết phim thì mây che mép dưới; lời mời cuối trang là tranh pixel trong khung viền vàng', () => {
-  const video = read('components', 'home-video.tsx');
-  // 08/12/2026: tranh bàn kế trận Bạch Đằng không còn làm nền khung phim, vẫn có trong thư viện tranh
-  assert.ok(!/bachDangPlan|CouncilBackdrop|LogoBackdrop/.test(video));
+test('lời mời cuối trang là tranh pixel trong khung viền vàng; tranh bàn kế trận Bạch Đằng còn trong thư viện tranh', () => {
+  // 08/12/2026: tranh bàn kế trận Bạch Đằng thôi làm nền khung phim, vẫn có trong thư viện tranh (khung phim – video giới thiệu – đã xóa 22/12/2026)
   assert.match(read('components', 'home-hall.tsx'), /key: 'bach-dang-plan'/);
-  assert.doesNotMatch(video.slice(video.indexOf('testID="home-video-section"'), video.indexOf('testID="home-video-frame"')), /backgroundColor/);
-  assert.match(video, /\{pin \? \([\s\S]{0,160}<CloudEdge home="phim" boat=\{false\} \/>\s*<SkyMist /);
   const home = read('components', 'home.tsx');
   assert.match(home, /require\('\.\.\/assets\/loi-moi-bach-dang\.jpg'\)/);
   assert.ok(exists('assets', 'loi-moi-bach-dang.jpg'));
@@ -276,9 +272,9 @@ test('nút nhạc nền trên điện thoại: tắt được trên iPhone, nh�
 });
 
 // 22/12/2026 (người dùng: "giờ này cho nó vô trang là nhạc luôn tự bật đi"): vào trang là nhạc tự bật (trước đây mặc định tắt, nhớ lựa chọn "bật" trên máy);
-// trình duyệt chặn tiếng khi chưa có thao tác thì phát ở lần chạm / bấm phím đầu tiên. Video giới thiệu đang có tiếng, phóng toàn màn hình, hay đã sang trang
-// khác (expo-router giữ trang chủ ở dưới) thì nhạc nhường, hết thì phát tiếp – không phát chồng hai tiếng, không phát tiếp ở trang đăng nhập.
-test('nhạc nền trang chủ tự bật khi vào trang, nhường tiếng cho video và khi đã sang trang khác', () => {
+// trình duyệt chặn tiếng khi chưa có thao tác thì phát ở lần chạm / bấm phím đầu tiên. Đã sang trang khác (expo-router giữ trang chủ ở dưới) thì nhạc
+// nhường, quay lại thì phát tiếp – không phát tiếp ở trang đăng nhập. (Video giới thiệu, từng làm nhạc nhường tiếng, đã xóa cùng ngày.)
+test('nhạc nền trang chủ tự bật khi vào trang, dừng khi đã sang trang khác', () => {
   const home = code(read('components', 'home.tsx'));
   const music = home.slice(home.indexOf('export const MusicButton'), home.indexOf('const COURT = {'));
   assert.ok(music.length > 1000, 'tìm thấy MusicButton');
@@ -289,20 +285,29 @@ test('nhạc nền trang chủ tự bật khi vào trang, nhường tiếng cho 
   assert.match(music, /window\.requestIdleCallback\(\(\) => \{ void resume\(\)\.then\(\(ok\) => \{ if \(ok\) off\(\); \}\); \}, \{ timeout: 1500 \}\);/);
   assert.match(music, /for \(const k of KINDS\) window\.addEventListener\(k, first, true\);/);
   assert.match(music, /return \(\) => \{ off\(\); window\.cancelIdleCallback\(idle\); \};/);
-  // video có tiếng / đã sang trang khác: không phát chen vào; hết thì phát tiếp (cả khi nhạc chưa phát được lần nào)
+  // đã sang trang khác: không phát; quay lại thì phát tiếp (cả khi nhạc chưa phát được lần nào)
   assert.match(music, /if \(!want\.current \|\| held\.current \|\| \(typeof document !== 'undefined' && document\.hidden\)\) return Promise\.resolve\(false\);/);
   assert.match(music, /if \(held\.current\) return;/);
   assert.match(music, /if \(hold\) \{ if \(a && !a\.paused\) a\.pause\(\); return; \}\s*void resume\(\);/);
   assert.match(music, /if \(document\.hidden\) \{ if \(a && !a\.paused\) a\.pause\(\); return; \}\s*void resume\(\);/);
   const index = code(read('app', 'index.tsx'));
-  assert.match(index, /<MusicButton hold=\{videoImmersive \|\| videoSound \|\| !here\} \/>/);
-  assert.match(index, /onVideoSoundChange=\{setVideoSound\}/);
-  assert.match(home, /<HomeVideo wide=\{wide\} onImmersiveChange=\{onVideoImmersiveChange\} onSoundChange=\{onVideoSoundChange\} \/>/);
-  const video = code(read('components', 'home-video.tsx'));
-  assert.match(video, /const previewSound = WEB && visible && !open && !reduce && previewStatus === 'readyToPlay' && soundWant;/);
-  assert.match(video, /onSoundChange\(open \|\| previewSound\);/);
-  assert.match(video, /soundWanted\.current = previewMuted;\s*setSoundWant\(previewMuted\);/);
-  assert.match(video, /useEffect\(\(\) => \(\) => onSoundChange\?\.\(false\), \[onSoundChange\]\);/);
+  assert.match(index, /<MusicButton hold=\{!here\} \/>/);
+});
+
+// 22/12/2026 (người dùng: "xóa video giới thiệu đi ồn ào quá xóa vĩnh viễn"): khối video giới thiệu của trang chủ đã xóa hẳn – mã, tệp video, ảnh chờ,
+// móc kéo khung video và thư viện expo-video (chỉ khối này dùng). Không thêm lại.
+test('video giới thiệu đã xóa vĩnh viễn khỏi trang chủ', () => {
+  for (const f of [['components', 'home-video.tsx'], ['assets', 'gioi-thieu-dong-a.mp4'], ['assets', 'gioi-thieu-dong-a-poster.jpg'], ['hooks', 'use-drag-scroll.ts']]) {
+    assert.ok(!exists(...f), `${f.join('/')} đã xóa`);
+  }
+  const home = code(read('components', 'home.tsx'));
+  const index = code(read('app', 'index.tsx'));
+  for (const t of [home, index]) assert.doesNotMatch(t, /HomeVideo|home-video|gioi-thieu-dong-a|video-gioi-thieu|videoImmersive|videoSound|onVideo/);
+  assert.doesNotMatch(read('package.json'), /"expo-video"/);
+  assert.doesNotMatch(read('app.json'), /"expo-video"/);
+  // thanh đầu và nút về đầu trang không còn ẩn theo video phóng toàn màn hình
+  assert.match(index, /\n\s*<Header width=\{width\} scrollY=\{scrollY\}/);
+  assert.match(index, /\n\s*<BackToTop scrollY=\{scrollY\}/);
 });
 
 // 10/12/2026 (vòng "tiếp tục" thứ hai, rà ở 320 – 1920 px): ô đang chọn trong hàng ảnh của khu trưng bày từng thấp hơn ô bên cạnh 2 – 3 px vì cả ô
