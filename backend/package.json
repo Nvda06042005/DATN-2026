@@ -11,6 +11,8 @@
     "start": "node dist/main.js",
     "dev": "nest start --watch",
     "test": "jest --runInBand",
+    "test:coverage": "jest --runInBand --coverage --coverageReporters=text-summary --coverageReporters=json-summary --coverageReporters=json --coverageReporters=lcov",
+    "test:api-coverage": "node scripts/api-coverage-report.mjs",
     "migrate": "node dist/database/migrate.cli.js"
   },
   "dependencies": {
@@ -63,6 +65,11 @@
     "testEnvironment": "node",
     "globalSetup": "<rootDir>/test/harness.ts",
     "globalTeardown": "<rootDir>/test/harness.ts",
-    "testTimeout": 60000
+    "testTimeout": 60000,
+    "collectCoverageFrom": [
+      "src/**/*.ts",
+      "!src/main.ts",
+      "!src/**/*.d.ts"
+    ]
   }
 }

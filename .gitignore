@@ -50,3 +50,18 @@ Thumbs.db
 
 # Local background publisher: state, logs, isolated checkout and machine settings
 .auto-sync/
+
+# CI/CD test reports, coverage, Playwright & k6 outputs
+backend/coverage/
+backend/test-results.json
+e2e/node_modules/
+e2e/playwright-report/
+e2e/test-results/
+e2e/results.json
+e2e/screenshots/
+e2e/ui-summary.md
+loadtest/k6-summary.json
+loadtest/k6-summary.md
+loadtest/k6-summary.html
+loadtest/k6-live-seed.json
+ci-seed.json

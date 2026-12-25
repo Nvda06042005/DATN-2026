@@ -1,0 +1,14 @@
+{
+  "name": "dong-a-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bộ kiểm thử giao diện End-to-End bằng Playwright (Chặng 2 CI/CD – Hào Khí Đông A)",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "summarize": "node summarize-playwright.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0"
+  }
+}

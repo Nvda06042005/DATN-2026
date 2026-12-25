@@ -1,4 +1,4 @@
-name: CI
+name: CI/CD Kiểm thử Tự động 3 Chặng
 
 on:
   push:
@@ -15,29 +15,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend:
-    name: Backend and PostgreSQL migrations
+  # ============================================================================
+  # CHẶNG 1: KIỂM THỬ API, CSDL, ĐỘ BAO PHỦ MÃ NGUỒN & AI PYTHON
+  # ============================================================================
+  stage-1-api-coverage:
+    name: 'Chặng 1a: Kiểm thử API, CSDL & Độ bao phủ'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: backend
     env:
       POSTGRES_BIN: /usr/lib/postgresql/16/bin
     steps:
-      - name: Check out source
+      - name: Tải mã nguồn
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Set up Node.js
+      - name: Thiết lập Node.js 22
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22.21.0
           cache: npm
           cache-dependency-path: backend/package-lock.json
-      - name: Match Render npm version
+      - name: Đồng bộ phiên bản npm như Render
         run: npm install --global npm@10.9.4 --no-audit --no-fund
-      - name: Require PostgreSQL test tools
+      - name: Cài đặt PostgreSQL 16 phục vụ kiểm thử tạm
         run: |
           if [[ ! -x "$POSTGRES_BIN/initdb" ]]; then
             sudo apt-get update
@@ -46,17 +49,17 @@ jobs:
           test -x "$POSTGRES_BIN/initdb"
           test -x "$POSTGRES_BIN/pg_ctl"
           "$POSTGRES_BIN/initdb" --version
-      - name: Install locked backend dependencies
+      - name: Cài đặt thư viện backend (npm ci)
         run: npm ci --no-audit --no-fund
-      - name: Compile backend
+      - name: Biên dịch backend NestJS
         run: npm run build
-      - name: Validate migration files
+      - name: Kiểm tra toàn vẹn 113 tệp migration PostgreSQL
         run: npm run migrate -- check
-      - name: Test backend using disposable PostgreSQL
+      - name: Chạy 64 bộ kiểm thử Jest API + đo độ bao phủ mã nguồn (--coverage)
         run: |
           set -o pipefail
-          npm test -- --testTimeout=180000 --json --outputFile=test-results.json 2>&1 | tee test-output.log
-      - name: Explain backend test failure
+          npm run test:coverage -- --testTimeout=180000 --json --outputFile=test-results.json 2>&1 | tee test-output.log
+      - name: Giải thích lỗi kiểm thử backend (nếu có)
         if: failure()
         run: |
           node <<'NODE'
@@ -65,109 +68,337 @@ jobs:
           try {
             const r = JSON.parse(fs.readFileSync('test-results.json', 'utf8'));
             text = r.testResults.filter((s) => s.status === 'failed').map((s) => `${s.name}: ${String(s.message || '').slice(0, 700)}`).slice(0, 4).join('\n---\n');
-          } catch { /* chưa có kết quả JSON: lỗi xảy ra trước khi chạy bài đầu tiên */ }
+          } catch {}
           if (!text) { try { text = fs.readFileSync('test-output.log', 'utf8').slice(-3500); } catch { text = 'Không có đầu ra kiểm thử'; } }
-          // Annotation đọc được qua API công khai ngay cả khi không tải được nhật ký đầy đủ
           console.log(`::error title=Backend tests failed::${text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')}`);
           NODE
-      - name: Require executed database tests
+      - name: Xác nhận toàn bộ ca kiểm thử CSDL và API đều chạy thật và đạt 100%
         run: |
           node <<'NODE'
           const assert = require('node:assert/strict');
           const result = require('./test-results.json');
           assert.equal(result.numFailedTests, 0);
-          assert.equal(result.numPendingTests, 0, 'Skipped tests must not count as a successful database check');
+          assert.equal(result.numPendingTests, 0, 'Không được bỏ qua ca kiểm thử nào');
           assert.ok(result.numPassedTests > 0);
+          console.log(`Đã thực thi thành công ${result.numPassedTests}/${result.numTotalTests} ca kiểm thử trên ${result.numPassedTestSuites} tệp spec.`);
           NODE
-      - name: Save backend test results
+      - name: Tổng hợp báo cáo Độ bao phủ API Endpoint & Mã nguồn (HTML + JSON + Step Summary)
+        if: always()
+        run: npm run test:api-coverage
+      - name: Lưu báo cáo Độ bao phủ API & Mã nguồn (Artifact Chặng 1)
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: backend-test-results
+          name: stage-1-api-coverage-report
           path: |
             backend/test-results.json
             backend/test-output.log
+            backend/coverage/api-coverage-report.html
+            backend/coverage/api-coverage-summary.json
+            backend/coverage/coverage-summary.json
+            backend/coverage/lcov-report/
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14
 
-  ai-model:
-    # Cài Python cho mô hình AI giống hệt máy chủ Render (backend/scripts/setup-ai-python.mjs), rồi hỏi thử mô hình (ai/bridge_cli.py).
-    # Mỗi lần nhóm AI đẩy code mới (ai/*.py, ai/requirements.txt, mô hình), bước này cho biết mô hình còn chạy được trên máy chủ không.
-    name: AI Python model (same install as Render)
+  stage-1-ai-python:
+    name: 'Chặng 1b: Kiểm thử AI Python & Sử liệu'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
     steps:
-      - name: Check out source
+      - name: Tải mã nguồn
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Set up Node.js
+      - name: Thiết lập Node.js 22
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22.21.0
-      - name: Install Python and AI libraries like Render
+      - name: Cài Python & thư viện AI giống hệt máy chủ Render
         run: node scripts/setup-ai-python.mjs
         env:
           AI_PYTHON_SETUP: '1'
-      - name: Ask the AI model sample questions
+      - name: Kiểm thử giao tiếp mô hình AI (ai-smoke)
         run: node scripts/ai-smoke.mjs
+      - name: Kiểm thử đơn vị Hybrid RAG & đối chứng trích dẫn (test_rag_evaluator.py)
+        run: |
+          PYTHON_BIN="$PWD/.ai-python/python/bin/python3"
+          "$PYTHON_BIN" -m unittest discover -s ../ai -p "test_rag_evaluator.py" -v
+      - name: Kiểm thử hồi quy 109 tình huống sử học (test_regression_suite.py)
+        run: |
+          set -o pipefail
+          PYTHON_BIN="$PWD/.ai-python/python/bin/python3"
+          "$PYTHON_BIN" ../ai/test_regression_suite.py 2>&1 | tee ../ai/regression-output.log
+          {
+            echo "## Chặng 1b – Kết quả Kiểm thử AI Python & Hồi quy Sử liệu"
+            echo ""
+            echo "- \`ai-smoke.mjs\`: ✅ PASS (mô hình NLP Đông A nạp và phản hồi chuẩn)"
+            echo "- \`ai/test_rag_evaluator.py\`: ✅ PASS (Hybrid RAG + kiểm chứng trích dẫn + lọc ngoài phạm vi)"
+            echo "- \`ai/test_regression_suite.py\`: ✅ PASS"
+            echo ""
+            echo '```text'
+            tail -n 12 ../ai/regression-output.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
-  frontend:
-    name: Frontend typecheck, tests and build
+  stage-1-automation:
+    name: 'Chặng 1c: Kiểm thử tự động đồng bộ'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: frontend
+    timeout-minutes: 10
     steps:
-      - name: Check out source
+      - name: Tải mã nguồn
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Set up Node.js
+      - name: Thiết lập Node.js 22
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.21.0
+      - name: Chạy kiểm thử tự động auto-sync
+        run: node --test scripts/auto-sync.test.mjs
+
+  # ============================================================================
+  # CHẶNG 2: KIỂM THỬ FRONTEND & GIAO DIỆN END-TO-END (PLAYWRIGHT CHROMIUM)
+  # ============================================================================
+  stage-2-ui-playwright:
+    name: 'Chặng 2: Kiểm thử Giao diện UI (Playwright)'
+    needs: [stage-1-api-coverage, stage-1-ai-python]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      POSTGRES_BIN: /usr/lib/postgresql/16/bin
+      API_PORT: '4100'
+      WEB_PORT: '4181'
+      PG_PORT: '5439'
+      PG_ROOT: /tmp/donga_pg_stage2
+    steps:
+      - name: Tải mã nguồn
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Thiết lập Node.js 22
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22.21.0
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Use consistent npm version
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
+      - name: Đồng bộ phiên bản npm
         run: npm install --global npm@10.9.4 --no-audit --no-fund
-      - name: Install locked frontend dependencies
-        run: npm ci --no-audit --no-fund
-      - name: Check TypeScript
-        run: npm run typecheck
-      - name: Test frontend API contracts
-        run: npm test
-      - name: Build web app
-        run: npm run build
-        env:
-          EXPO_PUBLIC_API_URL: https://dong-a-api.onrender.com
-          VERCEL_GIT_COMMIT_SHA: ${{ github.sha }}
-      - name: Verify build identity
+      - name: Cài đặt PostgreSQL 16 phục vụ môi trường E2E tạm
         run: |
-          node <<'NODE'
-          const assert = require('node:assert/strict');
-          const info = require('./dist/build-info.json');
-          assert.equal(info.commit, process.env.GITHUB_SHA);
-          NODE
-      - name: Check old-browser support (Chrome 80+, Safari 14.1+ – Windows 7/8.1, iOS 14.5+)
+          if [[ ! -x "$POSTGRES_BIN/initdb" ]]; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends postgresql-16
+          fi
+      - name: Cài đặt, kiểm tra TypeScript, chạy 38 tệp kiểm thử hợp đồng và biên dịch Frontend Web
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npm run build
+          node -e "const a=require('node:assert/strict'); a.equal(require('./dist/build-info.json').commit, process.env.GITHUB_SHA);"
+        env:
+          EXPO_PUBLIC_API_URL: http://127.0.0.1:4100
+          VERCEL_GIT_COMMIT_SHA: ${{ github.sha }}
+      - name: Kiểm tra tương thích trình duyệt cũ (Chrome 80+, Safari 14.1+)
+        working-directory: frontend
         run: npm run check:browsers
+      - name: Cài đặt và biên dịch Backend NestJS cho môi trường E2E
+        working-directory: backend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+        env:
+          AI_PYTHON_SETUP: '0'
+      - name: Khởi chạy PostgreSQL 16 tạm, Backend API, Web SPA và khởi tạo dữ liệu mẫu 4 vai trò
+        run: |
+          set -euo pipefail
+          rm -rf "$PG_ROOT"
+          mkdir -p "$PG_ROOT"
+          "$POSTGRES_BIN/initdb" -D "$PG_ROOT/data" -U ci_runner -A trust -E UTF8 --no-locale
+          "$POSTGRES_BIN/pg_ctl" -D "$PG_ROOT/data" -l "$PG_ROOT/postgres.log" \
+            -o "-h 127.0.0.1 -p $PG_PORT -k $PG_ROOT -c fsync=off -c synchronous_commit=off -c full_page_writes=off" \
+            -w start
+          "$POSTGRES_BIN/createdb" -h 127.0.0.1 -p "$PG_PORT" -U ci_runner dong_a_e2e
 
-  automation:
-    name: Local auto-sync regression tests
+          export DATABASE_URL="postgresql://ci_runner@127.0.0.1:${PG_PORT}/dong_a_e2e?sslmode=disable"
+          export PORT="$API_PORT"
+          export AUTH_SECRET_KEY="ci-stage2-playwright-secret"
+          export ADMIN_USERNAME="admin"
+          export ADMIN_PASSWORD="admin@123"
+          export ADMIN_EMAIL="quantri@donga.test"
+          export APP_URL="http://127.0.0.1:${WEB_PORT}"
+          export MAIL_TRANSPORT="json"
+          export MAIL_WORKER="off"
+          export GAME_JOB="off"
+          export AI_INDEX_JOB="off"
+          export ANALYTICS_JOB="off"
+          export PLATFORM_JOB="off"
+          export RATE_IP_PER_MIN="1000000"
+          export RATE_USER_PER_MIN="1000000"
+          export RATE_AI_PER_MIN="1000000"
+          export ACCOUNT_DOMAIN="donga.local"
+
+          (cd backend && node dist/main.js) < /dev/null > /tmp/stage2-backend.log 2>&1 &
+          echo $! > /tmp/stage2-backend.pid
+
+          DIST_DIR="$PWD/frontend/dist" PORT="$WEB_PORT" node scripts/ci/serve-spa.mjs < /dev/null > /tmp/stage2-web.log 2>&1 &
+          echo $! > /tmp/stage2-web.pid
+
+          API_BASE="http://127.0.0.1:${API_PORT}" \
+          DATABASE_URL="$DATABASE_URL" \
+          STUDENT_COUNT="2" \
+          CREATE_LIVE="1" \
+          PUBLISH_SEED="1" \
+          OUT_FILE="$PWD/ci-seed.json" \
+          node scripts/ci/seed-ci-data.mjs
+      - name: Cài đặt Playwright và trình duyệt Chromium
+        working-directory: e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Chạy 10 kịch bản kiểm thử giao diện End-to-End (Playwright)
+        working-directory: e2e
+        run: npx playwright test
+        env:
+          APP_URL: http://127.0.0.1:4181
+          SEED_FILE: ${{ github.workspace }}/ci-seed.json
+      - name: Tổng hợp bảng kết quả kiểm thử UI lên Step Summary
+        if: always()
+        working-directory: e2e
+        run: node summarize-playwright.mjs || true
+      - name: Dừng dịch vụ tạm Chặng 2
+        if: always()
+        run: |
+          for pidfile in /tmp/stage2-backend.pid /tmp/stage2-web.pid; do
+            if [[ -f "$pidfile" ]]; then kill "$(cat "$pidfile")" 2>/dev/null || true; fi
+          done
+          if [[ -d "$PG_ROOT/data" ]]; then
+            "$POSTGRES_BIN/pg_ctl" -D "$PG_ROOT/data" -m fast -w stop 2>/dev/null || true
+          fi
+      - name: Lưu báo cáo Playwright HTML & ảnh chụp màn hình (Artifact Chặng 2)
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: stage-2-playwright-ui-report
+          path: |
+            e2e/playwright-report/
+            e2e/screenshots/
+            e2e/results.json
+            e2e/ui-summary.md
+            /tmp/stage2-backend.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # ============================================================================
+  # CHẶNG 3: KIỂM THỬ CHỊU TẢI PHÒNG THI ĐẤU TRỰC TIẾP – 60 HỌC SINH (GRAFANA K6)
+  # ============================================================================
+  stage-3-k6-load-test:
+    name: 'Chặng 3: Kiểm thử chịu tải k6 (60 Học sinh Live)'
+    needs: [stage-2-ui-playwright]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
+    env:
+      POSTGRES_BIN: /usr/lib/postgresql/16/bin
+      API_PORT: '4200'
+      PG_PORT: '5440'
+      PG_ROOT: /tmp/donga_pg_stage3
+      K6_VERSION: v0.55.0
     steps:
-      - name: Check out source
+      - name: Tải mã nguồn
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Set up Node.js
+      - name: Thiết lập Node.js 22
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22.21.0
-      - name: Test snapshots, merge, push and deployment verification
-        run: node --test scripts/auto-sync.test.mjs
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Cài đặt PostgreSQL 16 và Grafana k6
+        run: |
+          if [[ ! -x "$POSTGRES_BIN/initdb" ]]; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends postgresql-16
+          fi
+          curl -fsSL "https://github.com/grafana/k6/releases/download/${K6_VERSION}/k6-${K6_VERSION}-linux-amd64.tar.gz" -o /tmp/k6.tar.gz
+          tar -xzf /tmp/k6.tar.gz -C /tmp
+          sudo install -m 0755 "/tmp/k6-${K6_VERSION}-linux-amd64/k6" /usr/local/bin/k6
+          k6 version
+      - name: Cài đặt và biên dịch Backend NestJS
+        working-directory: backend
+        run: |
+          npm install --global npm@10.9.4 --no-audit --no-fund
+          npm ci --no-audit --no-fund
+          npm run build
+        env:
+          AI_PYTHON_SETUP: '0'
+      - name: Khởi chạy PostgreSQL 16 tạm, Backend API và tạo lớp 7A1 gồm 60 học sinh + phòng Live
+        run: |
+          set -euo pipefail
+          rm -rf "$PG_ROOT"
+          mkdir -p "$PG_ROOT"
+          "$POSTGRES_BIN/initdb" -D "$PG_ROOT/data" -U ci_runner -A trust -E UTF8 --no-locale
+          "$POSTGRES_BIN/pg_ctl" -D "$PG_ROOT/data" -l "$PG_ROOT/postgres.log" \
+            -o "-h 127.0.0.1 -p $PG_PORT -k $PG_ROOT -c fsync=off -c synchronous_commit=off -c full_page_writes=off" \
+            -w start
+          "$POSTGRES_BIN/createdb" -h 127.0.0.1 -p "$PG_PORT" -U ci_runner dong_a_k6
+
+          export DATABASE_URL="postgresql://ci_runner@127.0.0.1:${PG_PORT}/dong_a_k6?sslmode=disable"
+          export PORT="$API_PORT"
+          export AUTH_SECRET_KEY="ci-stage3-k6-secret"
+          export ADMIN_USERNAME="admin"
+          export ADMIN_PASSWORD="admin@123"
+          export ADMIN_EMAIL="quantri@donga.test"
+          export MAIL_TRANSPORT="json"
+          export MAIL_WORKER="off"
+          export GAME_JOB="off"
+          export AI_INDEX_JOB="off"
+          export ANALYTICS_JOB="off"
+          export PLATFORM_JOB="off"
+          export RATE_IP_PER_MIN="1000000"
+          export RATE_USER_PER_MIN="1000000"
+          export RATE_AI_PER_MIN="1000000"
+          export ACCOUNT_DOMAIN="donga.local"
+
+          (cd backend && node dist/main.js) < /dev/null > /tmp/stage3-backend.log 2>&1 &
+          echo $! > /tmp/stage3-backend.pid
+
+          API_BASE="http://127.0.0.1:${API_PORT}" \
+          DATABASE_URL="$DATABASE_URL" \
+          STUDENT_COUNT="60" \
+          CREATE_LIVE="1" \
+          OUT_FILE="$PWD/loadtest/k6-live-seed.json" \
+          node scripts/ci/seed-ci-data.mjs
+      - name: Thực thi kiểm thử chịu tải k6 – 60 học sinh thi đấu đồng thời qua 4 vòng
+        run: k6 run loadtest/live-60-students.k6.js
+      - name: Xuất báo cáo chịu tải k6 lên GitHub Step Summary
+        if: always()
+        run: |
+          if [[ -f loadtest/k6-summary.md ]]; then
+            cat loadtest/k6-summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Dừng dịch vụ tạm Chặng 3
+        if: always()
+        run: |
+          if [[ -f /tmp/stage3-backend.pid ]]; then kill "$(cat /tmp/stage3-backend.pid)" 2>/dev/null || true; fi
+          if [[ -d "$PG_ROOT/data" ]]; then
+            "$POSTGRES_BIN/pg_ctl" -D "$PG_ROOT/data" -m fast -w stop 2>/dev/null || true
+          fi
+      - name: Lưu báo cáo k6 HTML & JSON (Artifact Chặng 3)
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: stage-3-k6-60-students-report
+          path: |
+            loadtest/k6-summary.html
+            loadtest/k6-summary.json
+            loadtest/k6-summary.md
+            /tmp/stage3-backend.log
+          if-no-files-found: ignore
+          retention-days: 14
