@@ -56,3 +56,6 @@ console.log(md);
 if (process.env.GITHUB_STEP_SUMMARY) {
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md}\n`, 'utf8');
 }
+if (process.env.GITHUB_ACTIONS) {
+  console.log(`::notice title=Stage 2 Playwright UI::Passed=${passed}/${total} (${rate}%) | Duration=${totalSec}s`);
+}

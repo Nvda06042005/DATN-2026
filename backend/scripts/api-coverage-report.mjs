@@ -370,3 +370,13 @@ console.log(md);
 if (process.env.GITHUB_STEP_SUMMARY) {
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n', 'utf8');
 }
+if (process.env.GITHUB_ACTIONS) {
+  const notice = [
+    `Routes=${coveredRoutes}/${totalRoutes} (${overallRoutePct}%)`,
+    `WS=${coveredWs}/${wsEvents.length} (${overallWsPct}%)`,
+    jestRun ? `Jest=${jestRun.passedTests}/${jestRun.totalTests} (${jestRun.passedSuites} suites)` : `Specs=${specFiles.length}/${totalSpecCases}`,
+    codeCov ? `Stmts=${codeCov.statementsPct}%, Branches=${codeCov.branchesPct}%, Funcs=${codeCov.functionsPct}%, Lines=${codeCov.linesPct}%` : 'CodeCov=n/a',
+    controllerRuntimeFnPct !== null ? `CtrlFn=${controllerRuntimeFnPct}%, CtrlLines=${controllerRuntimeLinePct}%` : 'CtrlRuntime=n/a',
+  ].join(' | ');
+  console.log(`::notice title=Stage 1 API & Code Coverage::${notice}`);
+}
