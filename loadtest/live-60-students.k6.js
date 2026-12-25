@@ -116,7 +116,7 @@ export function studentFlow() {
   // 3. Lần lượt trả lời đồng loạt qua tất cả các vòng câu hỏi
   for (let q = 0; q < ROUNDS; q += 1) {
     let opened = false;
-    const deadline = Date.now() + 90_000;
+    const deadline = Date.now() + 90000;
     while (Date.now() < deadline) {
       const stRes = http.get(`${API}/api/live/rooms/${ROOM_ID}/state`, {
         ...hdrs,
@@ -157,7 +157,7 @@ export function studentFlow() {
   }
 
   // 4. Đợi kết thúc trận và mở bảng xếp hạng / xem lại kết quả cá nhân
-  const endDeadline = Date.now() + 60_000;
+  const endDeadline = Date.now() + 60000;
   let finalView = null;
   while (Date.now() < endDeadline) {
     const stRes = http.get(`${API}/api/live/rooms/${ROOM_ID}/state`, {
@@ -193,7 +193,7 @@ export function teacherFlow() {
 
   // 1. Chờ đủ 60/60 học sinh gia nhập phòng chờ
   let joinedAll = false;
-  const joinDeadline = Date.now() + 45_000;
+  const joinDeadline = Date.now() + 45000;
   while (Date.now() < joinDeadline) {
     const hostRes = http.get(`${API}/api/live/rooms/${ROOM_ID}`, {
       ...hdrs,
@@ -223,7 +223,7 @@ export function teacherFlow() {
 
   // 3. Điều khiển lần lượt từng vòng: đợi đủ 60/60 đáp án -> chốt kết quả -> mở câu kế tiếp
   for (let q = 0; q < ROUNDS; q += 1) {
-    const roundDeadline = Date.now() + 30_000;
+    const roundDeadline = Date.now() + 30000;
     while (Date.now() < roundDeadline) {
       const hostRes = http.get(`${API}/api/live/rooms/${ROOM_ID}`, {
         ...hdrs,
@@ -341,8 +341,8 @@ export function handleSummary(data) {
     `- **Tổng số yêu cầu HTTP đã thực thi**: **${totalReqs}** yêu cầu (thông lượng trung bình **${rps.toFixed(1)} req/s** trong **${durationSec}s**)`,
     `- **Tỷ lệ lỗi HTTP (5xx/4xx)**: **${failRate}%**`,
     `- **Toàn vẹn dữ liệu nộp đáp án**: **${answersRecorded}/${expectedAnswers}** lượt trả lời được ghi nhận chính xác (0 xung đột/mất dữ liệu)`,
-    `- **Độ trễ trung bình / p95 nộp đáp án (`POST /api/live/rooms/:id/answer`)**: **${avgAnswer.toFixed(1)} ms** / **${p95Answer.toFixed(1)} ms**`,
-    `- **Độ trễ p95 gia nhập phòng (`POST /api/live/join`)**: **${p95Join.toFixed(1)} ms**`,
+    `- **Độ trễ trung bình / p95 nộp đáp án (\`POST /api/live/rooms/:id/answer\`)**: **${avgAnswer.toFixed(1)} ms** / **${p95Answer.toFixed(1)} ms**`,
+    `- **Độ trễ p95 gia nhập phòng (\`POST /api/live/join\`)**: **${p95Join.toFixed(1)} ms**`,
     `- **Kết luận ngưỡng chịu tải (Thresholds)**: ${allPassed ? '✅ ĐẠT TOÀN BỘ NGƯỠNG' : '❌ CÓ NGƯỠNG KHÔNG ĐẠT'}`,
     '',
     '### Phân bố độ trễ theo từng nhóm tác vụ (Latency Percentiles)',

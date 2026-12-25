@@ -84,7 +84,9 @@ jobs:
           NODE
       - name: Tổng hợp báo cáo Độ bao phủ API Endpoint & Mã nguồn (HTML + JSON + Step Summary)
         if: always()
-        run: npm run test:api-coverage
+        run: |
+          npm run test:api-coverage
+          node -e "const fs=require('fs'); if(fs.existsSync('coverage/api-coverage-summary.json')){ const d=JSON.parse(fs.readFileSync('coverage/api-coverage-summary.json','utf8')); const j=d.jestCoverage||{}; console.log('::notice title=Stage 1 API & Code Coverage::Routes='+d.totals.coveredRoutes+'/'+d.totals.totalRoutes+' ('+d.totals.routeCoveragePct+'%), WS='+d.totals.coveredWsEvents+'/'+d.totals.totalWsEvents+' ('+d.totals.wsCoveragePct+'%), SpecFiles='+d.totals.specFiles+', TestCases='+d.totals.specCases+', Stmts='+(j.statements?.pct??'n/a')+'%, Branches='+(j.branches?.pct??'n/a')+'%, Funcs='+(j.functions?.pct??'n/a')+'%, Lines='+(j.lines?.pct??'n/a')+'%'); }"
       - name: Lưu báo cáo Độ bao phủ API & Mã nguồn (Artifact Chặng 1)
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -271,7 +273,9 @@ jobs:
       - name: Tổng hợp bảng kết quả kiểm thử UI lên Step Summary
         if: always()
         working-directory: e2e
-        run: node summarize-playwright.mjs || true
+        run: |
+          node summarize-playwright.mjs || true
+          node -e "const fs=require('fs'); if(fs.existsSync('ui-summary.md')){ const txt=fs.readFileSync('ui-summary.md','utf8').split('\n').filter(l=>l.startsWith('- ')).join(' | '); console.log('::notice title=Stage 2 Playwright UI::'+txt); }"
       - name: Dừng dịch vụ tạm Chặng 2
         if: always()
         run: |
@@ -382,6 +386,7 @@ jobs:
         run: |
           if [[ -f loadtest/k6-summary.md ]]; then
             cat loadtest/k6-summary.md >> "$GITHUB_STEP_SUMMARY"
+            node -e "const fs=require('fs'); const d=JSON.parse(fs.readFileSync('loadtest/k6-summary.json','utf8')); const m=d.metrics||{}; const f=(x)=>x!==undefined?Number(x).toFixed(1):'n/a'; console.log('::notice title=Stage 3 k6 60-Student Live::Reqs='+(m.http_reqs?.values?.count??0)+', RPS='+f(m.http_reqs?.values?.rate)+', FailRate='+f((m.http_req_failed?.values?.rate??0)*100)+'%, Answers='+(m.live_answers_accepted?.values?.count??0)+', JoinAvg='+f(m.live_join_duration?.values?.avg)+'ms, JoinP95='+f(m.live_join_duration?.values?.['p(95)'])+'ms, AnsAvg='+f(m.live_answer_duration?.values?.avg)+'ms, AnsP50='+f(m.live_answer_duration?.values?.med)+'ms, AnsP95='+f(m.live_answer_duration?.values?.['p(95)'])+'ms, AnsMax='+f(m.live_answer_duration?.values?.max)+'ms, AllP95='+f(m.http_req_duration?.values?.['p(95)'])+'ms, CmdAvg='+f(m.live_command_duration?.values?.avg)+'ms, ReportMs='+f(m.live_report_duration?.values?.avg)+'ms, DurationSec='+f((d.state?.testRunDurationMs??0)/1000)+'s');"
           fi
       - name: Dừng dịch vụ tạm Chặng 3
         if: always()
