@@ -167,7 +167,7 @@ export const SchoolReports: React.FC<{ session: Session; schoolName?: string }> 
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 10, paddingTop: 10 }} testID="school-report-tabs"><Segmented<SchoolPart> label="Thống kê và báo cáo" value={part} onChange={setPart} options={SCHOOL_PARTS} /></View>
-      {part === 'overview' ? <SchoolDashboard session={session} schoolName={schoolName} />
+      {part === 'overview' ? <SchoolDashboard session={session} schoolName={schoolName} years={yearList} />
         : part === 'classes' ? <ClassAnalytics session={session} years={yearList} />
         : part === 'results' ? <ResultsDashboard session={session} years={yearList} schoolName={schoolName} />
         : <UsageAiDashboard session={session} schoolName={schoolName} />}

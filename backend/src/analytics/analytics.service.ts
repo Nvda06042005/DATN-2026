@@ -30,6 +30,33 @@ const startOf = (d?: string): string | undefined => (d && /^\d{4}-\d{2}-\d{2}$/.
 const endOf = (d?: string): string | undefined => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T23:59:59.999+07:00` : undefined);
 
 export interface Period { from?: string; to?: string }
+const DAY_MS = 86_400_000;
+/** Ngày hôm nay theo giờ Việt Nam, dạng YYYY-MM-DD */
+const vnToday = (): string => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+/** Ngày có thật dạng YYYY-MM-DD (30/02 bị từ chối: Date.parse cho ra 02/03) */
+const isDay = (d: unknown): d is string => {
+  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const t = Date.parse(`${d}T00:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d;
+};
+/** Khoảng thống kê dài nhất: cả một năm học */
+export const MAX_RANGE_DAYS = 366;
+/**
+ * Khoảng ngày chọn trên lịch của trang thống kê (26/12/2026, người dùng: "cho chọn lịch chứ không phải 30 ngày không"): từ ngày và đến ngày dạng YYYY-MM-DD
+ * theo giờ Việt Nam, gồm cả hai ngày; đến ngày sau hôm nay thì tính tới hôm nay; tối đa 366 ngày. Không gửi ngày nào → null (dùng số ngày gần nhất như trước).
+ * `start` là 00:00 của ngày đầu, `end` là 00:00 của ngày sau ngày cuối: lọc nửa mở [start, end).
+ */
+export function dayRange(period: Period): { from: string; to: string; days: number; start: string; end: string } | null {
+  if (!period.from && !period.to) return null;
+  if (!isDay(period.from) || !isDay(period.to)) throw new BadRequestException('Chọn đủ từ ngày và đến ngày (YYYY-MM-DD)');
+  const today = vnToday();
+  const from = period.from, to = period.to > today ? today : period.to;
+  if (from > to) throw new BadRequestException(from > today ? 'Khoảng thời gian chưa bắt đầu' : 'Từ ngày phải trước hoặc trùng đến ngày');
+  const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS) + 1;
+  if (days > MAX_RANGE_DAYS) throw new BadRequestException(`Chọn tối đa ${MAX_RANGE_DAYS} ngày`);
+  return { from, to, days, start: `${from}T00:00:00+07:00`, end: `${addDays(to, 1)}T00:00:00+07:00` };
+}
 export interface StudentAiProfile {
   has_activity: boolean;
   student: { id: number; full_name: string; grade: number | null; school_id: number | null };
@@ -529,48 +556,60 @@ export class AnalyticsService {
   }
 
   // ---------------------------------------------------------------------- QT.007 / AD.007: mức độ sử dụng theo thời gian
-  async usage(user: UserRow, granularity: string, daysRaw?: number) {
+  async usage(user: UserRow, granularity: string, daysRaw?: number, period: Period = {}) {
     if (!['day', 'week', 'month'].includes(granularity)) throw new BadRequestException('Đơn vị thời gian là day, week hoặc month');
     if (user.role === 'school_admin' && !user.school_id) throw new ForbiddenException('Không xác định được trường');
     if (!['school_admin', 'root_admin'].includes(user.role)) throw new ForbiddenException('Chỉ quản trị xem được thống kê sử dụng');
-    const days = Math.min(365, Math.max(7, Math.round(Number(daysRaw ?? (granularity === 'day' ? 30 : granularity === 'week' ? 90 : 365))) || 30));
+    // 26/12/2026: có khoảng ngày chọn trên lịch (from, to) thì tính đúng khoảng đó, không thì số ngày gần nhất như trước
+    const range = dayRange(period);
+    const days = range ? range.days : Math.min(365, Math.max(7, Math.round(Number(daysRaw ?? (granularity === 'day' ? 30 : granularity === 'week' ? 90 : 365))) || 30));
     const school = user.role === 'school_admin' ? user.school_id : null;
     const trunc = granularity === 'day' ? 'day' : granularity;
     const bucket = (col: string): string => (granularity === 'month' ? `to_char(date_trunc('month', ${col} AT TIME ZONE ${VN}), 'YYYY-MM')` : `to_char(date_trunc('${trunc}', ${col} AT TIME ZONE ${VN}), 'YYYY-MM-DD')`);
-    const p = (extra: unknown[] = []): unknown[] => [days, ...extra, ...(school ? [school] : [])];
-    const ev = await this.db.query<{ b: string; lessons: number; quizzes: number; battles: number; users: number }>(
-      `SELECT ${bucket('e.created_at')} AS b, count(*) FILTER (WHERE e.event = 'lesson_complete')::int AS lessons, count(*) FILTER (WHERE e.event = 'attempt_finish')::int AS quizzes,
-              count(*) FILTER (WHERE e.event IN ('battle_finish', 'minigame_finish'))::int AS battles, count(DISTINCT e.user_id)::int AS users
-       FROM hk_events e WHERE e.created_at >= now() - ($1::int * interval '1 day')${school ? ' AND e.school_id = $2' : ''} GROUP BY 1`, p());
-    const war = await this.db.query<{ b: string; n: number }>(
-      `SELECT ${bucket('w.last_action_at')} AS b, count(*)::int AS n FROM hk_war_battles w JOIN app_users u ON u.id = w.user_id
-       WHERE w.status IN ('won', 'lost') AND w.mode = 'play' AND w.last_action_at >= now() - ($1::int * interval '1 day')${school ? ' AND u.school_id = $2' : ''} GROUP BY 1`, p());
-    const rooms = await this.db.query<{ b: string; n: number }>(
-      `SELECT ${bucket('r.created_at')} AS b, count(*)::int AS n FROM hk_live_rooms r JOIN app_classes c ON c.id = r.class_id
-       WHERE r.created_at >= now() - ($1::int * interval '1 day')${school ? ' AND c.school_id = $2' : ''} GROUP BY 1`, p());
+    const params: unknown[] = range ? [range.start, range.end] : [days];
+    if (school) params.push(school);
+    const since = (col: string): string => (range ? `${col} >= $1::timestamptz AND ${col} < $2::timestamptz` : `${col} >= now() - ($1::int * interval '1 day')`);
+    const mine = (col: string): string => (school ? ` AND ${col} = $${params.length}` : '');
+    // ba truy vấn độc lập chạy cùng lúc (mỗi lượt tới Supabase khoảng 100 ms)
+    const [ev, war, rooms] = await Promise.all([
+      this.db.query<{ b: string; lessons: number; quizzes: number; battles: number; users: number }>(
+        `SELECT ${bucket('e.created_at')} AS b, count(*) FILTER (WHERE e.event = 'lesson_complete')::int AS lessons, count(*) FILTER (WHERE e.event = 'attempt_finish')::int AS quizzes,
+                count(*) FILTER (WHERE e.event IN ('battle_finish', 'minigame_finish'))::int AS battles, count(DISTINCT e.user_id)::int AS users
+         FROM hk_events e WHERE ${since('e.created_at')}${mine('e.school_id')} GROUP BY 1`, params),
+      this.db.query<{ b: string; n: number }>(
+        `SELECT ${bucket('w.last_action_at')} AS b, count(*)::int AS n FROM hk_war_battles w JOIN app_users u ON u.id = w.user_id
+         WHERE w.status IN ('won', 'lost') AND w.mode = 'play' AND ${since('w.last_action_at')}${mine('u.school_id')} GROUP BY 1`, params),
+      this.db.query<{ b: string; n: number }>(
+        `SELECT ${bucket('r.created_at')} AS b, count(*)::int AS n FROM hk_live_rooms r JOIN app_classes c ON c.id = r.class_id
+         WHERE ${since('r.created_at')}${mine('c.school_id')} GROUP BY 1`, params),
+    ]);
     const keys = new Set([...ev.map((r) => r.b), ...war.map((r) => r.b), ...rooms.map((r) => r.b)]);
     const items = [...keys].sort().map((b) => {
       const e = ev.find((r) => r.b === b), w = war.find((r) => r.b === b), r = rooms.find((x) => x.b === b);
       return { bucket: b, lessons: e?.lessons ?? 0, quizzes: e?.quizzes ?? 0, battles: (e?.battles ?? 0) + (w?.n ?? 0), rooms: r?.n ?? 0, users: e?.users ?? 0 };
     });
-    return { granularity, days, items, totals: { lessons: items.reduce((n, i) => n + i.lessons, 0), quizzes: items.reduce((n, i) => n + i.quizzes, 0), battles: items.reduce((n, i) => n + i.battles, 0), rooms: items.reduce((n, i) => n + i.rooms, 0) } };
+    return { granularity, days, from: range?.from ?? null, to: range?.to ?? null, items, totals: { lessons: items.reduce((n, i) => n + i.lessons, 0), quizzes: items.reduce((n, i) => n + i.quizzes, 0), battles: items.reduce((n, i) => n + i.battles, 0), rooms: items.reduce((n, i) => n + i.rooms, 0) } };
   }
 
   // ---------------------------------------------------------------------- QT.009 / AD.008: sử dụng AI
-  async aiUsage(user: UserRow, daysRaw?: number) {
+  async aiUsage(user: UserRow, daysRaw?: number, period: Period = {}) {
     if (!['school_admin', 'root_admin'].includes(user.role)) throw new ForbiddenException('Chỉ quản trị xem được thống kê AI');
-    const days = Math.min(90, Math.max(1, Math.round(Number(daysRaw ?? 30)) || 30));
+    // 26/12/2026: khoảng ngày chọn trên lịch như mức độ sử dụng
+    const range = dayRange(period);
+    const days = range ? range.days : Math.min(90, Math.max(1, Math.round(Number(daysRaw ?? 30)) || 30));
     const school = user.role === 'school_admin' ? user.school_id : null;
-    const scope = school ? 'AND u.school_id = $2' : '';
-    const params: unknown[] = school ? [days, school] : [days];
-    const base = `FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id JOIN app_users u ON u.id = c.user_id WHERE m.created_at >= now() - ($1::int * interval '1 day') ${scope}`;
+    const params: unknown[] = range ? [range.start, range.end] : [days];
+    if (school) params.push(school);
+    const since = (col: string): string => (range ? `${col} >= $1::timestamptz AND ${col} < $2::timestamptz` : `${col} >= now() - ($1::int * interval '1 day')`);
+    const scope = school ? `AND u.school_id = $${params.length}` : '';
+    const base = `FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id JOIN app_users u ON u.id = c.user_id WHERE ${since('m.created_at')} ${scope}`;
     const ask = <R extends Record<string, unknown>>(sql: string, values: unknown[] = params): Promise<R[]> => this.db.query<R>(sql, values);
     const [[t], [answered], series, topics, [price], [over], [today]] = await Promise.all([
       ask<{ questions: number; refused: number; tokens_in: string; tokens_out: string; llm: number; users: number; reports: number }>(
         `SELECT count(*) FILTER (WHERE m.role = 'user')::int AS questions, count(*) FILTER (WHERE m.role = 'assistant' AND m.refused)::int AS refused, COALESCE(sum(m.tokens_in), 0) AS tokens_in, COALESCE(sum(m.tokens_out), 0) AS tokens_out,
                 count(*) FILTER (WHERE m.answer_mode = 'llm')::int AS llm, count(DISTINCT c.user_id)::int AS users,
                 (SELECT count(*)::int FROM hk_ai_reports r JOIN hk_ai_messages mm ON mm.id = r.message_id JOIN hk_ai_conversations cc ON cc.id = mm.conversation_id JOIN app_users uu ON uu.id = cc.user_id
-                  WHERE r.created_at >= now() - ($1::int * interval '1 day') ${scope.replace(/u\./g, 'uu.')}) AS reports ${base}`),
+                  WHERE ${since('r.created_at')} ${scope.replace(/u\./g, 'uu.')}) AS reports ${base}`),
       ask<{ n: string }>(`SELECT count(*) AS n ${base} AND m.role = 'assistant'`),
       ask<{ day: string; questions: number; tokens: number }>(
         `SELECT to_char(m.created_at AT TIME ZONE ${VN}, 'YYYY-MM-DD') AS day, count(*) FILTER (WHERE m.role = 'user')::int AS questions, COALESCE(sum(m.tokens_in + m.tokens_out), 0)::int AS tokens ${base} GROUP BY 1 ORDER BY 1`),
@@ -583,7 +622,7 @@ export class AnalyticsService {
     ]);
     const answers = num(answered.n);
     const out: Record<string, unknown> = {
-      days, questions: t.questions, answers, refused: t.refused, refusal_rate: pct(t.refused, answers), tokens_in: num(t.tokens_in), tokens_out: num(t.tokens_out), llm_answers: t.llm, users: t.users, reported: t.reports, series, topics,
+      days, from: range?.from ?? null, to: range?.to ?? null, questions: t.questions, answers, refused: t.refused, refusal_rate: pct(t.refused, answers), tokens_in: num(t.tokens_in), tokens_out: num(t.tokens_out), llm_answers: t.llm, users: t.users, reported: t.reports, series, topics,
       cost_usd: Math.round(((num(t.tokens_in) * price.price_in + num(t.tokens_out) * price.price_out) / 1_000_000) * 10000) / 10000, price,
     };
     if (school) {
@@ -592,6 +631,57 @@ export class AnalyticsService {
       out.quota = { limit, used_today: used, remaining: Math.max(0, limit - used) };
     }
     return out;
+  }
+
+  // ---------------------------------------------------------------------- 26/12/2026: khung "Chỉ số tổng quan" của Thống kê hệ thống / Thống kê trường
+  /**
+   * Bốn chỉ số trong khoảng ngày đã chọn và trong khoảng liền trước dài bằng nó (thay ba đồng hồ nửa vòng người dùng thấy "vô nghĩa", 26/12/2026):
+   * học sinh vào học (có ít nhất một hoạt động học, so với số học sinh đang có tài khoản), chặng Hành trình Đông A hoàn thành lần đầu (kèm số học sinh),
+   * câu trả lời đúng (quiz tổng, Thách đấu, ôn tập và bài làm cũ, bỏ lượt xem trước) và câu hỏi gửi Tiểu Tướng (kèm số câu trả lời được, không từ chối).
+   * Không gửi khoảng ngày thì lấy 30 ngày gần nhất. Quản trị trường chỉ thấy trường mình. Một truy vấn, một lượt tới cơ sở dữ liệu.
+   */
+  async summary(user: UserRow, period: Period = {}) {
+    if (!['school_admin', 'root_admin'].includes(user.role)) throw new ForbiddenException('Chỉ quản trị xem được thống kê');
+    if (user.role === 'school_admin' && !user.school_id) throw new ForbiddenException('Không xác định được trường');
+    const today = vnToday();
+    const range = dayRange(period) ?? dayRange({ from: addDays(today, -29), to: today })!;
+    const prev = { from: addDays(range.from, -range.days), to: addDays(range.from, -1) };
+    const school = user.role === 'school_admin' ? user.school_id : null;
+    // $1 đầu khoảng đã chọn, $2 ngay sau ngày cuối, $3 đầu khoảng liền trước (khoảng trước là [$3, $1)), $4 trường của quản trị trường
+    const params: unknown[] = [range.start, range.end, `${prev.from}T00:00:00+07:00`, ...(school ? [school] : [])];
+    const su = school ? ' AND u.school_id = $4' : '', se = school ? ' AND e.school_id = $4' : '';
+    const now = (col: string) => `${col} >= $1::timestamptz`, before = (col: string) => `${col} < $1::timestamptz`;
+    const both = (col: string) => `${col} >= $3::timestamptz AND ${col} < $2::timestamptz`;
+    const student = (col: string) => `JOIN app_users u ON u.id = ${col} AND u.role = 'student' AND u.deleted_at IS NULL`;
+    const [r] = await this.db.query<Record<string, number>>(
+      `SELECT (SELECT count(*)::int FROM app_users u WHERE u.role = 'student' AND u.deleted_at IS NULL AND u.is_active = 1${su}) AS students,
+              ev.learners, ev.learners_prev, st.stages, st.stage_students, st.stages_prev, an.answers, an.correct, an.answers_prev, an.correct_prev,
+              ai.questions, ai.ai_answers, ai.refused, ai.ai_users, ai.questions_prev, ai.ai_answers_prev, ai.refused_prev
+       FROM (SELECT count(DISTINCT e.user_id) FILTER (WHERE ${now('e.created_at')})::int AS learners, count(DISTINCT e.user_id) FILTER (WHERE ${before('e.created_at')})::int AS learners_prev
+               FROM hk_events e ${student('e.user_id')} WHERE ${both('e.created_at')}${se}) ev,
+            (SELECT count(*) FILTER (WHERE ${now('p.completed_at')})::int AS stages, count(DISTINCT p.user_id) FILTER (WHERE ${now('p.completed_at')})::int AS stage_students,
+                    count(*) FILTER (WHERE ${before('p.completed_at')})::int AS stages_prev
+               FROM hk_saga_progress p ${student('p.user_id')}${su} WHERE ${both('p.completed_at')}) st,
+            (SELECT count(*) FILTER (WHERE ${now('x.at')})::int AS answers, count(*) FILTER (WHERE ${now('x.at')} AND x.correct)::int AS correct,
+                    count(*) FILTER (WHERE ${before('x.at')})::int AS answers_prev, count(*) FILTER (WHERE ${before('x.at')} AND x.correct)::int AS correct_prev
+               FROM (SELECT a.user_id, a.created_at AS at, a.correct FROM hk_saga_answers a WHERE ${both('a.created_at')}
+                     UNION ALL
+                     SELECT t.user_id, aa.answered_at, aa.correct FROM hk_attempt_answers aa JOIN hk_attempts t ON t.id = aa.attempt_id WHERE t.mode <> 'preview' AND ${both('aa.answered_at')}) x
+               ${student('x.user_id')}${su}) an,
+            (SELECT count(*) FILTER (WHERE m.role = 'user' AND ${now('m.created_at')})::int AS questions, count(*) FILTER (WHERE m.role = 'assistant' AND ${now('m.created_at')})::int AS ai_answers,
+                    count(*) FILTER (WHERE m.role = 'assistant' AND m.refused AND ${now('m.created_at')})::int AS refused,
+                    count(DISTINCT c.user_id) FILTER (WHERE m.role = 'user' AND ${now('m.created_at')})::int AS ai_users,
+                    count(*) FILTER (WHERE m.role = 'user' AND ${before('m.created_at')})::int AS questions_prev, count(*) FILTER (WHERE m.role = 'assistant' AND ${before('m.created_at')})::int AS ai_answers_prev,
+                    count(*) FILTER (WHERE m.role = 'assistant' AND m.refused AND ${before('m.created_at')})::int AS refused_prev
+               FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id JOIN app_users u ON u.id = c.user_id${su} WHERE ${both('m.created_at')}) ai`, params);
+    return {
+      from: range.from, to: range.to, days: range.days, prev,
+      students: r.students,
+      learners: { now: r.learners, prev: r.learners_prev },
+      stages: { now: r.stages, prev: r.stages_prev, students: r.stage_students },
+      answers: { now: { total: r.answers, correct: r.correct }, prev: { total: r.answers_prev, correct: r.correct_prev } },
+      ai: { now: { questions: r.questions, answers: r.ai_answers, refused: r.refused, users: r.ai_users }, prev: { questions: r.questions_prev, answers: r.ai_answers_prev, refused: r.refused_prev } },
+    };
   }
 
   // ---------------------------------------------------------------------- AD.009: thống kê nội dung

@@ -58,7 +58,8 @@ test('cột bảng đủ rộng để tên thường gặp không phải xuống
   const admin = read('components', 'admin', 'RootAdmin.tsx');
   assert.match(admin, /key: 'city', filter: f_city, label: 'Tỉnh \/ thành', flex: 1\.4,/);
   assert.match(admin, /key: 'role', filter: f_role, label: 'Vai trò', flex: 1\.5,/);
-  assert.match(read('components', 'admin', 'SystemDashboard.tsx'), /tài khoản\\nhoạt động 30 ngày` \}/);
+  // 26/12/2026: nhãn ô "Chỉ số tổng quan" (thay đồng hồ) một dòng, ngắn (≤ 18 chữ) nên vừa ô hẹp nhất; ô gọn luôn cao bằng nhau
+  assert.match(read('components', 'admin', 'DashboardSummary.tsx'), /<Txt size=\{z\.label\} f="semibold" color=\{c\.muc2\} numberOfLines=\{1\} style=\{\{ flexShrink: 1 \}\}>\{label\}<\/Txt>/);
   // ô số liệu gọn ở cửa sổ 1240–1400 px bỏ ô biểu tượng để nhãn không bị cắt thành "Hoạt động hôm …"
   assert.match(read('components', 'admin', 'DashboardMetric.tsx'), /const showIcon = width >= 1400 \|\| width < 1240;/);
 });
@@ -124,19 +125,20 @@ test('menu quản trị tổng: Thống kê hệ thống đứng đầu rồi Tr
   assert.match(root, /\{ group: 'manage', label: 'Quản lý', icon: FolderCog, items: \[\s*\{ id: 'schools'[^\n]*\n\s*\{ id: 'users'[^\n]*\n\s*\{ id: 'passwords'[^\n]*\n\s*\] \}/);
 });
 
-test('thống kê hệ thống: một trang tổng quan vừa một màn hình, có đồng hồ nửa vòng; số liệu thực từ bốn API; cửa sổ nhỏ thì xếp chồng và cuộn', () => {
+test('thống kê hệ thống: một trang tổng quan vừa một màn hình, khung Chỉ số tổng quan bốn ô theo khoảng ngày chọn trên lịch; số liệu thực từ API; cửa sổ nhỏ thì xếp chồng và cuộn', () => {
   const dash = read('components', 'admin', 'SystemDashboard.tsx');
   const panels = read('components', 'admin', 'DashboardPanels.tsx');
   const gauge = read('components', 'admin', 'DashboardGauge.tsx');
   assert.match(read('components', 'admin', 'AnalyticsAdmin.tsx'), /export const SystemStats: React\.FC<\{ session: Session \}> = \(\{ session \}\) => <SystemDashboard session=\{session\} \/>;/);
-  // bốn nguồn dữ liệu, một khoảng thời gian chung
-  for (const call of ['api.systemOverview(token)', 'api.systemContent(token)', "api.usage(token, 'day', days)", 'api.aiUsage(token, days)']) assert.ok(dash.includes(call), call);
-  assert.match(dash, /\(\[7, 14, 30\] as const\)/);
-  // hàng chỉ số + biểu đồ chuyển tab + ba đồng hồ + bốn thẻ; hàng biểu đồ co giãn theo chiều cao cửa sổ, tối đa 470 px
-  for (const id of ['dashboard-metrics', 'dashboard-gauges', 'dashboard-gauge-${g.id}', 'dashboard-tab-${t.value}', 'dashboard-users-trend', 'dashboard-learning-trend', 'dashboard-ai-trend']) assert.ok(dash.includes(id), id);
-  // sáu đồng hồ: ba đồng hồ đầu luôn hiện, ba đồng hồ sau chỉ hiện khi ô đủ cao (màn hình lớn)
-  for (const id of ['activity', 'content', 'ai', 'schools', 'week', 'today']) assert.ok(dash.includes(`id: '${id}'`), id);
-  assert.match(dash, /const moreGauges = wide && gaugeArea >= 360;/);
+  // một khoảng ngày chung (chọn nhanh hoặc chọn trên lịch, 26/12/2026) cho biểu đồ, AI và bốn chỉ số tổng quan
+  for (const call of ['api.systemOverview(token)', 'api.usage(token, granularity, undefined, { from, to })', 'api.aiUsage(token, days, { from, to })', 'api.summary(token, { from, to })']) assert.ok(dash.includes(call), call);
+  assert.match(dash, /const \{ range, bar \} = useDashboardRange\('dashboard'\);/);
+  // 26/12/2026: bỏ tỉ lệ "Nội dung xuất bản" (nội dung học sinh học nay nằm trong migration) và sáu đồng hồ nửa vòng
+  assert.ok(!dash.includes('api.systemContent(token)'));
+  assert.doesNotMatch(dash, /<DashboardGauge |moreGauges|gaugeArea|\[7, 14, 30\]/);
+  // hàng chỉ số + biểu đồ chuyển tab + khung Chỉ số tổng quan; hàng biểu đồ co giãn theo chiều cao cửa sổ
+  for (const id of ['dashboard-metrics', 'dashboard-summary', 'dashboard-tab-${t.value}', 'dashboard-users-trend', 'dashboard-learning-trend', 'dashboard-ai-trend']) assert.ok(dash.includes(id), id);
+  assert.match(dash, /<DashboardSummary id="dashboard-summary" data=\{summary\.data\} loading=\{summary\.loading\} wide=\{wide\} \/>/);
   assert.match(dash, /flexGrow: 1, flexShrink: 0, flexBasis: 236, maxHeight: 560/);
   assert.match(dash, /contentContainerStyle=\{\{ flexGrow: 1, padding: 10/);
   assert.match(dash, /flexDirection: wide \? 'row' : 'column'/);
@@ -184,7 +186,7 @@ test('quản trị trường học: Thống kê trường đứng đầu menu, g
   assert.match(school, /\{tab === 'stats' \? <SchoolReports session=\{session\} schoolName=\{school\?\.name\} \/>/);
   // Thống kê trường gộp Báo cáo: Tổng quan là trang thống kê một màn hình, các phần báo cáo chi tiết chọn bằng thanh tab
   const reports = read('components', 'admin', 'AnalyticsAdmin.tsx');
-  assert.match(reports, /\{part === 'overview' \? <SchoolDashboard session=\{session\} schoolName=\{schoolName\} \/>/);
+  assert.match(reports, /\{part === 'overview' \? <SchoolDashboard session=\{session\} schoolName=\{schoolName\} years=\{yearList\} \/>/);
   // 14/11/2026: hai tab Sử dụng và AI gộp thành một dashboard
   assert.match(reports, /\{ value: 'overview', label: 'Tổng quan' \}, \{ value: 'classes', label: 'Lớp và học sinh' \}, \{ value: 'results', label: 'Kết quả' \}, \{ value: 'usage', label: 'Sử dụng và AI' \}\];/);
 });
@@ -237,14 +239,16 @@ test('quản trị trường (14/11/2026): không còn nút xuất Excel nào, c
   assert.match(classes, /title="Xếp lớp từ Excel"/);
 });
 
-test('trang Thống kê trường: cùng bố cục một màn hình với Thống kê hệ thống, số liệu từ bốn API có sẵn, tiêu đề hai nửa đều nhau', () => {
+test('trang Thống kê trường: cùng bố cục một màn hình với Thống kê hệ thống, cùng bộ chọn khoảng ngày và khung Chỉ số tổng quan, tiêu đề hai nửa đều nhau', () => {
   const dash = read('components', 'admin', 'SchoolDashboard.tsx');
   const panels = read('components', 'admin', 'DashboardPanels.tsx');
-  for (const call of ['api.schoolOverview(token)', "api.usage(token, 'day', days)", 'api.aiUsage(token, days)', "api.results(token, 'grade')"]) assert.ok(dash.includes(call), call);
-  for (const id of ['school-metrics', 'school-gauges', 'school-gauge-${g.id}', 'school-tab-${t.value}', 'school-users-trend', 'school-learning-trend', 'school-ai-trend', 'school-range-${n}']) assert.ok(dash.includes(id), id);
-  // sáu đồng hồ: ba đồng hồ đầu luôn hiện, ba đồng hồ sau chỉ hiện khi ô đủ cao
-  for (const id of ['week', 'today', 'ai', 'participation', 'score', 'accuracy']) assert.ok(dash.includes(`id: '${id}'`), id);
-  assert.match(dash, /const moreGauges = wide && gaugeArea >= 360;/);
+  for (const call of ['api.schoolOverview(token)', 'api.usage(token, granularity, undefined, { from, to })', 'api.aiUsage(token, days, { from, to })', 'api.summary(token, { from, to })']) assert.ok(dash.includes(call), call);
+  // 26/12/2026: thêm mốc Học kỳ 1 / Học kỳ 2 / Cả năm học từ năm học của trường; bỏ sáu đồng hồ và số liệu kết quả theo khối chỉ dùng cho đồng hồ
+  assert.match(dash, /const \{ range, bar \} = useDashboardRange\('school', years, true\);/);
+  assert.ok(!dash.includes("api.results(token, 'grade')"));
+  assert.doesNotMatch(dash, /<DashboardGauge |moreGauges|gaugeArea|\[7, 14, 30\]/);
+  for (const id of ['school-metrics', 'school-summary', 'school-tab-${t.value}', 'school-users-trend', 'school-learning-trend', 'school-ai-trend']) assert.ok(dash.includes(id), id);
+  assert.match(dash, /<DashboardSummary id="school-summary" data=\{summary\.data\} loading=\{summary\.loading\} wide=\{wide\} \/>/);
   assert.match(dash, /flexGrow: 1, flexShrink: 0, flexBasis: 236, maxHeight: 560/);
   assert.match(dash, /const \[titleHead, titleTail\] = splitTitle\('Thống kê trường'\);/);
   // bốn thẻ: cơ cấu người dùng (chỉ giáo viên và học sinh), kết quả theo khối, sử dụng, trợ lý AI không có chi phí
@@ -362,24 +366,64 @@ test('trang thống kê chờ đủ bảng rồi mới vẽ; biểu đồ, đồ
   assert.match(kit, /apply\(node\.offsetWidth, node\.offsetHeight\);/, 'cùng số đo với onLayout của react-native-web (offsetWidth / offsetHeight)');
   const system = adminRead('SystemDashboard.tsx');
   assert.match(system, /const schools = useLoad\(\(\) => dashboardDetails\(token, 'schools'\), \[token, refreshKey\], expired\);/);
-  assert.match(system, /const ready = !!d && \(schools\.data != null \|\| !schools\.loading\);/);
+  assert.match(system, /const ready = !!d && settled\(schools\) && settled\(usage\) && settled\(summary\);/);
   assert.match(system, /\{`Số liệu đến \$\{dateText\(d\?\.as_of \?\? todayVn\(\)\)\} · Giờ Việt Nam · AI chỉ thống kê số lượng và chủ đề`\}/, 'câu dưới tiêu đề không đổi độ dài khi số liệu về');
   assert.match(system, /\{\(overview\.loading && !d\) \|\| \(d && !ready\) \? <Spinner label="Đang tải dashboard…" \/> : null\}\s*\{d && ready \? <>/);
   const school = adminRead('SchoolDashboard.tsx');
   assert.match(school, /const classes = useLoad\(\(\) => dashboardDetails\(token, 'classes'\), \[token, refreshKey\], expired\);/);
-  assert.match(school, /const ready = !!o && \(classes\.data != null \|\| !classes\.loading\) && \(usage\.data != null \|\| !usage\.loading\);/);
+  assert.match(school, /const ready = !!o && settled\(classes\) && settled\(usage\) && settled\(summary\);/);
   assert.match(school, /\{\(overview\.loading && !o\) \|\| \(o && !ready\) \? <Spinner label="Đang tải thống kê trường…" \/> : null\}\s*\{o && ready \? <>/);
   for (const [f, dash] of [['SystemDashboard.tsx', system], ['SchoolDashboard.tsx', school]]) {
     assert.match(dash, /useSizeBeforePaint\(chartBox, \(_w, h\) => setChartArea\(h\), \[ready, wide, width, winH\]\);/, f);
-    assert.match(dash, /useSizeBeforePaint\(gaugeBox, \(_w, h\) => setGaugeArea\(h\), \[ready, wide, width, winH\]\);/, f);
-    assert.match(dash, /<View ref=\{chartBox\} style=\{wide \? \{ flex: 1, minHeight: 0 \} : undefined\} onLayout=/, f);
-    assert.match(dash, /<View ref=\{gaugeBox\} style=\{wide \? \{ flex: 1, gap: 8 \} : \{ gap: 8 \}\} onLayout=/, f);
+    // đang tải khoảng ngày mới: giữ biểu đồ cũ, mờ đi (26/12/2026)
+    assert.match(dash, /<View ref=\{chartBox\} style=\{\[wide \? \{ flex: 1, minHeight: 0 \} : null, \{ opacity: \(tab === 'ai' \? ai\.loading : usage\.loading\) \? 0\.55 : 1 \}\]\} onLayout=/, f);
   }
   const detail = adminRead('DashboardDetail.tsx');
   assert.match(detail, /export function ClassesCard\(\{ list \}: \{ list: LoadedRows \}\)/);
   assert.match(detail, /export function SchoolsCard\(\{ list \}: \{ list: LoadedRows \}\)/);
   assert.match(adminRead('DashboardGauge.tsx'), /useSizeBeforePaint\(box, \(w\) => setWidth\(w\), \[\]\);[\s\S]*<View ref=\{box\} testID=\{id\}/);
   assert.match(adminRead('TrendChart.tsx'), /useSizeBeforePaint\(box, \(w\) => setWidth\(Math\.max\(100, w\)\), \[data\.length > 0\]\);[\s\S]*<View ref=\{box\} onLayout=/);
+});
+
+// 26/12/2026 (người dùng gửi ảnh ba đồng hồ: "Này vô nghĩa cần làm lại", "Cho chọn lịch á để chứ không phải 30 ngày không")
+test('thống kê: chọn khoảng ngày trên lịch thay 7 / 14 / 30 ngày; Chỉ số tổng quan là bốn ô có so sánh, không còn nhãn đánh giá tự đặt', () => {
+  const dash = read('components', 'admin', 'SystemDashboard.tsx');
+  // chọn nhanh 7 / 30 / 90 ngày; quản trị trường thêm học kỳ và năm học đang chạy (đã bắt đầu, tính tới hôm nay)
+  for (const p of ["{ id: 'd7', label: '7 ngày'", "{ id: 'd30', label: '30 ngày'", "{ id: 'd90', label: '90 ngày'", "add('term1', 'Học kỳ 1'", "add('term2', 'Học kỳ 2'", "add('year', 'Cả năm học'"]) assert.ok(dash.includes(p), p);
+  // ba nút học kỳ / năm học luôn giữ chỗ (mờ khi đang tải năm học, chưa có năm học hoặc học kỳ chưa bắt đầu): danh sách năm học về sau không làm hàng nút dài ra, xuống dòng (s192: CLS 0,0326)
+  assert.match(dash, /const off = years === undefined \? 'đang tải năm học' : !year \? 'chưa có năm học đang chạy' : !from \|\| !to \? 'năm học chưa ghi ngày của học kỳ' : from > today \? 'chưa bắt đầu' : '';/);
+  assert.match(dash, /disabled=\{!!p\.off\} onPress=\{\(\) => choose\(p\)\}/);
+  assert.match(dash, /const choose = \(p: Preset\) => \{\n    if \(p\.off\) return;/);
+  assert.match(dash, /accessibilityState=\{\{ selected: on, disabled \}\} aria-selected=\{on\} aria-disabled=\{disabled\} disabled=\{disabled\}/);
+  // hai ô ngày luôn hiện: ô lịch của trình duyệt, bấm vào đâu cũng mở lịch, không chọn được sau hôm nay
+  assert.match(dash, /type: 'date', id: testID, 'data-testid': testID, 'aria-label': label/);
+  assert.match(dash, /event\.currentTarget\.showPicker\?\.\(\)/);
+  assert.match(dash, /testID=\{`\$\{idPrefix\}-range-from`\} label="Từ ngày"/);
+  assert.match(dash, /testID=\{`\$\{idPrefix\}-range-to`\} label="Đến ngày"[^\n]*max=\{today\}/);
+  assert.match(dash, /testID=\{`\$\{idPrefix\}-range-\$\{p\.id\}`\}/);
+  // khoảng sai: giữ số liệu cũ, báo lỗi cạnh ô; tối đa 366 ngày như máy chủ
+  assert.match(dash, /export const RANGE_MAX_DAYS = 366;/);
+  for (const msg of ['Từ ngày phải trước hoặc trùng đến ngày', 'Đến ngày không được sau hôm nay', 'Chọn tối đa ${RANGE_MAX_DAYS} ngày']) assert.ok(dash.includes(msg), msg);
+  assert.match(dash, /if \(!problem\(next\)\) setRange\(\{ \.\.\.next, days: spanDays\(next\.from, next\.to\) \}\);/);
+  // khoảng dài gom theo tuần; biểu đồ vẽ theo khoảng của chính số liệu đã về
+  assert.match(dash, /const keys = u\.from && u\.to \? rangeBuckets\(u\.from, u\.to, u\.granularity\)/);
+  assert.match(read('api', 'analyticsApi.ts'), /export const summary = \(token: string, p: Period\) => apiRequest<PeriodSummary>\(`\$\{base\}\/summary\$\{qs\(\{ \.\.\.p \}\)\}`, \{ token \}\);/);
+  // bốn ô: học sinh vào học, chặng hoàn thành, trả lời đúng, câu hỏi Tiểu Tướng; so với khoảng liền trước bằng mũi tên + chữ, không chỉ bằng màu
+  const sum = read('components', 'admin', 'DashboardSummary.tsx');
+  for (const [id, label] of [['learners', 'Học sinh vào học'], ['stages', 'Chặng hoàn thành'], ['accuracy', 'Trả lời đúng'], ['ai', 'Câu hỏi Tiểu Tướng']]) {
+    assert.ok(sum.includes('testID={`${id}-' + id + '`}'), id);
+    assert.ok(sum.includes(`label="${label}"`), label);
+  }
+  assert.match(sum, /diff > 0 \? ArrowUpRight : ArrowDownRight, diff > 0 \? c\.mocChu : c\.sonChu, `\$\{diff > 0 \? 'Tăng' : 'Giảm'\}/);
+  assert.match(sum, /opacity: loading && s \? 0\.55 : 1/);
+  // hàng biểu đồ chỉ cao 236 px ở 1366×657 / 1280×680: đo chỗ trước lần vẽ đầu, ít chỗ thì ô gọn (bỏ dòng giải thích), chữ không tràn khỏi ô (s233)
+  assert.match(sum, /useSizeBeforePaint\(box, \(_w, h\) => setArea\(h\), \[wide, width, height, data != null\]\);/);
+  assert.match(sum, /const size: Size = !wide \? 'roomy' : area >= BIG_AREA \? 'big' : area >= ROOMY_AREA \? 'roomy' : 'compact';/);
+  assert.match(sum, /\{size !== 'compact' \? <Txt size=\{z\.note\} color=\{c\.muc3\} numberOfLines=\{2\}>\{note\}<\/Txt> : null\}/);
+  assert.match(sum, /<View ref=\{box\} onLayout=\{\(event\) => setArea\(event\.nativeEvent\.layout\.height\)\}/);
+  // chỉ xét mã (chú thích còn ghi lại các nhãn cũ đã bỏ)
+  const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  for (const judged of ['Cần thúc đẩy', 'Cần xuất bản', 'Ổn định', 'Thiếu tư liệu', 'Sôi nổi']) assert.ok(!code(sum).includes(judged) && !code(dash).includes(judged), judged);
 });
 
 // 11/12/2026: trên điện thoại hàng ô chọn Năm học / Học kỳ / Khối / Lớp (Giáo viên, Học sinh, Lớp học, Phân công giáo viên của quản trị trường)

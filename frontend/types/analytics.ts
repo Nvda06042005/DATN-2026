@@ -91,11 +91,23 @@ export interface FeedbackLog { id: number; recipient: 'student' | 'parent'; subj
 // ---------------------------------------------------------------------- trường và hệ thống
 export interface SchoolOverview { classes: number; teachers: number; students: number; journeys_running: number; activities_today: number; active_today: number; active_week: number }
 export interface UsagePoint { bucket: string; lessons: number; quizzes: number; battles: number; rooms: number; users: number }
-export interface Usage { granularity: 'day' | 'week' | 'month'; days: number; items: UsagePoint[]; totals: { lessons: number; quizzes: number; battles: number; rooms: number } }
+export interface Usage { granularity: 'day' | 'week' | 'month'; days: number; from?: string | null; to?: string | null; items: UsagePoint[]; totals: { lessons: number; quizzes: number; battles: number; rooms: number } }
 export interface AiUsage {
-  days: number; questions: number; answers: number; refused: number; refusal_rate: number | null; tokens_in: number; tokens_out: number; llm_answers: number; users: number; reported: number;
+  days: number; from?: string | null; to?: string | null; questions: number; answers: number; refused: number; refusal_rate: number | null; tokens_in: number; tokens_out: number; llm_answers: number; users: number; reported: number;
   series: Array<{ day: string; questions: number; tokens: number }>; topics: Array<{ kind: string; id: number; title: string; asked: number }>; cost_usd: number; price: { price_in: number; price_out: number; daily_per_school: number };
   quota?: { limit: number; used_today: number; remaining: number };
+}
+/**
+ * Khung "Chỉ số tổng quan" của Thống kê hệ thống / Thống kê trường (26/12/2026): số liệu trong khoảng ngày đã chọn (`now`) và trong khoảng liền trước dài bằng nó (`prev`).
+ * students: học sinh đang có tài khoản; learners: học sinh có hoạt động học; stages: chặng hoàn thành lần đầu; answers: câu trả lời; ai: câu hỏi gửi Tiểu Tướng.
+ */
+export interface PeriodSummary {
+  from: string; to: string; days: number; prev: { from: string; to: string };
+  students: number;
+  learners: { now: number; prev: number };
+  stages: { now: number; prev: number; students: number };
+  answers: { now: { total: number; correct: number }; prev: { total: number; correct: number } };
+  ai: { now: { questions: number; answers: number; refused: number; users: number }; prev: { questions: number; answers: number; refused: number } };
 }
 export interface SystemOverview {
   as_of: string; schools: number; schools_total: number; users_by_role: Record<string, number>; dau: number; wau: number; mau: number; new_users_30d: number; series: Array<{ day: string; users: number }>;

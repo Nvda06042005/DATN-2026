@@ -215,8 +215,10 @@ export class AnalyticsController {
 
   // ---------------------------------------------------------------------- quản trị trường và quản trị tổng
   @Get('school/overview') @Roles('school_admin') schoolOverview(@CurrentUser() user: UserRow) { return this.analytics.schoolOverview(user); }
-  @Get('usage') @Roles('school_admin', 'root_admin') usage(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.usage(user, String(q.granularity ?? 'day'), q.days ? Number(q.days) : undefined); }
-  @Get('ai') @Roles('school_admin', 'root_admin') ai(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.aiUsage(user, q.days ? Number(q.days) : undefined); }
+  // 26/12/2026: usage, ai và summary nhận khoảng ngày chọn trên lịch (from, to dạng YYYY-MM-DD); không có thì số ngày gần nhất như trước
+  @Get('usage') @Roles('school_admin', 'root_admin') usage(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.usage(user, String(q.granularity ?? 'day'), q.days ? Number(q.days) : undefined, period(q)); }
+  @Get('ai') @Roles('school_admin', 'root_admin') ai(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.aiUsage(user, q.days ? Number(q.days) : undefined, period(q)); }
+  @Get('summary') @Roles('school_admin', 'root_admin') summary(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.summary(user, period(q)); }
   @Get('system/overview') @Roles('root_admin') systemOverview() { return this.analytics.systemOverview(); }
   /** Danh sách cụ thể sau số liệu của trang thống kê: kind = schools | students | teachers | school_admins | classes | active_today | active_7 | active_30 */
   @Get('details') @Roles('school_admin', 'root_admin') details(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.details(user, String(q.kind ?? '')); }

@@ -470,4 +470,80 @@ const download = async (who: { token: string }, path: string) => {
     expect((await as(f.T1)('GET', '/api/analytics/ai')).status).toBe(403);
     expect((await as(f.S1)('GET', '/api/analytics/ai')).status).toBe(403);
   });
+
+  // ------------------------------------------------------------------ 26/12/2026: khoảng ngày chọn trên lịch và khung "Chỉ số tổng quan"
+  test('khoảng ngày chọn trên lịch: sử dụng, AI và bốn chỉ số tổng quan tính đúng khoảng, so với khoảng liền trước; ngày sai bị từ chối', async () => {
+    // khoảng W = 10 ngày, cách hôm nay 200–209 ngày (không đụng dữ liệu "hôm nay" của các test khác); khoảng liền trước P = 210–219 ngày
+    const d = (await db.query<Record<string, string>>(
+      `SELECT to_char(t, 'YYYY-MM-DD') AS today, to_char(t - 209, 'YYYY-MM-DD') AS w0, to_char(t - 200, 'YYYY-MM-DD') AS w1, to_char(t - 199, 'YYYY-MM-DD') AS after,
+              to_char(t - 205, 'YYYY-MM-DD') AS mid, to_char(t - 219, 'YYYY-MM-DD') AS p0, to_char(t - 210, 'YYYY-MM-DD') AS p1, to_char(t - 215, 'YYYY-MM-DD') AS pmid,
+              to_char(t - 6, 'YYYY-MM-DD') AS week, to_char(t - 29, 'YYYY-MM-DD') AS month, to_char(t - 365, 'YYYY-MM-DD') AS year, to_char(t - 366, 'YYYY-MM-DD') AS over,
+              to_char(t + 1, 'YYYY-MM-DD') AS tomorrow, to_char(t + 5, 'YYYY-MM-DD') AS later
+       FROM (SELECT (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS t) x`))[0];
+    const at = (day: string, time = '09:00:00') => `${day}T${time}+07:00`;
+    const stages = (await db.query<{ id: number }>('SELECT id FROM hk_saga_stages ORDER BY id LIMIT 3')).map((r) => r.id);
+    const item = (await db.query<{ id: number; stage_id: number }>('SELECT id, stage_id FROM hk_saga_items ORDER BY id LIMIT 1'))[0];
+    expect(stages).toHaveLength(3);
+    const events = await db.query<{ id: number }>(
+      `INSERT INTO hk_events (user_id, school_id, event, created_at) VALUES
+         ($1, $5, 'lesson_complete', $6), ($1, $5, 'view_campaign', $7), ($2, $5, 'view_campaign', $8), ($4, $5, 'view_campaign', $7),
+         ($1, $5, 'view_campaign', $9), ($3, $5, 'view_campaign', $10), ($3, $5, 'view_campaign', $11) RETURNING id`,
+      [f.S1.id, f.S2.id, f.S3.id, f.T1.id, f.A.schoolId, at(d.w0), at(d.mid), at(d.w0, '00:00:00'), at(d.pmid), at(d.p1, '23:59:59'), at(d.after, '00:00:00')]);
+    const progress = await db.query(
+      `INSERT INTO hk_saga_progress (user_id, stage_id, completed_at) VALUES ($1, $3, $6), ($2, $4, $7), ($1, $5, $8) ON CONFLICT DO NOTHING RETURNING user_id`,
+      [f.S1.id, f.S2.id, stages[0], stages[1], stages[2], at(d.mid), at(d.w1, '12:00:00'), at(d.pmid)]);
+    expect(progress).toHaveLength(3);
+    const answers = await db.query<{ id: number }>(
+      `INSERT INTO hk_saga_answers (user_id, item_id, stage_id, mode, correct, created_at) VALUES
+         ($1, $3, $4, 'review', true, $5), ($1, $3, $4, 'review', true, $5), ($1, $3, $4, 'review', false, $5), ($2, $3, $4, 'review', false, $6) RETURNING id`,
+      [f.S1.id, f.S2.id, item.id, item.stage_id, at(d.mid), at(d.pmid)]);
+    try {
+      // bốn chỉ số của trường A trong khoảng W, so với P: S1 + S2 vào học (giáo viên không tính, S3 vào ngay sau khoảng), P có S1 + S3 (giây cuối của P)
+      const w = await as(f.A)('GET', `/api/analytics/summary?from=${d.w0}&to=${d.w1}`);
+      expect(w.status).toBe(200);
+      expect(w.body).toMatchObject({
+        from: d.w0, to: d.w1, days: 10, prev: { from: d.p0, to: d.p1 }, students: 3,
+        learners: { now: 2, prev: 2 }, stages: { now: 2, prev: 1, students: 2 },
+        answers: { now: { total: 3, correct: 2 }, prev: { total: 1, correct: 0 } },
+        ai: { now: { questions: 0, answers: 0, refused: 0, users: 0 }, prev: { questions: 0, answers: 0, refused: 0 } },
+      });
+      // quản trị tổng thấy toàn hệ thống; trường B không có gì
+      const all = (await root('GET', `/api/analytics/summary?from=${d.w0}&to=${d.w1}`)).body;
+      expect(all).toMatchObject({ learners: { now: 2, prev: 2 }, stages: { now: 2, prev: 1 }, answers: { now: { total: 3, correct: 2 } } });
+      expect(all.students).toBeGreaterThanOrEqual(3);
+      expect((await as(f.B)('GET', `/api/analytics/summary?from=${d.w0}&to=${d.w1}`)).body).toMatchObject({
+        students: 0, learners: { now: 0, prev: 0 }, stages: { now: 0, prev: 0, students: 0 }, answers: { now: { total: 0 } }, ai: { now: { questions: 0 } } });
+      // không gửi khoảng ngày: 30 ngày gần nhất; hai câu hỏi Tiểu Tướng của test trước, ba lượt làm bài hôm nay (12 câu, 6 câu đúng)
+      const recent = (await as(f.A)('GET', '/api/analytics/summary')).body;
+      expect(recent).toMatchObject({ from: d.month, to: d.today, days: 30, ai: { now: { questions: 2, answers: 2, refused: 1, users: 2 } } });
+      expect(recent.answers.now.total).toBeGreaterThanOrEqual(12);
+      expect(recent.answers.now.correct).toBeGreaterThanOrEqual(6);
+      // đến ngày sau hôm nay thì tính tới hôm nay; 366 ngày được, 367 ngày bị từ chối
+      expect((await as(f.A)('GET', `/api/analytics/summary?from=${d.week}&to=${d.later}`)).body).toMatchObject({ from: d.week, to: d.today, days: 7 });
+      expect((await as(f.A)('GET', `/api/analytics/summary?from=${d.year}&to=${d.today}`)).body.days).toBe(366);
+      for (const bad of [`from=${d.over}&to=${d.today}`, `from=${d.w1}&to=${d.w0}`, `from=${d.tomorrow}&to=${d.later}`, 'from=2026-02-30&to=2026-03-02', `from=${d.w0}`, 'from=hom-nay&to=mai']) {
+        expect((await as(f.A)('GET', `/api/analytics/summary?${bad}`)).status).toBe(400);
+        expect((await as(f.A)('GET', `/api/analytics/usage?granularity=day&${bad}`)).status).toBe(400);
+        expect((await as(f.A)('GET', `/api/analytics/ai?${bad}`)).status).toBe(400);
+      }
+      expect((await as(f.T1)('GET', '/api/analytics/summary')).status).toBe(403);
+      expect((await as(f.S1)('GET', '/api/analytics/summary')).status).toBe(403);
+      // mức độ sử dụng theo khoảng W: đúng các ngày trong khoảng, ngày đầu có bài học của S1 và hai người (S2 lúc 00:00), giáo viên vẫn là người hoạt động
+      const u = (await as(f.A)('GET', `/api/analytics/usage?granularity=day&from=${d.w0}&to=${d.w1}`)).body;
+      expect(u).toMatchObject({ granularity: 'day', days: 10, from: d.w0, to: d.w1, totals: { lessons: 1 } });
+      expect(u.items.find((x: any) => x.bucket === d.w0)).toMatchObject({ lessons: 1, users: 2 });
+      expect(u.items.find((x: any) => x.bucket === d.mid)).toMatchObject({ users: 2 });
+      expect(u.items.every((x: any) => x.bucket >= d.w0 && x.bucket <= d.w1)).toBe(true);
+      expect((await as(f.A)('GET', `/api/analytics/usage?granularity=week&from=${d.w0}&to=${d.w1}`)).body.totals.lessons).toBe(1);
+      expect((await as(f.B)('GET', `/api/analytics/usage?granularity=day&from=${d.w0}&to=${d.w1}`)).body.items).toEqual([]);
+      // AI theo khoảng: W không có câu hỏi; 30 ngày gần nhất tính theo lịch như days=30
+      expect((await as(f.A)('GET', `/api/analytics/ai?from=${d.w0}&to=${d.w1}`)).body).toMatchObject({ days: 10, from: d.w0, to: d.w1, questions: 0, answers: 0, refusal_rate: null });
+      expect((await as(f.A)('GET', `/api/analytics/ai?from=${d.month}&to=${d.today}`)).body).toMatchObject({ days: 30, questions: 2, refused: 1, users: 2 });
+      expect((await as(f.A)('GET', '/api/analytics/ai?days=30')).body).toMatchObject({ from: null, to: null, questions: 2 });
+    } finally {
+      await db.query('DELETE FROM hk_events WHERE id = ANY($1::bigint[])', [events.map((e) => e.id)]);
+      await db.query('DELETE FROM hk_saga_progress WHERE (user_id, stage_id) IN (($1, $3), ($2, $4), ($1, $5))', [f.S1.id, f.S2.id, stages[0], stages[1], stages[2]]);
+      await db.query('DELETE FROM hk_saga_answers WHERE id = ANY($1::bigint[])', [answers.map((a) => a.id)]);
+    }
+  });
 });
