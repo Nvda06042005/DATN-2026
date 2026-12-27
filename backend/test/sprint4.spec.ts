@@ -307,17 +307,9 @@ const MAP = { qtype: 'map', prompt: 'Kéo các địa danh lên bản đồ.', d
     expect((await api('GET', '/api/content/messages', undefined, f.S1.token)).status).toBe(403);
     // thư gửi riêng một học sinh, không cần quản trị trường trong người nhận
     expect((await api('POST', '/api/content/messages', { recipient_ids: [f.S1.id], subject: 'Nhắc nhở', body: 'Em nộp bài trước thứ Sáu.' })).status).toBe(201);
-    // thư cũ có đính kèm (trước 27/12/2026) vẫn giữ trong cơ sở dữ liệu và đọc được, chỉ không còn phần đính kèm
-    const old = (await db.query<{ id: number }>("INSERT INTO hk_messages (school_id, sender_id, subject, entity, entity_id) VALUES ($1, $2, 'Thư cũ kèm câu hỏi', 'question', $3) RETURNING id",
-      [f.A.schoolId, f.T1.id, q.id]))[0].id;
-    try {
-      await db.query('INSERT INTO hk_message_recipients (message_id, user_id, school_id) VALUES ($1, $2, $3)', [old, f.S1.id, f.A.schoolId]);
-      const oldView = await api('GET', `/api/content/messages/${old}`);
-      expect(oldView.body).toMatchObject({ id: old, subject: 'Thư cũ kèm câu hỏi', recipients: [expect.objectContaining({ id: f.S1.id, role_label: 'Học sinh' })] });
-      expect(oldView.body).not.toHaveProperty('entity');
-      expect((await api('GET', '/api/content/messages')).body.find((m: any) => m.id === old)).toMatchObject({ recipients: 1, read: 0 });
-      expect((await api('GET', '/api/content/messages/inbox', undefined, f.S1.token)).body.find((m: any) => m.id === old)).toMatchObject({ subject: 'Thư cũ kèm câu hỏi' });
-    } finally { await db.query('DELETE FROM hk_messages WHERE id = $1', [old]); }
+    // migration 115 (27/12/2026): bỏ hẳn phần đính kèm của thư cũ và bảng chia sẻ; thư vẫn đọc được bình thường
+    expect((await db.query<{ c: string }>("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'hk_messages' AND column_name IN ('entity', 'entity_id', 'share_id')")).map((r) => r.c)).toEqual([]);
+    expect((await db.query<{ t: string | null }>("SELECT to_regclass('public.hk_shares')::text AS t"))[0].t).toBeNull();
     // 16/11/2026 (migration 071): "Tin nhắn" – gửi kèm mã lớp; học sinh chưa có lớp xem danh mục lớp, đọc tin nhắn, vào đúng lớp bằng mã
     expect((await api('POST', '/api/content/messages', { recipient_ids: [f.S3.id], subject: 'Mã lớp', class_id: f.class7b.id })).status).toBe(400); // không phụ trách 7B
     const withCode = await api('POST', '/api/content/messages', { recipient_ids: [f.S3.id], subject: 'Mã tham gia lớp 7A1', body: `Mã: ${f.class7a.join_code}`, class_id: f.class7a.id });

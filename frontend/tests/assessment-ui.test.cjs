@@ -107,6 +107,8 @@ test('thư viện học liệu: 27/12/2026 bỏ "Giáo viên khác", "Đề ki�
   const room = read('api', 'classroomApi.ts');
   for (const gone of ['listExams', 'requestExam', 'cancelExam', 'reviewExam', 'organizeExam', 'ExamItem']) assert.ok(!room.includes(gone), `classroomApi: ${gone}`);
   assert.match(room, /export const startAssignment = \(token: string, id: number\) =>/);
-  // thông báo bài kiểm tra cũ (loại 'exam') vẫn mở mục Thách đấu
-  assert.match(read('components', 'portal', 'StudentApp.tsx'), /n\.kind === 'exam' \|\| n\.kind === 'duel' \? 'thach-dau'/);
+  // 27/12/2026 migration 115 xóa hẳn đề kiểm tra cũ (bảng hk_exams, thông báo loại 'exam'): không còn trường exam_* hay chuyển thông báo 'exam'
+  assert.match(read('components', 'portal', 'StudentApp.tsx'), /n\.kind === 'duel' \? 'thach-dau'/);
+  assert.doesNotMatch(read('components', 'portal', 'StudentApp.tsx'), /n\.kind === 'exam'/);
+  assert.doesNotMatch(read('types', 'classroom.ts'), /exam_kind|exam_semester|exam_starts_at|exam_ends_at/);
 });

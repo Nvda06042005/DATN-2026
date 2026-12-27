@@ -221,7 +221,6 @@ export class JourneyService {
       if (learners) throw new ConflictException(`Đã có ${learners} học sinh học hành trình này nên được giữ lại`);
       const classes = Number((await q<{ n: string }>('SELECT count(*) AS n FROM hk_class_journeys WHERE journey_id = $1', [id]))[0].n);
       if (classes) throw new ConflictException('Hành trình đang được giao cho lớp; hãy hủy giao trước khi xóa');
-      await q("DELETE FROM hk_shares WHERE entity = 'journey' AND entity_id = $1", [id]);
       await q('DELETE FROM hk_journeys WHERE id = $1', [id]);
     });
   }

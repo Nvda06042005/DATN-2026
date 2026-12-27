@@ -198,7 +198,6 @@ export class QuizService {
       if (nodes) throw new ConflictException('Bộ đề đang nằm trong hành trình học; hãy gỡ khỏi hành trình trước khi xóa');
       const attempts = Number((await q<{ n: string }>("SELECT count(*) AS n FROM hk_attempts WHERE quiz_id = $1 AND mode <> 'preview'", [id]))[0].n);
       if (attempts) throw new ConflictException('Bộ đề đã có học sinh làm bài nên được giữ lại');
-      await q('DELETE FROM hk_shares WHERE entity = $1 AND entity_id = $2', ['quiz', id]);
       await q('DELETE FROM hk_quizzes WHERE id = $1', [id]);
     });
   }

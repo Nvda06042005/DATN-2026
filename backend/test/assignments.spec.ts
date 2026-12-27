@@ -8,7 +8,6 @@ import { call, download, hasPostgres, Started, startApp } from './harness';
 import { bootstrap, Fixture, publishSeed } from './fixture';
 import type { DatabaseService } from '../src/database/database.service';
 import type { GameClock } from '../src/game/clock';
-import { hashPassword } from '../src/auth/passwords';
 
 let s: Started, f: Fixture, db: DatabaseService, clock: GameClock;
 const DAY = 86_400_000;
@@ -329,7 +328,7 @@ async function playQuiz(who: { token: string }, start: any, right: (index: numbe
     expect((await as(f.S1)('POST', `/api/classroom/my-assignments/${a1.id}/lesson/progress`, { read_percent: 50 })).status).toBe(403);
   });
 
-  test('đề kiểm tra giữa kỳ / cuối kỳ đã bỏ (27/12/2026: giáo viên tự tổ chức phòng thi có mã PIN): API gửi / duyệt / tổ chức không còn; bài thi đã tổ chức trước đó vẫn cần đúng giờ, đúng mật khẩu, một lượt', async () => {
+  test('đề kiểm tra giữa kỳ / cuối kỳ đã bỏ (27/12/2026: giáo viên tự tổ chức phòng thi có mã PIN; migration 115 xóa hẳn bảng hk_exams): API gửi / duyệt / tổ chức không còn; bài tập một lượt làm như bài tập thường', async () => {
     // học sinh thấy giáo viên đang phụ trách lớp mình (theo phân công học kỳ)
     expect((await as(f.S1)('GET', '/api/student/classes')).body.find((k: any) => k.id === classId).teachers.length).toBeGreaterThan(0);
     const body = { class_id: classId, quiz_id: quizId, kind: 'midterm', semester: 1, title: 'Kiểm tra giữa kỳ Lịch sử 7', approve: true, password: 'LS7-GK1' };
@@ -338,30 +337,16 @@ async function playQuiz(who: { token: string }, start: any, right: (index: numbe
       ['POST', '/api/classroom/exams/1/cancel', f.T1], ['POST', '/api/classroom/exams/1/review', f.A], ['POST', '/api/classroom/exams/1/organize', f.T1],
     ];
     for (const [method, path, who] of gone) expect([method, path, (await as(who)(method, path, method === 'POST' ? body : undefined)).status]).toEqual([method, path, 404]);
-    expect(Number((await db.query<{ n: string }>('SELECT count(*) AS n FROM hk_exams'))[0].n)).toBe(0); // không tạo được đề mới
+    expect((await db.query<{ t: string | null }>("SELECT to_regclass('public.hk_exams')::text AS t"))[0].t).toBeNull();
 
-    // bài thi đã tổ chức trước 27/12/2026 (dữ liệu cũ giữ nguyên): bài tập một lượt kèm mật khẩu băm và khung giờ
-    const a = (await api('POST', `/api/classroom/classes/${classId}/assignments`, { title: 'Kiểm tra giữa kỳ HK1: Lịch sử 7', kind: 'quiz', quiz_id: quizId, due_at: due(1), max_attempts: 1, bonus_points: 0 })).body;
-    const examId = (await db.query<{ id: number }>(
-      `INSERT INTO hk_exams (school_id, class_id, teacher_id, quiz_id, kind, semester, title, status, password_hash, starts_at, ends_at, assignment_id)
-       VALUES ($1, $2, $3, $4, 'midterm', 1, 'Kiểm tra giữa kỳ Lịch sử 7', 'scheduled', $5, $6, $7, $8) RETURNING id`,
-      [f.A.schoolId, classId, f.T1.id, quizId, await hashPassword('LS7-GK1', 4), new Date(clock.now().getTime() - 60_000), new Date(due(1)), a.id]))[0].id;
-    try {
-      const exam = (await mine(f.S1)).find((x) => x.id === a.id);
-      expect(exam).toMatchObject({ exam_kind: 'midterm', max_attempts: 1 });
-      expect((await as(f.S1)('POST', `/api/classroom/my-assignments/${exam.id}/start`, {})).status).toBe(400);
-      expect((await as(f.S1)('POST', `/api/classroom/my-assignments/${exam.id}/start`, { password: 'sai' })).status).toBe(403);
-      const started = await as(f.S1)('POST', `/api/classroom/my-assignments/${exam.id}/start`, { password: 'LS7-GK1' });
-      expect(started.body.kind).toBe('quiz');
-      await playQuiz(f.S1, started.body.attempt);
-      expect((await as(f.S1)('POST', `/api/classroom/my-assignments/${exam.id}/start`, { password: 'LS7-GK1' })).status).toBe(409); // hết lượt
-      // bài thi chưa mở: chặn theo giờ
-      await db.query('UPDATE hk_exams SET starts_at = $2 WHERE id = $1', [examId, new Date(clock.now().getTime() + 3_600_000)]);
-      const early = await as(f.S2)('POST', `/api/classroom/my-assignments/${exam.id}/start`, { password: 'LS7-GK1' });
-      expect(early.status).toBe(409);
-      expect(early.body.detail).toContain('Bài thi chưa mở');
-    } finally {
-      await db.query('DELETE FROM hk_exams WHERE id = $1', [examId]);
-    }
+    // bài tập một lượt (kiểu bài kiểm tra trên lớp) không đòi mật khẩu, không còn trường exam_*
+    const a = (await api('POST', `/api/classroom/classes/${classId}/assignments`, { title: 'Kiểm tra 15 phút: Lịch sử 7', kind: 'quiz', quiz_id: quizId, due_at: due(1), max_attempts: 1, bonus_points: 0 })).body;
+    const item = (await mine(f.S1)).find((x) => x.id === a.id);
+    expect(item).toMatchObject({ max_attempts: 1 });
+    expect(Object.keys(item).filter((k) => k.startsWith('exam_'))).toEqual([]);
+    const started = await as(f.S1)('POST', `/api/classroom/my-assignments/${a.id}/start`, {});
+    expect(started.body.kind).toBe('quiz');
+    await playQuiz(f.S1, started.body.attempt);
+    expect((await as(f.S1)('POST', `/api/classroom/my-assignments/${a.id}/start`, {})).status).toBe(409); // hết lượt
   });
 });

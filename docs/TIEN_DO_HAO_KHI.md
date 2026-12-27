@@ -2004,3 +2004,22 @@ Người dùng hỏi giáo viên và học sinh còn cần trang "Duyệt nội 
     - Tin nhắn của giáo viên (mã lớp, không đính kèm, 390 px), chi tiết câu hỏi, Thư viện học liệu, "Tổ chức thi";
     - học sinh nhập mã PIN ở 1366 px và 390 px, liên kết `?pin=`, Hướng dẫn của học sinh.
   - Bộ đề và Hành trình học đang ẩn khỏi menu giáo viên (`TEMP_HIDDEN_TEACHER_TABS` của nhóm) nên không kiểm tra chi tiết hai trang này trên trình duyệt.
+
+## Xóa hẳn dữ liệu chia sẻ và đề kiểm tra cũ (27/12/2026, lần 7)
+
+Người dùng trả lời câu hỏi có xóa hẳn các yêu cầu chia sẻ và đề kiểm tra giữa kỳ / cuối kỳ cũ không: "xóa luôn dữ liệu cũ và xóa luôn chia sẻ đề kiểm tra đi".
+
+- **Migration 115** (`115_xoa_chia_se_de_kiem_tra.sql`, không lấy lại được):
+  - Đề kiểm tra: xóa bài thi đã tổ chức (bài tập gắn với `hk_exams`) cùng bài nộp, lượt làm bài và câu trả lời của lượt đó; xóa thông báo loại `exam` và thông báo nhắc / chấm điểm của bài thi đó; bỏ bảng `hk_exams`.
+  - Chia sẻ: bỏ cột đính kèm của thư cũ (`hk_messages.entity`, `entity_id`, `share_id`) và bảng `hk_shares`.
+  - Giữ nguyên: tin nhắn (tiêu đề, nội dung, người nhận, đã đọc, mã lớp), nội dung đã có trong kho trường, bộ đề của giáo viên, bài tập thường.
+  - Xóa trong migration nên kho dữ liệu đã xóa (052) không ghi gì; các bản sao lưu cũ không bị sửa.
+- **Máy chủ:** bỏ phần kiểm tra mật khẩu / giờ mở của bài thi cũ khi học sinh bắt đầu bài tập (`POST /api/classroom/assignments/:id/start` không nhận mật khẩu nữa), danh sách bài tập của học sinh không còn `exam_*`; xóa câu hỏi / bộ đề / hành trình không còn xóa yêu cầu chia sẻ.
+- **Giao diện:** bỏ kiểu `exam_*` của bài tập; chuông thông báo của học sinh không còn loại `exam`.
+- **Tài liệu:** `database/migrations/README.md`, số migration trong `AGENTS.md`, lịch sử migration trong AGENTS.md của thư mục test (số tiếp theo 116).
+- **Kiểm thử:**
+  - Máy chủ:
+    - `migrations.spec.ts` 52/52, thêm ca 115: dữ liệu mẫu có bài thi đã tổ chức, bài tập thường, thư kèm bộ đề đã vào kho trường; sau 115 chỉ còn bài tập thường, thư, người nhận và bộ đề; kho dữ liệu đã xóa không thêm dòng; chạy lại không đổi;
+    - `sprint4`, `assignments`, `classroom`, `live`, `journey_editor` 56/56.
+  - Giao diện: `npm test` 279/279, `typecheck`, `check:browsers`.
+  - Trên trình duyệt (cơ sở dữ liệu thử đã chạy 115): `wt9_tmp/v65/s238_bo_duyet_noi_dung.cjs` 43/43; gửi, đọc thư và hộp thư đến của học sinh / quản trị trường, danh sách bài tập của học sinh đều trả 200.

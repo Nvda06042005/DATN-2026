@@ -75,8 +75,6 @@ export interface MyAssignment {
   id: number; class_id: number; class_name: string; title: string; description: string | null; kind: AssignKind; kind_label: string; content_title: string; due_at: string; max_attempts: number;
   bonus_points: number; attempts: number; attempts_left: number; best_percent: number | null; submitted_at: string | null; on_time: boolean | null; teacher_score: number | null;
   feedback: string | null; grade: string | null; state: MyAssignState; minigame_id: number | null; lesson_id: number | null; quiz_id: number | null;
-  /** Bài thi giữa kỳ / cuối kỳ đã tổ chức trước 27/12/2026 (bỏ tổ chức thi mới): máy chủ vẫn đòi mật khẩu và khung giờ */
-  exam_kind?: 'midterm' | 'final' | null; exam_semester?: number | null; exam_starts_at?: string | null; exam_ends_at?: string | null;
 }
 export type AssignmentLesson = import('@/types/learning').LessonView;
 export type StartedAssignment = { kind: 'quiz'; attempt: AttemptState } | { kind: 'minigame'; run: MiniRun } | { kind: 'lesson'; lesson: AssignmentLesson };

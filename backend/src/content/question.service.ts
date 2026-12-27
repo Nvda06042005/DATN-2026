@@ -239,7 +239,6 @@ export class QuestionService {
       if (use.quizzes.length) throw new ConflictException(`Câu hỏi đang nằm trong bộ đề: ${use.quizzes.map((z) => z.title).join(', ')}. Hãy gỡ khỏi bộ đề trước`);
       if (use.lessons) throw new ConflictException('Câu hỏi đang là câu kiểm tra nhanh của một bài học');
       if (use.answers) throw new ConflictException('Câu hỏi đã có học sinh trả lời nên được giữ lại để xem lịch sử làm bài');
-      await q('DELETE FROM hk_shares WHERE entity = $1 AND entity_id = $2', ['question', id]);
       await q('DELETE FROM hk_questions WHERE id = $1', [id]);
     });
   }

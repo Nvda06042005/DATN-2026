@@ -1133,4 +1133,64 @@ describe('file migration', () => {
     expect(await count("SELECT count(*) AS n FROM hk_faq WHERE question = 'Thầy cô cho thi trên lớp thì vào đâu?'")).toBe(1);
     expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows);
   });
+
+  test('115 xóa hẳn chia sẻ và đề kiểm tra cũ: bỏ bảng hk_shares, hk_exams, bài thi đã tổ chức cùng bài nộp, lượt làm, thông báo và phần đính kèm của thư; thư, kho trường, bài tập thường giữ nguyên', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('115_'))!;
+    const text = readFileSync(join(dir, change), 'utf8');
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 115)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    // trước 115: lớp có một bài thi giữa kỳ đã tổ chức và một bài tập thường; một thư cũ kèm bộ đề đã gửi vào kho trường
+    await sql(url, `INSERT INTO app_schools(id,school_code,name) VALUES(9115,'9115','Trường có đề kiểm tra cũ');
+      INSERT INTO app_users(id,username,full_name,role,password_hash,school_id,is_active,created_at) VALUES
+        (91150,'gv.dekiemtra','Giáo viên ra đề','teacher','fixture-hash',9115,1,'2026-01-01'),
+        (91151,'hs.dekiemtra','Học sinh làm bài thi','student','fixture-hash',9115,1,'2026-01-01'),
+        (91152,'qt.dekiemtra','Quản trị trường duyệt đề','school_admin','fixture-hash',9115,1,'2026-01-01');
+      INSERT INTO app_classes(id,school_id,school_year,class_code,name,grade) VALUES(9115,9115,'2026-2027','7A9','7A9',7);
+      INSERT INTO hk_quizzes(id,scope,school_id,owner_id,title) VALUES(91150,'teacher',9115,91150,'Bộ đề giữa kỳ'),(91151,'school',9115,NULL,'Bộ đề giữa kỳ (kho trường)');
+      INSERT INTO hk_questions(id,scope,school_id,owner_id,qtype,prompt,data) VALUES(91150,'teacher',9115,91150,'single','Trận Bạch Đằng năm nào?','{"options":["938","1288"],"answer":1}');
+      INSERT INTO hk_assignments(id,class_id,created_by,title,kind,quiz_id,due_at,max_attempts) VALUES
+        (91150,9115,91150,'Kiểm tra giữa kỳ HK1: Bộ đề giữa kỳ','quiz',91150,'2026-11-20T10:00:00Z',1),
+        (91151,9115,91150,'Bài tập về nhà','quiz',91150,'2026-12-31T10:00:00Z',3);
+      INSERT INTO hk_submissions(assignment_id,user_id,attempts,best_percent) VALUES(91150,91151,1,80),(91151,91151,1,60);
+      INSERT INTO hk_attempts(id,user_id,quiz_id,mode,status,plan,assignment_id) VALUES(91150,91151,91150,'assignment','done','[]',91150),(91151,91151,91150,'assignment','done','[]',91151);
+      INSERT INTO hk_attempt_answers(attempt_id,question_id,position,correct) VALUES(91150,91150,0,true),(91151,91150,0,false);
+      INSERT INTO hk_exams(school_id,class_id,teacher_id,quiz_id,kind,semester,title,status,password_hash,starts_at,ends_at,assignment_id) VALUES
+        (9115,9115,91150,91150,'midterm',1,'Bộ đề giữa kỳ','scheduled','fixture-hash','2026-11-20T08:00:00Z','2026-11-20T10:00:00Z',91150),
+        (9115,9115,91150,91150,'final',1,'Bộ đề cuối kỳ','pending',NULL,NULL,NULL,NULL);
+      INSERT INTO hk_shares(id,entity,entity_id,target,status,result_id,school_id,requested_by,reviewed_by) VALUES(91150,'quiz',91150,'school','approved',91151,9115,91150,91152);
+      INSERT INTO hk_messages(id,school_id,sender_id,subject,body,entity,entity_id,share_id) VALUES(91150,9115,91150,'Gửi bộ đề giữa kỳ','Nhờ thầy cô xem giúp.','quiz',91150,91150);
+      INSERT INTO hk_message_recipients(message_id,user_id,school_id,read_at) VALUES(91150,91152,9115,'2026-11-02T00:00:00Z');
+      INSERT INTO app_notifications(user_id,school_id,kind,title,body,class_id,ref) VALUES
+        (91152,9115,'exam','Đề kiểm tra chờ duyệt: Bộ đề giữa kỳ','Giáo viên ra đề gửi đề giữa kỳ.',9115,NULL),
+        (91151,9115,'exam','Bài kiểm tra: Kiểm tra giữa kỳ HK1','Nhập mật khẩu thầy cô cung cấp để làm bài.',9115,'{"assignment_id":91150}'),
+        (91151,9115,'assignment','Giáo viên đã chấm bài: Kiểm tra giữa kỳ HK1','80/100',9115,'{"assignment_id":91150}'),
+        (91151,9115,'assignment','Bài tập mới: Bài tập về nhà','Hạn nộp 31/12/2026',9115,'{"assignment_id":91151}'),
+        (91152,9115,'message','Thư mới: Gửi bộ đề giữa kỳ','Giáo viên ra đề',NULL,'{"message_id":91150}')`);
+    const archived = await count('SELECT count(*) AS n FROM app_deleted_records');
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    // hai bảng và phần đính kèm của thư đã bỏ
+    expect((await sql(url, "SELECT to_regclass('public.hk_shares')::text AS a, to_regclass('public.hk_exams')::text AS b"))[0]).toEqual({ a: null, b: null });
+    expect(await sql(url, "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'hk_messages' AND column_name IN ('entity', 'entity_id', 'share_id')")).toEqual([]);
+    // bài thi đã tổ chức cùng bài nộp, lượt làm, câu trả lời và thông báo của nó đã xóa; bài tập thường giữ nguyên
+    expect((await sql<{ id: number }>(url, 'SELECT id FROM hk_assignments WHERE class_id = 9115 ORDER BY id')).map((r) => r.id)).toEqual([91151]);
+    expect(await sql(url, 'SELECT assignment_id, best_percent FROM hk_submissions WHERE user_id = 91151')).toEqual([{ assignment_id: 91151, best_percent: 60 }]);
+    expect(await sql(url, 'SELECT id::int AS id, assignment_id FROM hk_attempts WHERE user_id = 91151')).toEqual([{ id: 91151, assignment_id: 91151 }]);
+    expect(await sql(url, 'SELECT attempt_id::int AS a, correct FROM hk_attempt_answers WHERE question_id = 91150')).toEqual([{ a: 91151, correct: false }]);
+    expect(await sql(url, 'SELECT kind, title FROM app_notifications WHERE school_id = 9115 ORDER BY id')).toEqual([
+      { kind: 'assignment', title: 'Bài tập mới: Bài tập về nhà' }, { kind: 'message', title: 'Thư mới: Gửi bộ đề giữa kỳ' },
+    ]);
+    // thư, người nhận, bộ đề của giáo viên và bản trong kho trường giữ nguyên
+    expect(await sql(url, 'SELECT subject, body FROM hk_messages WHERE id = 91150')).toEqual([{ subject: 'Gửi bộ đề giữa kỳ', body: 'Nhờ thầy cô xem giúp.' }]);
+    expect(await sql(url, 'SELECT user_id, read_at IS NOT NULL AS read FROM hk_message_recipients WHERE message_id = 91150')).toEqual([{ user_id: 91152, read: true }]);
+    expect(await sql(url, 'SELECT id, scope FROM hk_quizzes WHERE school_id = 9115 ORDER BY id')).toEqual([{ id: 91150, scope: 'teacher' }, { id: 91151, scope: 'school' }]);
+    expect(await count('SELECT count(*) AS n FROM hk_questions WHERE id = 91150')).toBe(1);
+    // xóa trong migration không ghi vào kho dữ liệu đã xóa
+    expect(await count('SELECT count(*) AS n FROM app_deleted_records')).toBe(archived);
+    // chạy lại không đổi gì thêm
+    await sql(url, text);
+    expect(await count('SELECT count(*) AS n FROM app_notifications WHERE school_id = 9115')).toBe(2);
+    expect(await count('SELECT count(*) AS n FROM hk_assignments WHERE class_id = 9115')).toBe(1);
+    expect(await count('SELECT count(*) AS n FROM hk_messages WHERE id = 91150')).toBe(1);
+  });
 });

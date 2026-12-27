@@ -204,7 +204,7 @@ class OptionsQuery {
 /**
  * /api/content – soạn nội dung học tập: ngân hàng câu hỏi, bộ đề, bài học, hành trình học và tin nhắn của giáo viên.
  * Giáo viên soạn trong kho riêng; quản trị tổng soạn kho hệ thống; nội dung đã có trong kho trường vẫn dùng được. Quyền chi tiết do từng dịch vụ kiểm tra.
- * 27/12/2026: bỏ chia sẻ vào kho trường và trang "Duyệt nội dung" (giáo viên tự kiểm tra lớp bằng phòng thi đấu trực tiếp có mã PIN); dữ liệu cũ giữ nguyên.
+ * 27/12/2026: bỏ chia sẻ vào kho trường và trang "Duyệt nội dung" (giáo viên tự kiểm tra lớp bằng phòng thi đấu trực tiếp có mã PIN); migration 115 xóa hẳn dữ liệu chia sẻ và đề kiểm tra cũ.
  * Đường dẫn tĩnh khai báo trước đường dẫn có :id.
  */
 @Controller('content')

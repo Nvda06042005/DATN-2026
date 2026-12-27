@@ -374,7 +374,7 @@ export const StudentApp: React.FC<{ session: Session }> = ({ session }) => {
   const extra = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       <SettingsButton session={session} prefs={prefs} onSaved={setPrefs} />
-      <NoticeBell session={session} notesOf={userId} onGo={(n) => pick(n.kind === 'support' ? 'tro-giup' : n.kind === 'exam' || n.kind === 'duel' ? 'thach-dau' : n.kind === 'message' ? 'tin-nhan' : 'chien-dich')} />
+      <NoticeBell session={session} notesOf={userId} onGo={(n) => pick(n.kind === 'support' ? 'tro-giup' : n.kind === 'duel' ? 'thach-dau' : n.kind === 'message' ? 'tin-nhan' : 'chien-dich')} />
     </View>
   );
 

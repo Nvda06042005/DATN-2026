@@ -2,7 +2,7 @@
  * Thư của giáo viên (16/11/2026, migration 070) – mục "Tin nhắn": giáo viên chọn người nhận trong danh sách cùng trường (quản trị viên trường,
  * giáo viên, học sinh; trường nào chỉ thấy người của trường đó), soạn tiêu đề và nội dung, có thể gửi kèm mã tham gia lớp (migration 071).
  * Mọi người nhận được thông báo ở chuông / mục Thông báo; hộp thư đến cho mọi vai trò trong trường.
- * 27/12/2026: bỏ đính kèm câu hỏi / bộ đề / hành trình cùng trang "Duyệt nội dung"; thư cũ có đính kèm vẫn giữ trong cơ sở dữ liệu, chỉ không hiện phần đính kèm.
+ * 27/12/2026: bỏ đính kèm câu hỏi / bộ đề / hành trình cùng trang "Duyệt nội dung"; migration 115 bỏ hẳn phần đính kèm của thư cũ (thư và người nhận giữ nguyên).
  */
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { notify } from '../classroom/notify';

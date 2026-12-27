@@ -3,7 +3,7 @@
  * Soạn thư: chọn người nhận cùng trường (quản trị viên trường, giáo viên, học sinh – chọn từng người), tiêu đề, nội dung, gửi kèm mã tham gia lớp.
  * Mọi người nhận được thông báo ở chuông / mục Thông báo; người gửi thấy ai đã đọc.
  * 27/12/2026: bỏ trang "Duyệt nội dung" của quản trị trường cùng việc chia sẻ nội dung vào kho trường và gửi duyệt đề kiểm tra (giáo viên tự tổ chức
- * phòng thi đấu trực tiếp có mã PIN); tin nhắn không còn đính kèm câu hỏi / bộ đề / hành trình. Thư và yêu cầu cũ vẫn giữ trong cơ sở dữ liệu.
+ * phòng thi đấu trực tiếp có mã PIN); tin nhắn không còn đính kèm câu hỏi / bộ đề / hành trình. Migration 115 xóa hẳn yêu cầu chia sẻ, đề kiểm tra cũ và phần đính kèm của thư cũ.
  * Giữ tên tệp và tên `ShareInbox` để không đổi chỗ dùng.
  */
 import React, { useEffect, useMemo, useState } from 'react';

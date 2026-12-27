@@ -113,7 +113,7 @@ export class ClassroomController {
   @Post('leave-requests') @Roles('student') @HttpCode(200) leave(@CurrentUser() user: UserRow, @Body() body: Json) { return this.rooms.requestLeave(user, Number(body.class_id), body.reason); }
   @Get('my-assignments') @Roles('student') myAssignments(@CurrentUser() user: UserRow) { return this.assignments.mine(user); }
   @Get('my-assignments/:aid') @Roles('student') myAssignment(@CurrentUser() user: UserRow, @Param('aid', ParseIntPipe) aid: number) { return this.assignments.mineDetail(user, aid); }
-  @Post('my-assignments/:aid/start') @Roles('student') @HttpCode(200) startAssignment(@CurrentUser() user: UserRow, @Param('aid', ParseIntPipe) aid: number, @Body() body: Json) { return this.assignments.start(user, aid, body?.password); }
+  @Post('my-assignments/:aid/start') @Roles('student') @HttpCode(200) startAssignment(@CurrentUser() user: UserRow, @Param('aid', ParseIntPipe) aid: number) { return this.assignments.start(user, aid); }
   @Post('my-assignments/:aid/lesson/progress') @Roles('student') @HttpCode(200) lessonProgress(@CurrentUser() user: UserRow, @Param('aid', ParseIntPipe) aid: number, @Body() body: Json) { return this.assignments.lessonProgress(user, aid, Number(body.read_percent)); }
   @Post('my-assignments/:aid/lesson/complete') @Roles('student') @HttpCode(200) lessonComplete(@CurrentUser() user: UserRow, @Param('aid', ParseIntPipe) aid: number, @Body() body: Json) { return this.assignments.lessonComplete(user, aid, body.answers ?? []); }
 
