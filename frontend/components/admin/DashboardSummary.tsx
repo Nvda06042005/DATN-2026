@@ -87,7 +87,7 @@ function Note({ testID, note, size, touch, onDetail }: { testID: string; note: N
  * - ô "Tiến độ Hành trình": số chặng trung bình mỗi học sinh đã hoàn thành trên số chặng đã công bố (tính tới ngày cuối của khoảng), số em xong Phần 1, số em xong mọi chặng;
  * - ô "Điểm quiz tổng": điểm trung bình thang 10 của các em có làm, số em ở mức Tốt / Khá / Đạt / Chưa đạt theo mốc điểm 8,0 / 6,5 / 5,0 của Thông tư 22;
  * - "Cần chú ý": học sinh chưa học trong khoảng (quản trị tổng: trường chưa có học sinh học), học sinh điểm quiz tổng dưới 5 – có nút mở danh sách tên;
- *   câu hỏi gửi Tiểu Tướng chưa trả lời được. Không có ai cần nhắc thì dòng ghi điều đó, nên luôn đủ ba dòng và khung không đổi chiều cao theo số liệu.
+ *   câu hỏi gửi Trợ lý học tập chưa trả lời được. Không có ai cần nhắc thì dòng ghi điều đó, nên luôn đủ ba dòng và khung không đổi chiều cao theo số liệu.
  * Cửa sổ thấp (1366×657, 1280×680): đo chỗ trước lần vẽ đầu, dùng cỡ gọn, chữ không tràn ra ngoài khung. Đang tải lại thì giữ số cũ, mờ đi.
  */
 export function DashboardSummary({ id, data, loading, wide, onDetail }: { id: string; data: PeriodSummary | null; loading: boolean; wide: boolean; onDetail?: (kind: DetailKind) => void }) {
@@ -143,9 +143,9 @@ export function DashboardSummary({ id, data, loading, wide, onDetail }: { id: st
       : s.attention.low_score > 0 ? { key: 'quiz', tone: 'warn', text: <>{strong(fmt(s.attention.low_score))} học sinh điểm quiz tổng dưới 5</>,
         label: `${fmt(s.attention.low_score)} học sinh điểm quiz tổng dưới 5, ${range}`, action: 'Xem tên', kind: 'low_score' }
       : { key: 'quiz', tone: 'ok', text: 'Không em nào điểm quiz tổng dưới 5', label: '' },
-    s.ai.questions === 0 ? { key: 'ai', tone: 'none', text: 'Chưa có câu hỏi gửi Tiểu Tướng', label: '' }
-      : s.ai.refused > 0 ? { key: 'ai', tone: 'info', text: <>{strong(`${fmt(s.ai.refused)}/${fmt(s.ai.questions)}`)} câu hỏi Tiểu Tướng chưa trả lời được</>, label: '' }
-      : { key: 'ai', tone: 'ok', text: `Tiểu Tướng trả lời được cả ${fmt(s.ai.questions)} câu hỏi`, label: '' },
+    s.ai.questions === 0 ? { key: 'ai', tone: 'none', text: 'Chưa có câu hỏi gửi Trợ lý học tập', label: '' }
+      : s.ai.refused > 0 ? { key: 'ai', tone: 'info', text: <>{strong(`${fmt(s.ai.refused)}/${fmt(s.ai.questions)}`)} câu hỏi Trợ lý học tập chưa trả lời được</>, label: '' }
+      : { key: 'ai', tone: 'ok', text: `Trợ lý học tập trả lời được cả ${fmt(s.ai.questions)} câu hỏi`, label: '' },
   ];
   const subtitle = !s ? 'Đang tải số liệu…' : `${range} · ${fmt(s.students)} học sinh${root ? ` · ${fmt(s.schools ?? 0)} trường` : ''}`;
 

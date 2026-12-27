@@ -152,7 +152,9 @@ test('thống kê hệ thống: một trang tổng quan vừa một màn hình, 
   assert.match(dash, /onPress=\{\(\) => setDetail\('students'\)\}/);
   assert.match(dash, /<TrendChart bars compact[^\n]*id="dashboard-users-trend"/);
   assert.doesNotMatch(dash, /rollingAverage|Trung bình 7 ngày/);
-  for (const id of ['dashboard-roles', 'dashboard-content', 'dashboard-usage', 'dashboard-ai']) assert.ok(panels.includes(`testID="${id}"`), id);
+  for (const id of ['dashboard-roles', 'dashboard-content']) assert.ok(panels.includes(`testID="${id}"`), id);
+  // 27/12/2026: thẻ sử dụng học tập và thẻ trợ lý AI (token, chi phí, tư liệu) chỉ trang "Sử dụng và AI" cũ dùng, đã bỏ cùng trang đó
+  for (const card of ['UsageCard', 'AiCard']) assert.ok(!panels.includes(`export function ${card}`), card);
   // đồng hồ: cung xám nền, cung màu theo tỉ lệ, số lớn, nhãn mức có 5 ô
   assert.match(gauge, /export const gaugeArc = /);
   assert.match(gauge, /const PIPS = 5;/);
@@ -190,40 +192,57 @@ test('quản trị trường học: Thống kê trường đứng đầu menu, g
   // Thống kê trường gộp Báo cáo: Tổng quan là trang thống kê một màn hình, các phần báo cáo chi tiết chọn bằng thanh tab
   const reports = read('components', 'admin', 'AnalyticsAdmin.tsx');
   assert.match(reports, /\{part === 'overview' \? <SchoolDashboard session=\{session\} schoolName=\{schoolName\} years=\{yearList\} \/>/);
-  // 14/11/2026: hai tab Sử dụng và AI gộp thành một dashboard
-  assert.match(reports, /\{ value: 'overview', label: 'Tổng quan' \}, \{ value: 'classes', label: 'Lớp và học sinh' \}, \{ value: 'results', label: 'Kết quả' \}, \{ value: 'usage', label: 'Sử dụng và AI' \}\];/);
+  // 14/11/2026: hai tab Sử dụng và AI gộp thành một dashboard; 27/12/2026: gọi theo tên mục của trang học sinh "Trợ lý học tập"
+  assert.match(reports, /\{ value: 'overview', label: 'Tổng quan' \}, \{ value: 'classes', label: 'Lớp và học sinh' \}, \{ value: 'results', label: 'Kết quả' \}, \{ value: 'usage', label: 'Sử dụng và Trợ lý học tập' \}\];/);
 });
 
-test('Thống kê trường (14/11/2026): Lớp và học sinh, Kết quả, Sử dụng và AI là dashboard cùng kiểu Tổng quan; chọn học kỳ / năm học; chỉ xuất PDF; tải lâu thì báo và cho thử lại', () => {
+test('Thống kê trường (14/11/2026, làm lại 27/12/2026): Lớp và học sinh = bảng theo từng lớp, Kết quả, Sử dụng và Trợ lý học tập = ba câu hỏi; chọn học kỳ / năm học; chỉ xuất PDF; tải lâu thì báo và cho thử lại', () => {
   const reports = read('components', 'admin', 'AnalyticsAdmin.tsx');
   const teacher = read('components', 'admin', 'AnalyticsTeacher.tsx');
   const kit = read('components', 'admin', 'ReportKit.tsx');
   // các tab dùng chung năm học của trường để chọn nhanh Học kỳ 1, Học kỳ 2, Cả năm học
   assert.match(reports, /adminApi\.listYears\(session\.token\)/);
-  assert.match(reports, /part === 'classes' \? <ClassAnalytics session=\{session\} years=\{yearList\} \/>/);
+  assert.match(reports, /part === 'classes' \? <ClassOverview session=\{session\} years=\{yearList\} schoolName=\{schoolName\} \/>/);
   assert.match(reports, /part === 'results' \? <ResultsDashboard session=\{session\} years=\{yearList\} schoolName=\{schoolName\} \/>/);
-  assert.match(reports, /: <UsageAiDashboard session=\{session\} schoolName=\{schoolName\} \/>/);
+  assert.match(reports, /: <UsageDashboard session=\{session\} schoolName=\{schoolName\} years=\{yearList\} \/>/);
+  // 27/12/2026: chọn khoảng ngày trên lịch như Tổng quan (quản trị trường có Học kỳ 1, Học kỳ 2, Cả năm học; giáo viên chỉ 7 / 30 / 90 ngày và lịch)
+  assert.match(teacher, /const \{ range, bar \} = useDashboardRange\('class', years, !teacher\);/);
+  assert.match(reports, /const \{ range, bar \} = useDashboardRange\('usage', years, true\);/);
   for (const label of ["'Học kỳ 1'", "'Học kỳ 2'", "'Cả năm học'", "'30 ngày'", "'90 ngày'", "'Tất cả'", '"Tùy chọn"']) assert.ok(kit.includes(label), label);
   assert.match(kit, /const ready = years !== undefined;/); // chờ năm học rồi mới tải, không tải hai lần
   assert.match(kit, /<CalendarInput def=\{\{ name: `\$\{idPrefix\}-from`/);
   // bố cục dashboard: tiêu đề hai nửa, hàng chỉ số, biểu đồ + đồng hồ, các thẻ, bảng
   assert.match(kit, /const \[head, tail\] = splitTitle\(title\);/);
-  for (const id of ['class-metrics', 'class-trend', 'class-gauges', 'class-distribution', 'class-topics', 'class-support', 'class-compare', 'class-stages', 'class-top', 'class-roster']) assert.ok(teacher.includes(id), id);
+  // "Lớp và học sinh" / "Thống kê lớp" (27/12/2026, "quá chi tiết rồi và cũng không hiểu gì"): một bảng theo từng lớp, bấm lớp mở danh sách học sinh
+  for (const id of ['class-overview', 'class-open-${r.id}', 'class-students', 'class-students-summary', 'class-student-mail-${s.id}']) assert.ok(teacher.includes(id), id);
+  for (const label of ["label: 'Sĩ số'", "label: 'Đang học'", "label: 'Tiến độ Hành trình'", "label: 'Điểm quiz tổng'", "label: 'Cần chú ý'", "label: 'Học gần nhất'", "label: 'Ghi chú'", 'Không ai cần nhắc', 'em dưới 5 điểm', 'em chưa học']) assert.ok(teacher.includes(label), label);
+  assert.match(teacher, /const levelOf = \(score: number\) => \(score >= 8 \? 'Tốt' : score >= 6\.5 \? 'Khá' : score >= 5 \? 'Đạt' : 'Chưa đạt'\);/);
+  for (const id of ['class-metrics', 'class-gauges', 'class-distribution', 'class-topics', 'class-support', 'class-compare', 'class-stages', 'class-top', 'class-roster']) assert.ok(!teacher.includes(id), `đã bỏ ${id}`);
   for (const id of ['results-metrics', 'results-compare', 'results-gauges', 'results-highlights', 'results-table', 'results-classes', 'results-by-${v}']) assert.ok(teacher.includes(id), id);
-  for (const id of ['usage-metrics', 'usage-trend-card', 'usage-gauges', 'usage-weekdays', 'usage-ai-quality', 'usage-range-${n}', 'usage-tab-${t.value}']) assert.ok(reports.includes(id), id);
-  assert.match(reports, /<AiCard d=\{a\} days=\{days\} topN=\{5\} money=\{false\} \/>/); // quản trị trường không xem chi phí
+  // "Sử dụng và Trợ lý học tập" (27/12/2026, "quá là khó hiểu"): ba câu hỏi, gọi các bước theo trang học sinh; không còn đồng hồ, token, hạn mức, tư liệu
+  for (const id of ['usage-attendance', 'usage-facts', 'usage-attendance-trend', 'usage-activity', 'usage-step-${s.key}', 'usage-duels', 'usage-live', 'usage-assistant', 'usage-ai-refused']) assert.ok(reports.includes(id), id);
+  for (const label of ['1. Học sinh có vào học đều không?', '2. Học sinh đã làm gì?', '3. Trợ lý học tập', "'Nghe kể chuyện'", "'Làm bài quiz tổng'", "'Vào trận đánh'", "'Hoàn thành chặng'", '"Thách đấu"', '"Thi cùng lớp"', 'chỉ đếm, không hiện nội dung câu hỏi']) assert.ok(reports.includes(label), label);
+  assert.doesNotMatch(reports, /<AiCard |<UsageCard |<DashboardGauge |Hạn mức|Token đã dùng|Tư liệu được hỏi nhiều|usage-gauges/);
   // xuất báo cáo: lớp, kết quả, sử dụng và AI — chỉ PDF (14/11/2026 bỏ xuất Excel ở cổng quản trị trường)
   // 11/12/2026: nút Xuất PDF có mặt (tắt) ngay lúc danh sách lớp còn đang tải, để hàng nút không nhảy xuống dòng khi lớp về
-  assert.match(teacher, /pdf=\{classes\.data && !list\.length \? undefined : \(\) => api\.exportClass\(token, id \?\? 0, 'pdf', p\)\} pdfReady=\{Boolean\(id\)\}/);
+  assert.match(teacher, /pdf=\{\(\) => api\.exportClassesOverview\(token, 'pdf', \{ from, to \}\)\} pdfReady=\{!!d && rows\.length > 0\}/);
+  assert.match(teacher, /<DownloadButton title="Tải báo cáo PDF của lớp" fetchBlob=\{\(\) => api\.exportClass\(token, row\.id, 'pdf', \{ from, to \}\)\}/);
   assert.match(teacher, /pdf=\{\(\) => api\.exportResults\(token, by, 'pdf', p\)\}/);
-  assert.match(reports, /pdf=\{\(\) => api\.exportUsage\(token, days, 'pdf'\)\}/);
+  assert.match(reports, /pdf=\{\(\) => api\.exportUsage\(token, 'pdf', \{ from, to \}\)\}/);
   for (const src of [teacher, reports, kit]) assert.doesNotMatch(src, /'xlsx'|Xuất Excel/);
-  assert.match(read('api', 'analyticsApi.ts'), /`\$\{base\}\/usage\/export\$\{qs\(\{ days, format \}\)\}`/);
+  const analyticsApi = read('api', 'analyticsApi.ts');
+  assert.match(analyticsApi, /`\$\{base\}\/usage\/export\$\{qs\(\{ format, \.\.\.p \}\)\}`/);
+  for (const route of ['/classes/overview$', '/classes/overview/export$', '/classes/${id}/students$', '/usage/overview$']) assert.ok(analyticsApi.includes(route), route);
   // tải lâu (máy chủ khởi động) thì báo rõ và có nút Thử lại, không chỉ "Đang tải…"
   assert.match(kit, /Máy chủ đang khởi động hoặc đang bận/);
   for (const src of [teacher, reports]) assert.match(src, /<SlowNote loading=/);
   // giáo viên dùng cùng dashboard lớp (chỉ lớp mình phụ trách), không cần năm học
-  assert.match(teacher, /export const TeacherAnalytics: React\.FC<\{ session: Session \}> = \(\{ session \}\) => <ClassAnalytics session=\{session\} title="Thống kê lớp" \/>;/);
+  assert.match(teacher, /export const TeacherAnalytics: React\.FC<\{ session: Session \}> = \(\{ session \}\) => <ClassOverview session=\{session\} title="Thống kê lớp" \/>;/);
+  // tên trợ lý theo trang học sinh ("Trợ lý học tập") ở mọi trang thống kê của quản trị tổng, quản trị trường và giáo viên (27/12/2026)
+  for (const f of ['AnalyticsAdmin.tsx', 'AnalyticsTeacher.tsx', 'SystemDashboard.tsx', 'SchoolDashboard.tsx', 'DashboardSummary.tsx', 'DashboardDetail.tsx', 'DashboardPanels.tsx', 'AiTeacher.tsx']) {
+    assert.ok(!read('components', 'admin', f).includes('Tiểu Tướng'), `${f} gọi là Trợ lý học tập`);
+  }
+  assert.ok(read('components', 'admin', 'SystemDashboard.tsx').includes("{ value: 'ai', label: 'Trợ lý học tập' }"));
 });
 
 test('quản trị trường (14/11/2026): không còn nút xuất Excel nào, chỉ xuất PDF; Nhập từ Excel và file mẫu để nhập vẫn giữ', () => {
@@ -262,7 +281,6 @@ test('trang Thống kê trường: cùng bố cục một màn hình với Thố
   assert.match(dash, /<ClassesCard list=\{classes\} \/>/);
   assert.match(dash, /onPress=\{\(\) => setDetail\('classes'\)\}/);
   assert.match(panels, /testID="school-results"/);
-  assert.match(panels, /money \? \['Chi phí ước tính'/);
   assert.match(panels, /newUsers != null \?/);
 });
 
@@ -372,7 +390,7 @@ test('trang thống kê chờ đủ bảng rồi mới vẽ; biểu đồ, đồ
   const system = adminRead('SystemDashboard.tsx');
   assert.match(system, /const schools = useLoad\(\(\) => dashboardDetails\(token, 'schools'\), \[token, refreshKey\], expired\);/);
   assert.match(system, /const ready = !!d && settled\(schools\) && settled\(usage\) && settled\(summary\);/);
-  assert.match(system, /\{`Số liệu đến \$\{dateText\(d\?\.as_of \?\? todayVn\(\)\)\} · Giờ Việt Nam · AI chỉ thống kê số lượng và chủ đề`\}/, 'câu dưới tiêu đề không đổi độ dài khi số liệu về');
+  assert.match(system, /\{`Số liệu đến \$\{dateText\(d\?\.as_of \?\? todayVn\(\)\)\} · Giờ Việt Nam · Câu hỏi của học sinh chỉ được đếm`\}/, 'câu dưới tiêu đề không đổi độ dài khi số liệu về');
   assert.match(system, /\{\(overview\.loading && !d\) \|\| \(d && !ready\) \? <Spinner label="Đang tải dashboard…" \/> : null\}\s*\{d && ready \? <>/);
   const school = adminRead('SchoolDashboard.tsx');
   assert.match(school, /const classes = useLoad\(\(\) => dashboardDetails\(token, 'classes'\), \[token, refreshKey\], expired\);/);
@@ -425,11 +443,11 @@ test('thống kê: chọn khoảng ngày trên lịch thay 7 / 14 / 30 ngày; Ch
   assert.ok(sum.includes("const TT22 = 'Thông\\u00a0tư\\u00a022';") && sum.includes('theo ${TT22}'));
   const service = fs.readFileSync(path.join(__dirname, '..', '..', 'backend', 'src', 'analytics', 'analytics.service.ts'), 'utf8');
   assert.match(service, /export const QUIZ_LEVELS = \{ tot: 8, kha: 6\.5, dat: 5 \} as const;/);
-  // "Cần chú ý": luôn ba dòng (chưa học / trường chưa có học sinh học, điểm quiz tổng dưới 5, Tiểu Tướng chưa trả lời được), biểu tượng đi cùng chữ;
+  // "Cần chú ý": luôn ba dòng (chưa học / trường chưa có học sinh học, điểm quiz tổng dưới 5, Trợ lý học tập chưa trả lời được), biểu tượng đi cùng chữ;
   // có người cần nhắc thì nút mở danh sách tên theo đúng khoảng ngày
   assert.ok(sum.includes("['first', 'quiz', 'ai']"));
   for (const part of ["action: 'Xem tên', kind: 'idle_students'", "action: 'Xem tên', kind: 'low_score'", "action: 'Xem trường', kind: 'idle_schools'",
-    'học sinh chưa học', 'trường chưa có học sinh học', 'học sinh điểm quiz tổng dưới 5', 'câu hỏi Tiểu Tướng chưa trả lời được', 'Học sinh nào cũng có học', 'Không em nào điểm quiz tổng dưới 5']) assert.ok(sum.includes(part), part);
+    'học sinh chưa học', 'trường chưa có học sinh học', 'học sinh điểm quiz tổng dưới 5', 'câu hỏi Trợ lý học tập chưa trả lời được', 'Học sinh nào cũng có học', 'Không em nào điểm quiz tổng dưới 5']) assert.ok(sum.includes(part), part);
   assert.match(sum, /note\.tone === 'warn' \? \[TriangleAlert, c\.vangChu\] : note\.tone === 'ok' \? \[CircleCheck, c\.mocChu\]/);
   assert.match(sum, /minHeight: touch \? 44 : z\.row/);
   const detail = read('components', 'admin', 'DashboardDetail.tsx');

@@ -163,7 +163,7 @@ const TeacherTopicsTab: React.FC<{ session: Session }> = ({ session }) => {
             <EmptyState
               mood="thinking"
               title="Chưa có câu hỏi nào trong khoảng thời gian này"
-              text="Khi học sinh trong lớp của thầy cô hỏi Tiểu Tướng, các chủ đề và từ khóa được hỏi nhiều sẽ tự động tổng hợp tại đây."
+              text="Khi học sinh trong lớp của thầy cô hỏi Trợ lý học tập, các chủ đề và từ khóa được hỏi nhiều sẽ tự động tổng hợp tại đây."
             />
           ) : (
             <DataTable

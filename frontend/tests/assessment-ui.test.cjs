@@ -73,14 +73,14 @@ test('nội dung đã gửi (16/11/2026): giáo viên dùng hộp thư như Gmai
   assert.match(read('api', 'learningApi.ts'), /mail\?: \{ subject\?: string; message\?: string \}\) =>\r?\n {2}apiRequest<ShareItem>\('\/api\/content\/shares', \{ token, body: \{ entity, entity_id: entityId, target, \.\.\.mail \} \}\);/);
 });
 
-test('thống kê lớp (16/11/2026): số liệu theo Hành trình Đông A, thẻ Tiến độ từng chặng, Bảng vàng thành tích, cột Hành trình / Sao / Thẻ', () => {
+test('thống kê lớp (16/11/2026, gọn lại 27/12/2026): tiến độ theo Hành trình Đông A trên bảng theo từng lớp; Tiến độ từng chặng, Chủ đề cần ôn, Học sinh cần hỗ trợ nằm trong PDF của lớp', () => {
   const ui = read('components', 'admin', 'AnalyticsTeacher.tsx');
-  assert.match(ui, /<Panel title="Tiến độ từng chặng" note=\{`Hành trình Đông A · \$\{d\.saga\.total_stages\} chặng`\}/);
-  assert.match(ui, /<Panel title="Bảng vàng thành tích" note=\{`cả lớp \$\{d\.saga\.stars\}\/\$\{d\.saga\.stars_max\} sao · \$\{d\.saga\.cards\} thẻ`\}/);
-  assert.match(ui, /\{ key: 'progress', label: 'Hành trình',/);
-  assert.match(ui, /\{ key: 'stars', label: 'Sao',/);
-  assert.match(ui, /\{ key: 'cards', label: 'Thẻ',/);
-  assert.doesNotMatch(ui, /nodes_total\} nút|Hành trình đang học/);
+  // bảng theo từng lớp và danh sách học sinh của lớp: số chặng Hành trình Đông A đã hoàn thành trên tổng số chặng
+  assert.match(ui, /\{ key: 'progress', label: 'Tiến độ Hành trình', width: 170, grow: 1,/);
+  assert.ok(ui.includes('`${dec(r.progress)} / ${stages} chặng`') && ui.includes('{s.stages_done}/{stages} chặng'));
+  assert.doesNotMatch(ui, /nodes_total\} nút|Hành trình đang học|<Panel title="Tiến độ từng chặng"|<Panel title="Bảng vàng thành tích"/);
+  const exportClass = fs.readFileSync(path.join(__dirname, '..', '..', 'backend', 'src', 'analytics', 'analytics.controller.ts'), 'utf8');
+  for (const part of ["title: 'Tiến độ từng chặng'", "title: 'Học sinh cần hỗ trợ'", "title: 'Chủ đề cần ôn'"]) assert.ok(exportClass.includes(part), part);
   assert.match(ui, /<Txt f="bold" size=\{15\} accessibilityRole="header">Hành trình Đông A<\/Txt>/);
   assert.match(read('types', 'analytics.ts'), /saga: SagaClassStats;/);
 });

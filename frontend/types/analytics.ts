@@ -63,6 +63,25 @@ export interface SupportItem {
   weak_topics: Array<{ type: TopicType; id: number; name: string; percent: number }>; suggestion: string;
 }
 export interface SupportList { class: ClassInfo; students: number; mean_progress: number; items: SupportItem[]; note: string }
+/**
+ * Bảng theo từng lớp của "Lớp và học sinh" (quản trị trường) và "Thống kê lớp" (giáo viên), 27/12/2026, trong khoảng ngày đã chọn:
+ * students: sĩ số (học sinh đang có tài khoản); learners: số em có hoạt động học trong khoảng; idle = students − learners;
+ * progress: số chặng Hành trình Đông A trung bình mỗi em đã hoàn thành tính tới hết ngày cuối (một chữ số thập phân, null khi lớp chưa có học sinh);
+ * quiz_avg: điểm quiz tổng thang 10 trung bình của quiz_students em có làm trong khoảng; low_score: số em dưới 5 điểm.
+ */
+export interface ClassOverviewRow {
+  id: number; name: string; grade: number | null; school_name: string; year_label: string | null; teachers: string | null;
+  students: number; learners: number; idle: number; progress: number | null; quiz_students: number; quiz_avg: number | null; low_score: number;
+}
+/** stages: số chặng Hành trình Đông A đã công bố */
+export interface ClassesOverview { from: string; to: string; days: number; stages: number; classes: ClassOverviewRow[] }
+/** Một học sinh của lớp: chặng đã hoàn thành tới hết ngày cuối, điểm quiz tổng thang 10 và số bài quiz tổng trong khoảng, có học trong khoảng không, lần học gần nhất (mọi lúc) */
+export interface ClassStudentRow { id: number; full_name: string; user_code: string | null; stages_done: number; quiz_score: number | null; quizzes: number; learned: boolean; last_activity: string | null }
+export interface ClassStudents {
+  from: string; to: string; days: number; stages: number;
+  class: { id: number; name: string; grade: number | null; school_name: string; year_label: string | null; teachers: string | null };
+  students: ClassStudentRow[];
+}
 export interface ResultGroup {
   key: string; label: string; classes: number; students: number; active_students: number; participation: number | null; avg_progress: number | null; avg_percent: number | null; accuracy: number | null; avg_points: number | null; rank: number;
 }
@@ -94,14 +113,15 @@ export interface UsagePoint { bucket: string; lessons: number; quizzes: number; 
 export interface Usage { granularity: 'day' | 'week' | 'month'; days: number; from?: string | null; to?: string | null; items: UsagePoint[]; totals: { lessons: number; quizzes: number; battles: number; rooms: number } }
 export interface AiUsage {
   days: number; from?: string | null; to?: string | null; questions: number; answers: number; refused: number; refusal_rate: number | null; tokens_in: number; tokens_out: number; llm_answers: number; users: number; reported: number;
-  series: Array<{ day: string; questions: number; tokens: number }>; topics: Array<{ kind: string; id: number; title: string; asked: number }>; cost_usd: number; price: { price_in: number; price_out: number; daily_per_school: number };
+  /** student_questions (27/12/2026): câu hỏi của học sinh đang có tài khoản, cho biểu đồ "Trợ lý học tập" (questions đếm cả câu của giáo viên) */
+  series: Array<{ day: string; questions: number; tokens: number; student_questions?: number }>; topics: Array<{ kind: string; id: number; title: string; asked: number }>; cost_usd: number; price: { price_in: number; price_out: number; daily_per_school: number };
   quota?: { limit: number; used_today: number; remaining: number };
 }
 /**
  * Khung "Chỉ số tổng quan" của Thống kê hệ thống / Thống kê trường (27/12/2026, "Học tốt không, ai cần nhắc"), trong khoảng ngày đã chọn:
  * students: học sinh đang có tài khoản; learners: học sinh có hoạt động học trong khoảng; stages: số chặng Hành trình Đông A đã công bố;
  * progress: tiến độ tính tới ngày cuối của khoảng (chặng trung bình mỗi học sinh, số chặng trung bình mỗi em thêm trong khoảng, số em xong từng phần / mọi chặng);
- * quiz: điểm quiz tổng thang 10 và số em ở từng mức theo mốc 8,0 / 6,5 / 5,0 của Thông tư 22; attention: mục "Cần chú ý"; ai: câu hỏi gửi Tiểu Tướng.
+ * quiz: điểm quiz tổng thang 10 và số em ở từng mức theo mốc 8,0 / 6,5 / 5,0 của Thông tư 22; attention: mục "Cần chú ý"; ai: câu hỏi học sinh gửi Trợ lý học tập.
  * schools, attention.idle_schools: chỉ quản trị tổng (quản trị trường nhận null).
  */
 export interface PeriodSummary {
@@ -111,6 +131,20 @@ export interface PeriodSummary {
   quiz: { students: number; avg: number | null; levels: { tot: number; kha: number; dat: number; chua_dat: number } };
   attention: { idle_students: number; low_score: number; idle_schools: number | null };
   ai: { questions: number; answers: number; refused: number };
+}
+/**
+ * "Sử dụng và Trợ lý học tập" của Thống kê trường (27/12/2026, "Ba câu hỏi rõ ràng"), trong khoảng ngày đã chọn, chỉ học sinh đang có tài khoản:
+ * attendance – học sinh có vào học đều không (per_day: số em vào học trung bình mỗi ngày; weekdays: cộng số em học theo thứ, Thứ Hai = 0; daily / weekly theo giờ Việt Nam);
+ * activity – học sinh đã làm gì theo các bước của chặng; assistant – Trợ lý học tập, chỉ đếm, không có nội dung câu hỏi.
+ */
+export interface UsageOverview {
+  from: string; to: string; days: number;
+  attendance: {
+    students: number; learners: number; per_day: number; active_days: number; weekdays: number[]; busiest_weekday: number | null;
+    daily: Array<{ day: string; students: number }>; weekly: Array<{ week: string; students: number }>;
+  };
+  activity: { stories: number; quizzes: number; battles: number; stages_done: number; duels: number; live_rooms: number };
+  assistant: { askers: number; questions: number; answered: number; refused: number; reported: number; refused_by: { out_of_scope: number; unsafe: number; quota: number; not_configured: number } };
 }
 export interface SystemOverview {
   as_of: string; schools: number; schools_total: number; users_by_role: Record<string, number>; dau: number; wau: number; mau: number; new_users_30d: number; series: Array<{ day: string; users: number }>;

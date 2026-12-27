@@ -22,7 +22,7 @@ import type { YearItem } from '@/types/api';
 
 export const dateText = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`;
 export type Tab = 'users' | 'learning' | 'ai';
-export const TABS: Array<{ value: Tab; label: string }> = [{ value: 'users', label: 'Người dùng' }, { value: 'learning', label: 'Học tập' }, { value: 'ai', label: 'Tiểu Tướng' }];
+export const TABS: Array<{ value: Tab; label: string }> = [{ value: 'users', label: 'Người dùng' }, { value: 'learning', label: 'Học tập' }, { value: 'ai', label: 'Trợ lý học tập' }];
 export const grade = (value: number | null, good: number, ok: number): GaugeLevel => (value == null ? 'none' : value >= good ? 'good' : value >= ok ? 'ok' : 'low');
 
 /**
@@ -137,7 +137,7 @@ export function useDashboardRange(idPrefix: string, years?: YearItem[] | null, w
 }
 
 /** Mốc của biểu đồ: ngày "26/12/2026", hoặc tuần "Tuần 21/12 – 27/12/2026" khi khoảng dài gom theo tuần */
-const pointDetail = (key: string, week: boolean) => (week ? `Tuần ${dateText(key).slice(0, 5)} – ${dateText(addDays(key, 6))}` : dateText(key));
+export const pointDetail = (key: string, week: boolean) => (week ? `Tuần ${dateText(key).slice(0, 5)} – ${dateText(addDays(key, 6))}` : dateText(key));
 
 /** Biểu đồ người hoạt động và nhịp học tập theo khoảng của chính số liệu (đang tải khoảng mới thì vẫn vẽ khoảng cũ, không trộn hai khoảng) */
 export function usageTrends(u: Usage | null): { users: TrendPoint[]; learning: TrendPoint[] } {
@@ -154,14 +154,14 @@ export function usageTrends(u: Usage | null): { users: TrendPoint[]; learning: T
   };
 }
 
-/** Câu hỏi gửi Tiểu Tướng theo ngày, hoặc cộng theo tuần khi khoảng dài (máy chủ trả theo ngày) */
+/** Câu hỏi học sinh gửi Trợ lý học tập (tên mục của trang học sinh) theo ngày, hoặc cộng theo tuần khi khoảng dài (máy chủ trả theo ngày) */
 export function aiTrendOf(a: AiUsage | null): TrendPoint[] {
   if (!a) return [];
   const g = rangeGranularity(a.days);
   const sum = new Map<string, number>();
   for (const p of a.series) {
     const key = g === 'week' ? rangeBuckets(p.day, p.day, 'week')[0] : p.day;
-    sum.set(key, (sum.get(key) ?? 0) + p.questions);
+    sum.set(key, (sum.get(key) ?? 0) + (p.student_questions ?? p.questions));
   }
   const keys = a.from && a.to ? rangeBuckets(a.from, a.to, g) : a.series.map((p) => p.day);
   return keys.map((key): TrendPoint => ({ key, label: shortDay(key), detail: pointDetail(key, g === 'week'), values: { questions: sum.get(key) ?? 0 } }));
@@ -169,7 +169,7 @@ export function aiTrendOf(a: AiUsage | null): TrendPoint[] {
 
 /**
  * Trang "Thống kê hệ thống": tổng quan toàn hệ thống trong một màn hình, không cuộn trên cửa sổ máy tính thông thường.
- * Hàng chỉ số hiện tại (bấm để xem danh sách), rồi biểu đồ chuyển tab (người dùng, học tập, Tiểu Tướng) kèm khung "Chỉ số tổng quan" theo khoảng ngày đã chọn
+ * Hàng chỉ số hiện tại (bấm để xem danh sách), rồi biểu đồ chuyển tab (người dùng, học tập, Trợ lý học tập) kèm khung "Chỉ số tổng quan" theo khoảng ngày đã chọn
  * (26/12/2026: chọn trên lịch; 27/12/2026: tiến độ Hành trình, điểm quiz tổng và mục "Cần chú ý" thay bốn chỉ số có so sánh), rồi bảng theo từng trường.
  * Cửa sổ quá nhỏ thì các hàng xếp chồng và trang cuộn như thường. Số thực từ API, biểu đồ ngày theo lịch giờ Việt Nam.
  */
@@ -207,7 +207,7 @@ export function SystemDashboard({ session }: { session: Session }) {
   // vùng chứa biểu đồ trừ dòng số liệu của mốc và hàng chú giải bên dưới
   const chartHeight = wide && chartArea ? Math.max(100, Math.min(380, chartArea - 66)) : 220;
   const weekly = (tab === 'ai' ? rangeGranularity(ai.data?.days ?? days) : usage.data?.granularity ?? granularity) === 'week';
-  const chartTitle = tab === 'users' ? `Người dùng hoạt động mỗi ${weekly ? 'tuần' : 'ngày'}` : tab === 'learning' ? 'Nhịp học tập' : 'Câu hỏi gửi Tiểu Tướng';
+  const chartTitle = tab === 'users' ? `Người dùng hoạt động mỗi ${weekly ? 'tuần' : 'ngày'}` : tab === 'learning' ? 'Nhịp học tập' : 'Câu hỏi gửi Trợ lý học tập';
   const rowGap = 8;
 
   return <ScrollView testID="system-dashboard" style={PAGE_SCROLL} contentContainerStyle={{ flexGrow: 1, padding: 10, paddingBottom: 12, gap: rowGap, width: '100%', maxWidth: 1680, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
@@ -215,7 +215,7 @@ export function SystemDashboard({ session }: { session: Session }) {
       <View style={{ flexShrink: 1, minWidth: 220 }}>
         <Txt f="displayHeavy" size={22} color={c.logoInk} accessibilityRole="header" style={{ lineHeight: 28 }}>Thống kê <Txt f="serifItalic" size={22} color={c.logoRed} style={{ lineHeight: 28 }}>hệ thống</Txt></Txt>
         {/* cùng một câu lúc chờ và lúc có số liệu, như Thống kê trường (11/12/2026): trước đây câu tạm ngắn hơn, trên điện thoại câu thật dài thêm một dòng, đẩy hàng nút xuống 17 px */}
-        <Txt size={12} color={c.muc3}>{`Số liệu đến ${dateText(d?.as_of ?? todayVn())} · Giờ Việt Nam · AI chỉ thống kê số lượng và chủ đề`}</Txt>
+        <Txt size={12} color={c.muc3}>{`Số liệu đến ${dateText(d?.as_of ?? todayVn())} · Giờ Việt Nam · Câu hỏi của học sinh chỉ được đếm`}</Txt>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, flexShrink: 1, maxWidth: '100%' }}>
         {bar}
@@ -250,8 +250,8 @@ export function SystemDashboard({ session }: { session: Session }) {
               series={[{ key: 'users', label: `Số người hoạt động trong ${weekly ? 'tuần' : 'ngày'}`, color: BLUE }]} /> : <Spinner label="Đang tải hoạt động…" />) : null}
             {tab === 'learning' ? (usage.data ? <TrendChart bars compact chartHeight={chartHeight} id="dashboard-learning-trend" data={trends.learning} unit="lượt" summary={`Hoạt động học tập theo ${weekly ? 'tuần' : 'ngày'}`}
               series={[{ key: 'lessons', label: 'Bài học', color: BLUE }, { key: 'quizzes', label: 'Quiz', color: PURPLE }, { key: 'battles', label: 'Trận đánh, mini-game', color: GOLD }, { key: 'rooms', label: 'Phòng thi đấu', color: GREEN }]} /> : <Spinner label="Đang tải hoạt động học tập…" />) : null}
-            {tab === 'ai' ? (ai.data ? <TrendChart bars compact chartHeight={chartHeight} id="dashboard-ai-trend" data={aiTrend} unit="câu hỏi" summary={`Số câu hỏi gửi Tiểu Tướng theo ${weekly ? 'tuần' : 'ngày'}`}
-              series={[{ key: 'questions', label: 'Câu hỏi Tiểu Tướng', color: PURPLE }]} /> : <Spinner label="Đang tải thống kê AI…" />) : null}
+            {tab === 'ai' ? (ai.data ? <TrendChart bars compact chartHeight={chartHeight} id="dashboard-ai-trend" data={aiTrend} unit="câu hỏi" summary={`Số câu hỏi học sinh gửi Trợ lý học tập theo ${weekly ? 'tuần' : 'ngày'}`}
+              series={[{ key: 'questions', label: 'Câu hỏi gửi Trợ lý học tập', color: PURPLE }]} /> : <Spinner label="Đang tải số câu hỏi…" />) : null}
           </View>
         </Card>
         <DashboardSummary id="dashboard-summary" data={summary.data} loading={summary.loading} wide={wide} onDetail={setDetail} />

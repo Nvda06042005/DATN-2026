@@ -1,7 +1,8 @@
 /** API gợi ý học tập, thống kê và báo cáo (/api/analytics, Sprint 10). */
 import { apiBlob, apiRequest } from '@/api/client';
 import type {
-  AiUsage, ClassDashboard, ClassInfo, ClassTopics, ContentStats, ExamPlans, FeedbackDraft, FeedbackLog, PeriodSummary, Results, SchoolOverview, Strengths, StudentAiProfile, StudentProfile, SupportList, SystemOverview, Usage,
+  AiUsage, ClassDashboard, ClassesOverview, ClassInfo, ClassStudents, ClassTopics, ContentStats, ExamPlans, FeedbackDraft, FeedbackLog, PeriodSummary, Results, SchoolOverview, Strengths, StudentAiProfile,
+  StudentProfile, SupportList, SystemOverview, Usage, UsageOverview,
 } from '@/types/analytics';
 import type { AttemptState } from '@/types/learning';
 
@@ -20,6 +21,11 @@ export const examPlan = (token: string) => apiRequest<ExamPlans>(`${base}/me/exa
 
 // ---------------------------------------------------------------------- giáo viên và quản trị trường
 export const classes = (token: string) => apiRequest<ClassInfo[]>(`${base}/classes`, { token });
+/** Bảng theo từng lớp trong khoảng ngày đã chọn ("Lớp và học sinh", "Thống kê lớp"; 27/12/2026) và báo cáo PDF của bảng */
+export const classesOverview = (token: string, p: Period = {}) => apiRequest<ClassesOverview>(`${base}/classes/overview${qs({ ...p })}`, { token });
+export const exportClassesOverview = (token: string, format: 'xlsx' | 'pdf', p: Period = {}) => apiBlob(`${base}/classes/overview/export${qs({ format, ...p })}`, token);
+/** Học sinh của một lớp, mở từ bảng theo từng lớp (27/12/2026) */
+export const classStudents = (token: string, id: number, p: Period = {}) => apiRequest<ClassStudents>(`${base}/classes/${id}/students${qs({ ...p })}`, { token });
 export const dashboard = (token: string, id: number, p: Period & { days?: number } = {}) => apiRequest<ClassDashboard>(`${base}/classes/${id}/dashboard${qs({ ...p })}`, { token });
 export const classTopics = (token: string, id: number, p: Period = {}) => apiRequest<ClassTopics>(`${base}/classes/${id}/topics${qs({ ...p })}`, { token });
 export const support = (token: string, id: number) => apiRequest<SupportList>(`${base}/classes/${id}/support`, { token });
@@ -36,9 +42,10 @@ export const schoolOverview = (token: string) => apiRequest<SchoolOverview>(`${b
 /** Mức độ sử dụng: `days` ngày gần nhất, hoặc đúng khoảng ngày chọn trên lịch khi có `p` (26/12/2026) */
 export const usage = (token: string, granularity: 'day' | 'week' | 'month', days?: number, p: Period = {}) => apiRequest<Usage>(`${base}/usage${qs({ granularity, ...(p.from ? p : { days }) })}`, { token });
 export const aiUsage = (token: string, days = 30, p: Period = {}) => apiRequest<AiUsage>(`${base}/ai${qs(p.from ? { ...p } : { days })}`, { token });
-/** Bốn chỉ số của khung "Chỉ số tổng quan" trong khoảng ngày đã chọn, kèm khoảng liền trước để so sánh (26/12/2026) */
+/** Khung "Chỉ số tổng quan" trong khoảng ngày đã chọn: tiến độ Hành trình, điểm quiz tổng và mục "Cần chú ý" (27/12/2026) */
 export const summary = (token: string, p: Period) => apiRequest<PeriodSummary>(`${base}/summary${qs({ ...p })}`, { token });
-/** Báo cáo sử dụng và trợ lý AI (Excel / PDF theo bố cục chính thức), 7 / 30 / 90 ngày gần nhất */
-export const exportUsage = (token: string, days: number, format: 'xlsx' | 'pdf') => apiBlob(`${base}/usage/export${qs({ days, format })}`, token);
+/** "Sử dụng và Trợ lý học tập" (27/12/2026): ba câu hỏi trong khoảng ngày đã chọn, và báo cáo PDF / Excel theo bố cục chính thức của cùng khoảng */
+export const usageOverview = (token: string, p: Period = {}) => apiRequest<UsageOverview>(`${base}/usage/overview${qs({ ...p })}`, { token });
+export const exportUsage = (token: string, format: 'xlsx' | 'pdf', p: Period = {}) => apiBlob(`${base}/usage/export${qs({ format, ...p })}`, token);
 export const systemOverview = (token: string) => apiRequest<SystemOverview>(`${base}/system/overview`, { token });
 export const systemContent = (token: string) => apiRequest<ContentStats>(`${base}/system/content`, { token });

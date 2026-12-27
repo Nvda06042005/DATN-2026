@@ -1,11 +1,10 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
-import { BookOpen, Brain, GraduationCap, Swords, Trophy } from 'lucide-react-native';
 import { Card, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { fmtPct } from '@/components/charts';
 import { fmt } from '@/lib/format';
-import type { AiUsage, ContentRow, ContentStats, ResultGroup, Usage } from '@/types/analytics';
+import type { ContentRow, ContentStats, ResultGroup } from '@/types/analytics';
 
 /**
  * Các thẻ nhỏ của trang "Thống kê hệ thống" (một màn hình, không cuộn). Dữ liệu do SystemDashboard tải; thẻ chỉ trình bày.
@@ -86,25 +85,6 @@ export function ContentCard({ d }: { d: ContentStats | null }) {
   </Card>;
 }
 
-/** Hoạt động học tập trong kỳ: bốn số liệu, mỗi số có thanh so với số lớn nhất. */
-export function UsageCard({ d, days }: { d: Usage | null; days: number }) {
-  const { c } = useTheme();
-  const rows = d ? [
-    { label: 'Bài học hoàn thành', value: d.totals.lessons, icon: BookOpen, color: BLUE },
-    { label: 'Lượt làm quiz', value: d.totals.quizzes, icon: GraduationCap, color: PURPLE },
-    { label: 'Trận đánh, mini-game', value: d.totals.battles, icon: Swords, color: RED },
-    { label: 'Phòng thi đấu', value: d.totals.rooms, icon: Trophy, color: GOLD },
-  ] : [];
-  const top = Math.max(1, ...rows.map((r) => r.value));
-  return <Card flat pad={12} style={cardStyle} testID="dashboard-usage">
-    <Title title="Sử dụng học tập" note={`${days} ngày gần nhất`} />
-    {!d ? <Waiting text="Đang tải hoạt động học tập…" /> : rows.map(({ label, value, icon: Icon, color }) => <View key={label} accessible accessibilityLabel={`${label}: ${value}`} style={{ gap: 4 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Icon size={15} color={color} /><Txt size={12} color={c.muc2} style={{ flex: 1 }}>{label}</Txt><Txt f="bold" size={13}>{fmt(value)}</Txt></View>
-      <View style={{ height: 4, borderRadius: 2, backgroundColor: c.adminLine }}><View style={{ width: `${(100 * value) / top}%`, height: 4, borderRadius: 2, backgroundColor: color }} /></View>
-    </View>)}
-  </Card>;
-}
-
 /** Kết quả học tập theo khối (quản trị trường): mỗi khối một dòng gồm tên khối, số học sinh, điểm trung bình và thanh điểm. `null` là đang tải. */
 export function ResultsCard({ groups }: { groups: ResultGroup[] | null }) {
   const { c } = useTheme();
@@ -119,37 +99,5 @@ export function ResultsCard({ groups }: { groups: ResultGroup[] | null }) {
         <View style={{ height: 4, borderRadius: 2, backgroundColor: c.adminLine }}><View style={{ width: `${Math.max(0, Math.min(100, g.avg_percent ?? 0))}%`, height: 4, borderRadius: 2, backgroundColor: GREEN }} /></View>
       </View>
     ))}
-  </Card>;
-}
-
-/** Trợ lý AI Tiểu Tướng: số câu hỏi, người dùng, token, chi phí ước tính và các tư liệu được hỏi nhiều (kiểu bảng xếp hạng). */
-export function AiCard({ d, days, topN, money = true }: { d: AiUsage | null; days: number; topN: number; /** Quản trị trường không xem chi phí: hiện hạn mức câu hỏi hôm nay thay vào đó */ money?: boolean }) {
-  const { c } = useTheme();
-  const priced = !!d && (d.price.price_in > 0 || d.price.price_out > 0);
-  const stats = d ? [
-    ['Câu hỏi', fmt(d.questions)],
-    ['Người dùng AI', fmt(d.users)],
-    ['Token đã dùng', fmt(d.tokens_in + d.tokens_out)],
-    money ? ['Chi phí ước tính', priced ? `${d.cost_usd.toLocaleString('vi-VN', { maximumFractionDigits: 4 })} USD` : 'Chưa có giá'] : ['Hạn mức hôm nay', d.quota ? `${fmt(d.quota.used_today)} / ${fmt(d.quota.limit)}` : '—'],
-  ] : [];
-  const top = Math.max(1, ...(d?.topics ?? []).map((t) => t.asked));
-  return <Card flat pad={12} style={cardStyle} testID="dashboard-ai">
-    <Title title="Trợ lý AI Tiểu Tướng" note={`${days} ngày gần nhất`} right={<Brain size={15} color={PURPLE} />} />
-    {!d ? <Waiting text="Đang tải thống kê AI…" /> : <>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 6 }}>
-        {stats.map(([label, value]) => <View key={label} style={{ flexBasis: '45%', flexGrow: 1, minWidth: 0 }}><Txt size={10} color={c.muc3} numberOfLines={1}>{label}</Txt><Txt f="bold" size={14} numberOfLines={1}>{value}</Txt></View>)}
-      </View>
-      <View style={{ borderTopWidth: 1, borderTopColor: c.adminLine, paddingTop: 8, gap: 6 }}>
-        <Txt f="bold" size={11} color={c.muc3}>Tư liệu được hỏi nhiều</Txt>
-        {!d.topics.length ? <Txt size={12} color={c.muc3}>Chưa có câu hỏi được trả lời bằng tư liệu.</Txt> : d.topics.slice(0, topN).map((topic, i) => <View key={`${topic.kind}-${topic.id}`} accessible accessibilityLabel={`Hạng ${i + 1}: ${topic.title}, ${topic.asked} lượt hỏi`} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: c.adminCanvas, alignItems: 'center', justifyContent: 'center' }}><Txt f="bold" size={11} color={c.muc2}>{i + 1}</Txt></View>
-          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-            <Txt size={12} numberOfLines={1}>{topic.title}</Txt>
-            <View style={{ height: 3, borderRadius: 2, backgroundColor: c.adminLine }}><View style={{ width: `${(100 * topic.asked) / top}%`, height: 3, borderRadius: 2, backgroundColor: PURPLE }} /></View>
-          </View>
-          <Txt f="bold" size={12}>{fmt(topic.asked)}</Txt>
-        </View>)}
-      </View>
-    </>}
   </Card>;
 }

@@ -1,5 +1,6 @@
 /**
- * Thành phần chung của các dashboard báo cáo (yêu cầu 14/11/2026): Thống kê trường (Lớp và học sinh, Kết quả, Sử dụng và AI) và Thống kê lớp của giáo viên.
+ * Thành phần chung của các dashboard báo cáo (yêu cầu 14/11/2026): Thống kê trường (Lớp và học sinh, Kết quả, Sử dụng và Trợ lý học tập) và Thống kê lớp của giáo viên.
+ * 27/12/2026: Lớp và học sinh, Thống kê lớp, Sử dụng và Trợ lý học tập chọn khoảng ngày trên lịch như Tổng quan (useDashboardRange); bộ chọn ở đây còn dùng cho Kết quả.
  * Cùng bố cục với trang Tổng quan (SchoolDashboard): tiêu đề hai nửa, nút xuất và làm mới bên phải; một hàng lọc phía trên các biểu đồ; thẻ bo góc phẳng.
  * Khoảng thời gian chọn nhanh theo năm học đang chạy của trường (Học kỳ 1, Học kỳ 2, Cả năm học) hoặc số ngày gần nhất; "Tùy chọn" mở hai ô lịch.
  */

@@ -22,7 +22,7 @@ export const DICTIONARY: Array<{ column: string; meaning: string }> = [
   { column: 'grade', meaning: 'Khối lớp của học sinh (6–9), trống nếu chưa có.' },
   { column: 'group', meaning: 'Tên nhóm thử nghiệm của lớp học sinh đang học; nếu học sinh thuộc nhiều lớp khác nhóm thì lấy nhóm có mã nhỏ nhất.' },
   { column: 'gamification', meaning: '1 nếu nhóm có trò chơi hóa, 0 nếu không.' },
-  { column: 'ai', meaning: '1 nếu nhóm có AI (Tiểu Tướng, gợi ý học tập), 0 nếu không.' },
+  { column: 'ai', meaning: '1 nếu nhóm có AI (Trợ lý học tập, gợi ý học tập), 0 nếu không.' },
   { column: 'events', meaning: 'Số hoạt động học tập ghi nhận trong khoảng thời gian.' },
   { column: 'active_days', meaning: 'Số ngày có hoạt động (theo múi giờ hệ thống).' },
   { column: 'study_minutes', meaning: 'Tổng thời gian học tính từ nhật ký hoạt động (phút).' },
@@ -37,7 +37,7 @@ export const DICTIONARY: Array<{ column: string; meaning: string }> = [
   { column: 'xp', meaning: 'Tổng điểm kinh nghiệm hiện có.' },
   { column: 'level', meaning: 'Cấp độ hiện tại.' },
   { column: 'streak', meaning: 'Chuỗi ngày học hiện tại.' },
-  { column: 'ai_questions', meaning: 'Số câu hỏi đã gửi Tiểu Tướng trong khoảng thời gian (chỉ đếm, không có nội dung).' },
+  { column: 'ai_questions', meaning: 'Số câu hỏi đã gửi Trợ lý học tập trong khoảng thời gian (chỉ đếm, không có nội dung).' },
 ];
 
 @Injectable()

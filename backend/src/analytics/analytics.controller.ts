@@ -22,7 +22,11 @@ const dmy = (d: string): string => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice
 const rangeText = (p: Period): string => (p.from || p.to ? `${p.from ? dmy(p.from) : '…'} – ${p.to ? dmy(p.to) : 'nay'}` : 'Toàn bộ thời gian');
 const pctText = (v: number | null | undefined): string => (v === null || v === undefined ? '–' : `${v}%`);
 const SUMMARY_COLS: ReportCol[] = [{ header: 'Chỉ số', key: 'k', width: 38 }, { header: 'Giá trị', key: 'v', width: 16, center: true }, { header: 'Ghi chú', key: 'n', width: 46 }];
-const KIND_LABEL: Record<string, string> = { ...TOPIC_LABEL, term: 'Thuật ngữ', lesson: 'Bài học' };
+/** Số có một chữ số thập phân viết kiểu Việt Nam (1,3); không có thì "–" */
+const dec = (v: number | null | undefined): string => (v === null || v === undefined ? '–' : String(v).replace('.', ','));
+const WEEKDAY = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
+/** Lý do Trợ lý học tập chưa trả lời được, theo cách nói của trang học sinh */
+const REFUSAL_TEXT: Record<string, string> = { out_of_scope: 'ngoài bài học', unsafe: 'không phù hợp', quota: 'hết lượt hỏi trong ngày của trường', not_configured: 'trợ lý chưa sẵn sàng' };
 
 /**
  * /api/analytics – gợi ý học tập và báo cáo (Sprint 10). Học sinh: gợi ý "nên học gì hôm nay", điểm mạnh / yếu, luyện tập cá nhân hóa, lộ trình ôn tập.
@@ -42,6 +46,37 @@ export class AnalyticsController {
 
   // ---------------------------------------------------------------------- lớp
   @Get('classes') @Roles(...STAFF) classes(@CurrentUser() user: UserRow) { return this.analytics.classes(user); }
+  // 27/12/2026: bảng theo từng lớp của "Lớp và học sinh" / "Thống kê lớp" và học sinh của một lớp, theo khoảng ngày (khai báo trước classes/:id/... để "overview" không bị đọc là mã lớp)
+  @Get('classes/overview') @Roles(...STAFF) classesOverview(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.classesOverview(user, period(q)); }
+  @Get('classes/overview/export') @Roles(...STAFF)
+  async exportClassesOverview(@CurrentUser() user: UserRow, @Query() q: Json) {
+    const format = fileFormat(q);
+    const o = await this.analytics.classesOverview(user, period(q));
+    const school = user.role === 'teacher' || user.role === 'school_admin' ? await this.analytics.reportSchool(user.school_id) : null;
+    const now = new Date();
+    const students = o.classes.reduce((n, c) => n + c.students, 0), learners = o.classes.reduce((n, c) => n + c.learners, 0);
+    const title = user.role === 'teacher' ? 'Báo cáo thống kê các lớp phụ trách' : 'Báo cáo thống kê lớp và học sinh';
+    const head: ReportHead = {
+      identity: `${title}${school ? ` · ${school.name}${school.code ? ` · Mã trường ${school.code}` : ''}` : ' · Toàn hệ thống'}`, school, now, title,
+      meta: [{ label: 'Ngày xuất', value: vnDayLabel(now) }, { label: 'Khoảng thời gian', value: `${dmy(o.from)} – ${dmy(o.to)} (${o.days} ngày)` }, { label: 'Số lớp', value: String(o.classes.length) }, { label: 'Số học sinh', value: String(students) }],
+      signer: user.full_name, approver: user.role === 'school_admin' ? 'Hiệu trưởng' : null,
+    };
+    const sections: ReportSection[] = [
+      { title: 'Tổng hợp', cols: SUMMARY_COLS, rows: [
+        { k: 'Số lớp đang hoạt động', v: String(o.classes.length), n: '' },
+        { k: 'Học sinh có học trong khoảng', v: `${learners} / ${students}`, n: `${students - learners} em chưa học` },
+        { k: 'Học sinh điểm quiz tổng dưới 5', v: String(o.classes.reduce((n, c) => n + c.low_score, 0)), n: 'Điểm quiz tổng thang 10, mỗi chặng lấy lượt cao nhất' },
+      ] },
+      { title: 'Theo từng lớp', note: `Tiến độ là số chặng Hành trình Đông A (trên ${o.stages} chặng) trung bình mỗi em hoàn thành tới hết ngày ${dmy(o.to)}; điểm quiz tổng tính trong khoảng thời gian.`, cols: [
+        { header: 'Lớp', key: 'name', width: 12, center: true }, { header: 'Giáo viên phụ trách', key: 'teachers', width: 26 }, { header: 'Sĩ số', key: 'students', width: 8, center: true },
+        { header: 'Đang học', key: 'learning', width: 10, center: true }, { header: 'Tiến độ (chặng)', key: 'progress', width: 12, center: true }, { header: 'Điểm quiz tổng', key: 'quiz', width: 12, center: true },
+        { header: 'Chưa học', key: 'idle', width: 9, center: true }, { header: 'Dưới 5 điểm', key: 'low_score', width: 10, center: true }],
+        rows: o.classes.map((c) => ({ ...c, teachers: c.teachers || 'Chưa phân công', learning: `${c.learners} / ${c.students}`, progress: `${dec(c.progress)} / ${o.stages}`, quiz: dec(c.quiz_avg) })),
+        empty: 'Chưa có lớp đang hoạt động.' },
+    ];
+    return this.send(format, user.role === 'teacher' ? 'bao-cao-cac-lop-phu-trach' : 'bao-cao-lop-va-hoc-sinh', head, sections);
+  }
+  @Get('classes/:id/students') @Roles(...STAFF) classStudents(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Query() q: Json) { return this.analytics.classStudents(user, id, period(q)); }
   @Get('classes/:id/dashboard') @Roles(...STAFF) dashboard(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Query() q: Json) { return this.analytics.dashboard(user, id, { ...period(q), days: q.days ? Number(q.days) : undefined }); }
   @Get('classes/:id/topics') @Roles(...STAFF) topics(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Query() q: Json) { return this.analytics.classTopics(user, id, period(q)); }
   @Get('classes/:id/support') @Roles(...STAFF) support(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.analytics.support(user, id); }
@@ -170,47 +205,59 @@ export class AnalyticsController {
     return this.send(format, `bao-cao-ket-qua-theo-${{ class: 'lop', grade: 'khoi', teacher: 'giao-vien' }[r.by]}`, head, sections);
   }
 
-  /** Báo cáo sử dụng và trợ lý AI (tab "Sử dụng và AI"): tổng hợp, từng ngày (đủ mọi ngày trong kỳ), tư liệu được hỏi nhiều; AI chỉ thống kê số lượng và chủ đề */
+  /**
+   * Báo cáo "Sử dụng và Trợ lý học tập" (27/12/2026, lần 4: ba câu hỏi rõ ràng thay token, hạn mức, tư liệu): học sinh có vào học đều không, học sinh đã làm gì,
+   * Trợ lý học tập; rồi số học sinh vào học từng ngày (khoảng dài hơn 92 ngày: từng tuần). Theo khoảng ngày from / to, không có thì 30 ngày gần nhất.
+   * Câu hỏi của học sinh chỉ được đếm, nội dung không có trong báo cáo.
+   */
   @Get('usage/export') @Roles('school_admin', 'root_admin')
   async exportUsage(@CurrentUser() user: UserRow, @Query() q: Json) {
     const format = fileFormat(q);
-    const days = [7, 30, 90].includes(Number(q.days)) ? Number(q.days) : 30;
-    const usage = await this.analytics.usage(user, 'day', days);
-    const ai = (await this.analytics.aiUsage(user, days)) as Json;
+    const o = await this.analytics.usageOverview(user, period(q));
     const school = user.role === 'school_admin' ? await this.analytics.reportSchool(user.school_id) : null;
     const now = new Date();
-    const today = now.getTime() + 7 * 3_600_000;
-    const calendar = Array.from({ length: days }, (_, i) => new Date(today - (days - 1 - i) * 86_400_000).toISOString().slice(0, 10));
-    const byDay = new Map(usage.items.map((i) => [i.bucket, i]));
-    const aiByDay = new Map((ai.series as Array<{ day: string; questions: number }>).map((x) => [x.day, x.questions]));
-    const range = `${days} ngày gần nhất (${dmy(calendar[0])} – ${dmy(calendar[calendar.length - 1])})`;
-    const answered = ai.answers - ai.refused;
+    const at = o.attendance, act = o.activity, ai = o.assistant;
     const head: ReportHead = {
-      identity: `Báo cáo sử dụng và trợ lý AI${school ? ` · ${school.name}${school.code ? ` · Mã trường ${school.code}` : ''}` : ' · Toàn hệ thống'}`, school, now,
-      title: 'Báo cáo sử dụng học tập và trợ lý AI',
-      meta: [{ label: 'Ngày xuất', value: vnDayLabel(now) }, { label: 'Khoảng thời gian', value: range }],
+      identity: `Báo cáo sử dụng và Trợ lý học tập${school ? ` · ${school.name}${school.code ? ` · Mã trường ${school.code}` : ''}` : ' · Toàn hệ thống'}`, school, now,
+      title: 'Báo cáo sử dụng và Trợ lý học tập',
+      meta: [{ label: 'Ngày xuất', value: vnDayLabel(now) }, { label: 'Khoảng thời gian', value: `${dmy(o.from)} – ${dmy(o.to)} (${o.days} ngày)` }, { label: 'Số học sinh', value: String(at.students) }],
       signer: user.full_name, approver: user.role === 'school_admin' ? 'Hiệu trưởng' : null,
     };
+    const refused = Object.entries(ai.refused_by).filter(([, n]) => n > 0).map(([k, n]) => `${n} câu ${REFUSAL_TEXT[k] ?? k}`).join('; ');
+    const weekly = o.days > 92;
+    // mọi ngày của khoảng (ngày không ai học ghi 0); tuần bắt đầu thứ Hai như date_trunc('week') của máy chủ
+    const plus = (d: string, n: number): string => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+    const calendar = Array.from({ length: o.days }, (_, i) => plus(o.from, i));
+    const byDay = new Map(at.daily.map((d) => [d.day, d.students])), byWeek = new Map(at.weekly.map((w) => [w.week, w.students]));
+    const weeks = [...new Set(calendar.map((d) => plus(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7))))];
     const sections: ReportSection[] = [
-      { title: 'Tổng hợp', note: 'Trợ lý AI chỉ được thống kê số lượng và chủ đề; nội dung câu hỏi của từng học sinh không có trong báo cáo.', cols: SUMMARY_COLS, rows: [
-        { k: 'Bài học hoàn thành', v: String(usage.totals.lessons), n: '' },
-        { k: 'Lượt làm quiz', v: String(usage.totals.quizzes), n: '' },
-        { k: 'Trận đánh, mini-game', v: String(usage.totals.battles), n: '' },
-        { k: 'Phòng thi đấu đã mở', v: String(usage.totals.rooms), n: '' },
-        { k: 'Ngày có người học hoạt động', v: `${calendar.filter((d) => (byDay.get(d)?.users ?? 0) > 0).length} / ${days}`, n: '' },
-        { k: 'Câu hỏi gửi Tiểu Tướng', v: String(ai.questions), n: `${ai.users} học sinh, giáo viên đã hỏi` },
-        { k: 'Tiểu Tướng trả lời được', v: ai.answers ? pctText(Math.round((answered / ai.answers) * 100)) : '–', n: `${answered} / ${ai.answers} câu trả lời; ${ai.refused} câu ngoài phạm vi bị từ chối` },
-        { k: 'Câu trả lời bị báo sai', v: String(ai.reported), n: '' },
-        ...(ai.quota ? [{ k: 'Hạn mức câu hỏi hôm nay của trường', v: `${ai.quota.used_today} / ${ai.quota.limit}`, n: `còn ${ai.quota.remaining} lượt` }] : []),
+      { title: 'Học sinh có vào học đều không?', cols: SUMMARY_COLS, rows: [
+        { k: 'Học sinh có vào học', v: `${at.learners} / ${at.students}`, n: `${at.students - at.learners} em chưa vào học trong khoảng này` },
+        { k: 'Trung bình mỗi ngày', v: `${dec(at.per_day)} em`, n: 'Số em vào học mỗi ngày, cộng lại rồi chia cho số ngày của khoảng' },
+        { k: 'Ngày có học sinh học', v: `${at.active_days} / ${o.days} ngày`, n: '' },
+        { k: 'Thứ học sinh học nhiều nhất', v: at.busiest_weekday === null ? '–' : WEEKDAY[at.busiest_weekday], n: '' },
       ] },
-      { title: 'Theo ngày', cols: [
-        { header: 'Ngày', key: 'day', width: 22, center: true }, { header: 'Người học hoạt động', key: 'users', width: 13, center: true }, { header: 'Bài học', key: 'lessons', width: 10, center: true }, { header: 'Quiz', key: 'quizzes', width: 10, center: true },
-        { header: 'Trận đánh, mini-game', key: 'battles', width: 13, center: true }, { header: 'Phòng thi đấu', key: 'rooms', width: 11, center: true }, { header: 'Câu hỏi Tiểu Tướng', key: 'ai', width: 13, center: true }],
-        rows: calendar.map((d) => { const u = byDay.get(d); return { day: vnDayLabel(new Date(`${d}T05:00:00Z`)), users: u?.users ?? 0, lessons: u?.lessons ?? 0, quizzes: u?.quizzes ?? 0, battles: u?.battles ?? 0, rooms: u?.rooms ?? 0, ai: aiByDay.get(d) ?? 0 }; }) },
-      { title: 'Tư liệu được hỏi nhiều', cols: [{ header: 'Tư liệu', key: 'title', width: 50 }, { header: 'Loại', key: 'kind', width: 18, center: true }, { header: 'Lượt hỏi', key: 'asked', width: 12, center: true }],
-        rows: (ai.topics as Array<{ kind: string; title: string; asked: number }>).map((t) => ({ ...t, kind: KIND_LABEL[t.kind] ?? t.kind })), empty: 'Chưa có câu hỏi nào được trả lời bằng tư liệu.' },
+      { title: 'Học sinh đã làm gì?', note: 'Theo các bước của chặng trên trang học sinh.', cols: SUMMARY_COLS, rows: [
+        { k: 'Nghe kể chuyện (bước 1)', v: `${act.stories} lượt`, n: 'Xem hết video Rồng Con kể chuyện' },
+        { k: 'Làm bài quiz tổng (bước 2)', v: `${act.quizzes} lượt`, n: '' },
+        { k: 'Vào trận đánh (bước 3)', v: `${act.battles} lượt`, n: 'Trận đã đánh xong' },
+        { k: 'Hoàn thành chặng', v: `${act.stages_done} lượt`, n: 'Lần đầu hoàn thành một chặng' },
+        { k: 'Thách đấu', v: `${act.duels} trận`, n: 'Trận có học sinh đã đấu xong' },
+        { k: 'Thi cùng lớp', v: `${act.live_rooms} phòng`, n: 'Phòng thi giáo viên mở có học sinh vào' },
+      ] },
+      { title: 'Trợ lý học tập', note: 'Chỉ đếm số câu hỏi; nội dung câu hỏi của học sinh không có trong báo cáo.', cols: SUMMARY_COLS, rows: [
+        { k: 'Học sinh đã hỏi', v: `${ai.askers} em`, n: `${ai.questions} câu hỏi` },
+        { k: 'Trả lời được', v: `${ai.answered} / ${ai.questions} câu`, n: ai.questions ? pctText(Math.round((ai.answered / ai.questions) * 100)) : '' },
+        { k: 'Chưa trả lời được', v: `${ai.refused} câu`, n: refused },
+        { k: 'Bị học sinh báo sai', v: `${ai.reported} câu`, n: ai.reported ? 'Giáo viên, quản trị nên xem lại tư liệu của câu trả lời' : '' },
+      ] },
+      weekly
+        ? { title: 'Học sinh vào học từng tuần', cols: [{ header: 'Tuần (từ thứ Hai)', key: 'week', width: 30, center: true }, { header: 'Số học sinh vào học', key: 'students', width: 20, center: true }],
+          rows: weeks.map((w) => ({ week: `${dmy(w < o.from ? o.from : w)} – ${dmy(plus(w, 6) > o.to ? o.to : plus(w, 6))}`, students: byWeek.get(w) ?? 0 })) }
+        : { title: 'Học sinh vào học từng ngày', cols: [{ header: 'Ngày', key: 'day', width: 30, center: true }, { header: 'Số học sinh vào học', key: 'students', width: 20, center: true }],
+          rows: calendar.map((d) => ({ day: vnDayLabel(new Date(`${d}T05:00:00Z`)), students: byDay.get(d) ?? 0 })) },
     ];
-    return this.send(format, `bao-cao-su-dung-va-ai-${days}-ngay`, head, sections);
+    return this.send(format, `bao-cao-su-dung-va-tro-ly-hoc-tap-${o.from}-${o.to}`, head, sections);
   }
 
   // ---------------------------------------------------------------------- quản trị trường và quản trị tổng
@@ -219,6 +266,8 @@ export class AnalyticsController {
   @Get('usage') @Roles('school_admin', 'root_admin') usage(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.usage(user, String(q.granularity ?? 'day'), q.days ? Number(q.days) : undefined, period(q)); }
   @Get('ai') @Roles('school_admin', 'root_admin') ai(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.aiUsage(user, q.days ? Number(q.days) : undefined, period(q)); }
   @Get('summary') @Roles('school_admin', 'root_admin') summary(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.summary(user, period(q)); }
+  // 27/12/2026: trang "Sử dụng và Trợ lý học tập" của Thống kê trường (ba câu hỏi: vào học đều không, đã làm gì, Trợ lý học tập)
+  @Get('usage/overview') @Roles('school_admin', 'root_admin') usageOverview(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.usageOverview(user, period(q)); }
   @Get('system/overview') @Roles('root_admin') systemOverview() { return this.analytics.systemOverview(); }
   /**
    * Danh sách cụ thể sau số liệu của trang thống kê: kind = schools | students | teachers | school_admins | classes | active_today | active_7 | active_30,

@@ -43,7 +43,7 @@ export const DETAIL_TITLE: Record<DetailKind, string> = {
 
 const when = (iso: string | null | undefined) => (iso ? dateText(iso) : 'Chưa có');
 
-/** Bảng theo từng trường (giáo viên, học sinh, người hoạt động, bài học, câu hỏi AI) */
+/** Bảng theo từng trường (giáo viên, học sinh, người hoạt động, bài học, câu hỏi học sinh gửi Trợ lý học tập) */
 export function SchoolsTable({ rows, compact = false, empty = 'Chưa có trường nào.' }: { rows: DetailRow[]; compact?: boolean; empty?: string }) {
   const { c } = useTheme();
   return <DataTable paginate={!compact} rows={rows} rowKey={(r) => r.id} empty={empty}
@@ -54,12 +54,12 @@ export function SchoolsTable({ rows, compact = false, empty = 'Chưa có trườ
       { key: 'students', label: 'Học sinh', flex: 0.7, render: (r) => <Txt size={14}>{fmt(r.students ?? 0)}</Txt> },
       { key: 'active', label: 'Hoạt động 7 / 30 ngày', render: (r) => <Txt size={14}>{fmt(r.active_7 ?? 0)} / {fmt(r.active_30 ?? 0)} người</Txt> },
       { key: 'lessons', label: 'Bài học 30 ngày', flex: 0.8, render: (r) => <Txt size={14}>{fmt(r.lessons_30 ?? 0)}</Txt> },
-      { key: 'ai', label: 'Câu hỏi AI 30 ngày', flex: 0.8, render: (r) => <Txt size={14}>{fmt(r.ai_30 ?? 0)}</Txt> },
+      { key: 'ai', label: 'Câu hỏi Trợ lý học tập 30 ngày', render: (r) => <Txt size={14}>{fmt(r.ai_30 ?? 0)}</Txt> },
       { key: 'last', label: 'Hoạt động gần nhất', render: (r) => <Txt size={13} color={c.muc2}>{when(r.last_activity)}</Txt> },
     ]} />;
 }
 
-/** Bảng theo từng lớp (sĩ số, giáo viên phụ trách, học sinh hoạt động, bài học, câu hỏi AI) */
+/** Bảng theo từng lớp (sĩ số, giáo viên phụ trách, học sinh hoạt động, bài học, câu hỏi học sinh gửi Trợ lý học tập) */
 export function ClassesTable({ rows, root = false }: { rows: DetailRow[]; root?: boolean }) {
   const { c } = useTheme();
   return <DataTable rows={rows} rowKey={(r) => r.id} empty="Chưa có lớp nào đang hoạt động."
@@ -70,7 +70,7 @@ export function ClassesTable({ rows, root = false }: { rows: DetailRow[]; root?:
       { key: 'teachers', label: 'Giáo viên phụ trách', flex: 1.3, render: (r) => <Txt size={13} color={r.teachers ? c.muc : c.muc3}>{String(r.teachers || 'Chưa phân công')}</Txt> },
       { key: 'active', label: 'Học sinh hoạt động 7 / 30 ngày', render: (r) => <Txt size={14}>{fmt(r.active_7 ?? 0)} / {fmt(r.active_30 ?? 0)}</Txt> },
       { key: 'lessons', label: 'Bài học 30 ngày', flex: 0.8, render: (r) => <Txt size={14}>{fmt(r.lessons_30 ?? 0)}</Txt> },
-      { key: 'ai', label: 'Câu hỏi AI 30 ngày', flex: 0.8, render: (r) => <Txt size={14}>{fmt(r.ai_30 ?? 0)}</Txt> },
+      { key: 'ai', label: 'Câu hỏi Trợ lý học tập 30 ngày', render: (r) => <Txt size={14}>{fmt(r.ai_30 ?? 0)}</Txt> },
       { key: 'last', label: 'Hoạt động gần nhất', render: (r) => <Txt size={13} color={c.muc2}>{when(r.last_activity)}</Txt> },
     ]} />;
 }
@@ -120,7 +120,7 @@ export function ClassesCard({ list }: { list: LoadedRows }) {
   return <Card flat pad={12} style={{ borderRadius: 12, gap: 8 }} testID="dashboard-classes">
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
       <Txt f="bold" size={14} accessibilityRole="header">Theo từng lớp</Txt>
-      <Txt size={11} color={c.muc3}>Hoạt động tính theo học sinh của lớp có thao tác học, thi, hỏi AI</Txt>
+      <Txt size={11} color={c.muc3}>Hoạt động tính theo học sinh của lớp có thao tác học, thi, hỏi Trợ lý học tập</Txt>
     </View>
     <ErrorNote message={list.error} />
     {list.loading && !list.data ? <Spinner label="Đang tải…" /> : null}
@@ -134,7 +134,7 @@ export function SchoolsCard({ list }: { list: LoadedRows }) {
   return <Card flat pad={12} style={{ borderRadius: 12, gap: 8 }} testID="dashboard-schools">
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
       <Txt f="bold" size={14} accessibilityRole="header">Theo từng trường</Txt>
-      <Txt size={11} color={c.muc3}>Hoạt động tính theo người có thao tác học, thi, hỏi AI</Txt>
+      <Txt size={11} color={c.muc3}>Hoạt động tính theo người có thao tác học, thi, hỏi Trợ lý học tập</Txt>
     </View>
     <ErrorNote message={list.error} />
     {list.loading && !list.data ? <Spinner label="Đang tải…" /> : null}

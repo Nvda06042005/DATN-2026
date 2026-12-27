@@ -324,16 +324,19 @@ const download = async (who: { token: string }, path: string) => {
     expect(wb2.worksheets.map((w) => w.name)).toEqual(['Tổng hợp', 'Kết quả theo khối', 'Chi tiết từng lớp']);
     expect(texts(wb2.worksheets[1])).toEqual(expect.arrayContaining(['BÁO CÁO KẾT QUẢ HỌC TẬP THEO KHỐI', '01/01/2026 – nay', 'Hạng', 'Khối 7']));
     expect(res.disposition).toMatch(/bao-cao-ket-qua-theo-khoi\.xlsx/);
-    // báo cáo sử dụng và trợ lý AI: tổng hợp, đủ mọi ngày trong kỳ, tư liệu được hỏi nhiều; chỉ quản trị
-    const u = await download(f.A, '/api/analytics/usage/export?days=7');
+    // báo cáo "Sử dụng và Trợ lý học tập" (27/12/2026, lần 4): ba câu hỏi rồi số học sinh vào học từng ngày, đủ mọi ngày của khoảng (không chọn: 30 ngày gần nhất); chỉ quản trị
+    const u = await download(f.A, '/api/analytics/usage/export');
     const wb3 = new ExcelJS.Workbook();
     await wb3.xlsx.load(u.buf as any);
-    expect(wb3.worksheets.map((w) => w.name)).toEqual(['Tổng hợp', 'Theo ngày', 'Tư liệu được hỏi nhiều']);
-    const daySheet = wb3.getWorksheet('Theo ngày')!;
+    expect(wb3.worksheets.map((w) => w.name.trim())).toEqual(['Học sinh có vào học đều không', 'Học sinh đã làm gì', 'Trợ lý học tập', 'Học sinh vào học từng ngày']);
+    expect(u.disposition).toMatch(/bao-cao-su-dung-va-tro-ly-hoc-tap-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.xlsx/);
+    expect(texts(wb3.worksheets[2])).toEqual(expect.arrayContaining(['BÁO CÁO SỬ DỤNG VÀ TRỢ LÝ HỌC TẬP', 'Học sinh đã hỏi', 'Chưa trả lời được', 'Bị học sinh báo sai']));
+    expect(texts(wb3.worksheets[2]).some((t) => /Tiểu Tướng|token|hạn mức/i.test(t))).toBe(false);
+    const daySheet = wb3.worksheets[3];
     const top = (daySheet.views[0] as { ySplit: number }).ySplit;
-    expect(String(daySheet.getCell(top + 7, 2).value)).toMatch(/^\d{2}\/\d{2}\/\d{4} \(/);
-    expect(daySheet.getCell(top + 8, 2).value).toBeNull();
-    expect((await download(f.A, '/api/analytics/usage/export?days=30&format=pdf')).head).toBe('%PDF');
+    expect(String(daySheet.getCell(top + 30, 2).value)).toMatch(/^\d{2}\/\d{2}\/\d{4} \(/);
+    expect(daySheet.getCell(top + 31, 2).value).toBeNull();
+    expect((await download(f.A, '/api/analytics/usage/export?format=pdf')).head).toBe('%PDF');
     expect((await download(f.T1, '/api/analytics/usage/export')).status).toBe(403);
     expect((await download(f.A, '/api/analytics/usage/export?format=csv')).status).toBe(400);
     // các ô do người dùng nhập được làm sạch để Excel không hiểu nhầm là công thức
@@ -458,6 +461,8 @@ const download = async (who: { token: string }, path: string) => {
     expect(a.quota).toMatchObject({ limit: 500, used_today: 2, remaining: 498 });
     expect(a.topics.length).toBeGreaterThan(0);
     expect(a.series.at(-1).questions).toBe(2);
+    // biểu đồ "Trợ lý học tập" (27/12/2026): câu hỏi của học sinh đang có tài khoản
+    expect(a.series.at(-1).student_questions).toBe(2);
     await root('PUT', `/api/ai/admin/limits/${f.A.schoolId}`, { daily_per_school: 50 });
     expect((await as(f.A)('GET', '/api/analytics/ai')).body.quota.limit).toBe(50);
     await root('PUT', `/api/ai/admin/limits/${f.A.schoolId}`, {});
@@ -589,6 +594,170 @@ const download = async (who: { token: string }, path: string) => {
     } finally {
       await db.query('DELETE FROM hk_events WHERE id = ANY($1::bigint[])', [events.map((e) => e.id)]);
       await db.query('DELETE FROM hk_saga_progress WHERE (user_id, stage_id) IN (($1, $4), ($1, $5), ($1, $6), ($2, $4), ($3, $4))', [f.S1.id, f.S2.id, f.S3.id, s1, s2, s3]);
+    }
+  });
+
+  // ------------------------------------------------------------------ 27/12/2026 (lần 4): bảng theo từng lớp, học sinh của lớp; "Sử dụng và Trợ lý học tập"
+  test('bảng theo từng lớp và học sinh của lớp theo khoảng ngày, mỗi người chỉ thấy lớp của mình; trang Sử dụng và Trợ lý học tập chỉ tính học sinh; xuất báo cáo', async () => {
+    // khoảng V = 10 ngày, cách hôm nay 240–249 ngày (không đụng dữ liệu của các test khác)
+    const d = (await db.query<Record<string, string>>(
+      `SELECT to_char(t - 249, 'YYYY-MM-DD') AS v0, to_char(t - 245, 'YYYY-MM-DD') AS mid, to_char(t - 240, 'YYYY-MM-DD') AS v1, to_char(t - 255, 'YYYY-MM-DD') AS before,
+              to_char(t - 239, 'YYYY-MM-DD') AS after, to_char(t, 'YYYY-MM-DD') AS today, to_char(t - 29, 'YYYY-MM-DD') AS month, to_char(t - 199, 'YYYY-MM-DD') AS long
+       FROM (SELECT (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS t) x`))[0];
+    const at = (day: string, time = '09:00:00') => `${day}T${time}+07:00`;
+    const stages = (await db.query<{ id: number }>("SELECT id FROM hk_saga_stages WHERE status = 'published' ORDER BY position")).map((r) => r.id);
+    const [s1, s2, s3] = stages;
+    const rows: Array<[number, string, string, number, Record<string, unknown> | null, string]> = [
+      // S1 giữa V: nghe kể chuyện, quiz tổng 80 (8,0), trận đánh của chặng và trận trên bản đồ, một trận Thách đấu
+      [f.S1.id, 'story_done', 'saga_stage', s1, { right: 2, total: 2 }, at(d.mid)],
+      [f.S1.id, 'attempt_finish', 'saga_stage', s1, { percent: 80, passed: true }, at(d.mid, '10:00:00')],
+      [f.S1.id, 'battle_finish', 'saga_stage', s1, { won: true }, at(d.mid, '11:00:00')],
+      [f.S1.id, 'battle_finish', 'saga_topdown', 2, { won: true }, at(d.mid, '11:30:00')],
+      [f.S1.id, 'attempt_finish', 'saga_duel', 9001, { points: 500 }, at(d.mid, '12:00:00')],
+      // S2 ngày đầu và ngày cuối của V: nghe kể chuyện, cùng trận Thách đấu với S1 và một trận khác, quiz tổng 30 (3,0 – dưới 5)
+      [f.S2.id, 'story_done', 'saga_stage', s1, { right: 1, total: 2 }, at(d.v0, '07:00:00')],
+      [f.S2.id, 'attempt_finish', 'saga_duel', 9001, { points: 300 }, at(d.v0, '08:00:00')],
+      [f.S2.id, 'attempt_finish', 'saga_duel', 9002, { points: 0 }, at(d.v1, '08:00:00')],
+      [f.S2.id, 'attempt_finish', 'saga_stage', s1, { percent: 30, passed: false }, at(d.v1)],
+      [f.T1.id, 'story_done', 'saga_stage', s1, null, at(d.mid)], // giáo viên không phải học sinh
+      [f.S3.id, 'battle_finish', 'saga_stage', s1, { won: true }, at(d.before)], // S3 học trước V …
+      [f.S3.id, 'view_lesson', 'saga_stage', s1, null, at(d.after, '00:00:00')], // … và ngay sau V: trong V chưa học
+    ];
+    const events = await db.query<{ id: number }>(
+      `INSERT INTO hk_events (user_id, school_id, event, ref_type, ref_id, value, created_at)
+       SELECT x.user_id, $2, x.event, x.ref_type, x.ref_id, x.value, x.created_at
+       FROM jsonb_to_recordset($1::jsonb) AS x(user_id int, event text, ref_type text, ref_id int, value jsonb, created_at timestamptz) RETURNING id`,
+      [JSON.stringify(rows.map(([user_id, event, ref_type, ref_id, value, created_at]) => ({ user_id, event, ref_type, ref_id, value, created_at }))), f.A.schoolId]);
+    expect(events).toHaveLength(rows.length);
+    // tiến độ: S1 xong chặng 3 trước V, S2 xong chặng 2 giữa V; S3 vào lớp 7A2 (lớp chưa có học sinh) trong lúc kiểm thử
+    expect(await db.query('INSERT INTO hk_saga_progress (user_id, stage_id, completed_at) VALUES ($1, $3, $5), ($2, $4, $6) ON CONFLICT DO NOTHING RETURNING user_id',
+      [f.S1.id, f.S2.id, s3, s2, at(d.before), at(d.mid)])).toHaveLength(2);
+    await db.query('INSERT INTO app_class_members (class_id, user_id) VALUES ($1, $2)', [f.class7b.id, f.S3.id]);
+    // Thi cùng lớp: S1 vào một phòng giữa V và một phòng trước V
+    const rooms = (await db.query<{ id: number }>(
+      `INSERT INTO hk_live_rooms (class_id, title, pin, state, total, plan) VALUES ($1, 'Phòng thi V', '246801', 'ended', 1, '[]'), ($1, 'Phòng thi trước V', '246802', 'ended', 1, '[]') RETURNING id::int AS id`,
+      [f.class7a.id])).map((r) => r.id);
+    await db.query("INSERT INTO hk_live_players (room_id, user_id, nickname, joined_at) VALUES ($1, $3, 'Minh Một', $4), ($2, $3, 'Minh Một', $5)", [rooms[0], rooms[1], f.S1.id, at(d.mid), at(d.before)]);
+    // Trợ lý học tập: S1 hỏi 2 câu (1 trả lời được rồi bị báo sai, 1 ngoài bài học), S2 hỏi 1 câu (trường hết lượt), giáo viên hỏi 1 câu (không tính)
+    const conv = async (userId: number) => (await db.query<{ id: number }>("INSERT INTO hk_ai_conversations (user_id, title) VALUES ($1, 'Kiểm thử khoảng V') RETURNING id::int AS id", [userId]))[0].id;
+    const [c1, c2, c3] = [await conv(f.S1.id), await conv(f.S2.id), await conv(f.T1.id)];
+    const ask = async (c: number, when: string, refused: string | null) => {
+      await db.query("INSERT INTO hk_ai_messages (conversation_id, role, content, created_at) VALUES ($1, 'user', 'Câu hỏi mẫu', $2)", [c, when]);
+      return (await db.query<{ id: number }>("INSERT INTO hk_ai_messages (conversation_id, role, content, refused, refusal_reason, created_at) VALUES ($1, 'assistant', 'Trả lời mẫu', $2, $3, $4) RETURNING id::int AS id",
+        [c, refused !== null, refused, when]))[0].id;
+    };
+    const good = await ask(c1, at(d.mid), null);
+    await ask(c1, at(d.mid, '10:00:00'), 'out_of_scope');
+    await ask(c2, at(d.v1), 'quota');
+    await ask(c3, at(d.mid), null);
+    await db.query("INSERT INTO hk_ai_reports (message_id, user_id, reason, created_at) VALUES ($1, $2, 'Em thấy chưa đúng', $3)", [good, f.S1.id, at(d.mid, '09:30:00')]);
+    const V = `from=${d.v0}&to=${d.v1}`;
+    try {
+      // bảng theo từng lớp: 7A1 có S1, S2 (cả hai học trong V; 2 chặng xong tới hết V → 1 chặng mỗi em; quiz tổng 8,0 và 3,0 → 5,5; một em dưới 5); 7A2 có S3 chưa học
+      const o = await as(f.A)('GET', `/api/analytics/classes/overview?${V}`);
+      expect(o.status).toBe(200);
+      const row7a = { id: f.class7a.id, name: '7A1', grade: 7, teachers: 'Nguyễn Văn Sử', students: 2, learners: 2, idle: 0, progress: 1, quiz_students: 2, quiz_avg: 5.5, low_score: 1 };
+      const row7b = { id: f.class7b.id, name: '7A2', grade: 7, teachers: 'Trần Thị Địa', students: 1, learners: 0, idle: 1, progress: 0, quiz_students: 0, quiz_avg: null, low_score: 0 };
+      expect(o.body).toMatchObject({ from: d.v0, to: d.v1, days: 10, stages: stages.length });
+      expect(o.body.classes).toEqual([expect.objectContaining(row7a), expect.objectContaining(row7b)]);
+      // giáo viên chỉ thấy lớp mình phụ trách; trường khác không thấy lớp nào; học sinh không xem được
+      expect((await as(f.T1)('GET', `/api/analytics/classes/overview?${V}`)).body.classes).toEqual([expect.objectContaining(row7a)]);
+      expect((await as(f.T2)('GET', `/api/analytics/classes/overview?${V}`)).body.classes).toEqual([expect.objectContaining(row7b)]);
+      for (const who of [f.B, f.TB]) expect((await as(who)('GET', `/api/analytics/classes/overview?${V}`)).body.classes).toEqual([]);
+      expect((await as(f.S1)('GET', '/api/analytics/classes/overview')).status).toBe(403);
+      expect((await as(f.A)('GET', '/api/analytics/classes/overview')).body).toMatchObject({ from: d.month, to: d.today, days: 30 });
+      // học sinh của lớp: theo tên, cùng cách tính; S3 chưa học trong V
+      const st = await as(f.T1)('GET', `/api/analytics/classes/${f.class7a.id}/students?${V}`);
+      expect(st.status).toBe(200);
+      expect(st.body).toMatchObject({ from: d.v0, to: d.v1, days: 10, stages: stages.length, class: { id: f.class7a.id, name: '7A1', teachers: 'Nguyễn Văn Sử' } });
+      expect(st.body.students.map((x: any) => x.id)).toEqual([f.S2.id, f.S1.id]);
+      expect(st.body.students[0]).toMatchObject({ full_name: 'Hoàng Thị Hai', stages_done: 1, quiz_score: 3, quizzes: 1, learned: true });
+      expect(st.body.students[1]).toMatchObject({ full_name: 'Phạm Minh Một', stages_done: 1, quiz_score: 8, quizzes: 1, learned: true });
+      expect(st.body.students.every((x: any) => typeof x.last_activity === 'string')).toBe(true);
+      expect((await as(f.T2)('GET', `/api/analytics/classes/${f.class7b.id}/students?${V}`)).body.students).toEqual([
+        expect.objectContaining({ id: f.S3.id, stages_done: 0, quiz_score: null, quizzes: 0, learned: false })]);
+      for (const who of [f.T2, f.B, f.TB]) expect((await as(who)('GET', `/api/analytics/classes/${f.class7a.id}/students`)).status).toBe(404);
+      expect((await as(f.A)('GET', `/api/analytics/classes/${f.class7a.id}/students`)).status).toBe(200);
+      expect((await as(f.S1)('GET', `/api/analytics/classes/${f.class7a.id}/students`)).status).toBe(403);
+
+      // Sử dụng và Trợ lý học tập: học sinh của trường A (3 em); S2 ngày đầu và ngày cuối, S1 giữa V
+      const weekdays = [0, 0, 0, 0, 0, 0, 0];
+      const monday = (day: string) => { const t = new Date(`${day}T00:00:00Z`); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); };
+      const weeks = new Map<string, Set<number>>();
+      for (const [day, id] of [[d.v0, f.S2.id], [d.mid, f.S1.id], [d.v1, f.S2.id]] as Array<[string, number]>) {
+        weekdays[(new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7] += 1;
+        weeks.set(monday(day), (weeks.get(monday(day)) ?? new Set<number>()).add(id));
+      }
+      const u = await as(f.A)('GET', `/api/analytics/usage/overview?${V}`);
+      expect(u.status).toBe(200);
+      expect(u.body).toEqual({
+        from: d.v0, to: d.v1, days: 10,
+        attendance: {
+          students: 3, learners: 2, per_day: 0.3, active_days: 3, weekdays, busiest_weekday: weekdays.indexOf(Math.max(...weekdays)),
+          daily: [{ day: d.v0, students: 1 }, { day: d.mid, students: 1 }, { day: d.v1, students: 1 }],
+          weekly: [...weeks.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([week, ids]) => ({ week, students: ids.size })),
+        },
+        // trận đánh: trận của chặng và trận trên bản đồ của S1 (trận của S3 trước V không tính); Thách đấu: 2 trận khác nhau
+        activity: { stories: 2, quizzes: 2, battles: 2, stages_done: 1, duels: 2, live_rooms: 1 },
+        assistant: { askers: 2, questions: 3, answered: 1, refused: 2, reported: 1, refused_by: { out_of_scope: 1, unsafe: 0, quota: 1, not_configured: 0 } },
+      });
+      // khung Chỉ số tổng quan cũng chỉ đếm câu hỏi của học sinh
+      expect((await as(f.A)('GET', `/api/analytics/summary?${V}`)).body.ai).toEqual({ questions: 3, answers: 3, refused: 2 });
+      // trường B không có học sinh; quản trị tổng thấy cả hệ thống; giáo viên, học sinh không xem được; ngày sai bị từ chối
+      expect((await as(f.B)('GET', `/api/analytics/usage/overview?${V}`)).body).toMatchObject({
+        attendance: { students: 0, learners: 0, per_day: 0, active_days: 0, busiest_weekday: null, daily: [], weekly: [] },
+        activity: { stories: 0, quizzes: 0, battles: 0, stages_done: 0, duels: 0, live_rooms: 0 }, assistant: { askers: 0, questions: 0, answered: 0, refused: 0, reported: 0 } });
+      const all = (await root('GET', `/api/analytics/usage/overview?${V}`)).body;
+      expect(all.attendance.students).toBeGreaterThanOrEqual(3);
+      expect(all).toMatchObject({ attendance: { learners: 2 }, activity: { stories: 2, duels: 2 }, assistant: { askers: 2, questions: 3 } });
+      for (const who of [f.T1, f.S1]) expect((await as(who)('GET', '/api/analytics/usage/overview')).status).toBe(403);
+      expect((await as(f.A)('GET', '/api/analytics/usage/overview')).body).toMatchObject({ from: d.month, to: d.today, days: 30 });
+      for (const bad of [`from=${d.v1}&to=${d.v0}`, 'from=2026-02-30&to=2026-03-02', `from=${d.v0}`]) {
+        expect((await as(f.A)('GET', `/api/analytics/usage/overview?${bad}`)).status).toBe(400);
+        expect((await as(f.A)('GET', `/api/analytics/classes/overview?${bad}`)).status).toBe(400);
+        expect((await as(f.T1)('GET', `/api/analytics/classes/${f.class7a.id}/students?${bad}`)).status).toBe(400);
+      }
+
+      // xuất báo cáo: bảng theo từng lớp (quản trị trường, giáo viên) và Sử dụng và Trợ lý học tập theo khoảng; khoảng dài hơn 92 ngày gom theo tuần
+      const ExcelJS = await import('exceljs');
+      const texts = (ws: { eachRow: (cb: (row: { eachCell: (cb: (c: { value: unknown }) => void) => void }) => void) => void }) => {
+        const out: string[] = []; ws.eachRow((row) => row.eachCell((c) => { if (c.value !== null && c.value !== undefined) out.push(String(c.value)); })); return out;
+      };
+      const cx = await download(f.A, `/api/analytics/classes/overview/export?${V}`);
+      expect(cx).toMatchObject({ status: 200, head: 'PK\u0003\u0004' });
+      expect(cx.disposition).toMatch(/bao-cao-lop-va-hoc-sinh\.xlsx/);
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(cx.buf as any);
+      expect(wb.worksheets.map((w) => w.name)).toEqual(['Tổng hợp', 'Theo từng lớp']);
+      expect(texts(wb.worksheets[1])).toEqual(expect.arrayContaining(['BÁO CÁO THỐNG KÊ LỚP VÀ HỌC SINH', '7A1', '2 / 2', `1 / ${stages.length}`, '5,5', '7A2', '0 / 1']));
+      expect((await download(f.A, `/api/analytics/classes/overview/export?format=pdf&${V}`)).head).toBe('%PDF');
+      const tx = await download(f.T1, `/api/analytics/classes/overview/export?format=pdf&${V}`);
+      expect(tx).toMatchObject({ status: 200, head: '%PDF' });
+      expect(tx.disposition).toMatch(/bao-cao-cac-lop-phu-trach\.pdf/);
+      expect((await download(f.S1, '/api/analytics/classes/overview/export')).status).toBe(403);
+      expect((await download(f.A, '/api/analytics/classes/overview/export?format=csv')).status).toBe(400);
+      const ux = await download(f.A, `/api/analytics/usage/export?${V}`);
+      const wb2 = new ExcelJS.Workbook();
+      await wb2.xlsx.load(ux.buf as any);
+      expect(ux.disposition).toContain(`bao-cao-su-dung-va-tro-ly-hoc-tap-${d.v0}-${d.v1}.xlsx`);
+      expect(texts(wb2.worksheets[0])).toEqual(expect.arrayContaining(['2 / 3', '0,3 em', '3 / 10 ngày']));
+      expect(texts(wb2.worksheets[1])).toEqual(expect.arrayContaining(['2 lượt', '1 lượt', '2 trận', '1 phòng']));
+      expect(texts(wb2.worksheets[2])).toEqual(expect.arrayContaining(['2 em', '1 / 3 câu', '2 câu', '1 câu ngoài bài học; 1 câu hết lượt hỏi trong ngày của trường']));
+      const days = wb2.worksheets[3];
+      expect(days.name).toBe('Học sinh vào học từng ngày');
+      const top = (days.views[0] as { ySplit: number }).ySplit;
+      expect(String(days.getCell(top + 10, 2).value)).toMatch(/^\d{2}\/\d{2}\/\d{4} \(/);
+      expect(days.getCell(top + 11, 2).value).toBeNull();
+      const long = new ExcelJS.Workbook();
+      await long.xlsx.load((await download(f.A, `/api/analytics/usage/export?from=${d.long}&to=${d.today}`)).buf as any);
+      expect(long.worksheets[3].name).toBe('Học sinh vào học từng tuần');
+      expect((await download(f.A, `/api/analytics/usage/export?format=pdf&${V}`)).head).toBe('%PDF');
+    } finally {
+      await db.query('DELETE FROM hk_ai_conversations WHERE id = ANY($1::bigint[])', [[c1, c2, c3]]);
+      await db.query('DELETE FROM hk_live_rooms WHERE id = ANY($1::int[])', [rooms]);
+      await db.query('DELETE FROM app_class_members WHERE class_id = $1 AND user_id = $2', [f.class7b.id, f.S3.id]);
+      await db.query('DELETE FROM hk_saga_progress WHERE (user_id, stage_id) IN (($1, $3), ($2, $4))', [f.S1.id, f.S2.id, s3, s2]);
+      await db.query('DELETE FROM hk_events WHERE id = ANY($1::bigint[])', [events.map((e) => e.id)]);
     }
   });
 });

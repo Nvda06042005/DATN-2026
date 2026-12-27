@@ -1,163 +1,150 @@
 /**
  * Báo cáo và thống kê cho quản trị (Sprint 10): quản trị trường xem tổng quan (HK.QT.006), mức độ sử dụng theo ngày (HK.QT.007), kết quả theo khối / lớp / giáo viên (HK.QT.008, 047),
  * thống kê AI (HK.QT.009), hồ sơ học sinh (HK.QT.033) và xuất báo cáo (HK.QT.048). Quản trị tổng xem toàn hệ thống (HK.AD.006–009) ; thuật toán gợi ý chỉ chạy nội bộ trên máy chủ.
- * Số liệu về câu hỏi của học sinh luôn ẩn danh (chỉ đếm số lượng và chủ đề).
+ * Câu hỏi của học sinh gửi Trợ lý học tập chỉ được đếm, không hiện nội dung.
  */
 import React, { useMemo, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
-import { BookOpen, Brain, GraduationCap, MessageCircleQuestion, Swords, Trophy } from 'lucide-react-native';
 import * as adminApi from '@/api/adminApi';
 import * as api from '@/api/analyticsApi';
-import { ClassAnalytics, ResultsDashboard } from '@/components/admin/AnalyticsTeacher';
-import { DashboardGauge } from '@/components/admin/DashboardGauge';
-import { DashboardMetric as Metric } from '@/components/admin/DashboardMetric';
-import { AiCard, BLUE, GOLD, GREEN, PURPLE, RED, UsageCard } from '@/components/admin/DashboardPanels';
+import { ClassOverview, ResultsDashboard } from '@/components/admin/AnalyticsTeacher';
+import { spanText } from '@/components/admin/DashboardDetail';
+import { BLUE } from '@/components/admin/DashboardPanels';
 import { ErrorNote, useLoad } from '@/components/admin/kit';
-import { BarRow, CardRow, Panel, ReportActions, ReportShell, SlowNote, vnToday } from '@/components/admin/ReportKit';
+import { BarRow, Panel, ReportActions, ReportShell, SlowNote } from '@/components/admin/ReportKit';
 import { SchoolDashboard } from '@/components/admin/SchoolDashboard';
 import { SystemDashboard } from '@/components/admin/SystemDashboard';
-import { dateText, grade, Pill, TABS, type Tab } from '@/components/admin/SystemDashboard';
+import { pointDetail, useDashboardRange } from '@/components/admin/SystemDashboard';
 import { TrendChart, type TrendPoint } from '@/components/admin/TrendChart';
 import type { Session } from '@/components/auth';
 import { shortDay } from '@/components/charts';
-import { InfoNote, Segmented, Spinner, Txt } from '@/components/ui';
+import { Segmented, Spinner, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
-import { calendarBuckets, rollingAverage } from '@/lib/dashboard-trend';
+import { rangeBuckets, rangeGranularity } from '@/lib/dashboard-trend';
 import { fmt } from '@/lib/format';
+import type { UsageOverview } from '@/types/analytics';
+import type { YearItem } from '@/types/api';
 
 const WEEKDAYS = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
+/** Số trung bình có thể lẻ: 3 → "3", 2.5 → "2,5" */
+const num1 = (n: number) => (Number.isInteger(n) ? fmt(n) : n.toFixed(1).replace('.', ','));
+/** Lý do Trợ lý học tập chưa trả lời được (như báo cáo PDF của máy chủ) */
+const REFUSAL_TEXT: Record<keyof UsageOverview['assistant']['refused_by'], string> = {
+  out_of_scope: 'ngoài bài học', unsafe: 'không phù hợp', quota: 'hết lượt hỏi trong ngày của trường', not_configured: 'trợ lý chưa sẵn sàng',
+};
 
-// ---------------------------------------------------------------------- sử dụng và trợ lý AI (HK.QT.007, HK.QT.009): một dashboard (yêu cầu 14/11/2026 gộp hai tab Sử dụng và AI)
+/** Một con số lớn kèm nhãn (phần "Học sinh có vào học đều không?") */
+function Fact({ testID, label, value, unit }: { testID: string; label: string; value: string; unit?: string }) {
+  const { c } = useTheme();
+  return <View testID={testID} accessible accessibilityLabel={`${label}: ${value}${unit ? ` ${unit}` : ''}`}
+    style={{ flexGrow: 1, flexBasis: 150, minWidth: 0, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10, backgroundColor: c.adminCanvas, gap: 2 }}>
+    <Txt size={12} color={c.muc2} numberOfLines={1}>{label}</Txt>
+    <Txt numberOfLines={1}><Txt f="displayHeavy" size={22} color={c.logoInk}>{value}</Txt>{unit ? <Txt size={12} color={c.muc2}> {unit}</Txt> : null}</Txt>
+  </View>;
+}
+
+/** Một dòng nhãn – số (phần "Học sinh đã làm gì?" và "Trợ lý học tập"), có thể thêm một dòng giải thích */
+function Line({ testID, label, value, sub }: { testID: string; label: string; value: string; sub?: string }) {
+  const { c } = useTheme();
+  return <View testID={testID} accessible accessibilityLabel={`${label}: ${value}${sub ? `. ${sub}` : ''}`} style={{ gap: 1 }}>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+      <Txt size={13} color={c.muc2} style={{ flexShrink: 1 }}>{label}</Txt>
+      <Txt f="bold" size={13}>{value}</Txt>
+    </View>
+    {sub ? <Txt size={11} color={c.muc3}>{sub}</Txt> : null}
+  </View>;
+}
+
+// ---------------------------------------------------------------------- sử dụng và Trợ lý học tập (HK.QT.007, HK.QT.009)
 /**
- * Hàng chỉ số (học tập và Tiểu Tướng), biểu đồ chuyển tab người học / học tập / Tiểu Tướng, ba đồng hồ, rồi các thẻ hoạt động học tập, nhịp học theo thứ trong tuần,
- * trợ lý AI (tư liệu được hỏi nhiều) và chất lượng trả lời. Xuất PDF theo thể thức văn bản của nhà trường. Tải lâu (máy chủ khởi động) thì báo rõ và cho thử lại.
+ * "Sử dụng và Trợ lý học tập" của Thống kê trường, làm lại 27/12/2026 (người dùng: "sử dụng ai á thì quá là khó hiểu đổi luôn"; trước đây là sáu chỉ số, biểu đồ ba tab,
+ * ba đồng hồ, token, hạn mức, tư liệu được hỏi nhiều). Chọn "Ba câu hỏi rõ ràng", trong khoảng ngày chọn trên lịch hoặc theo học kỳ / năm học của trường:
+ * 1. Học sinh có vào học đều không? – số em có vào học, trung bình mỗi ngày, số ngày có học sinh học, thứ học nhiều nhất, biểu đồ số em vào học mỗi ngày (khoảng dài: mỗi tuần).
+ * 2. Học sinh đã làm gì? – theo các bước của chặng trên trang học sinh, rồi Thách đấu và Thi cùng lớp.
+ * 3. Trợ lý học tập – số em đã hỏi, trả lời được, chưa trả lời được (theo lý do), bị báo sai. Chỉ đếm, không hiện nội dung câu hỏi.
+ * Một lượt tải (/api/analytics/usage/overview); xuất PDF cùng khoảng ngày.
  */
-export const UsageAiDashboard: React.FC<{ session: Session; schoolName?: string }> = ({ session, schoolName }) => {
+export const UsageDashboard: React.FC<{ session: Session; schoolName?: string; years?: YearItem[] | null }> = ({ session, schoolName, years }) => {
   const { c } = useTheme();
   const { width } = useWindowDimensions();
   const wide = width >= 1240;
   const { token, expired } = session;
-  const [days, setDays] = useState<7 | 30 | 90>(30);
-  const [tab, setTab] = useState<Tab>('users');
   const [refresh, setRefresh] = useState(0);
-  const usage = useLoad(() => api.usage(token, 'day', days), [token, days, refresh], expired);
-  const ai = useLoad(() => api.aiUsage(token, days), [token, days, refresh], expired);
-  const u = usage.data, a = ai.data;
-  const asOf = vnToday();
-  const calendar = useMemo(() => calendarBuckets(asOf, 'day', days), [asOf, days]);
-  const byDay = useMemo(() => new Map((u?.items ?? []).map((i) => [i.bucket, i])), [u]);
-  const aiByDay = useMemo(() => new Map((a?.series ?? []).map((s) => [s.day, s.questions])), [a]);
-  const usersTrend = useMemo(() => {
-    const values = calendar.map((k) => byDay.get(k)?.users ?? 0);
-    const avg = rollingAverage(values);
-    return calendar.map((k, i): TrendPoint => ({ key: k, label: shortDay(k), detail: dateText(k), values: { users: values[i], average: avg[i] } }));
-  }, [calendar, byDay]);
-  const learningTrend = useMemo(() => calendar.map((k): TrendPoint => {
-    const p = byDay.get(k);
-    return { key: k, label: shortDay(k), detail: dateText(k), values: { lessons: p?.lessons ?? 0, quizzes: p?.quizzes ?? 0, battles: p?.battles ?? 0, rooms: p?.rooms ?? 0 } };
-  }), [calendar, byDay]);
-  const aiTrend = useMemo(() => calendar.map((k): TrendPoint => ({ key: k, label: shortDay(k), detail: dateText(k), values: { questions: aiByDay.get(k) ?? 0 } })), [calendar, aiByDay]);
-  // nhịp học theo thứ trong tuần: tổng lượt học tập (bài học, quiz, trận đánh, thi đấu) của từng thứ trong kỳ
-  const weekdays = useMemo(() => {
-    const sum = Array(7).fill(0) as number[];
-    for (const k of calendar) {
-      const p = byDay.get(k);
-      if (p) sum[(new Date(`${k}T00:00:00Z`).getUTCDay() + 6) % 7] += p.lessons + p.quizzes + p.battles + p.rooms;
-    }
-    return sum;
-  }, [calendar, byDay]);
-  const weekdayMax = Math.max(1, ...weekdays);
-  const busiest = weekdays.some((n) => n > 0) ? WEEKDAYS[weekdays.indexOf(Math.max(...weekdays))] : '–';
-  const peak = usersTrend.reduce<TrendPoint | null>((best, p) => ((p.values.users ?? 0) > (best?.values.users ?? 0) ? p : best), null);
-  const perDay = usersTrend.length ? Math.round(usersTrend.reduce((n, p) => n + (p.values.users ?? 0), 0) / usersTrend.length) : 0;
-  const activeDays = calendar.filter((k) => (byDay.get(k)?.users ?? 0) > 0).length;
-  const answered = a ? a.answers - a.refused : 0;
-  const answeredPct = a && a.answers > 0 ? Math.round((answered / a.answers) * 100) : null;
-  const quotaPct = a?.quota && a.quota.limit > 0 ? Math.round((a.quota.remaining / a.quota.limit) * 100) : null;
-  const shown = tab === 'users' ? usersTrend : tab === 'learning' ? learningTrend : aiTrend;
-  const range = shown.length ? `${dateText(shown[0].key)} – ${dateText(shown[shown.length - 1].key)}` : `${days} ngày gần nhất`;
+  const { range, bar } = useDashboardRange('usage', years, true);
+  const { from, to } = range;
+  const data = useLoad(() => api.usageOverview(token, { from, to }), [token, from, to, refresh], expired);
+  const d = data.data;
+  const week = rangeGranularity(d?.days ?? range.days) === 'week';
+  const trend = useMemo((): TrendPoint[] => {
+    if (!d) return [];
+    const g = rangeGranularity(d.days);
+    const count = new Map<string, number>(g === 'week' ? d.attendance.weekly.map((w) => [w.week, w.students]) : d.attendance.daily.map((x) => [x.day, x.students]));
+    return rangeBuckets(d.from, d.to, g).map((key) => ({ key, label: shortDay(key), detail: pointDetail(key, g === 'week'), values: { students: count.get(key) ?? 0 } }));
+  }, [d]);
   const reload = () => setRefresh((n) => n + 1);
-  const errors = [...new Set([usage.error, ai.error].filter((m): m is string => !!m))];
-  const gauge = (id: string, label: string, value: number | null, good: number, ok: number, texts: [string, string, string], hint: string) =>
-    <DashboardGauge key={id} id={id} label={label} value={value} level={grade(value, good, ok)} levelText={value == null ? 'Chưa có' : value >= good ? texts[0] : value >= ok ? texts[1] : texts[2]} hint={hint} />;
+  const span = spanText(from, to);
+  const at = d?.attendance, act = d?.activity, ai = d?.assistant;
+  const steps = act ? [
+    { key: 'stories', label: 'Nghe kể chuyện', sub: 'bước 1', value: act.stories },
+    { key: 'quizzes', label: 'Làm bài quiz tổng', sub: 'bước 2', value: act.quizzes },
+    { key: 'battles', label: 'Vào trận đánh', sub: 'bước 3', value: act.battles },
+    { key: 'stages', label: 'Hoàn thành chặng', sub: 'lần đầu', value: act.stages_done },
+  ] : [];
+  const stepMax = Math.max(1, ...steps.map((s) => s.value));
+  const answeredPct = ai && ai.questions > 0 ? Math.round((ai.answered / ai.questions) * 100) : null;
+  const reasons = ai ? (Object.keys(REFUSAL_TEXT) as Array<keyof typeof REFUSAL_TEXT>).filter((k) => ai.refused_by[k] > 0).map((k) => `${REFUSAL_TEXT[k]} (${fmt(ai.refused_by[k])} câu)`) : [];
 
   return (
-    <ReportShell testID="usage-dashboard" title="Sử dụng và AI" subtitle={`${schoolName ? `${schoolName} · ` : ''}${days} ngày gần nhất (${range}) · Giờ Việt Nam · AI chỉ thống kê số lượng và chủ đề`}
-      actions={<ReportActions idPrefix="usage" filename={`bao-cao-su-dung-va-ai-${days}-ngay`} pdf={() => api.exportUsage(token, days, 'pdf')} onRefresh={reload} busy={usage.loading || ai.loading} />}
-      filters={<View accessibilityRole="tablist" accessibilityLabel="Khoảng thời gian" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-        <Txt size={12} f="semibold" color={c.muc2}>Thời gian:</Txt>
-        {([7, 30, 90] as const).map((n) => <Pill key={n} testID={`usage-range-${n}`} label={`${n} ngày`} on={days === n} onPress={() => setDays(n)} />)}
-      </View>}>
-      {errors.map((m) => <ErrorNote key={m} message={m} />)}
-      <SlowNote loading={(usage.loading && !u) || (ai.loading && !a)} onRetry={reload} />
-      {!u && !a && (usage.loading || ai.loading) ? <Spinner label="Đang tải thống kê sử dụng và AI…" /> : null}
-      {u || a ? <>
-        <View testID="usage-metrics" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Metric compact label="Bài học hoàn thành" value={u ? u.totals.lessons : '…'} hint="" icon={BookOpen} color={c.thuyChu} background={c.thuyNhat} />
-          <Metric compact label="Lượt làm quiz" value={u ? u.totals.quizzes : '…'} hint="" icon={GraduationCap} color={c.thongChu} background={c.thongNhat} />
-          <Metric compact label="Trận đánh, mini-game" value={u ? u.totals.battles : '…'} hint="" icon={Swords} color={c.son} background={c.sonNhat} />
-          <Metric compact label="Phòng thi đấu" value={u ? u.totals.rooms : '…'} hint="" icon={Trophy} color={c.vangChu} background={c.vangNhat} />
-          <Metric compact label="Câu hỏi Tiểu Tướng" value={a ? a.questions : '…'} hint={a ? `${fmt(a.users)} người hỏi` : ''} icon={MessageCircleQuestion} color={c.thongChu} background={c.thongNhat} />
-          <Metric compact label="Trả lời được" value={answeredPct == null ? '–' : `${answeredPct}%`} hint={a ? `${fmt(answered)}/${fmt(a.answers)} câu` : ''} icon={Brain} color={c.ngocChu} background={c.ngocNhat} />
-        </View>
-
-        <View style={{ flexDirection: wide ? 'row' : 'column', gap: 8 }}>
-          <Panel title={tab === 'users' ? 'Người học hoạt động mỗi ngày' : tab === 'learning' ? 'Nhịp học tập' : 'Câu hỏi gửi Tiểu Tướng'} style={{ flex: wide ? 2.2 : undefined }} testID="usage-trend-card"
-            right={<View accessibilityRole="tablist" accessibilityLabel="Loại biểu đồ" style={{ flexDirection: 'row', gap: 6 }}>
-              {TABS.map((t) => <Pill key={t.value} testID={`usage-tab-${t.value}`} label={t.value === 'users' ? 'Người học' : t.label} on={tab === t.value} onPress={() => setTab(t.value)} accessibilityLabel={`Biểu đồ ${t.label}`} />)}
-            </View>}>
-            <Txt size={11} color={c.muc3}>{range}</Txt>
-            {tab === 'users' ? (u ? <TrendChart compact chartHeight={236} id="usage-users-trend" data={usersTrend} unit="người" summary="Người học hoạt động theo ngày và trung bình trượt 7 ngày"
-              series={[{ key: 'users', label: 'Hoạt động mỗi ngày', color: BLUE }, { key: 'average', label: 'Trung bình 7 ngày', color: PURPLE, dashed: true }]} /> : <Spinner label="Đang tải hoạt động…" />) : null}
-            {tab === 'learning' ? (u ? <TrendChart compact chartHeight={236} id="usage-learning-trend" data={learningTrend} unit="lượt" summary="Hoạt động học tập theo ngày"
-              series={[{ key: 'lessons', label: 'Bài học', color: BLUE }, { key: 'quizzes', label: 'Quiz', color: PURPLE, dashed: true }, { key: 'battles', label: 'Trận đánh, mini-game', color: GOLD }, { key: 'rooms', label: 'Phòng thi đấu', color: GREEN, dashed: true }]} /> : <Spinner label="Đang tải hoạt động học tập…" />) : null}
-            {tab === 'ai' ? (a ? <TrendChart compact chartHeight={236} id="usage-ai-trend" data={aiTrend} unit="câu hỏi" summary="Số câu hỏi gửi Tiểu Tướng theo ngày"
-              series={[{ key: 'questions', label: 'Câu hỏi Tiểu Tướng', color: PURPLE }]} /> : <Spinner label="Đang tải thống kê AI…" />) : null}
-          </Panel>
-          <Panel title="Chỉ số sử dụng" note={`${days} ngày`} style={{ flex: wide ? 1.3 : undefined }} testID="usage-gauges">
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {gauge('usage-gauge-days', 'Ngày có người học', u ? Math.round((activeDays / days) * 100) : null, 70, 40, ['Đều đặn', 'Khá', 'Thưa'], `${activeDays} / ${days} ngày`)}
-              {gauge('usage-gauge-ai', 'Tiểu Tướng trả lời', answeredPct, 90, 75, ['Ổn định', 'Khá', 'Thiếu tư liệu'], a ? `${fmt(answered)} / ${fmt(a.answers)} câu` : 'Đang tải…')}
-              {gauge('usage-gauge-quota', 'Hạn mức AI còn lại', quotaPct, 50, 20, ['Còn nhiều', 'Vừa', 'Sắp hết'], a?.quota ? `${fmt(a.quota.remaining)} / ${fmt(a.quota.limit)} lượt hôm nay` : 'Chưa có hạn mức')}
+    <ReportShell testID="usage-dashboard" title="Sử dụng và Trợ lý học tập" subtitle={`${schoolName ? `${schoolName} · ` : ''}${span} · Giờ Việt Nam · Câu hỏi của học sinh chỉ được đếm`}
+      actions={<ReportActions idPrefix="usage" filename={`bao-cao-su-dung-va-tro-ly-hoc-tap-${from}-${to}`} pdf={() => api.exportUsage(token, 'pdf', { from, to })} pdfReady={!!d}
+        onRefresh={reload} busy={data.loading} />}
+      filters={bar}>
+      <ErrorNote message={data.error} />
+      <SlowNote loading={data.loading && !d} onRetry={reload} />
+      {data.loading && !d ? <Spinner label="Đang tải thống kê sử dụng…" /> : null}
+      {d && at && act && ai ? (
+        <View style={{ flexDirection: wide ? 'row' : 'column', alignItems: wide ? 'flex-start' : 'stretch', gap: 8, opacity: data.loading ? 0.55 : 1 }}>
+          <Panel title="1. Học sinh có vào học đều không?" note={span} style={{ flex: wide ? 1.6 : undefined }} testID="usage-attendance">
+            <View testID="usage-facts" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Fact testID="usage-fact-learners" label="Có vào học" value={`${fmt(at.learners)}/${fmt(at.students)}`} unit="học sinh" />
+              <Fact testID="usage-fact-per-day" label="Mỗi ngày trung bình" value={num1(at.per_day)} unit="em vào học" />
+              <Fact testID="usage-fact-days" label="Ngày có học sinh học" value={`${fmt(at.active_days)}/${fmt(d.days)}`} unit="ngày" />
+              <Fact testID="usage-fact-weekday" label="Học nhiều nhất vào" value={at.busiest_weekday == null ? '–' : WEEKDAYS[at.busiest_weekday]} />
             </View>
-            <View testID="usage-summary" style={{ borderTopWidth: 1, borderTopColor: c.adminLine, paddingTop: 8, gap: 6 }}>
-              {[
-                ['Người học trung bình mỗi ngày', u ? `${fmt(perDay)} người` : '…'],
-                ['Ngày đông người học nhất', u ? (peak ? `${dateText(peak.key)} · ${fmt(peak.values.users ?? 0)} người` : '–') : '…'],
-                ['Thứ học nhiều nhất trong tuần', u ? busiest : '…'],
-                ['Câu trả lời bị báo sai', a ? `${fmt(a.reported)} câu` : '…'],
-              ].map(([label, value]) => <View key={label} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><Txt size={12} color={c.muc2} style={{ flexShrink: 1 }}>{label}</Txt><Txt f="bold" size={12}>{value}</Txt></View>)}
-            </View>
+            <TrendChart bars compact chartHeight={210} id="usage-attendance-trend" data={trend} unit="em" summary={`Số học sinh vào học mỗi ${week ? 'tuần' : 'ngày'}`}
+              series={[{ key: 'students', label: `Học sinh vào học trong ${week ? 'tuần' : 'ngày'}`, color: BLUE }]} />
+            <Txt size={11} color={c.muc3}>Vào học: có ít nhất một hoạt động học trong ngày, theo giờ Việt Nam. Mỗi ngày trung bình: cộng số em vào học của từng ngày rồi chia cho số ngày của khoảng.</Txt>
           </Panel>
+          <View style={{ flex: wide ? 1 : undefined, minWidth: 0, gap: 8 }}>
+            <Panel title="2. Học sinh đã làm gì?" note="theo các bước của chặng" testID="usage-activity">
+              {steps.map((s) => <BarRow key={s.key} testID={`usage-step-${s.key}`} label={s.label} sub={s.sub} value={s.value} max={stepMax} suffix=" lượt" color={BLUE} />)}
+              <View style={{ borderTopWidth: 1, borderTopColor: c.adminLine, paddingTop: 8, gap: 6 }}>
+                <Line testID="usage-duels" label="Thách đấu" value={`${fmt(act.duels)} trận`} />
+                <Line testID="usage-live" label="Thi cùng lớp" value={`${fmt(act.live_rooms)} phòng`} />
+              </View>
+            </Panel>
+            <Panel title="3. Trợ lý học tập" note="chỉ đếm, không hiện nội dung câu hỏi" testID="usage-assistant">
+              {ai.questions === 0 ? <Txt size={13} color={c.muc2}>Chưa có học sinh nào hỏi Trợ lý học tập trong khoảng này.</Txt> : <>
+                <Line testID="usage-ai-askers" label="Học sinh đã hỏi" value={`${fmt(ai.askers)} em · ${fmt(ai.questions)} câu`} />
+                <Line testID="usage-ai-answered" label="Trả lời được" value={`${fmt(ai.answered)}/${fmt(ai.questions)} câu${answeredPct == null ? '' : ` (${answeredPct}%)`}`} />
+                <Line testID="usage-ai-refused" label="Chưa trả lời được" value={`${fmt(ai.refused)} câu`} sub={reasons.length ? `Lý do: ${reasons.join(', ')}` : undefined} />
+                <Line testID="usage-ai-reported" label="Bị học sinh báo sai" value={`${fmt(ai.reported)} câu`} />
+              </>}
+            </Panel>
+          </View>
         </View>
-
-        <CardRow wide={wide}>
-          <UsageCard d={u} days={days} />
-          <Panel title="Nhịp học theo thứ" note="tổng lượt học tập" testID="usage-weekdays">
-            {!u ? <Txt size={12} color={c.muc3}>Đang tải…</Txt> : WEEKDAYS.map((label, i) => <BarRow key={label} label={label} value={weekdays[i]} max={weekdayMax} suffix="" color={BLUE} highlight={weekdays[i] === weekdayMax && weekdays[i] > 0 ? true : undefined} />)}
-          </Panel>
-          <AiCard d={a} days={days} topN={5} money={false} />
-          <Panel title="Chất lượng trả lời" note="Tiểu Tướng" testID="usage-ai-quality">
-            {!a ? <Txt size={12} color={c.muc3}>Đang tải…</Txt> : <>
-              <BarRow label="Trả lời được" value={answered} max={Math.max(1, a.answers)} suffix=" câu" color={GREEN} />
-              <BarRow label="Ngoài phạm vi, từ chối" value={a.refused} max={Math.max(1, a.answers)} suffix=" câu" color={GOLD} />
-              <BarRow label="Bị báo sai" value={a.reported} max={Math.max(1, a.answers)} suffix=" câu" color={RED} />
-              <Txt size={11} color={c.muc3}>Câu bị báo sai cần giáo viên, quản trị xem lại tư liệu. Số câu hỏi chỉ được đếm, không hiện nội dung.</Txt>
-            </>}
-          </Panel>
-        </CardRow>
-        <InfoNote><Txt size={13}>Chỉ thống kê số lượng và chủ đề; nội dung câu hỏi của từng học sinh không hiển thị ở đây và không có trong file xuất.</Txt></InfoNote>
-      </> : null}
+      ) : null}
     </ReportShell>
   );
 };
 
 // ---------------------------------------------------------------------- quản trị trường (HK.QT.006–009, 033, 047–048)
 type SchoolPart = 'overview' | 'classes' | 'results' | 'usage';
-const SCHOOL_PARTS: Array<{ value: SchoolPart; label: string }> = [{ value: 'overview', label: 'Tổng quan' }, { value: 'classes', label: 'Lớp và học sinh' }, { value: 'results', label: 'Kết quả' }, { value: 'usage', label: 'Sử dụng và AI' }];
+const SCHOOL_PARTS: Array<{ value: SchoolPart; label: string }> = [{ value: 'overview', label: 'Tổng quan' }, { value: 'classes', label: 'Lớp và học sinh' }, { value: 'results', label: 'Kết quả' }, { value: 'usage', label: 'Sử dụng và Trợ lý học tập' }];
 /**
  * "Thống kê trường" gộp với "Báo cáo" (yêu cầu 13/11/2026). Yêu cầu 14/11/2026: mỗi phần là một dashboard (Tổng quan, Lớp và học sinh, Kết quả, Sử dụng và AI — hai tab Sử dụng
  * và AI gộp làm một); khoảng thời gian chọn nhanh theo học kỳ / năm học của trường; xuất Excel, PDF theo bố cục chính thức như file xuất Giáo viên, Học sinh, Lớp học.
+ * 27/12/2026: "Lớp và học sinh" chỉ còn bảng theo từng lớp; "Sử dụng và AI" thành "Sử dụng và Trợ lý học tập" (tên mục của trang học sinh) với ba câu hỏi.
  */
 export const SchoolReports: React.FC<{ session: Session; schoolName?: string }> = ({ session, schoolName }) => {
   const [part, setPart] = useState<SchoolPart>('overview');
@@ -168,9 +155,9 @@ export const SchoolReports: React.FC<{ session: Session; schoolName?: string }> 
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 10, paddingTop: 10 }} testID="school-report-tabs"><Segmented<SchoolPart> label="Thống kê và báo cáo" value={part} onChange={setPart} options={SCHOOL_PARTS} /></View>
       {part === 'overview' ? <SchoolDashboard session={session} schoolName={schoolName} years={yearList} />
-        : part === 'classes' ? <ClassAnalytics session={session} years={yearList} />
+        : part === 'classes' ? <ClassOverview session={session} years={yearList} schoolName={schoolName} />
         : part === 'results' ? <ResultsDashboard session={session} years={yearList} schoolName={schoolName} />
-        : <UsageAiDashboard session={session} schoolName={schoolName} />}
+        : <UsageDashboard session={session} schoolName={schoolName} years={yearList} />}
     </View>
   );
 };

@@ -5,26 +5,25 @@
  * 14/11/2026: "Lớp và học sinh" và "Kết quả" thành dashboard một trang (chỉ số, biểu đồ, đồng hồ, thẻ, bảng) cùng kiểu trang Tổng quan; xuất báo cáo theo bố cục chính thức.
  * 16/11/2026: tiến độ, điểm, tỉ lệ đúng và thời gian học lấy theo Hành trình Đông A (học sinh chỉ còn học ở đó); thêm thẻ Tiến độ từng chặng, Bảng vàng thành tích
  * và cột Hành trình (chặng), Sao, Thẻ trong danh sách học sinh.
+ * 27/12/2026: "Lớp và học sinh" / "Thống kê lớp" chỉ còn bảng theo từng lớp (người dùng: "quá chi tiết rồi và cũng không hiểu gì luôn"); chi tiết một lớp nằm trong PDF của lớp.
  */
-import React, { useMemo, useState } from 'react';
-import { Pressable, View, useWindowDimensions } from 'react-native';
-import { Activity, CircleCheck, Clock, GraduationCap, Mail, Medal, Route, School, Star, Trophy, UserRound, Users } from 'lucide-react-native';
+import React, { useState } from 'react';
+import { View, useWindowDimensions } from 'react-native';
+import { Activity, CircleCheck, GraduationCap, Mail, Route, School, Trophy, UserRound } from 'lucide-react-native';
 import * as api from '@/api/analyticsApi';
-import { AdminSelect } from '@/components/admin/AdminSelect';
 import { DashboardGauge } from '@/components/admin/DashboardGauge';
+import { spanText } from '@/components/admin/DashboardDetail';
 import { DashboardMetric as Metric } from '@/components/admin/DashboardMetric';
 import { BLUE, GOLD, PURPLE } from '@/components/admin/DashboardPanels';
-import { Cell, DataTable, ErrorNote, StatusChip, useAction, useLoad } from '@/components/admin/kit';
-import { BarRow, CardRow, Panel, ReportActions, ReportShell, SlowNote, usePeriodPicker } from '@/components/admin/ReportKit';
-import { dateText, grade, Pill } from '@/components/admin/SystemDashboard';
-import { TrendChart, type TrendPoint } from '@/components/admin/TrendChart';
+import { Cell, DataTable, DownloadButton, ErrorNote, StatusChip, useAction, useLoad } from '@/components/admin/kit';
+import { BarRow, Panel, ReportActions, ReportShell, SlowNote, usePeriodPicker } from '@/components/admin/ReportKit';
+import { grade, Pill, useDashboardRange, type DashRange } from '@/components/admin/SystemDashboard';
 import type { Session } from '@/components/auth';
-import { ago, fmtPct, shortDay, StatGrid, StatTile, TopicBars, TypeBars } from '@/components/charts';
+import { ago, fmtPct, StatGrid, StatTile, TopicBars, TypeBars } from '@/components/charts';
 import { Bar, Btn, Card, Chip, EmptyState, Field, InfoNote, Sheet, Spinner, ToggleRow, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { fmt } from '@/lib/format';
-import type { ResultClass, ResultGroup, StudentStat } from '@/types/analytics';
-import { TOPIC_TYPE_LABEL } from '@/types/analytics';
+import type { ClassOverviewRow, ClassStudentRow, ResultClass, ResultGroup } from '@/types/analytics';
 import type { YearItem } from '@/types/api';
 
 const fileName = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
@@ -280,7 +279,7 @@ export const StudentProfileSheet: React.FC<{ session: Session; studentId: number
             <Card flat pad={12} style={{ gap: 6 }}>
               <Txt f="bold" size={15} accessibilityRole="header">Hoạt động gần đây</Txt>
               {p.timeline.length ? p.timeline.slice(0, 12).map((e, i) => <Txt key={i} size={13} color={c.muc2}>{new Date(e.created_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' })} · {e.label}</Txt>) : <Txt size={14} color={c.muc2}>Chưa có hoạt động.</Txt>}
-              <Txt size={12} color={c.muc3}>{p.badges.length ? `Huy hiệu: ${p.badges.slice(0, 6).map((b) => b.name).join(', ')}${p.badges.length > 6 ? ` và ${p.badges.length - 6} huy hiệu khác` : ''}` : 'Chưa có huy hiệu'} · {p.cards} thẻ · {p.ai_questions_30d} câu hỏi Tiểu Tướng trong 30 ngày (chỉ đếm, không đọc nội dung)</Txt>
+              <Txt size={12} color={c.muc3}>{p.badges.length ? `Huy hiệu: ${p.badges.slice(0, 6).map((b) => b.name).join(', ')}${p.badges.length > 6 ? ` và ${p.badges.length - 6} huy hiệu khác` : ''}` : 'Chưa có huy hiệu'} · {p.cards} thẻ · {p.ai_questions_30d} câu hỏi Trợ lý học tập trong 30 ngày (chỉ đếm, không đọc nội dung)</Txt>
             </Card>
           </>
         ) : null}
@@ -290,201 +289,151 @@ export const StudentProfileSheet: React.FC<{ session: Session; studentId: number
   );
 };
 
-// ---------------------------------------------------------------------- dashboard một lớp (HK.GV.066–071, HK.QT.033)
-const SEVERITY = (n: number) => (n >= 3 ? { kind: 'off' as const, text: 'Cần hỗ trợ gấp' } : n === 2 ? { kind: 'warn' as const, text: 'Nên hỏi thăm' } : { kind: 'info' as const, text: 'Theo dõi' });
-/** Mức tiến độ là thang tăng dần: một màu, nhạt → đậm */
-const DIST_OPACITY = [0.3, 0.5, 0.75, 1];
+// ---------------------------------------------------------------------- bảng theo từng lớp (HK.GV.066–072, HK.QT.033; 27/12/2026)
+/** Số có một chữ số thập phân, dấu phẩy như điểm ở trường: 6.8 → "6,8", 3 → "3,0" */
+const dec = (n: number) => n.toFixed(1).replace('.', ',');
+/** Mức của điểm quiz tổng theo mốc 8,0 / 6,5 / 5,0 (như máy chủ, QUIZ_LEVELS: Điều 9 Thông tư 22/2021/TT-BGDĐT) */
+const levelOf = (score: number) => (score >= 8 ? 'Tốt' : score >= 6.5 ? 'Khá' : score >= 5 ? 'Đạt' : 'Chưa đạt');
+/** Dưới mốc này là "dưới 5 điểm" ở mục Cần chú ý */
+const LOW_SCORE = 5;
+/** "Thông tư 22" không bị ngắt giữa chừng khi chú thích xuống dòng */
+const TT22 = 'Thông\u00a0tư\u00a022';
+
+/** Cột "Cần chú ý" của một lớp: số em chưa học, số em dưới 5 điểm; không ai thì ghi rõ */
+function ClassAttention({ r }: { r: ClassOverviewRow }) {
+  if (!r.students) return <StatusChip kind="muted" text="Chưa có học sinh" />;
+  if (!r.idle && !r.low_score) return <StatusChip kind="on" text="Không ai cần nhắc" />;
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+    {r.idle ? <StatusChip kind="warn" text={`${fmt(r.idle)} em chưa học`} /> : null}
+    {r.low_score ? <StatusChip kind="off" text={`${fmt(r.low_score)} em dưới 5 điểm`} /> : null}
+  </View>;
+}
 
 /**
- * "Lớp và học sinh" (Thống kê trường) và "Thống kê lớp" (giáo viên): chọn lớp và khoảng thời gian một lần cho cả trang.
- * Hàng chỉ số; biểu đồ hoạt động theo ngày và sáu đồng hồ; bốn thẻ (mức tiến độ, chủ đề cần ôn, học sinh cần hỗ trợ, so sánh các lớp); bảng học sinh bấm để mở hồ sơ.
- * `years`: năm học của trường để chọn nhanh học kỳ (quản trị trường); giáo viên không có thì chọn theo số ngày.
+ * "Lớp và học sinh" (Thống kê trường) và "Thống kê lớp" (giáo viên), làm lại 27/12/2026. Người dùng: "cần làm tổng quan thui này quá chi tiết rồi và cũng không hiểu gì luôn"
+ * (trang một lớp có sáu đồng hồ và tám thẻ); chọn "Bảng theo từng lớp", giáo viên "Gọn như quản trị trường".
+ * Một bảng mọi lớp đang hoạt động trong khoảng ngày đã chọn: sĩ số, số em đang học, tiến độ Hành trình Đông A, điểm quiz tổng, cần chú ý (cùng cách tính với khung
+ * "Chỉ số tổng quan"). Bấm một lớp để xem học sinh của lớp; bấm tên để xem hồ sơ, gửi nhận xét. Chủ đề cần ôn, tiến độ từng chặng vẫn có trong báo cáo PDF của lớp.
+ * Giáo viên chỉ thấy lớp mình phụ trách (máy chủ lọc). `years`: năm học của trường để chọn nhanh Học kỳ 1, Học kỳ 2, Cả năm học (quản trị trường).
  */
-export const ClassAnalytics: React.FC<{ session: Session; years?: YearItem[] | null; title?: string }> = ({ session, years = null, title = 'Lớp và học sinh' }) => {
+export const ClassOverview: React.FC<{ session: Session; years?: YearItem[] | null; title?: string; schoolName?: string }> = ({ session, years, title = 'Lớp và học sinh', schoolName }) => {
   const { c } = useTheme();
-  const { width } = useWindowDimensions();
-  const wide = width >= 1240;
-  const { token, expired } = session;
+  const { token, expired, user } = session;
+  const teacher = user.role === 'teacher';
   const [refresh, setRefresh] = useState(0);
-  const [classId, setClassId] = useState<number | null>(null);
-  const [profile, setProfile] = useState<number | null>(null);
-  const [mail, setMail] = useState<number | null>(null);
-  const pick = usePeriodPicker(years, 'class-report');
-  const p = pick.period;
-  const classes = useLoad(() => api.classes(token), [token, refresh], expired);
-  const list = (classes.data ?? []).filter((x) => x.is_active);
-  const id = classId ?? list[0]?.id ?? null;
-  const deps = [token, id, p.from, p.to, refresh, pick.ready];
-  const dash = useLoad(() => (id && pick.ready ? api.dashboard(token, id, { ...p, days: 30 }) : Promise.resolve(null)), deps, expired);
-  const topics = useLoad(() => (id && pick.ready ? api.classTopics(token, id, p) : Promise.resolve(null)), deps, expired);
-  const support = useLoad(() => (id ? api.support(token, id) : Promise.resolve(null)), [token, id, refresh], expired);
-  const compare = useLoad(() => (pick.ready ? api.results(token, 'class', p) : Promise.resolve(null)), [token, p.from, p.to, refresh, pick.ready], expired);
-  const current = list.find((x) => x.id === id);
-  const d = dash.data;
-  const trend = useMemo(() => (d?.series ?? []).map((s): TrendPoint => ({ key: s.day, label: shortDay(s.day), detail: dateText(s.day), values: { events: s.events, students: s.students } })), [d]);
-  const range = trend.length ? `${dateText(trend[0].key)} – ${dateText(trend[trend.length - 1].key)}` : '';
-  const busy = classes.loading || dash.loading || topics.loading || support.loading || compare.loading;
+  const [open, setOpen] = useState<ClassOverviewRow | null>(null);
+  const { range, bar } = useDashboardRange('class', years, !teacher);
+  const { from, to } = range;
+  const data = useLoad(() => api.classesOverview(token, { from, to }), [token, from, to, refresh], expired);
+  const d = data.data;
+  const rows = d?.classes ?? [];
+  const stages = d?.stages ?? 0;
+  // tên trường chỉ ghi thêm khi danh sách có lớp của nhiều trường
+  const multiSchool = new Set(rows.map((r) => r.school_name)).size > 1;
   const reload = () => setRefresh((n) => n + 1);
-  const share = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : null);
-  const distTotal = d ? d.distribution.reduce((n, x) => n + x.count, 0) : 0;
-  const compareRows = (compare.data?.groups ?? []).slice(0, 6);
-  const currentRank = compare.data?.groups.find((g) => g.key === String(id));
-  // năm học của lớp chỉ ghi thêm khi khoảng thời gian đang chọn chưa nói tới năm học đó
-  const yearText = current?.year_label && !pick.label.includes(current.year_label) ? ` · Năm học ${current.year_label}` : '';
-  const subtitle = `${current ? `${current.name}${current.teachers ? ` · ${current.teachers}` : ''}${yearText} · ` : ''}${pick.label}`;
-  const errors = [...new Set([classes.error, dash.error, topics.error, support.error, compare.error].filter((m): m is string => !!m))];
-
+  const span = spanText(from, to);
   return (
-    <ReportShell testID="class-dashboard" title={title} subtitle={subtitle}
-      actions={<ReportActions idPrefix="class-report" filename={`bao-cao-lop-${fileName(current?.name ?? String(id ?? ''))}`} onRefresh={reload} busy={busy}
-        pdf={classes.data && !list.length ? undefined : () => api.exportClass(token, id ?? 0, 'pdf', p)} pdfReady={Boolean(id)} />}
-      filters={list.length ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexBasis: 300, flexGrow: 0, minWidth: 240 }}>
-            <Txt size={12} f="semibold" color={c.muc2}>Lớp:</Txt>
-            <View style={{ flex: 1 }}>
-              <AdminSelect<number> bare compact label="Lớp" value={id ?? 0} testID="analytics-class" onChange={setClassId}
-                options={list.map((x) => ({ value: x.id, label: `${x.name}${x.school_name && list.some((o) => o.school_id !== x.school_id) ? ` – ${x.school_name}` : ''} (${x.students} học sinh)` }))} />
-            </View>
+    <ReportShell testID="class-dashboard" title={title} subtitle={`${schoolName ? `${schoolName} · ` : ''}${span} · Giờ Việt Nam`}
+      actions={<ReportActions idPrefix="class-report" filename={`${teacher ? 'bao-cao-cac-lop-phu-trach' : 'bao-cao-lop-va-hoc-sinh'}-${from}-${to}`} onRefresh={reload} busy={data.loading}
+        pdf={() => api.exportClassesOverview(token, 'pdf', { from, to })} pdfReady={!!d && rows.length > 0} />}
+      filters={bar}>
+      <ErrorNote message={data.error} />
+      <SlowNote loading={data.loading && !d} onRetry={reload} />
+      {data.loading && !d ? <Spinner label="Đang tải các lớp…" /> : null}
+      {d && !rows.length ? <EmptyState mood="thinking" title="Chưa có lớp để thống kê"
+        text={teacher ? 'Khi quản trị trường phân công lớp cho thầy cô, bảng các lớp sẽ hiện ở đây: sĩ số, số em đang học, tiến độ Hành trình Đông A, điểm quiz tổng và các em cần chú ý.'
+          : 'Khi trường có lớp đang hoạt động, bảng các lớp sẽ hiện ở đây.'} /> : null}
+      {rows.length ? (
+        <Panel title="Theo từng lớp" note={`${fmt(rows.length)} lớp · ${span}`} testID="class-overview">
+          <Txt size={12} color={c.muc2}>Bấm một lớp để xem từng học sinh: tiến độ, điểm quiz tổng, lần học gần nhất.</Txt>
+          <View style={{ opacity: data.loading ? 0.55 : 1 }}>
+            <DataTable<ClassOverviewRow> rows={rows} rowKey={(r) => r.id} empty="Chưa có lớp." onRowPress={(r) => setOpen(r)} actionsWidth={96}
+              actions={(r) => <Btn title="Xem" tone="giay" size="sm" onPress={() => setOpen(r)} testID={`class-open-${r.id}`} label={`Xem học sinh lớp ${r.name}`} />}
+              columns={[
+                { key: 'name', label: 'Lớp', width: 190, grow: 2, render: (r) => <Cell main={multiSchool ? `${r.name} – ${r.school_name}` : r.name}
+                  sub={teacher ? (r.year_label ? `Năm học ${r.year_label}` : null) : r.teachers || 'Chưa phân công giáo viên'} /> },
+                { key: 'students', label: 'Sĩ số', width: 70, render: (r) => <Txt size={14}>{fmt(r.students)}</Txt> },
+                { key: 'learners', label: 'Đang học', width: 96, render: (r) => <Txt size={14}>{fmt(r.learners)}/{fmt(r.students)}</Txt> },
+                { key: 'progress', label: 'Tiến độ Hành trình', width: 170, grow: 1, render: (r) => <View style={{ gap: 4 }}>
+                  <Txt size={13}>{r.progress == null ? 'Chưa có học sinh' : `${dec(r.progress)} / ${stages} chặng`}</Txt>
+                  <Bar value={r.progress ?? 0} max={Math.max(1, stages)} fill={c.thuy} height={6} label={`Lớp ${r.name}: trung bình ${dec(r.progress ?? 0)} trên ${stages} chặng`} />
+                </View> },
+                { key: 'quiz', label: 'Điểm quiz tổng', width: 140, render: (r) => (r.quiz_avg == null ? <Txt size={13} color={c.muc3}>Chưa có bài</Txt>
+                  : <Cell main={`${dec(r.quiz_avg)} · ${levelOf(r.quiz_avg)}`} sub={`${fmt(r.quiz_students)} em đã làm`} />) },
+                { key: 'attention', label: 'Cần chú ý', width: 200, grow: 1, render: (r) => <ClassAttention r={r} /> },
+              ]} />
           </View>
-          <View style={{ flex: 1, minWidth: 280 }}>{pick.bar}</View>
-        </View>
-      ) : null}>
-      {errors.map((m) => <ErrorNote key={m} message={m} />)}
-      <SlowNote loading={(classes.loading && !classes.data) || (dash.loading && !d)} onRetry={reload} />
-      {classes.loading && !classes.data ? <Spinner label="Đang tải danh sách lớp…" /> : null}
-      {classes.data && !list.length ? <EmptyState mood="thinking" title="Chưa có lớp để thống kê"
-        text={session.user.role === 'teacher' ? 'Khi quản trị trường phân công lớp cho bạn, trang này hiện dashboard của lớp: tiến độ Hành trình Đông A từng chặng, sao, thẻ, điểm, tỉ lệ đúng, bảng vàng thành tích và học sinh cần hỗ trợ.' : 'Khi trường có lớp đang hoạt động, dashboard của từng lớp sẽ hiện ở đây.'} /> : null}
-      {id && dash.loading && !d ? <Spinner label="Đang tải thống kê lớp…" /> : null}
-      {d ? <>
-        <View testID="class-metrics" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Metric compact label="Sĩ số" value={d.students} hint="học sinh" icon={Users} color={c.son} background={c.sonNhat} />
-          <Metric compact label="Hoạt động 7 ngày" value={`${d.active_week}/${d.students}`} hint={`tham gia ${fmtPct(d.participation)}`} icon={Activity} color={c.ngocChu} background={c.ngocNhat} />
-          <Metric compact label="Tiến độ TB" value={fmtPct(d.avg_progress)} hint={`Hành trình Đông A · ${fmtPct(d.completion_rate)} xong`} icon={Route} color={c.thuyChu} background={c.thuyNhat} />
-          <Metric compact label="Điểm TB" value={fmtPct(d.avg_percent)} hint="bài làm và luyện tập" icon={Trophy} color={c.vangChu} background={c.vangNhat} />
-          <Metric compact label="Tỉ lệ đúng" value={fmtPct(d.accuracy)} hint="câu trả lời" icon={CircleCheck} color={c.thongChu} background={c.thongNhat} />
-          <Metric compact label="Thời gian học" value={d.study_minutes} hint="phút" icon={Clock} color={c.son} background={c.sonNhat} />
-        </View>
-
-        <View style={{ flexDirection: wide ? 'row' : 'column', gap: 8 }}>
-          <Panel title="Hoạt động học tập theo ngày" note={range} style={{ flex: wide ? 2.2 : undefined }} testID="class-trend-card">
-            <TrendChart compact chartHeight={236} id="class-trend" data={trend} unit="lượt" summary="Số lượt hoạt động học tập và số học sinh hoạt động của lớp theo ngày"
-              series={[{ key: 'events', label: 'Lượt hoạt động', color: BLUE }, { key: 'students', label: 'Học sinh hoạt động', color: PURPLE, dashed: true }]} />
-          </Panel>
-          <Panel title="Chỉ số của lớp" note={pick.label.split(' (')[0]} style={{ flex: wide ? 1.3 : undefined }} testID="class-gauges">
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {gaugeOf('class-gauge-participation', 'Tham gia 7 ngày', d.participation, 70, 40, ACTIVITY, `${d.active_week} / ${d.students} học sinh`)}
-              {gaugeOf('class-gauge-progress', 'Tiến độ TB', d.avg_progress, 60, 30, ['Tốt', 'Khá', 'Còn chậm'], `${d.saga.total_stages} chặng`)}
-              {gaugeOf('class-gauge-completion', 'Hoàn thành', d.completion_rate, 50, 20, ['Tốt', 'Khá', 'Còn ít'], 'xong cả hành trình')}
-            </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {gaugeOf('class-gauge-score', 'Điểm TB', d.avg_percent, 70, 50, GOODNESS, 'bài làm, luyện tập')}
-              {gaugeOf('class-gauge-accuracy', 'Tỉ lệ đúng', d.accuracy, 75, 55, GOODNESS, 'câu trả lời')}
-              {gaugeOf('class-gauge-streak', 'Giữ chuỗi', share(d.streak_holders, d.students), 40, 15, ['Đều đặn', 'Khá', 'Chưa đều'], `${d.streak_holders} em từ 3 ngày`)}
-            </View>
-          </Panel>
-        </View>
-
-        <CardRow wide={wide}>
-          <Panel title="Mức tiến độ" note={`Hành trình Đông A · ${distTotal} học sinh`} testID="class-distribution">
-            <View accessibilityLabel={d.distribution.map((x) => `${x.label}: ${x.count} học sinh`).join(', ')} style={{ height: 10, borderRadius: 5, overflow: 'hidden', flexDirection: 'row', gap: 2, backgroundColor: distTotal ? undefined : c.adminLine }}>
-              {d.distribution.map((x, i) => x.count > 0 ? <View key={x.label} style={{ flex: x.count, backgroundColor: BLUE, opacity: DIST_OPACITY[i] ?? 1 }} /> : null)}
-            </View>
-            {d.distribution.map((x, i) => (
-              <View key={x.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={{ width: 9, height: 9, borderRadius: 3, backgroundColor: BLUE, opacity: DIST_OPACITY[i] ?? 1 }} />
-                <Txt size={12} color={c.muc2} style={{ flex: 1 }}>Tiến độ {x.label}</Txt>
-                <Txt f="bold" size={13}>{x.count}</Txt>
-                <Txt size={11} color={c.muc3} style={{ width: 36, textAlign: 'right' }}>{fmtPct(share(x.count, distTotal))}</Txt>
-              </View>
-            ))}
-          </Panel>
-          <Panel title="Chủ đề cần ôn" note={topics.data ? `dưới ${topics.data.weak_threshold}% đúng` : undefined} testID="class-topics">
-            {!topics.data ? <Txt size={12} color={c.muc3}>{topics.loading ? 'Đang tải…' : 'Chưa có số liệu.'}</Txt>
-              : !topics.data.weak.length ? <Txt size={12} color={c.muc3}>Chưa có chủ đề nào dưới ngưỡng (hoặc chưa đủ câu trả lời).</Txt>
-              : topics.data.weak.slice(0, 4).map((t) => <BarRow key={`${t.type}-${t.id}`} label={t.name} sub={TOPIC_TYPE_LABEL[t.type]} value={t.percent} color={GOLD} />)}
-            {topics.data && topics.data.weak.length > 4 ? <Txt size={11} color={c.muc3}>Và {topics.data.weak.length - 4} chủ đề khác (có trong file xuất).</Txt> : null}
-          </Panel>
-          <Panel title="Học sinh cần hỗ trợ" note={support.data ? `${support.data.items.length} em` : undefined} testID="class-support">
-            {!support.data ? <Txt size={12} color={c.muc3}>{support.loading ? 'Đang tải…' : 'Chưa có số liệu.'}</Txt>
-              : !support.data.items.length ? <Txt size={12} color={c.muc3}>Cả lớp đang học đều và đạt kết quả ổn.</Txt>
-              : support.data.items.slice(0, 4).map((s) => (
-                <Pressable key={s.id} onPress={() => setProfile(s.id)} testID={`support-open-${s.id}`} accessibilityRole="button" accessibilityLabel={`Xem hồ sơ ${s.full_name}: ${s.reasons.join('; ')}`}
-                  style={({ pressed }) => ({ minHeight: 44, gap: 2, paddingVertical: 4, paddingHorizontal: 6, marginHorizontal: -6, borderRadius: 8, backgroundColor: pressed ? c.adminCanvas : 'transparent' })}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <UserRound size={14} color={c.muc3} />
-                    <Txt f="semibold" size={13} numberOfLines={1} style={{ flex: 1 }}>{s.full_name}</Txt>
-                    <StatusChip {...SEVERITY(s.severity)} />
-                  </View>
-                  <Txt size={11} color={c.muc3} numberOfLines={2}>{s.reasons.join('; ')}</Txt>
-                </Pressable>
-              ))}
-            {support.data?.items.length ? <Txt size={11} color={c.muc3}>Bấm vào tên để xem hồ sơ và gửi nhận xét.</Txt> : null}
-            {support.data && support.data.items.length > 4 ? <Txt size={11} color={c.muc3}>Và {support.data.items.length - 4} em khác (có trong file xuất).</Txt> : null}
-          </Panel>
-          <Panel title="So sánh các lớp" note={currentRank ? `lớp đang xem hạng ${currentRank.rank}/${compare.data!.groups.length}` : 'điểm trung bình'} testID="class-compare">
-            {!compare.data ? <Txt size={12} color={c.muc3}>{compare.loading ? 'Đang tải…' : 'Chưa có số liệu.'}</Txt>
-              : compareRows.map((g) => <BarRow key={g.key} label={`${g.rank}. ${g.label}`} sub={`${g.students} HS`} value={g.avg_percent} color={BLUE} highlight={g.key === String(id)} testID={`class-compare-${g.key}`} />)}
-            {currentRank && !compareRows.some((g) => g.key === currentRank.key) ? <BarRow label={`${currentRank.rank}. ${currentRank.label}`} sub={`${currentRank.students} HS`} value={currentRank.avg_percent} color={BLUE} highlight /> : null}
-          </Panel>
-        </CardRow>
-
-        <View style={{ flexDirection: wide ? 'row' : 'column', gap: 8 }}>
-          <Panel title="Tiến độ từng chặng" note={`Hành trình Đông A · ${d.saga.total_stages} chặng`} style={{ flex: wide ? 2 : undefined }} testID="class-stages">
-            {!d.saga.stages.length ? <Txt size={12} color={c.muc3}>Chưa có chặng nào được công bố.</Txt> : (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16 }}>
-                {d.saga.stages.map((x) => (
-                  <View key={x.id} style={{ flexBasis: wide ? '47%' : '100%', flexGrow: 1 }}>
-                    <BarRow label={`${x.position}. ${x.title}`} sub={`${x.done}/${d.students} em xong${x.started ? ` · ${x.started} đang học` : ''}${x.avg_stars !== null ? ` · ${x.avg_stars} sao` : ''}`}
-                      value={d.students ? Math.round((x.done / d.students) * 100) : null} color={x.campaign_no === 1 ? BLUE : x.campaign_no === 2 ? PURPLE : GOLD} testID={`class-stage-${x.position}`} />
-                  </View>
-                ))}
-              </View>
-            )}
-          </Panel>
-          <Panel title="Bảng vàng thành tích" note={`cả lớp ${d.saga.stars}/${d.saga.stars_max} sao · ${d.saga.cards} thẻ`} style={{ flex: wide ? 1 : undefined }} testID="class-top">
-            {!d.saga.top.length ? <Txt size={12} color={c.muc3}>Chưa có học sinh nào hoàn thành chặng hoặc đạt sao ở Hành trình Đông A.</Txt>
-              : d.saga.top.map((t, i) => (
-                <Pressable key={t.id} onPress={() => setProfile(t.id)} accessibilityRole="button" accessibilityLabel={`Hạng ${i + 1}: ${t.full_name}, ${t.stars} sao, ${t.stages} chặng, ${t.cards} thẻ`} testID={`class-top-${i + 1}`}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingVertical: 4, paddingHorizontal: 6, marginHorizontal: -6, borderRadius: 8, backgroundColor: pressed ? c.adminCanvas : 'transparent' })}>
-                  <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: i === 0 ? c.vangNhat : i === 1 ? c.dichNhat : i === 2 ? c.dongNhat : c.adminCanvas }}>
-                    {i < 3 ? <Medal size={15} color={i === 0 ? c.vangChu : i === 1 ? c.muc2 : c.dongChu} /> : <Txt f="bold" size={12} color={c.muc2}>{i + 1}</Txt>}
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Txt f="semibold" size={13} numberOfLines={1}>{t.full_name}</Txt>
-                    <Txt size={11} color={c.muc3}>{t.stages} chặng · {t.cards} thẻ · cấp {t.level}</Txt>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                    <Star size={14} color={c.vangChu} fill={c.vang} />
-                    <Txt f="bold" size={14}>{t.stars}</Txt>
-                  </View>
-                </Pressable>
-              ))}
-          </Panel>
-        </View>
-
-        <Panel title="Danh sách học sinh" note="Bấm vào một học sinh để xem hồ sơ và gửi nhận xét" testID="class-roster">
-          <DataTable<StudentStat> rows={d.roster} rowKey={(r) => r.id} empty="Lớp chưa có học sinh." onRowPress={(r) => setProfile(r.id)}
-            columns={[
-              { key: 'name', label: 'Học sinh', width: 220, grow: 2, render: (r) => <Cell main={r.full_name} sub={r.user_code} /> },
-              { key: 'progress', label: 'Hành trình', width: 170, grow: 1, render: (r) => <View style={{ gap: 4 }}><Txt size={13}>{r.nodes_done}/{r.nodes_total} chặng · {fmtPct(r.progress)}</Txt><Bar value={r.progress ?? 0} max={100} fill={c.thuy} height={6} label={`Hành trình Đông A của ${r.full_name}: ${r.nodes_done}/${r.nodes_total} chặng`} /></View> },
-              { key: 'stars', label: 'Sao', width: 80, render: (r) => <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><Star size={13} color={c.vangChu} fill={r.stars ? c.vang : 'transparent'} /><Txt f="bold" size={14}>{r.stars}</Txt></View> },
-              { key: 'cards', label: 'Thẻ', width: 70, hideOnCard: true, render: (r) => <Txt size={14}>{r.cards}</Txt> },
-              { key: 'avg', label: 'Điểm TB', width: 90, render: (r) => <Txt f="bold" size={14}>{fmtPct(r.avg_percent)}</Txt> },
-              { key: 'acc', label: 'Tỉ lệ đúng', width: 100, render: (r) => <Txt size={14}>{fmtPct(r.accuracy)}</Txt> },
-              { key: 'att', label: 'Số bài', width: 80, hideOnCard: true, render: (r) => <Txt size={14}>{r.attempts}</Txt> },
-              { key: 'min', label: 'Phút học', width: 90, hideOnCard: true, render: (r) => <Txt size={14}>{r.study_minutes}</Txt> },
-              { key: 'last', label: 'Gần nhất', width: 120, render: (r) => <Txt size={13} color={r.last_active_at ? undefined : c.sonChu}>{ago(r.last_active_at)}</Txt> },
-              { key: 'mail', label: 'Nhận xét', width: 110, hideOnCard: true, render: (r) => <Btn icon={Mail} title="Gửi" tone="giay" size="sm" onPress={() => setMail(r.id)} label={`Gửi nhận xét cho ${r.full_name}`} /> },
-            ]} />
-          {support.data ? <Txt size={11} color={c.muc3}>{support.data.note}</Txt> : null}
+          <Txt size={11} color={c.muc3}>Đang học: số em có hoạt động học trong khoảng ngày đã chọn. Tiến độ: số chặng Hành trình Đông A trung bình mỗi em đã hoàn thành, tính tới hết
+            ngày cuối. Điểm quiz tổng thang 10 của các em có làm; mức Tốt / Khá / Đạt theo mốc 8,0 / 6,5 / 5,0 của {TT22}.</Txt>
         </Panel>
-      </> : null}
-      {profile !== null ? <StudentProfileSheet session={session} studentId={profile} onClose={() => setProfile(null)} /> : null}
-      {mail !== null ? <FeedbackSheet session={session} studentId={mail} onClose={() => setMail(null)} /> : null}
+      ) : null}
+      {open ? <ClassStudentsSheet session={session} row={open} range={range} onClose={() => setOpen(null)} /> : null}
     </ReportShell>
   );
 };
 
-/** Trang "Thống kê lớp" của giáo viên: cùng dashboard với tab "Lớp và học sinh" của quản trị trường, chỉ các lớp thầy cô phụ trách */
-export const TeacherAnalytics: React.FC<{ session: Session }> = ({ session }) => <ClassAnalytics session={session} title="Thống kê lớp" />;
+/** Ghi chú của một học sinh trong lớp: chưa học trong khoảng, dưới 5 điểm quiz tổng */
+function StudentNotes({ s }: { s: ClassStudentRow }) {
+  const { c } = useTheme();
+  const low = s.quiz_score != null && s.quiz_score < LOW_SCORE;
+  if (s.learned && !low) return <Txt size={13} color={c.muc3}>–</Txt>;
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+    {!s.learned ? <StatusChip kind="warn" text="Chưa học" /> : null}
+    {low ? <StatusChip kind="off" text="Dưới 5 điểm" /> : null}
+  </View>;
+}
+
+/**
+ * Học sinh của một lớp trong khoảng ngày đang xem (27/12/2026): tiến độ Hành trình, điểm quiz tổng, lần học gần nhất, ghi chú Chưa học / Dưới 5 điểm.
+ * Bấm tên mở hồ sơ học sinh, nút Gửi nhận xét như trước; báo cáo PDF của lớp (chủ đề cần ôn, tiến độ từng chặng, học sinh cần hỗ trợ) tải ở chân hộp.
+ */
+const ClassStudentsSheet: React.FC<{ session: Session; row: ClassOverviewRow; range: DashRange; onClose: () => void }> = ({ session, row, range, onClose }) => {
+  const { c } = useTheme();
+  const { token, expired } = session;
+  const { from, to } = range;
+  const data = useLoad(() => api.classStudents(token, row.id, { from, to }), [token, row.id, from, to], expired);
+  const [profile, setProfile] = useState<number | null>(null);
+  const [mail, setMail] = useState<number | null>(null);
+  const d = data.data;
+  const list = d?.students ?? [];
+  const stages = d?.stages ?? 0;
+  const idle = list.filter((s) => !s.learned).length;
+  const low = list.filter((s) => s.quiz_score != null && s.quiz_score < LOW_SCORE).length;
+  const teachers = d ? d.class.teachers : row.teachers;
+  const summary = `${fmt(list.length)} học sinh · ${fmt(list.length - idle)} em có học trong khoảng này${idle ? ` · ${fmt(idle)} em chưa học` : ''}${low ? ` · ${fmt(low)} em điểm quiz tổng dưới 5` : ''}`;
+  return (
+    <Sheet open onClose={onClose} wide title={`Lớp ${row.name}`} subtitle={`${teachers || 'Chưa phân công giáo viên'} · ${spanText(from, to)}`}
+      footer={<View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 }}>
+        <DownloadButton title="Tải báo cáo PDF của lớp" fetchBlob={() => api.exportClass(token, row.id, 'pdf', { from, to })} filename={`bao-cao-lop-${fileName(row.name)}-${from}-${to}.pdf`} />
+        <Btn title="Đóng" tone="giay" onPress={onClose} />
+      </View>}>
+      <View style={{ gap: 10 }} testID="class-students">
+        <ErrorNote message={data.error} />
+        {data.loading && !d ? <Spinner label="Đang tải học sinh của lớp…" /> : null}
+        {d ? <>
+          <Txt size={13} color={c.muc2} testID="class-students-summary">{summary}</Txt>
+          <DataTable<ClassStudentRow> rows={list} rowKey={(s) => s.id} empty="Lớp chưa có học sinh." onRowPress={(s) => setProfile(s.id)} actionsWidth={150}
+            actions={(s) => <Btn icon={Mail} title="Gửi nhận xét" tone="giay" size="sm" onPress={() => setMail(s.id)} label={`Gửi nhận xét cho ${s.full_name}`} testID={`class-student-mail-${s.id}`} />}
+            columns={[
+              { key: 'name', label: 'Học sinh', width: 210, grow: 2, render: (s) => <Cell main={s.full_name} sub={s.user_code} /> },
+              { key: 'progress', label: 'Tiến độ Hành trình', width: 160, grow: 1, render: (s) => <View style={{ gap: 4 }}>
+                <Txt size={13}>{s.stages_done}/{stages} chặng</Txt>
+                <Bar value={s.stages_done} max={Math.max(1, stages)} fill={c.thuy} height={6} label={`${s.full_name}: ${s.stages_done} trên ${stages} chặng`} />
+              </View> },
+              { key: 'quiz', label: 'Điểm quiz tổng', width: 130, render: (s) => (s.quiz_score == null ? <Txt size={13} color={c.muc3}>Chưa làm</Txt>
+                : <Cell main={`${dec(s.quiz_score)} · ${levelOf(s.quiz_score)}`} sub={`${fmt(s.quizzes)} bài quiz tổng`} />) },
+              { key: 'last', label: 'Học gần nhất', width: 120, render: (s) => <Txt size={13} color={s.last_activity ? undefined : c.sonChu}>{ago(s.last_activity)}</Txt> },
+              { key: 'note', label: 'Ghi chú', width: 140, render: (s) => <StudentNotes s={s} /> },
+            ]} />
+          <Txt size={11} color={c.muc3}>Chưa học: không có hoạt động học nào trong khoảng ngày đã chọn. Điểm quiz tổng thang 10: trung bình điểm cao nhất của từng bài quiz tổng em làm
+            trong khoảng. Bấm tên để xem hồ sơ học tập; chủ đề cần ôn và tiến độ từng chặng có trong báo cáo PDF của lớp.</Txt>
+        </> : null}
+      </View>
+      {profile !== null ? <StudentProfileSheet session={session} studentId={profile} onClose={() => setProfile(null)} /> : null}
+      {mail !== null ? <FeedbackSheet session={session} studentId={mail} onClose={() => setMail(null)} /> : null}
+    </Sheet>
+  );
+};
+
+/** Trang "Thống kê lớp" của giáo viên: cùng bảng theo từng lớp với tab "Lớp và học sinh" của quản trị trường, chỉ các lớp thầy cô phụ trách */
+export const TeacherAnalytics: React.FC<{ session: Session }> = ({ session }) => <ClassOverview session={session} title="Thống kê lớp" />;

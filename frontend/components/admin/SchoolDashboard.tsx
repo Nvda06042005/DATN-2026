@@ -22,9 +22,9 @@ const todayVn = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0
 
 /**
  * Trang "Thống kê trường": tổng quan của một trường trong một màn hình, không cuộn trên cửa sổ máy tính thông thường, cùng bố cục với "Thống kê hệ thống" của quản trị tổng.
- * Hàng chỉ số hiện tại (bấm để xem danh sách), biểu đồ cột chuyển tab (người học, học tập, Tiểu Tướng) kèm khung "Chỉ số tổng quan" theo khoảng ngày đã chọn
+ * Hàng chỉ số hiện tại (bấm để xem danh sách), biểu đồ cột chuyển tab (người học, học tập, Trợ lý học tập) kèm khung "Chỉ số tổng quan" theo khoảng ngày đã chọn
  * (26/12/2026: chọn trên lịch hoặc theo học kỳ / năm học của trường; 27/12/2026: tiến độ Hành trình, điểm quiz tổng và mục "Cần chú ý"), rồi bảng "Theo từng lớp"
- * (18/11/2026 thay bốn thẻ cơ cấu người dùng, kết quả theo khối, sử dụng và trợ lý AI – chi tiết các phần đó vẫn ở các tab Lớp và học sinh, Kết quả, Sử dụng và AI).
+ * (18/11/2026 thay bốn thẻ cơ cấu người dùng, kết quả theo khối, sử dụng và trợ lý AI – chi tiết các phần đó vẫn ở các tab Lớp và học sinh, Kết quả, Sử dụng và Trợ lý học tập).
  * Máy chủ chỉ trả số liệu của đúng trường của quản trị viên. Cửa sổ nhỏ thì các hàng xếp chồng và trang cuộn.
  * `years`: năm học của trường cho các mốc Học kỳ 1 / Học kỳ 2 / Cả năm học (`undefined` đang tải, `null` không có).
  */
@@ -61,7 +61,7 @@ export function SchoolDashboard({ session, schoolName, years }: { session: Sessi
   const busy = overview.loading || usage.loading || ai.loading || summary.loading || classes.loading;
   const chartHeight = wide && chartArea ? Math.max(100, Math.min(380, chartArea - 66)) : 220;
   const weekly = (tab === 'ai' ? rangeGranularity(ai.data?.days ?? days) : usage.data?.granularity ?? granularity) === 'week';
-  const chartTitle = tab === 'users' ? `Người học hoạt động mỗi ${weekly ? 'tuần' : 'ngày'}` : tab === 'learning' ? 'Nhịp học tập' : 'Câu hỏi gửi Tiểu Tướng';
+  const chartTitle = tab === 'users' ? `Người học hoạt động mỗi ${weekly ? 'tuần' : 'ngày'}` : tab === 'learning' ? 'Nhịp học tập' : 'Câu hỏi gửi Trợ lý học tập';
   const rowGap = 8;
   const [titleHead, titleTail] = splitTitle('Thống kê trường');
 
@@ -69,7 +69,7 @@ export function SchoolDashboard({ session, schoolName, years }: { session: Sessi
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
       <View style={{ flexShrink: 1, minWidth: 220 }}>
         <Txt f="displayHeavy" size={22} color={c.logoInk} accessibilityRole="header" style={{ lineHeight: 28 }}>{titleHead} <Txt f="serifItalic" size={22} color={c.logoRed} style={{ lineHeight: 28 }}>{titleTail}</Txt></Txt>
-        <Txt size={12} color={c.muc3}>{`${schoolName ? `${schoolName} · ` : ''}Số liệu đến ${dateText(asOf)} · Giờ Việt Nam · AI chỉ thống kê số lượng và chủ đề`}</Txt>
+        <Txt size={12} color={c.muc3}>{`${schoolName ? `${schoolName} · ` : ''}Số liệu đến ${dateText(asOf)} · Giờ Việt Nam · Câu hỏi của học sinh chỉ được đếm`}</Txt>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, flexShrink: 1, maxWidth: '100%' }}>
         {bar}
@@ -104,8 +104,8 @@ export function SchoolDashboard({ session, schoolName, years }: { session: Sessi
               series={[{ key: 'users', label: `Số người học hoạt động trong ${weekly ? 'tuần' : 'ngày'}`, color: BLUE }]} /> : <Spinner label="Đang tải hoạt động…" />) : null}
             {tab === 'learning' ? (usage.data ? <TrendChart bars compact chartHeight={chartHeight} id="school-learning-trend" data={trends.learning} unit="lượt" summary={`Hoạt động học tập theo ${weekly ? 'tuần' : 'ngày'}`}
               series={[{ key: 'lessons', label: 'Bài học', color: BLUE }, { key: 'quizzes', label: 'Quiz', color: PURPLE }, { key: 'battles', label: 'Trận đánh, mini-game', color: GOLD }, { key: 'rooms', label: 'Phòng thi đấu', color: GREEN }]} /> : <Spinner label="Đang tải hoạt động học tập…" />) : null}
-            {tab === 'ai' ? (ai.data ? <TrendChart bars compact chartHeight={chartHeight} id="school-ai-trend" data={aiTrend} unit="câu hỏi" summary={`Số câu hỏi gửi Tiểu Tướng theo ${weekly ? 'tuần' : 'ngày'}`}
-              series={[{ key: 'questions', label: 'Câu hỏi Tiểu Tướng', color: PURPLE }]} /> : <Spinner label="Đang tải thống kê AI…" />) : null}
+            {tab === 'ai' ? (ai.data ? <TrendChart bars compact chartHeight={chartHeight} id="school-ai-trend" data={aiTrend} unit="câu hỏi" summary={`Số câu hỏi học sinh gửi Trợ lý học tập theo ${weekly ? 'tuần' : 'ngày'}`}
+              series={[{ key: 'questions', label: 'Câu hỏi gửi Trợ lý học tập', color: PURPLE }]} /> : <Spinner label="Đang tải số câu hỏi…" />) : null}
           </View>
         </Card>
         <DashboardSummary id="school-summary" data={summary.data} loading={summary.loading} wide={wide} onDetail={setDetail} />

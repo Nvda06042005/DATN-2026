@@ -103,6 +103,23 @@ export interface StudentAiProfile {
   ai_history: { questions_30d: number; recent_questions: string[] };
 }
 export interface ClassInfo { id: number; name: string; grade: number | null; school_id: number; school_name: string; year_label: string | null; is_active: boolean; teachers: string | null; teacher_ids: number[]; students: number }
+/** Một dòng của bảng theo từng lớp ("Lớp và học sinh", "Thống kê lớp"; 27/12/2026) */
+export interface ClassOverviewRow {
+  id: number; name: string; grade: number | null; school_name: string; year_label: string | null; teachers: string | null;
+  students: number; learners: number; idle: number; progress: number | null; quiz_students: number; quiz_avg: number | null; low_score: number;
+}
+/** Một học sinh trong danh sách mở từ bảng theo từng lớp (27/12/2026) */
+export interface ClassStudentRow {
+  id: number; full_name: string; user_code: string | null; stages_done: number; quiz_score: number | null; quizzes: number; learned: boolean; last_activity: string | null;
+}
+/** Lý do Trợ lý học tập chưa trả lời được (hk_ai_messages.refusal_reason) */
+const REFUSAL_KEYS = ['out_of_scope', 'unsafe', 'quota', 'not_configured'] as const;
+interface UsageOverviewRow {
+  students: number; learners: number; daily: Array<{ day: string; students: number }>; weekly: Array<{ week: string; students: number }>;
+  stories: number; quizzes: number; battles: number; stages_done: number; duels: number; live_rooms: number;
+  askers: number; questions: number; answered: number; refused: number; reported: number;
+  out_of_scope: number; unsafe: number; quota: number; not_configured: number;
+}
 export interface StudentStat {
   id: number; full_name: string; user_code: string | null; email: string | null; progress: number | null; nodes_done: number; nodes_total: number; xp: number; level: number; streak: number;
   avg_percent: number | null; attempts: number; answered: number; correct: number; accuracy: number | null; study_minutes: number; last_active_at: string | null; active_days: number;
@@ -554,7 +571,7 @@ export class AnalyticsService {
           (SELECT count(DISTINCT e.user_id)::int FROM hk_events e WHERE e.school_id = s.id AND e.created_at >= now() - interval '30 days') AS active_30,
           (SELECT count(*)::int FROM hk_events e WHERE e.school_id = s.id AND e.event = 'lesson_complete' AND e.created_at >= now() - interval '30 days') AS lessons_30,
           (SELECT count(*)::int FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id JOIN app_users u ON u.id = c.user_id
-            WHERE u.school_id = s.id AND m.role = 'user' AND m.created_at >= now() - interval '30 days') AS ai_30,
+            WHERE u.school_id = s.id AND u.role = 'student' AND m.role = 'user' AND m.created_at >= now() - interval '30 days') AS ai_30,
           (SELECT max(e.created_at) FROM hk_events e WHERE e.school_id = s.id) AS last_activity
         FROM app_schools s${idle} ORDER BY s.is_active DESC, s.name LIMIT 1000`, range ? [range.start, range.end] : []);
     }
@@ -658,8 +675,10 @@ export class AnalyticsService {
                 (SELECT count(*)::int FROM hk_ai_reports r JOIN hk_ai_messages mm ON mm.id = r.message_id JOIN hk_ai_conversations cc ON cc.id = mm.conversation_id JOIN app_users uu ON uu.id = cc.user_id
                   WHERE ${since('r.created_at')} ${scope.replace(/u\./g, 'uu.')}) AS reports ${base}`),
       ask<{ n: string }>(`SELECT count(*) AS n ${base} AND m.role = 'assistant'`),
-      ask<{ day: string; questions: number; tokens: number }>(
-        `SELECT to_char(m.created_at AT TIME ZONE ${VN}, 'YYYY-MM-DD') AS day, count(*) FILTER (WHERE m.role = 'user')::int AS questions, COALESCE(sum(m.tokens_in + m.tokens_out), 0)::int AS tokens ${base} GROUP BY 1 ORDER BY 1`),
+      // 27/12/2026: student_questions = câu hỏi của học sinh đang có tài khoản (biểu đồ "Trợ lý học tập", cùng cách đếm với khung "Chỉ số tổng quan")
+      ask<{ day: string; questions: number; tokens: number; student_questions: number }>(
+        `SELECT to_char(m.created_at AT TIME ZONE ${VN}, 'YYYY-MM-DD') AS day, count(*) FILTER (WHERE m.role = 'user')::int AS questions, COALESCE(sum(m.tokens_in + m.tokens_out), 0)::int AS tokens,
+                count(*) FILTER (WHERE m.role = 'user' AND u.role = 'student' AND u.deleted_at IS NULL AND u.is_active = 1)::int AS student_questions ${base} GROUP BY 1 ORDER BY 1`),
       ask<{ kind: string; id: number; title: string; asked: number }>(
         `SELECT cit->>'kind' AS kind, (cit->>'id')::int AS id, cit->>'title' AS title, count(DISTINCT m.id)::int AS asked ${base.replace('WHERE', ', jsonb_array_elements(m.citations) cit WHERE')} AND m.role = 'assistant' AND NOT m.refused GROUP BY 1, 2, 3 ORDER BY asked DESC, title LIMIT 10`),
       ask<{ price_in: number; price_out: number; daily_per_school: number }>('SELECT price_in::float8 AS price_in, price_out::float8 AS price_out, daily_per_school FROM hk_ai_settings WHERE id = 1 AND school_id IS NULL', []),
@@ -688,8 +707,9 @@ export class AnalyticsService {
    *   hoàn thành thêm trong khoảng, số em xong từng phần (xong mọi chặng của phần đó), số em xong mọi chặng.
    * - Điểm quiz tổng thang 10 (QUIZ_CTE) trung bình của các em có làm trong khoảng, số em ở từng mức Tốt / Khá / Đạt / Chưa đạt theo mốc của QUIZ_LEVELS.
    * - Cần chú ý: học sinh không có hoạt động học nào trong khoảng, học sinh điểm quiz tổng dưới 5, trường đang hoạt động chưa có học sinh nào học
-   *   (chỉ quản trị tổng), câu hỏi gửi Tiểu Tướng chưa trả lời được (từ chối). Danh sách cụ thể: details() idle_students / low_score / idle_schools.
-   * Học sinh là tài khoản học sinh đang hoạt động hiện nay. Quản trị trường chỉ thấy trường mình. Một truy vấn, một lượt tới cơ sở dữ liệu.
+   *   (chỉ quản trị tổng), câu hỏi học sinh gửi Trợ lý học tập chưa trả lời được (từ chối). Danh sách cụ thể: details() idle_students / low_score / idle_schools.
+   * Học sinh là tài khoản học sinh đang hoạt động hiện nay; câu hỏi Trợ lý học tập chỉ đếm câu của các em đó (27/12/2026, lần 4: như trang "Sử dụng và Trợ lý học tập").
+   * Quản trị trường chỉ thấy trường mình. Một truy vấn, một lượt tới cơ sở dữ liệu.
    */
   async summary(user: UserRow, period: Period = {}) {
     if (!['school_admin', 'root_admin'].includes(user.role)) throw new ForbiddenException('Chỉ quản trị xem được thống kê');
@@ -713,7 +733,7 @@ export class AnalyticsService {
        ai AS (
          SELECT count(*) FILTER (WHERE m.role = 'user')::int AS questions, count(*) FILTER (WHERE m.role = 'assistant')::int AS answers,
                 count(*) FILTER (WHERE m.role = 'assistant' AND m.refused)::int AS refused
-         FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id JOIN app_users u ON u.id = c.user_id${school ? ' AND u.school_id = $3' : ''}
+         FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id JOIN pupils pu ON pu.id = c.user_id
          WHERE m.created_at >= $1::timestamptz AND m.created_at < $2::timestamptz
        )
        SELECT (SELECT count(*)::int FROM pupils) AS students, (SELECT count(*)::int FROM act) AS learners, (SELECT count(*)::int FROM stages) AS stages,
@@ -740,6 +760,148 @@ export class AnalyticsService {
       quiz: { students: r.quiz_students, avg: r.quiz_avg, levels: { tot: r.tot, kha: r.kha, dat: r.dat, chua_dat: r.chua_dat } },
       attention: { idle_students: r.students - r.learners, low_score: r.chua_dat, idle_schools: school ? null : r.idle_schools ?? 0 },
       ai: { questions: r.questions, answers: r.answers, refused: r.refused },
+    };
+  }
+
+  // ---------------------------------------------------------------------- "Lớp và học sinh" / "Thống kê lớp": bảng theo từng lớp (27/12/2026, lần 4)
+  /**
+   * Người dùng: "cần làm tổng quan thui này quá chi tiết rồi và cũng không hiểu gì luôn" (trang một lớp có sáu đồng hồ và nhiều thẻ), chọn "Bảng theo từng lớp".
+   * Mỗi lớp đang hoạt động trong phạm vi người xem (giáo viên: lớp mình phụ trách; quản trị trường: lớp của trường) một dòng, trong khoảng ngày đã chọn
+   * (không chọn thì 30 ngày gần nhất), cùng cách tính với khung "Chỉ số tổng quan": sĩ số là học sinh đang có tài khoản; số em có hoạt động học trong khoảng;
+   * tiến độ Hành trình Đông A tính tới hết ngày cuối (số chặng đã công bố trung bình mỗi em hoàn thành, một chữ số thập phân); điểm quiz tổng thang 10 trung bình
+   * của các em có làm (QUIZ_CTE); cần chú ý: số em chưa học trong khoảng, số em điểm quiz tổng dưới 5. Hai lượt tới cơ sở dữ liệu (danh sách lớp, số liệu).
+   */
+  async classesOverview(user: UserRow, period: Period = {}) {
+    const range = rangeOr30(period);
+    const list = (await this.classes(user)).filter((c) => c.is_active);
+    const [r] = await this.db.query<{ stages: number; rows: Array<{ id: number; students: number; learners: number; done: number; quiz_students: number; quiz_avg: number | null; low_score: number }> }>(
+      `WITH members AS (
+         SELECT DISTINCT m.class_id, u.id AS user_id FROM app_class_members m
+         JOIN app_users u ON u.id = m.user_id AND u.role = 'student' AND u.deleted_at IS NULL AND u.is_active = 1
+         WHERE m.class_id = ANY($3::int[])
+       ),
+       pupils AS (SELECT DISTINCT user_id AS id FROM members),
+       prog AS (
+         SELECT p.user_id, count(*)::int AS done FROM hk_saga_progress p JOIN pupils pu ON pu.id = p.user_id JOIN hk_saga_stages st ON st.id = p.stage_id AND st.status = 'published'
+         WHERE p.completed_at < $2::timestamptz GROUP BY p.user_id
+       ),
+       act AS (SELECT DISTINCT e.user_id FROM hk_events e JOIN pupils pu ON pu.id = e.user_id WHERE e.created_at >= $1::timestamptz AND e.created_at < $2::timestamptz),
+       ${QUIZ_CTE},
+       per AS (
+         SELECT mb.class_id AS id, count(*)::int AS students, count(a.user_id)::int AS learners, COALESCE(sum(pr.done), 0)::int AS done,
+                count(q.user_id)::int AS quiz_students, round(avg(q.score), 1)::float8 AS quiz_avg, count(*) FILTER (WHERE q.score < ${QUIZ_LEVELS.dat})::int AS low_score
+         FROM members mb LEFT JOIN act a ON a.user_id = mb.user_id LEFT JOIN prog pr ON pr.user_id = mb.user_id LEFT JOIN quiz q ON q.user_id = mb.user_id
+         GROUP BY mb.class_id
+       )
+       SELECT (SELECT count(*)::int FROM hk_saga_stages WHERE status = 'published') AS stages, COALESCE((SELECT json_agg(per) FROM per), '[]'::json) AS rows`,
+      [range.start, range.end, list.map((c) => c.id)]);
+    const byId = new Map(r.rows.map((x) => [x.id, x]));
+    const classes: ClassOverviewRow[] = list.map((c) => {
+      const x = byId.get(c.id);
+      const students = x?.students ?? 0, learners = x?.learners ?? 0;
+      return {
+        id: c.id, name: c.name, grade: c.grade, school_name: c.school_name, year_label: c.year_label, teachers: c.teachers,
+        students, learners, idle: students - learners, progress: students ? Math.round(((x?.done ?? 0) / students) * 10) / 10 : null,
+        quiz_students: x?.quiz_students ?? 0, quiz_avg: x?.quiz_avg ?? null, low_score: x?.low_score ?? 0,
+      };
+    });
+    return { from: range.from, to: range.to, days: range.days, stages: r.stages, classes };
+  }
+
+  /**
+   * Học sinh của một lớp, mở từ bảng theo từng lớp (27/12/2026): số chặng Hành trình Đông A đã hoàn thành tới hết ngày cuối của khoảng, điểm quiz tổng thang 10
+   * trong khoảng, có học trong khoảng không, hoạt động gần nhất (mọi lúc). Giáo viên chỉ mở được lớp mình phụ trách, quản trị trường lớp của trường.
+   */
+  async classStudents(user: UserRow, classId: number, period: Period = {}) {
+    const range = rangeOr30(period);
+    const info = await this.assertClass(user, classId);
+    const [r] = await this.db.query<{ stages: number; students: ClassStudentRow[] }>(
+      `WITH pupils AS (
+         SELECT u.id, u.full_name, u.user_code FROM app_class_members m
+         JOIN app_users u ON u.id = m.user_id AND u.role = 'student' AND u.deleted_at IS NULL AND u.is_active = 1 WHERE m.class_id = $3
+       ),
+       prog AS (
+         SELECT p.user_id, count(*)::int AS done FROM hk_saga_progress p JOIN pupils pu ON pu.id = p.user_id JOIN hk_saga_stages st ON st.id = p.stage_id AND st.status = 'published'
+         WHERE p.completed_at < $2::timestamptz GROUP BY p.user_id
+       ),
+       act AS (SELECT DISTINCT e.user_id FROM hk_events e JOIN pupils pu ON pu.id = e.user_id WHERE e.created_at >= $1::timestamptz AND e.created_at < $2::timestamptz),
+       last AS (SELECT e.user_id, max(e.created_at) AS at FROM hk_events e JOIN pupils pu ON pu.id = e.user_id GROUP BY e.user_id),
+       ${QUIZ_CTE}
+       SELECT (SELECT count(*)::int FROM hk_saga_stages WHERE status = 'published') AS stages,
+              COALESCE((SELECT json_agg(json_build_object('id', pu.id, 'full_name', pu.full_name, 'user_code', pu.user_code, 'stages_done', COALESCE(pr.done, 0),
+                          'quiz_score', q.score::float8, 'quizzes', COALESCE(q.quizzes, 0), 'learned', a.user_id IS NOT NULL, 'last_activity', l.at) ORDER BY pu.full_name, pu.id)
+                        FROM pupils pu LEFT JOIN prog pr ON pr.user_id = pu.id LEFT JOIN act a ON a.user_id = pu.id LEFT JOIN last l ON l.user_id = pu.id LEFT JOIN quiz q ON q.user_id = pu.id), '[]'::json) AS students`,
+      [range.start, range.end, classId]);
+    return {
+      from: range.from, to: range.to, days: range.days, stages: r.stages,
+      class: { id: info.id, name: info.name, grade: info.grade, school_name: info.school_name, year_label: info.year_label, teachers: info.teachers },
+      students: r.students,
+    };
+  }
+
+  // ---------------------------------------------------------------------- "Sử dụng và Trợ lý học tập" của Thống kê trường (27/12/2026, lần 4)
+  /**
+   * Người dùng: "sử dụng ai á thì quá là khó hiểu đổi luôn" (đồng hồ, token, hạn mức, tư liệu), chọn "Ba câu hỏi rõ ràng". Trong khoảng ngày đã chọn
+   * (không chọn thì 30 ngày gần nhất), chỉ tính học sinh đang có tài khoản (của trường, với quản trị trường):
+   * 1. Học sinh có vào học đều không: số em có hoạt động học, số em học từng ngày / từng tuần (giờ Việt Nam), trung bình mỗi ngày, số ngày có học sinh học,
+   *    thứ trong tuần học sinh học nhiều nhất (cộng số em học của các ngày cùng thứ).
+   * 2. Học sinh đã làm gì, theo các bước của chặng trên trang học sinh: Nghe kể chuyện (xem hết video), Làm bài quiz tổng, Vào trận đánh (trận đánh xong),
+   *    Hoàn thành chặng (lần đầu), Thách đấu (số trận có học sinh đấu xong), Thi cùng lớp (số phòng có học sinh vào).
+   * 3. Trợ lý học tập: số em đã hỏi, số câu hỏi, số câu trả lời được, chưa trả lời được (theo lý do), bị báo sai. Chỉ đếm, không đọc nội dung câu hỏi.
+   * Một truy vấn, một lượt tới cơ sở dữ liệu.
+   */
+  async usageOverview(user: UserRow, period: Period = {}) {
+    if (!['school_admin', 'root_admin'].includes(user.role)) throw new ForbiddenException('Chỉ quản trị xem được thống kê sử dụng');
+    if (user.role === 'school_admin' && !user.school_id) throw new ForbiddenException('Không xác định được trường');
+    const range = rangeOr30(period);
+    const school = user.role === 'school_admin' ? user.school_id : null;
+    const params: unknown[] = [range.start, range.end, ...(school ? [school] : [])];
+    const [r] = await this.db.query<UsageOverviewRow>(
+      `WITH pupils AS (${pupilsSql(school ? '$3' : null)}),
+       ev AS (
+         SELECT e.user_id, e.event, e.ref_type, e.ref_id, (e.created_at AT TIME ZONE ${VN})::date AS day
+         FROM hk_events e JOIN pupils pu ON pu.id = e.user_id WHERE e.created_at >= $1::timestamptz AND e.created_at < $2::timestamptz
+       ),
+       ai AS (
+         SELECT count(*) FILTER (WHERE m.role = 'user')::int AS questions, count(DISTINCT c.user_id) FILTER (WHERE m.role = 'user')::int AS askers,
+                count(*) FILTER (WHERE m.role = 'assistant' AND NOT m.refused)::int AS answered, count(*) FILTER (WHERE m.role = 'assistant' AND m.refused)::int AS refused,
+                ${REFUSAL_KEYS.map((k) => `count(*) FILTER (WHERE m.role = 'assistant' AND m.refused AND m.refusal_reason = '${k}')::int AS ${k}`).join(', ')}
+         FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id JOIN pupils pu ON pu.id = c.user_id
+         WHERE m.created_at >= $1::timestamptz AND m.created_at < $2::timestamptz
+       )
+       SELECT (SELECT count(*)::int FROM pupils) AS students, (SELECT count(DISTINCT user_id)::int FROM ev) AS learners,
+              (SELECT COALESCE(json_agg(json_build_object('day', to_char(d.day, 'YYYY-MM-DD'), 'students', d.n) ORDER BY d.day), '[]'::json)
+                 FROM (SELECT day, count(DISTINCT user_id)::int AS n FROM ev GROUP BY day) d) AS daily,
+              (SELECT COALESCE(json_agg(json_build_object('week', to_char(w.week, 'YYYY-MM-DD'), 'students', w.n) ORDER BY w.week), '[]'::json)
+                 FROM (SELECT date_trunc('week', day)::date AS week, count(DISTINCT user_id)::int AS n FROM ev GROUP BY 1) w) AS weekly,
+              (SELECT count(*)::int FROM ev WHERE event = 'story_done' AND ref_type = 'saga_stage') AS stories,
+              (SELECT count(*)::int FROM ev WHERE event = 'attempt_finish' AND ref_type = 'saga_stage') AS quizzes,
+              (SELECT count(*)::int FROM ev WHERE event = 'battle_finish' AND ref_type IN ('saga_stage', 'saga_topdown')) AS battles,
+              (SELECT count(*)::int FROM hk_saga_progress p JOIN pupils pu ON pu.id = p.user_id JOIN hk_saga_stages st ON st.id = p.stage_id AND st.status = 'published'
+                WHERE p.completed_at >= $1::timestamptz AND p.completed_at < $2::timestamptz) AS stages_done,
+              (SELECT count(DISTINCT ref_id)::int FROM ev WHERE event = 'attempt_finish' AND ref_type = 'saga_duel') AS duels,
+              (SELECT count(DISTINCT lp.room_id)::int FROM hk_live_players lp JOIN pupils pu ON pu.id = lp.user_id WHERE lp.joined_at >= $1::timestamptz AND lp.joined_at < $2::timestamptz) AS live_rooms,
+              (SELECT count(*)::int FROM hk_ai_reports rp JOIN hk_ai_messages m ON m.id = rp.message_id JOIN hk_ai_conversations c ON c.id = m.conversation_id JOIN pupils pu ON pu.id = c.user_id
+                WHERE rp.created_at >= $1::timestamptz AND rp.created_at < $2::timestamptz) AS reported,
+              ai.*
+       FROM ai`, params);
+    // thứ trong tuần (Thứ Hai = 0 … Chủ Nhật = 6): cộng số em học của mọi ngày cùng thứ trong khoảng
+    const weekdays = [0, 0, 0, 0, 0, 0, 0];
+    for (const d of r.daily) weekdays[(new Date(`${d.day}T00:00:00Z`).getUTCDay() + 6) % 7] += d.students;
+    const top = Math.max(...weekdays);
+    const studentDays = r.daily.reduce((n, d) => n + d.students, 0);
+    return {
+      from: range.from, to: range.to, days: range.days,
+      attendance: {
+        students: r.students, learners: r.learners, per_day: Math.round((studentDays / range.days) * 10) / 10,
+        active_days: r.daily.filter((d) => d.students > 0).length, weekdays, busiest_weekday: top > 0 ? weekdays.indexOf(top) : null,
+        daily: r.daily, weekly: r.weekly,
+      },
+      activity: { stories: r.stories, quizzes: r.quizzes, battles: r.battles, stages_done: r.stages_done, duels: r.duels, live_rooms: r.live_rooms },
+      assistant: {
+        askers: r.askers, questions: r.questions, answered: r.answered, refused: r.refused, reported: r.reported,
+        refused_by: Object.fromEntries(REFUSAL_KEYS.map((k) => [k, r[k]])) as Record<(typeof REFUSAL_KEYS)[number], number>,
+      },
     };
   }
 
