@@ -66,7 +66,7 @@ try { for (const width of [1440,390]) for(const role of ['root_admin','school_ad
   await page.screenshot({path:`${out}/${width}-${role}-password-policy.png`});
   await page.locator('#cp-current').fill('Fixture-only-123');await page.locator('#cp-new').fill('new1!x');await page.locator('#cp-confirm').fill('new1!x');await page.getByTestId('cp-submit').click();
  } else await page.goto(base+'/admin',{waitUntil:'domcontentloaded'});
- const first=role==='student'?'practice':role==='teacher'?'questions':role==='school_admin'?'teachers':'schools';
+ const first=role==='student'?'practice':role==='teacher'?'library':role==='school_admin'?'teachers':'schools';
  const second=role==='student'?'sources':role==='teacher'?'shares':role==='school_admin'?'students':'users';
  await visible(role==='student'?'student-tab-practice':'admin-workspace').waitFor();
  const checksBefore=calls.filter(c=>c.path==='/api/auth/me').length, identitiesBefore=calls.filter(c=>c.path.startsWith('/api/auth/school-link/')).length;

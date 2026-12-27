@@ -461,7 +461,7 @@ const mailSent = async () => s.moduleRef.get((await import('../src/admin/mail.se
     expect(tea.every((i) => ['teacher', 'all'].includes(i.audience))).toBe(true);
     expect(adm.every((i) => ['school_admin', 'all'].includes(i.audience))).toBe(true);
     expect(stu.some((i) => i.question.includes('Bắt đầu học từ đâu'))).toBe(true);
-    expect(tea.some((i) => i.question.includes('Tạo lớp'))).toBe(true);
+    expect(tea.some((i) => i.question.includes('Mời học sinh vào lớp'))).toBe(true); // 116: lớp do quản trị trường tạo, giáo viên gửi mã mời học sinh
     expect(adm.some((i) => i.question.includes('nhật ký') || i.question.includes('Xem ai đã làm gì'))).toBe(true);
     expect((await titles({ token: f.root })).some((i) => i.audience === 'teacher') && (await titles({ token: f.root })).some((i) => i.audience === 'student')).toBe(true);
     const bad = { audience: 'student', category: 'Mới', question: 'Câu hỏi thử có đủ dài?', answer: 'Trả lời thử.' };

@@ -63,13 +63,20 @@ const classLabels = (rows: ClassOverviewRow[]) => {
  * - cuối trang: bảng "Theo từng lớp" (bấm một lớp để xem lớp đó), hoặc danh sách học sinh của lớp đang xem (bấm tên xem hồ sơ, nút Gửi nhận xét).
  * Máy chủ chỉ trả học sinh của các lớp thầy cô đang phụ trách. Cửa sổ nhỏ thì các hàng xếp chồng và trang cuộn.
  */
+// Lớp mở từ nút "Xem Thống kê lớp" của trang lớp (27/12/2026, lần 11). Mỗi lần đổi mục, expo-router đẩy một màn mới (TeacherApp mới, state của màn cũ
+// không sang), nên giữ lớp ở biến của module như pendingPin của trang học sinh: trang Thống kê lớp mới mở lấy một lần, chọn mục trên menu thì vẫn "Tất cả lớp".
+let pendingClass: number | null = null;
+export const openClassStats = (id: number) => { pendingClass = id; };
+const takePendingClass = () => { const id = pendingClass; pendingClass = null; return id; };
+
 export function TeacherDashboard({ session }: { session: Session }) {
   const { c } = useTheme();
   const { width, height: winH } = useWindowDimensions();
   const wide = width >= 1240;
   const [tab, setTab] = useState<Tab>('users');
   const [refreshKey, setRefreshKey] = useState(0);
-  const [classId, setClassId] = useState<number | null>(null);
+  // mở từ nút "Xem Thống kê lớp" của trang lớp: xem ngay lớp đó; lớp không còn trong danh sách thì về "Tất cả lớp" như dưới
+  const [classId, setClassId] = useState<number | null>(takePendingClass);
   const [detail, setDetail] = useState<DetailKind | null>(null);
   const [profile, setProfile] = useState<number | null>(null);
   const [mail, setMail] = useState<number | null>(null);

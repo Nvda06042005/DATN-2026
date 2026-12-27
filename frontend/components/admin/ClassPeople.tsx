@@ -1,17 +1,26 @@
 /**
- * Học sinh và đội trong lớp của giáo viên (HK.GV.012–017): xem học sinh kèm nhân vật, tìm kiếm, thêm từ danh sách trường hoặc file Excel, xóa khỏi lớp,
- * duyệt yêu cầu rời lớp, chia đội ngẫu nhiên (4–6 người) hoặc thủ công.
+ * Học sinh và đội trong lớp của giáo viên (HK.GV.012–017).
+ * 27/12/2026 (lần 11, người dùng: "Hình ảnh 1 cần làm lại đi nè" – bảng cũ chỉ có nhân vật và điểm · vàng · tim của trò chơi, mọi em đều "Chưa chọn nhân vật"):
+ * học sinh của lớp hiện theo việc học 30 ngày qua, cùng cách tính với Thống kê lớp (ClassStudents). Đội (chia ngẫu nhiên 4–6 người hoặc thủ công) giữ mã;
+ * trang lớp không còn mục Đội từ 16/11/2026. Checklist dùng chung cho các hộp chọn nhiều.
  */
 import React, { useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
-import { CheckSquare, Shuffle, Square, Trash2, Users } from 'lucide-react-native';
+import { Platform, Pressable, View, useWindowDimensions } from 'react-native';
+import { Activity, ChartColumn, CheckSquare, GraduationCap, ListChecks, Route, Shuffle, Square, Trash2, Users } from 'lucide-react-native';
+import * as stats from '@/api/analyticsApi';
 import * as api from '@/api/classroomApi';
 import { AdminSelect } from '@/components/admin/AdminSelect';
-import { Cell, DataTable, ErrorNote, FilterBar, FilterBox, useAction, useDebounced, useLoad } from '@/components/admin/kit';
+import { ClassStudentsTable, FeedbackSheet, LOW_SCORE, StudentProfileSheet, dec, levelOf } from '@/components/admin/AnalyticsTeacher';
+import { spanText } from '@/components/admin/DashboardDetail';
+import { DashboardMetric as Metric } from '@/components/admin/DashboardMetric';
+import { ErrorNote, useAction, useLoad } from '@/components/admin/kit';
+import { Pill } from '@/components/admin/SystemDashboard';
 import type { Session } from '@/components/auth';
 import { iconOf } from '@/components/portal/GameKit';
 import { Btn, Card, Chip, ConfirmSheet, EmptyState, Field, Inset, Segmented, Sheet, Spinner, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { foldText } from '@/lib/admin-units';
+import type { ClassStudentRow } from '@/types/analytics';
 import type { ClassDetail, ClassStudent, TeamRow } from '@/types/classroom';
 
 const dateText = (iso: string | null) => (iso ? new Date(iso).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' }) : 'chưa học');
@@ -47,46 +56,98 @@ export const Checklist: React.FC<{ items: Array<{ id: number; label: string; sub
 };
 
 // ---------------------------------------------------------------------- học sinh
-export const ClassStudents: React.FC<{ session: Session; cls: ClassDetail; onChanged: () => void }> = ({ session, cls, onChanged }) => {
+/** Nút lọc của bảng học sinh: tất cả, em chưa học trong khoảng, em có điểm quiz tổng dưới 5 */
+type Show = 'all' | 'idle' | 'low';
+const isLow = (s: ClassStudentRow) => s.quiz_score != null && s.quiz_score < LOW_SCORE;
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+/**
+ * Học sinh trên trang lớp của giáo viên (làm lại 27/12/2026, lần 11). Số liệu 30 ngày qua lấy từ máy chủ thống kê, cùng cách tính với Thống kê lớp:
+ * - bốn ô: sĩ số, số em có học, tiến độ Hành trình trung bình, điểm quiz tổng trung bình kèm mức theo mốc 8,0 / 6,5 / 5,0;
+ * - yêu cầu rời lớp đang chờ (Đồng ý / Từ chối);
+ * - nút lọc Tất cả / Chưa học / Dưới 5 điểm và ô tìm theo tên, mã (không phân biệt dấu);
+ * - bảng: tiến độ Hành trình, điểm quiz tổng, lần học gần nhất, ghi chú; bấm tên xem hồ sơ, nút Gửi nhận xét, nút xóa khỏi lớp (lớp đang hoạt động).
+ */
+export const ClassStudents: React.FC<{ session: Session; cls: ClassDetail; onChanged: () => void; onStats?: () => void }> = ({ session, cls, onChanged, onStats }) => {
   const { c } = useTheme();
+  const { width } = useWindowDimensions();
+  const { token, expired } = session;
   const [q, setQ] = useState('');
-  const term = useDebounced(q.trim(), 300);
+  const [show, setShow] = useState<Show>('all');
   const [tick, setTick] = useState(0);
-  const list = useLoad(() => api.classStudents(session.token, cls.id, term), [session.token, cls.id, term, tick], session.expired);
-  const leaves = useLoad(() => api.leaveRequests(session.token, cls.id), [session.token, cls.id, tick], session.expired);
-  const { busy, run } = useAction(session.expired);
-  const [removing, setRemoving] = useState<ClassStudent | null>(null);
+  const pupils = useLoad(() => stats.classStudents(token, cls.id), [token, cls.id, tick], expired);
+  const leaves = useLoad(() => api.leaveRequests(token, cls.id), [token, cls.id, tick], expired);
+  const { busy, run } = useAction(expired);
+  const [removing, setRemoving] = useState<ClassStudentRow | null>(null);
+  const [profile, setProfile] = useState<number | null>(null);
+  const [mail, setMail] = useState<number | null>(null);
   const refresh = () => { setTick((t) => t + 1); onChanged(); };
   const pending = (leaves.data ?? []).filter((r) => r.status === 'pending');
+  const d = pupils.data;
+  const all = d?.students ?? [];
+  const stages = d?.stages ?? 0;
+  const days = d?.days ?? 30;
+  const idle = all.filter((s) => !s.learned);
+  const low = all.filter(isLow);
+  const progress = mean(all.map((s) => s.stages_done));
+  const quiz = mean(all.flatMap((s) => (s.quiz_score == null ? [] : [s.quiz_score])));
+  const term = foldText(q);
+  const rows = (show === 'idle' ? idle : show === 'low' ? low : all).filter((s) => !term || foldText(`${s.full_name} ${s.user_code ?? ''}`).includes(term));
+  const empty = !all.length ? 'Lớp chưa có học sinh. Gửi mã tham gia lớp cho học sinh qua Tin nhắn.'
+    : term ? 'Không tìm thấy học sinh nào.'
+      : show === 'idle' ? `Em nào cũng có học trong ${days} ngày qua.`
+        : show === 'low' ? 'Không em nào có điểm quiz tổng dưới 5.' : 'Lớp chưa có học sinh.';
+  // bốn ô một hàng trên máy tính, 2 × 2 khi hẹp hơn (như Thống kê lớp: không để ô thứ tư nằm riêng một hàng)
+  const basis = width >= 1240 ? undefined : '45%';
   return (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: 12 }} testID="class-students-panel">
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <View style={{ flexShrink: 1, minWidth: 200 }}>
+          <Txt f="bold" size={16} accessibilityRole="header">Học sinh của lớp</Txt>
+          <Txt size={12} color={c.muc3} testID="class-learning-span">{`Việc học ${days} ngày qua${d ? ` (${spanText(d.from, d.to)})` : ''}, cùng cách tính với Thống kê lớp`}</Txt>
+        </View>
+        {onStats ? <Btn icon={ChartColumn} title="Xem Thống kê lớp" tone="giay" size="sm" onPress={onStats} testID="class-stats-open" /> : null}
+      </View>
+      <ErrorNote message={pupils.error ?? leaves.error} />
+      {pupils.loading && !d ? <Spinner label="Đang tải học sinh của lớp…" /> : null}
+      {d ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <Metric compact basis={basis} label="Sĩ số" value={all.length} hint="em" icon={GraduationCap} color={c.thuyChu} background={c.thuyNhat} testID="class-metric-students" />
+          <Metric compact basis={basis} label={`Có học ${days} ngày qua`} value={`${all.length - idle.length}/${all.length}`} hint="em" icon={Activity} color={c.ngocChu} background={c.ngocNhat} testID="class-metric-learned" />
+          <Metric compact basis={basis} label="Tiến độ trung bình" value={progress == null ? '–' : `${dec(progress)}/${stages}`} hint="chặng" icon={Route} color={c.son} background={c.sonNhat} testID="class-metric-progress" />
+          <Metric compact basis={basis} label="Điểm quiz trung bình" value={quiz == null ? '–' : dec(quiz)} hint={quiz == null ? 'chưa có bài' : levelOf(quiz)} icon={ListChecks} color={c.vangChu} background={c.vangNhat} testID="class-metric-quiz" />
+        </View>
+      ) : null}
       {pending.length ? (
-        <Card flat pad={12} style={{ gap: 8, borderColor: c.vang }}>
+        <Card flat pad={12} style={{ gap: 8, borderColor: c.vang }} testID="class-leave-requests">
           <Txt f="bold" size={15}>Yêu cầu rời lớp ({pending.length})</Txt>
           {pending.map((r) => (
             <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <View style={{ flex: 1, minWidth: 180 }}><Txt f="semibold" size={14}>{r.full_name}{r.user_code ? ` · ${r.user_code}` : ''}</Txt><Txt size={13} color={c.muc2}>{r.reason || 'Không ghi lý do'} · {dateText(r.created_at)}</Txt></View>
-              <Btn title="Đồng ý" tone="ngoc" size="sm" loading={busy} onPress={async () => { if (await run(() => api.decideLeave(session.token, r.id, true), 'Đã cho học sinh rời lớp')) refresh(); }} />
-              <Btn title="Từ chối" tone="giay" size="sm" loading={busy} onPress={async () => { if (await run(() => api.decideLeave(session.token, r.id, false), 'Đã từ chối yêu cầu')) refresh(); }} />
+              <Btn title="Đồng ý" tone="ngoc" size="sm" loading={busy} onPress={async () => { if (await run(() => api.decideLeave(token, r.id, true), 'Đã cho học sinh rời lớp')) refresh(); }} />
+              <Btn title="Từ chối" tone="giay" size="sm" loading={busy} onPress={async () => { if (await run(() => api.decideLeave(token, r.id, false), 'Đã từ chối yêu cầu')) refresh(); }} />
             </View>
           ))}
         </Card>
       ) : null}
-      <FilterBar><FilterBox flex={2}><Field label="Tìm học sinh (tên, mã, biệt danh)" value={q} onChangeText={setQ} /></FilterBox></FilterBar>
-      <ErrorNote message={list.error} />
-      {list.loading && !list.data ? <Spinner /> : null}
-      {list.data ? (
-        <DataTable<ClassStudent> rows={list.data} rowKey={(s) => s.id} empty={term ? 'Không tìm thấy học sinh nào' : 'Lớp chưa có học sinh. Đọc mã tham gia lớp cho học sinh tự nhập.'}
-          columns={[
-            { key: 'name', label: 'Học sinh', flex: 2.2, render: (s) => <Cell main={s.full_name} sub={[s.user_code, s.nickname ? `biệt danh ${s.nickname}` : null].filter(Boolean).join(' · ')} /> },
-            { key: 'char', label: 'Nhân vật', flex: 1.6, render: (s) => (s.character_name ? <Cell main={s.character_name} sub={`Cấp ${s.level}`} /> : <Txt size={13} color={c.muc3}>Chưa chọn nhân vật</Txt>) },
-            { key: 'stat', label: 'Điểm · vàng · tim', flex: 1.6, render: (s) => <Txt size={13}>{s.xp} điểm · {s.gold} vàng · {s.hearts}/{s.hearts_max} tim</Txt> },
-            { key: 'last', label: 'Học gần nhất', flex: 1.2, hideOnCard: true, render: (s) => <Txt size={13} color={c.muc2}>{dateText(s.last_active)}</Txt> },
-          ]}
-          actions={(s) => <Btn icon={Trash2} label={`Xóa ${s.full_name} khỏi lớp`} tone="giay" size="sm" onPress={() => setRemoving(s)} />} />
+      {d ? (
+        <>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8 }}>
+            <View accessibilityLabel="Lọc học sinh" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingBottom: 2 }}>
+              <Pill testID="class-show-all" label={`Tất cả (${all.length})`} on={show === 'all'} onPress={() => setShow('all')} />
+              <Pill testID="class-show-idle" label={`Chưa học (${idle.length})`} on={show === 'idle'} onPress={() => setShow('idle')} accessibilityLabel={`Chưa học trong ${days} ngày qua: ${idle.length} em`} />
+              <Pill testID="class-show-low" label={`Dưới 5 điểm (${low.length})`} on={show === 'low'} onPress={() => setShow('low')} accessibilityLabel={`Điểm quiz tổng dưới 5: ${low.length} em`} />
+            </View>
+            <Field label="Tìm học sinh (tên, mã)" value={q} onChangeText={setQ} testID="class-student-search" style={{ flexGrow: 1, flexBasis: 220, maxWidth: 360 }} />
+          </View>
+          <ClassStudentsTable list={rows} stages={stages} onProfile={setProfile} onMail={setMail} onRemove={cls.is_active ? setRemoving : undefined} empty={empty} />
+          <Txt size={11} color={c.muc3}>{`Chưa học: không có hoạt động học nào trong ${days} ngày qua. Điểm quiz tổng thang 10: trung bình điểm cao nhất của từng bài quiz tổng em làm trong ${days} ngày qua; mức Tốt / Khá / Đạt / Chưa đạt theo mốc 8,0 / 6,5 / 5,0. Bấm tên để xem hồ sơ học tập.`}</Txt>
+        </>
       ) : null}
-      <ConfirmSheet open={!!removing} title="Xóa học sinh khỏi lớp?" message={`“${removing?.full_name ?? ''}” sẽ rời lớp này và rời đội. Dữ liệu học của học sinh vẫn được giữ nguyên.`} confirmLabel="Xóa khỏi lớp" busy={busy}
-        onCancel={() => setRemoving(null)} onConfirm={async () => { if (removing) { const ok = await run(async () => { await api.removeStudent(session.token, cls.id, removing.id); return true; }, 'Đã xóa khỏi lớp'); setRemoving(null); if (ok) refresh(); } }} />
+      <ConfirmSheet open={!!removing} title="Xóa học sinh khỏi lớp?" message={`“${removing?.full_name ?? ''}” sẽ rời lớp ${cls.name}. Dữ liệu học của em vẫn được giữ nguyên.`} confirmLabel="Xóa khỏi lớp" busy={busy}
+        onCancel={() => setRemoving(null)} onConfirm={async () => { if (removing) { const ok = await run(async () => { await api.removeStudent(token, cls.id, removing.id); return true; }, 'Đã xóa khỏi lớp'); setRemoving(null); if (ok) refresh(); } }} />
+      {profile !== null ? <StudentProfileSheet session={session} studentId={profile} onClose={() => setProfile(null)} /> : null}
+      {mail !== null ? <FeedbackSheet session={session} studentId={mail} onClose={() => setMail(null)} /> : null}
     </View>
   );
 };

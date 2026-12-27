@@ -2066,3 +2066,20 @@ Người dùng (kèm ảnh trang chỉ có bảng ba lớp và nhiều chỗ tr�
   - Máy chủ: `test/analytics.spec.ts` 16/16 (số liệu, biểu đồ theo ngày / tuần, lọc theo lớp, 404 / 400 / 403, danh sách tên, PDF).
   - Giao diện: `npm test` 285/285 (ca mới trong `admin-shell.test.cjs`), `typecheck`, `check:browsers`.
   - Trên trình duyệt: `wt9_tmp/v65/s241_thong_ke_lop_gv.cjs` 116/116 – số trên trang khớp API ở 30 ngày, 7 ngày, lịch, 200 ngày (theo tuần), tất cả lớp và từng lớp; hộp tên, hồ sơ chồng lên hộp, Gửi nhận xét, PDF; bảy cỡ màn hình từ 1920×940 tới 390×844 không tràn, không cắt chữ, không lọt khỏi khung; CLS 0; "Lớp và học sinh" của quản trị trường vẫn như cũ.
+
+## Trang lớp của giáo viên làm lại; bỏ mục "Ngân hàng câu hỏi" (27/12/2026, lần 11)
+
+Người dùng (kèm hai ảnh: trang "Xem lớp" có cột Nhân vật – "Chưa chọn nhân vật", "Điểm · vàng · tim" và nhiều chỗ trống; menu giáo viên có "Ngân hàng câu hỏi"): "1) Hình ảnh 1 cần làm lại đi nè 2) Hình ảnh 2 thư viện tài liệu á thì xóa cái ngân hàng câu hỏi đi".
+
+- **Trang lớp** (`ClassManager.tsx` – `ClassView`, `ClassPeople.tsx` – `ClassStudents`):
+  - dòng dưới tên lớp: khối, năm học, giáo viên phụ trách; lớp lưu trữ ghi rõ "chỉ xem, không thêm hay xóa học sinh";
+  - thẻ **Mã tham gia lớp** gọn: mã, cách gửi (Tin nhắn → học sinh mở Khóa học, chọn lớp, nhập mã), nút **Sao chép mã** (web, `lib/clipboard.ts`), nút **Cập nhật mã** có hộp xác nhận giải thích quy ước DongA + lớp + giáo viên + học kỳ + năm học (mã đã đúng thì báo "giữ nguyên"), công tắc tự tham gia có câu giải thích;
+  - phần **Học sinh của lớp** lấy số liệu 30 ngày qua từ `GET /api/analytics/classes/:id/students` (cùng cách tính với Thống kê lớp): bốn ô Sĩ số, Có học 30 ngày qua, Tiến độ trung bình, Điểm quiz trung bình (mốc 8,0 / 6,5 / 5,0); yêu cầu rời lớp đang chờ; nút lọc Tất cả / Chưa học / Dưới 5 điểm; ô tìm theo tên, mã không phân biệt dấu (`foldText`);
+  - bảng dùng chung `ClassStudentsTable` (thêm `onRemove`, `empty`): tiến độ Hành trình, điểm quiz tổng, học gần nhất, ghi chú; bấm tên mở hồ sơ, Gửi nhận xét, nút xóa khỏi lớp (có tên cho trình đọc màn hình, hộp xác nhận). Bỏ các cột trò chơi (nhân vật, điểm, vàng, tim);
+  - nút **Xem Thống kê lớp** mở Thống kê lớp với đúng lớp đó. Mỗi lần đổi mục, expo-router đẩy một màn mới (state của `TeacherApp` cũ không sang), nên lớp đi qua biến của module `openClassStats` / `takePendingClass` trong `TeacherDashboard.tsx` như `pendingPin` của trang học sinh; chọn mục trên menu thì vẫn "Tất cả lớp".
+- **Bỏ mục Ngân hàng câu hỏi** của giáo viên: xóa `QuestionBank.tsx` và `MapPicker(.web).tsx` (chỉ trang này dùng), mục trên menu, tám hàm API chỉ trang này gọi trong `api/learningApi.ts`; còn `listQuestions` (chọn câu hỏi) và `createQuestion` (trình biên tập đề của Thư viện học liệu). Đường dẫn cũ `?tab=questions` mở Lớp học. Câu hỏi đã soạn và API máy chủ giữ nguyên; gợi ý của Bộ đề chỉ tới trình biên tập đề.
+- **Migration 116** `116_trang_lop_bo_ngan_hang_cau_hoi.sql` (chỉ sửa chữ, không xóa dòng): ba câu Hướng dẫn của giáo viên viết lại ("Soạn câu hỏi và bộ đề ở đâu?", "Mời học sinh vào lớp thế nào?" thay "Tạo lớp và mời học sinh vào lớp thế nào?", "Xem tiến độ lớp và học sinh cần hỗ trợ ở đâu?"), ẩn câu "Giao bài tập và chấm điểm như thế nào?" (mục Bài tập không còn); câu quản trị đã tự sửa thì giữ nguyên.
+- **Kiểm thử:**
+  - Máy chủ: `test/migrations.spec.ts` 53/53 (ca mới cho 116; số câu Hướng dẫn đang hiện của ca 031–034 hạ xuống ≥ 29 vì 114, 116 ẩn câu cũ), `test/platform.spec.ts` 16/16 (câu của giáo viên nay là "Mời học sinh vào lớp").
+  - Giao diện: `npm test` 285/285, `typecheck`, `check:browsers`.
+  - Trên trình duyệt: `wt9_tmp/v65/s242_trang_lop_gv.cjs` 83/83 – menu không còn Ngân hàng câu hỏi, `?tab=questions` về Lớp học; bốn ô, từng dòng bảng khớp API; lọc, tìm không dấu và theo mã; Sao chép mã (bộ nhớ tạm có đúng mã), Cập nhật mã; hồ sơ, Gửi nhận xét, hộp xóa (bấm Hủy, học sinh còn trong lớp); Xem Thống kê lớp mở đúng lớp, chọn từ menu thì "Tất cả lớp"; sáu cỡ màn hình từ 1920×940 tới 390×844 không tràn, không cắt chữ, CLS ≤ 0,0006; Trợ giúp hiện câu mới của 116.

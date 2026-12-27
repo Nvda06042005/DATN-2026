@@ -11,7 +11,7 @@
  */
 import React, { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
-import { Mail, UserRound } from 'lucide-react-native';
+import { Mail, Trash2, UserRound } from 'lucide-react-native';
 import * as api from '@/api/analyticsApi';
 import { spanText } from '@/components/admin/DashboardDetail';
 import { BLUE } from '@/components/admin/DashboardPanels';
@@ -30,11 +30,11 @@ export const fileName = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, ''
 
 // ---------------------------------------------------------------------- số và mức điểm dùng chung (Kết quả, bảng theo từng lớp)
 /** Số có một chữ số thập phân, dấu phẩy như điểm ở trường: 6.8 → "6,8", 3 → "3,0" */
-const dec = (n: number) => n.toFixed(1).replace('.', ',');
+export const dec = (n: number) => n.toFixed(1).replace('.', ',');
 /** Mức của điểm quiz tổng theo mốc 8,0 / 6,5 / 5,0 (như máy chủ, QUIZ_LEVELS: Điều 9 Thông tư 22/2021/TT-BGDĐT) */
-const levelOf = (score: number) => (score >= 8 ? 'Tốt' : score >= 6.5 ? 'Khá' : score >= 5 ? 'Đạt' : 'Chưa đạt');
+export const levelOf = (score: number) => (score >= 8 ? 'Tốt' : score >= 6.5 ? 'Khá' : score >= 5 ? 'Đạt' : 'Chưa đạt');
 /** Dưới mốc này là "dưới 5 điểm" ở mục Cần chú ý */
-const LOW_SCORE = 5;
+export const LOW_SCORE = 5;
 /** "Thông tư 22" không bị ngắt giữa chừng khi chú thích xuống dòng */
 const TT22 = 'Thông\u00a0tư\u00a022';
 /** Số em ở từng mức: "Tốt 1 · Khá 0 · Đạt 0 · Chưa đạt 1" */
@@ -405,13 +405,22 @@ export function classStudentsLine(list: ClassStudentRow[]) {
 export const CLASS_STUDENTS_NOTE = 'Chưa học: không có hoạt động học nào trong khoảng ngày đã chọn. Điểm quiz tổng thang 10: trung bình điểm cao nhất của từng bài quiz tổng em làm trong khoảng.';
 
 /**
- * Bảng học sinh của một lớp (dùng chung: hộp học sinh của lớp, trang tổng quan "Thống kê lớp" khi chọn một lớp): tiến độ Hành trình, điểm quiz tổng, lần học gần nhất,
- * ghi chú Chưa học / Dưới 5 điểm. Bấm một dòng để xem hồ sơ, nút Gửi nhận xét để soạn thư.
+ * Bảng học sinh của một lớp (dùng chung: hộp học sinh của lớp, trang tổng quan "Thống kê lớp" khi chọn một lớp, trang lớp của giáo viên): tiến độ Hành trình,
+ * điểm quiz tổng, lần học gần nhất, ghi chú Chưa học / Dưới 5 điểm. Bấm một dòng để xem hồ sơ, nút Gửi nhận xét để soạn thư; trang lớp có thêm nút xóa khỏi lớp.
  */
-export function ClassStudentsTable({ list, stages, onProfile, onMail }: { list: ClassStudentRow[]; stages: number; onProfile: (id: number) => void; onMail: (id: number) => void }) {
+export function ClassStudentsTable({ list, stages, onProfile, onMail, onRemove, empty = 'Lớp chưa có học sinh.' }: {
+  list: ClassStudentRow[]; stages: number; onProfile: (id: number) => void; onMail: (id: number) => void;
+  /** Trang lớp của giáo viên (27/12/2026, lần 11): nút xóa học sinh khỏi lớp cạnh Gửi nhận xét */
+  onRemove?: (s: ClassStudentRow) => void;
+  /** Câu khi không có dòng nào (trang lớp: theo nút lọc / ô tìm đang dùng) */
+  empty?: string;
+}) {
   const { c } = useTheme();
-  return <DataTable<ClassStudentRow> rows={list} rowKey={(s) => s.id} empty="Lớp chưa có học sinh." onRowPress={(s) => onProfile(s.id)} actionsWidth={150}
-    actions={(s) => <Btn icon={Mail} title="Gửi nhận xét" tone="giay" size="sm" onPress={() => onMail(s.id)} label={`Gửi nhận xét cho ${s.full_name}`} testID={`class-student-mail-${s.id}`} />}
+  return <DataTable<ClassStudentRow> rows={list} rowKey={(s) => s.id} empty={empty} onRowPress={(s) => onProfile(s.id)} actionsWidth={onRemove ? 196 : 150}
+    actions={(s) => <>
+      <Btn icon={Mail} title="Gửi nhận xét" tone="giay" size="sm" onPress={() => onMail(s.id)} label={`Gửi nhận xét cho ${s.full_name}`} testID={`class-student-mail-${s.id}`} />
+      {onRemove ? <Btn icon={Trash2} tone="giay" size="sm" onPress={() => onRemove(s)} label={`Xóa ${s.full_name} khỏi lớp`} testID={`class-student-remove-${s.id}`} /> : null}
+    </>}
     columns={[
       { key: 'name', label: 'Học sinh', width: 210, grow: 2, render: (s) => <Cell main={s.full_name} sub={s.user_code} /> },
       { key: 'progress', label: 'Tiến độ Hành trình', width: 160, grow: 1, render: (s) => <View style={{ gap: 4 }}>

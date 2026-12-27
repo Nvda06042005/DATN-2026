@@ -153,7 +153,7 @@ const MatrixSheet: React.FC<{ session: Session; onClose: () => void; onCreated: 
         <FilterBox><AdminSelect label="Xáo trộn đáp án" value={shuffleO ? 'yes' : 'no'} options={[{ value: 'yes', label: 'Xáo trộn mỗi lượt' }, { value: 'no', label: 'Giữ nguyên thứ tự' }]} onChange={(v) => setShuffleO(v === 'yes')} /></FilterBox>
       </FilterBar>
       {stock.loading && !stock.data ? <Spinner label="Đang đếm câu hỏi trong ngân hàng…" /> : null}
-      {stock.data && !topics.length ? <Inset><Txt size={14}>Kho đã chọn chưa có câu hỏi nào. Hãy thêm câu hỏi ở Ngân hàng câu hỏi (ghi mức độ Biết / Hiểu / Vận dụng) rồi quay lại.</Txt></Inset> : null}
+      {stock.data && !topics.length ? <Inset><Txt size={14}>Kho đã chọn chưa có câu hỏi nào. Hãy soạn câu hỏi trong trình biên tập đề của Thư viện học liệu (ghi mức độ Biết / Hiểu / Vận dụng) rồi quay lại.</Txt></Inset> : null}
       {topics.length ? (
         <View style={{ gap: 8 }} testID="matrix-grid">
           <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 4 }}>

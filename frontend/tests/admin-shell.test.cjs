@@ -170,10 +170,10 @@ test('quản trị trường học: Thống kê trường đứng đầu menu, g
   assert.deepEqual(ids, ['stats', 'school', 'teachers', 'students', 'classes', 'assign', 'passwords', 'notices', 'logs', 'help']);
   // 27/12/2026: bỏ "Duyệt nội dung" (giáo viên chia sẻ vào kho trường, đề kiểm tra giữa kỳ / cuối kỳ); giáo viên tự tổ chức phòng thi có mã PIN
   assert.doesNotMatch(school, /ShareInbox|tab === 'review'|label: 'Duyệt nội dung'/);
-  // 14/11/2026: xóa hẳn Kho lịch sử, Bài học, Ngân hàng câu hỏi, Bộ đề khỏi quản trị trường (dữ liệu giữ; giáo viên vẫn dùng Ngân hàng câu hỏi)
+  // 14/11/2026: xóa hẳn Kho lịch sử, Bài học, Ngân hàng câu hỏi, Bộ đề khỏi quản trị trường (dữ liệu giữ); 27/12/2026 giáo viên cũng bỏ Ngân hàng câu hỏi
   for (const gone of ['HistoryManager', 'LessonManager', 'QuestionBank', 'QuizManager']) assert.doesNotMatch(school, new RegExp(gone), gone);
   for (const file of ['HistoryManager.tsx', 'LessonManager.tsx']) assert.ok(!require('node:fs').existsSync(require('node:path').join(__dirname, '..', 'components', 'admin', file)), file);
-  assert.match(read('components', 'portal', 'TeacherApp.tsx'), /import \{ QuestionBank \} from '@\/components\/admin\/QuestionBank';/);
+  assert.doesNotMatch(read('components', 'portal', 'TeacherApp.tsx'), /QuestionBank/);
   const labels = [...school.slice(school.indexOf('const NAV'), school.indexOf('type Tab')).matchAll(/label: '([^']+)'/g)].map((m) => m[1]);
   for (const gone of ['Báo cáo', 'Trò chơi hóa', 'Mô phỏng và mini-game', 'Game thẻ tướng', 'Nghiên cứu', 'Khảo sát', 'Hành trình mẫu', 'AI Tutor']) assert.ok(!labels.includes(gone), gone);
   for (const file of ['GameAdmin.tsx', 'AiAdmin.tsx', 'BattleAdmin.tsx', 'WarAdmin.tsx', 'ResearchAdmin.tsx']) assert.ok(!require('node:fs').existsSync(require('node:path').join(__dirname, '..', 'components', 'admin', file)), file);
@@ -253,7 +253,7 @@ test('Thống kê lớp của giáo viên (27/12/2026, lần 10, "cần làm chi
   const page = read('components', 'admin', 'TeacherDashboard.tsx');
   const detail = read('components', 'admin', 'DashboardDetail.tsx');
   const analyticsApi = read('api', 'analyticsApi.ts');
-  assert.match(app, /import \{ TeacherDashboard \} from '@\/components\/admin\/TeacherDashboard';/);
+  assert.match(app, /import \{ openClassStats, TeacherDashboard \} from '@\/components\/admin\/TeacherDashboard';/);
   assert.match(app, /tab === 'analytics' \? <TeacherDashboard session=\{session\} \/>/);
   // như Thống kê trường: tiêu đề hai nửa, khoảng ngày trên lịch, hàng chỉ số hiện tại, biểu đồ chuyển tab kèm khung Chỉ số tổng quan, bảng cuối trang
   assert.match(page, /splitTitle\('Thống kê lớp'\)/);
@@ -316,14 +316,13 @@ test('trang Thống kê trường: cùng bố cục một màn hình với Thố
   assert.match(panels, /newUsers != null \?/);
 });
 
-test('quản trị trường học theo quản trị tổng: bộ lọc kiểu Excel ở tiêu đề cột cho giáo viên, học sinh, lớp học, câu hỏi, bộ đề, hành trình và duyệt nội dung', () => {
+test('quản trị trường học theo quản trị tổng: bộ lọc kiểu Excel ở tiêu đề cột cho giáo viên, học sinh, lớp học, bộ đề và hành trình', () => {
   const read2 = (f) => read('components', 'admin', f);
   const want = {
     // 19/11/2026: Khối / Lớp chọn ở ô chọn cạnh Năm học, Học kỳ (member-grade, member-class-filter), cột không còn nút lọc riêng
     'SchoolPeople.tsx': ["key: 'status', filter: f_active", "key: 'stt', filter: f_stt", 'testID="member-grade"', 'testID="member-class-filter"'],
     // 19/11/2026: khối chọn ở ô chọn (class-grade) như trang Giáo viên / Học sinh
     'SchoolClasses.tsx': ['testID="class-grade"', "key: 'status', filter: f_active"],
-    'QuestionBank.tsx': ["key: 'qtype', filter: f_qtype", "key: 'campaign', filter: f_campaign", "key: 'scope', filter: f_store", "key: 'diff', filter: f_difficulty"],
     'QuizManager.tsx': ["key: 'scope', filter: f_store"],
     'JourneyManager.tsx': ["key: 'campaign', filter: f_campaign", "key: 'scope', filter: f_store"],
   };
@@ -506,4 +505,40 @@ test('thanh tìm kiếm: các ô chọn kèm theo co lại và xuống dòng tro
     const src = read('components', 'admin', f);
     assert.match(src, /extra=\{<View style=\{\{ ?flexDirection: ?'row', ?flexWrap: ?'wrap', ?gap: ?12 ?\}\}>/, f);
   }
+});
+
+test('trang lớp của giáo viên (27/12/2026, lần 11): học sinh theo việc học như Thống kê lớp, thẻ mã gọn, nút Xem Thống kê lớp; menu không còn Ngân hàng câu hỏi', () => {
+  const view = read('components', 'admin', 'ClassManager.tsx');
+  const people = read('components', 'admin', 'ClassPeople.tsx');
+  const shared = read('components', 'admin', 'AnalyticsTeacher.tsx');
+  const app = read('components', 'portal', 'TeacherApp.tsx');
+  const dash = read('components', 'admin', 'TeacherDashboard.tsx');
+  // bảng cũ chỉ có nhân vật và điểm · vàng · tim của trò chơi (mọi em đều "Chưa chọn nhân vật")
+  const block = people.slice(people.indexOf('export const ClassStudents'), people.indexOf('// ---------------------------------------------------------------------- đội (HK.GV.016)'));
+  for (const gone of ['Chưa chọn nhân vật', 'Điểm · vàng · tim', "label: 'Nhân vật'", 'biệt danh', 'hearts_max', 'character_name']) assert.ok(!block.includes(gone), gone);
+  assert.match(block, /stats\.classStudents\(token, cls\.id\)/);
+  assert.match(block, /<ClassStudentsTable list=\{rows\} stages=\{stages\} onProfile=\{setProfile\} onMail=\{setMail\} onRemove=\{cls\.is_active \? setRemoving : undefined\} empty=\{empty\} \/>/);
+  for (const id of ['class-metric-students', 'class-metric-learned', 'class-metric-progress', 'class-metric-quiz', 'class-show-all', 'class-show-idle', 'class-show-low', 'class-student-search', 'class-stats-open', 'class-learning-span', 'class-leave-requests']) assert.ok(block.includes(`testID="${id}"`), id);
+  assert.match(block, /<StudentProfileSheet session=\{session\} studentId=\{profile\}/);
+  assert.match(block, /<FeedbackSheet session=\{session\} studentId=\{mail\}/);
+  assert.match(block, /foldText\(`\$\{s\.full_name\} \$\{s\.user_code \?\? ''\}`\)\.includes\(term\)/);
+  assert.match(shared, /testID=\{`class-student-remove-\$\{s\.id\}`\}/);
+  assert.match(shared, /export const LOW_SCORE = 5;/);
+  // thẻ mã tham gia: Sao chép mã, Cập nhật mã theo quy ước; không còn "Tạo mã mới"
+  assert.doesNotMatch(view, /Tạo mã mới|KeyRound/);
+  for (const id of ['class-code-card', 'class-code', 'class-code-copy', 'class-code-update']) assert.ok(view.includes(`testID="${id}"`), id);
+  assert.match(view, /copyText\(cls\.join_code\)/);
+  assert.match(view, /api\.regenerateCode\(token, id\)/);
+  assert.match(view, /Mã đã đúng quy ước nên giữ nguyên\./);
+  // nút "Xem Thống kê lớp": sang Thống kê lớp và chọn sẵn lớp này. Đổi mục là một màn mới của expo-router (state của TeacherApp cũ không sang),
+  // nên lớp đi qua biến của module, trang mới lấy một lần; chọn mục trên menu thì Thống kê lớp về "Tất cả lớp"
+  assert.match(app, /<ClassManager session=\{session\} onStats=\{\(id\) => \{ openClassStats\(id\); setTab\('analytics'\); \}\} \/>/);
+  assert.match(app, /onSelect=\{setTab\}/);
+  assert.doesNotMatch(app, /statsClass/);
+  assert.match(dash, /let pendingClass: number \| null = null;/);
+  assert.match(dash, /const takePendingClass = \(\) => \{ const id = pendingClass; pendingClass = null; return id; \};/);
+  assert.match(dash, /useState<number \| null>\(takePendingClass\)/);
+  // menu giáo viên không còn Ngân hàng câu hỏi
+  const labels = [...app.slice(app.indexOf('const NAV'), app.indexOf('const VISIBLE_NAV')).matchAll(/label: '([^']+)'/g)].map((m) => m[1]);
+  assert.ok(labels.includes('Thư viện học liệu') && !labels.includes('Ngân hàng câu hỏi'), labels.join(', '));
 });

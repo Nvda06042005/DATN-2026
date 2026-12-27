@@ -96,7 +96,6 @@ test('danh sách chia trang ở máy chủ dùng cùng số dòng đang chọn, 
   const need = {
     'RootAdmin.tsx': [/api\.listSchools\(token, \{[^}]*limit: size \}\)/, /api\.listUsers\(token, \{[\s\S]*?limit: size/, /<Pager page=\{page\} limit=\{size\} total=\{data\.total\}/],
     'SchoolPeople.tsx': [/api\.listMembers\(token, kind, \{ \.\.\.query, stt, page, limit: size \}\)/, /<Pager page=\{page\} limit=\{size\}/],
-    'QuestionBank.tsx': [/page, limit: size \}\)/, /<Pager page=\{page\} limit=\{size\}/],
     'QuizManager.tsx': [/page, limit: size \}\)/, /<Pager page=\{page\} limit=\{size\}/],
     'PlatformOps.tsx': [/api\.allTickets\([^)]*limit: size/, /api\.auditLog\([^)]*limit: size/, /api\.loginLog\([^)]*limit: size/],
   };
@@ -107,7 +106,7 @@ test('danh sách chia trang ở máy chủ dùng cùng số dòng đang chọn, 
     assert.doesNotMatch(src, /limit: 30 \}|limit=\{30\}|limit: 15 \}|limit=\{15\}/, `${file} còn số dòng cố định`);
   }
   // bảng đã chia trang ở máy chủ có nút Pager riêng nên tắt chia trang của bảng: không thì ô chọn số dòng hiện hai lần
-  for (const file of ['RootAdmin.tsx', 'SchoolPeople.tsx', 'QuestionBank.tsx', 'QuizManager.tsx', 'PlatformOps.tsx']) {
+  for (const file of ['RootAdmin.tsx', 'SchoolPeople.tsx', 'QuizManager.tsx', 'PlatformOps.tsx']) {
     const src = read('components', 'admin', file);
     const pagers = (src.match(/<Pager /g) ?? []).length;
     assert.equal((src.match(/<DataTable(<[^>\n]*>)? paginate=\{false\}/g) ?? []).length, pagers, `${file}: mỗi bảng có Pager riêng phải tắt chia trang của bảng`);

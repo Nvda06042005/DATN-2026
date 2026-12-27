@@ -9,17 +9,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 
-test('ngân hàng câu hỏi: mức độ Biết/Hiểu/Vận dụng ở biểu mẫu, bộ lọc và cột; cột tỉ lệ đúng; thống kê từng phương án trong chi tiết', () => {
-  const bank = read('components', 'admin', 'QuestionBank.tsx');
-  assert.match(bank, /const LEVEL_OPTIONS = \[\{ value: '1', label: 'Biết' \}, \{ value: '2', label: 'Hiểu' \}, \{ value: '3', label: 'Vận dụng' \}\];/);
-  assert.match(bank, /<AdminSelect label="Mức độ nhận thức" value=\{s\.level\} options=\{\[\{ value: '', label: 'Theo độ khó' \}, \.\.\.LEVEL_OPTIONS\]\}/);
-  assert.match(bank, /\.\.\.\(s\.level \? \{ cognitive_level: Number\(s\.level\) \} : \{\}\)/);
-  assert.match(bank, /filters=\{\[f_qtype, f_campaign, f_store, f_level, f_difficulty, f_rate, f_used, f_owner\]\}/);
-  assert.match(bank, /\{ key: 'level', filter: f_level, label: 'Mức độ'/);
-  assert.match(bank, /\{ key: 'rate', filter: f_rate, label: 'Tỉ lệ đúng'/);
-  assert.match(bank, /\{d\.stats \? <QuestionStatsCard stats=\{d\.stats\} \/> : null\}/);
-  assert.match(bank, /testID="question-stats"/);
-  assert.match(bank, /lượt làm thử của giáo viên không tính/);
+test('ngân hàng câu hỏi: 27/12/2026 bỏ hẳn trang của giáo viên (người dùng: "xóa cái ngân hàng câu hỏi đi"); trình biên tập đề vẫn tạo câu hỏi, mức độ Biết/Hiểu/Vận dụng vẫn dùng ở Bộ đề', () => {
+  for (const f of ['QuestionBank.tsx', 'MapPicker.tsx', 'MapPicker.web.tsx']) assert.ok(!fs.existsSync(path.join(__dirname, '..', 'components', 'admin', f)), f);
+  assert.doesNotMatch(read('components', 'portal', 'TeacherApp.tsx'), /QuestionBank|'questions'|label: 'Ngân hàng câu hỏi'|CircleHelp/);
+  const learning = read('api', 'learningApi.ts');
+  for (const gone of ['getQuestion', 'updateQuestion', 'deleteQuestion', 'questionVersions', 'copyQuestion', 'questionTemplate', 'exportQuestions', 'importQuestions']) assert.doesNotMatch(learning, new RegExp(`export const ${gone} =`), gone);
+  // trình biên tập đề của Thư viện học liệu vẫn tạo câu hỏi; hộp chọn câu hỏi của Bộ đề / Hành trình học vẫn đọc danh sách
+  assert.match(learning, /export const createQuestion = /);
+  assert.match(learning, /export const listQuestions = /);
+  assert.match(read('components', 'admin', 'SmartExamStudio.tsx'), /learningApi\.createQuestion\(session\.token, \{/);
+  assert.match(read('components', 'admin', 'QuizManager.tsx'), /Hãy soạn câu hỏi trong trình biên tập đề của Thư viện học liệu/);
   assert.match(read('types', 'learning.ts'), /export const LEVEL_TEXT: Record<number, string> = \{ 1: 'Biết', 2: 'Hiểu', 3: 'Vận dụng' \};/);
 });
 
@@ -48,18 +47,6 @@ test('bài học: học sinh thấy mục tiêu ở đầu bài', () => {
   assert.match(reader, /<LessonObjectives text=\{data\.objectives\} \/>/);
 });
 
-test('ngân hàng câu hỏi (16/11/2026): cột nào cũng có bộ lọc, xuất PDF, mẫu nhập theo bố cục file danh sách lớp của trường', () => {
-  const bank = read('components', 'admin', 'QuestionBank.tsx');
-  const table = bank.slice(bank.indexOf('<DataTable<QuestionItem> paginate={false}'), bank.indexOf('<Pager page={page}'));
-  const columns = table.match(/\{ key: '[a-z]+'[^\n]*/g) ?? [];
-  assert.ok(columns.length >= 9, 'đủ các cột của bảng');
-  for (const col of columns) assert.match(col, /filter: f_[a-z]+/, col.slice(0, 40));
-  assert.match(bank, /<DownloadButton title="Xuất PDF" fetchBlob=\{\(\) => api\.exportQuestions\(session\.token, filters\)\} filename="ngan-hang-cau-hoi\.pdf" \/>/);
-  assert.doesNotMatch(bank, /Xuất Excel|["']cau-hoi\.xlsx|pptx/);
-  assert.match(bank, /filename: 'mau-ngan-hang-cau-hoi\.xlsx'/);
-  assert.match(bank, /Chỉ nhận file mẫu của trường mình/);
-});
-
 test('tin nhắn của giáo viên (16/11/2026): hộp thư như Gmail; 27/12/2026 bỏ "Duyệt nội dung", chia sẻ vào kho trường và đính kèm nội dung', () => {
   const box = read('components', 'admin', 'ShareInbox.tsx');
   assert.match(box, /export const ShareInbox: React\.FC<\{ session: Session \}> = \(\{ session \}\) => \(session\.user\.role === 'teacher' \? <SentMailbox session=\{session\} \/> : null\);/);
@@ -67,7 +54,7 @@ test('tin nhắn của giáo viên (16/11/2026): hộp thư như Gmail; 27/12/20
   const learning = read('api', 'learningApi.ts');
   for (const gone of ['requestShare', 'listShares', 'getShare', 'reviewShare', 'withdrawShare', '/api/content/shares']) assert.ok(!learning.includes(gone), `learningApi: ${gone}`);
   assert.match(learning, /export const sendMessage = \(token: string, body: \{ recipient_ids: number\[\]; subject: string; body\?: string; class_id\?: number \}\) =>/);
-  for (const file of ['QuestionBank.tsx', 'QuizManager.tsx', 'JourneyManager.tsx']) {
+  for (const file of ['QuizManager.tsx', 'JourneyManager.tsx']) {
     const src = read('components', 'admin', file);
     for (const gone of ['requestShare', 'Gửi vào kho của trường', 'shareTarget', '.shares.', 'Lý do từ chối']) assert.ok(!src.includes(gone), `${file}: ${gone}`);
   }

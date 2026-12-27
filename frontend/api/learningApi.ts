@@ -1,8 +1,8 @@
 /** API học tập: soạn nội dung (/api/content), đọc kho lịch sử (/api/learn) và học – làm bài (/api/play). Mọi hàm nhận token đăng nhập. */
-import { apiBlob, apiRequest, apiUpload, type PickedFile } from '@/api/client';
+import { apiRequest } from '@/api/client';
 import type {
   AnswerResult, AttemptHistoryItem, AttemptReview, AttemptState, CampaignMap, Detail, FigureItem, GateGuide, GateInput, HistoryOption, JourneyDetail, JourneyItem, JourneyPreview, LearningPath, LessonCheckResult, LessonCompletion, LessonDetail, LessonInput,
-  LessonItem, LessonView, Listing, ListenView, MapPlace, MenuDots, NodeDetail, NodeInput, NodeResult, NoteItem, QuestionDetail, QuestionImportResult, QuestionInput, QuestionItem, QuestionVersion, Quests,
+  LessonItem, LessonView, Listing, ListenView, MapPlace, MenuDots, NodeDetail, NodeInput, NodeResult, NoteItem, QuestionDetail, QuestionInput, QuestionItem, Quests,
   MatrixInput, MatrixStock, QuizDetail, QuizInput, QuizItem, QuizStats, SearchHit, SentMessage, MessageDetail, Recipient, SourceItem, StudentHome, TeacherClass, TermItem, TimelineEntry,
 } from '@/types/learning';
 import type { MediaLibrary } from '@/types/media';
@@ -13,17 +13,10 @@ const qs = (query: Query = {}) => {
   return parts.length ? `?${parts.join('&')}` : '';
 };
 
-// ---------------------------------------------------------------------- ngân hàng câu hỏi (HK.GV.030–039, HK.AD.045)
+// ---------------------------------------------------------------------- câu hỏi (27/12/2026: trang Ngân hàng câu hỏi của giáo viên đã bỏ; trình biên tập đề của
+// Thư viện học liệu tạo câu hỏi, hộp chọn câu hỏi của Bộ đề / Hành trình học đọc danh sách)
 export const listQuestions = (token: string, query: Query) => apiRequest<Listing<QuestionItem> & { owners?: Array<{ value: string; label: string }> }>(`/api/content/questions${qs(query)}`, { token });
-export const getQuestion = (token: string, id: number) => apiRequest<QuestionDetail>(`/api/content/questions/${id}`, { token });
 export const createQuestion = (token: string, body: QuestionInput) => apiRequest<QuestionDetail>('/api/content/questions', { token, body });
-export const updateQuestion = (token: string, id: number, body: Partial<QuestionInput>) => apiRequest<QuestionDetail>(`/api/content/questions/${id}`, { token, method: 'PUT', body });
-export const deleteQuestion = (token: string, id: number) => apiRequest<void>(`/api/content/questions/${id}`, { token, method: 'DELETE' });
-export const questionVersions = (token: string, id: number) => apiRequest<QuestionVersion[]>(`/api/content/questions/${id}/versions`, { token });
-export const copyQuestion = (token: string, id: number) => apiRequest<QuestionDetail>(`/api/content/questions/${id}/copy`, { token, body: {} });
-export const questionTemplate = (token: string) => apiBlob('/api/content/questions/template', token);
-export const exportQuestions = (token: string, query: Query) => apiBlob(`/api/content/questions/export${qs(query)}`, token);
-export const importQuestions = (token: string, file: PickedFile, commit: boolean) => apiUpload<QuestionImportResult>(`/api/content/questions/import${commit ? '?commit=true' : ''}`, file, token);
 export const historyOptions = (token: string, type: string, query: Query = {}) => apiRequest<HistoryOption[]>(`/api/content/history-options${qs({ type, ...query })}`, { token });
 
 // ---------------------------------------------------------------------- bộ đề (HK.GV.040–044)
