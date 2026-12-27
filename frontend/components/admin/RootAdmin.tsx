@@ -5,14 +5,15 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Bell, Building2, ChartColumn, FolderCog, History, KeyRound, LifeBuoy, LibraryBig, Plus, Trash2, Users } from 'lucide-react-native';
 import * as api from '@/api/adminApi';
-import { AccountActiveSwitch, AccountSheet, dateText, ROLE_TEXT, useAccountLock } from '@/components/admin/AccountSheet';
+import { AccountActiveSwitch, AccountSheet, dateText, GENDER_TEXT, ROLE_TEXT, useAccountLock } from '@/components/admin/AccountSheet';
 import { CreateSchoolAdminSheet } from '@/components/admin/CreateSchoolAdminSheet';
 import { AdminWorkspace, navLeaves } from '@/components/admin/AdminWorkspace';
 import { SystemStats } from '@/components/admin/AnalyticsAdmin';
+import { Pill } from '@/components/admin/SystemDashboard';
 import { PasswordList } from '@/components/admin/PasswordList';
 import { BroadcastManager } from '@/components/admin/PlatformComms';
 import { FaqManager, LogsPanel, SupportInbox } from '@/components/admin/PlatformOps';
-import { Cell, CredentialSheet, distinctValues, ErrorNote, vnDate, FormSheet, NameCell, Page, PageHeader, Pager, SearchFilterBar, StatusChip, useAction, useDebounced, useLoad, usePageSize, DataTable, type FieldDef, type SearchFilter } from '@/components/admin/kit';
+import { Cell, CredentialSheet, distinctValues, ErrorNote, vnDate, FormSheet, NameCell, Page, PageHeader, Pager, SearchFilterBar, StatusChip, useAction, useDebounced, useLoad, usePageSize, DataTable, YEAR_TEXT, type FieldDef, type SearchFilter } from '@/components/admin/kit';
 import type { Session } from '@/components/auth';
 import { SchoolEmblem, SchoolLinkBox } from '@/components/school-brand';
 import { schoolLogoUrl } from '@/lib/school-logos';
@@ -22,7 +23,7 @@ import { addressText, composeAddress, isNewUnit, isOldDistrict, placeText, stree
 import { useTheme } from '@/hooks/use-theme';
 import { usePortalTab } from '@/hooks/use-portal-tab';
 import { fmt } from '@/lib/format';
-import type { Account, AuthRole, CreatedAccount, CreatedSchool, SchoolDirectoryItem, SchoolDuplicate, SchoolItem } from '@/types/api';
+import type { Account, AuthRole, ClassItem, CreatedAccount, CreatedSchool, SchoolDirectoryItem, SchoolDuplicate, SchoolItem } from '@/types/api';
 
 const NAV = [
   { id: 'stats' as const, label: 'Thống kê hệ thống', icon: ChartColumn },
@@ -280,6 +281,10 @@ const SchoolDetailSheet: React.FC<{ session: Session; id: number; onClose: () =>
   // trường nhập tay chưa gắn danh mục: tìm bản ghi danh mục cùng tên và tỉnh/thành để dùng logo chính thức (chỉ liên kết, giữ nguyên tên, khu vực, đường dẫn riêng)
   const match = useLoad(() => (data && !data.directory_code ? api.searchSchoolDirectory(session.token, data.name, data.id) : Promise.resolve(null)), [data?.id, data?.directory_code, data?.name], session.expired);
   const suggestions = (match.data?.items ?? []).filter((item) => item.matches_school && !item.exists);
+  // mục Lớp học: năm học đang xem giữ lại khi mở một lớp rồi quay về
+  const [yearId, setYearId] = useState<number | null>(null);
+  const [openClass, setOpenClass] = useState<ClassItem | null>(null);
+  if (openClass && data) return <SchoolClassSheet session={session} schoolName={data.name} cls={openClass} onBack={() => setOpenClass(null)} />;
   return (
     <Sheet open onClose={onClose} title={data?.name ?? 'Trường học'} subtitle={data ? `Mã ${data.school_code}${data.city ? ` · ${data.city}` : ''}` : undefined} wide>
       <ErrorNote message={error} />
@@ -290,6 +295,15 @@ const SchoolDetailSheet: React.FC<{ session: Session; id: number; onClose: () =>
             <SchoolEmblem name={data.name} code={data.school_code} logoUrl={data.logo_url} size={56} />
             <Txt size={13} color={c.muc2} style={{ flex: 1 }}>{placeText(data.region, data.city) || 'Chưa ghi khu vực'}</Txt>
           </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <StatusChip kind={data.is_active ? 'on' : 'off'} text={data.is_active ? 'Đang hoạt động' : 'Đã vô hiệu hóa'} />
+            <StatusChip kind="info" text={`${data.counts.teachers} giáo viên`} />
+            <StatusChip kind="info" text={`${data.counts.students} học sinh`} />
+            <StatusChip kind="info" text={`${data.counts.classes} lớp (mọi năm học)`} />
+            <StatusChip kind={data.current_year ? 'on' : 'warn'} text={data.current_year ? `Năm học ${data.current_year.label}` : 'Chưa kích hoạt năm học'} />
+          </View>
+          {/* mục Lớp học đứng ngay dưới hàng số liệu để mở trường là thấy (27/12/2026); đường dẫn, địa chỉ, quản trị viên xếp sau */}
+          <SchoolClassList session={session} schoolId={data.id} yearId={yearId} onYear={setYearId} onOpen={setOpenClass} />
           <SchoolLinkBox link={data.link} />
           {suggestions.map((item) => (
             <View key={item.code} testID={`school-link-suggestion-${item.code}`}><Inset style={{ gap: 8 }}>
@@ -307,13 +321,6 @@ const SchoolDetailSheet: React.FC<{ session: Session; id: number; onClose: () =>
                 onPress={async () => { if (await run(() => api.updateSchool(session.token, data.id, { directory_code: item.code, link_only: true }), 'Đã liên kết danh mục và đổi logo')) { reload(); onChanged?.(); } }} />
             </Inset></View>
           ))}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <StatusChip kind={data.is_active ? 'on' : 'off'} text={data.is_active ? 'Đang hoạt động' : 'Đã vô hiệu hóa'} />
-            <StatusChip kind="info" text={`${data.counts.teachers} giáo viên`} />
-            <StatusChip kind="info" text={`${data.counts.students} học sinh`} />
-            <StatusChip kind="info" text={`${data.counts.classes} lớp`} />
-            <StatusChip kind={data.current_year ? 'on' : 'warn'} text={data.current_year ? `Năm học ${data.current_year.label}` : 'Chưa kích hoạt năm học'} />
-          </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
             {[['Địa chỉ', addressText(data)], ['Phường / xã / đặc khu', isNewUnit(data.region) ? data.region : null], ['Tỉnh / thành phố', data.city], ['Ngày tạo', dateText(data.created_at)],
               ...(data.is_active ? [] : [['Ngày kết thúc', data.deactivated_at ? dateText(data.deactivated_at) : 'Không rõ ngày']])].map(([k, v]) => (
@@ -326,6 +333,102 @@ const SchoolDetailSheet: React.FC<{ session: Session; id: number; onClose: () =>
             <Inset key={a.id} style={{ gap: 2 }}><NameCell main={`${a.full_name}${a.is_active ? '' : ' (đã khóa)'}`} sub={a.username} /><Txt size={13} color={c.muc2}>{a.email || 'chưa có email'} · đăng nhập lần cuối: {dateText(a.last_login_at)}</Txt></Inset>
           )) : <Txt size={14} color={c.muc3}>Chưa có quản trị viên.</Txt>}
         </>
+      ) : null}
+    </Sheet>
+  );
+};
+
+/** Giáo viên phụ trách lớp trong năm học: một người cả hai học kỳ thì ghi tên, chỉ một học kỳ thì ghi kèm học kỳ */
+function classTeachers(cls: Pick<ClassItem, 'term_teachers'>): { count: number; names: string } {
+  const byTeacher = new Map<number, { name: string; terms: number[] }>();
+  for (const t of cls.term_teachers ?? []) {
+    if (!t.teacher_id) continue;
+    const item = byTeacher.get(t.teacher_id) ?? { name: t.teacher_name ?? 'Giáo viên', terms: [] };
+    item.terms.push(t.semester);
+    byTeacher.set(t.teacher_id, item);
+  }
+  const list = [...byTeacher.values()];
+  return { count: list.length, names: list.length ? list.map((t) => (t.terms.length >= 2 ? t.name : `${t.name} (HK${t.terms[0]})`)).join(', ') : 'Chưa phân công' };
+}
+const birthText = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
+
+/**
+ * Lớp học của trường trong chi tiết trường (27/12/2026, người dùng: bấm vào trường "chưa xem được là trường đó có bao nhiêu lớp và lớp đó có
+ * bao nhiêu học sinh và giáo viên"): chọn năm học (mặc định năm đang hoạt động), tổng số lớp, học sinh và giáo viên phụ trách của năm đó,
+ * bảng từng lớp với sĩ số và giáo viên phụ trách học kỳ 1 / học kỳ 2; bấm một lớp để xem danh sách học sinh. Chỉ xem, không sửa.
+ */
+const SchoolClassList: React.FC<{ session: Session; schoolId: number; yearId: number | null; onYear: (id: number) => void; onOpen: (cls: ClassItem) => void }> = ({ session, schoolId, yearId, onYear, onOpen }) => {
+  const { c } = useTheme();
+  const years = useLoad(() => api.listYears(session.token, schoolId), [session.token, schoolId], session.expired);
+  const sorted = useMemo(() => [...(years.data ?? [])].sort((a, b) => b.label.localeCompare(a.label)), [years.data]);
+  const year = sorted.find((y) => y.id === yearId) ?? sorted.find((y) => y.status === 'active') ?? sorted[0] ?? null;
+  const list = useLoad(() => (year ? api.listClasses(session.token, { school_id: schoolId, year_id: year.id, limit: 200 }) : Promise.resolve(null)), [session.token, schoolId, year?.id], session.expired);
+  const rows = list.data?.items ?? [];
+  const students = rows.reduce((n, r) => n + r.students, 0);
+  const teachers = new Set(rows.flatMap((r) => (r.term_teachers ?? []).map((t) => t.teacher_id).filter((id): id is number => !!id))).size;
+  const archived = rows.filter((r) => !r.is_active).length;
+  return (
+    <View style={{ gap: 10 }} testID="school-classes">
+      <Txt f="bold" size={14}>Lớp học</Txt>
+      <ErrorNote message={years.error ?? list.error} />
+      {years.data && !sorted.length ? <Txt size={14} color={c.muc3}>Trường chưa có năm học nên chưa có lớp nào.</Txt> : null}
+      {sorted.length > 1 ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="tablist">
+          {sorted.map((y) => <Pill key={y.id} testID={`school-year-${y.id}`} label={`${y.label} · ${YEAR_TEXT[y.status]}`} on={y.id === year?.id} onPress={() => onYear(y.id)} />)}
+        </View>
+      ) : null}
+      {year && list.data ? (
+        <>
+          <Txt size={14} testID="school-classes-summary">
+            Năm học {year.label}: <Txt f="bold" size={14}>{fmt(rows.length)} lớp</Txt>{archived ? ` (${fmt(archived)} lớp đã lưu trữ)` : ''} · {fmt(students)} học sinh · {fmt(teachers)} giáo viên phụ trách
+          </Txt>
+          <DataTable rows={rows} rowKey={(r) => r.id} empty={`Năm học ${year.label} chưa có lớp nào.`} onRowPress={onOpen}
+            columns={[
+              { key: 'name', label: 'Lớp', flex: 1, render: (r) => <NameCell main={r.name} sub={`Khối ${r.grade ?? '?'}${r.is_active ? '' : ' · đã lưu trữ'}`} /> },
+              { key: 'students', label: 'Học sinh', flex: 0.8, render: (r) => <Txt size={14}>{fmt(r.students)}{r.expected_size ? ` / ${fmt(r.expected_size)} dự kiến` : ''}</Txt> },
+              { key: 'teachers', label: 'Giáo viên phụ trách', flex: 2, render: (r) => { const t = classTeachers(r); return <Cell main={t.count ? `${fmt(t.count)} giáo viên` : 'Chưa phân công'} sub={t.count ? t.names : undefined} />; } },
+            ]} />
+        </>
+      ) : year || (!years.data && !years.error) ? (list.error ? null : <Spinner label="Đang tải lớp học…" />) : null}
+    </View>
+  );
+};
+
+/** Một lớp của trường (chỉ xem): giáo viên phụ trách từng học kỳ và danh sách học sinh; đóng bảng là về chi tiết trường */
+const SchoolClassSheet: React.FC<{ session: Session; schoolName: string; cls: ClassItem; onBack: () => void }> = ({ session, schoolName, cls, onBack }) => {
+  const { c } = useTheme();
+  const { data, error } = useLoad(() => api.getClass(session.token, cls.id), [session.token, cls.id], session.expired);
+  const terms = data?.term_teachers ?? cls.term_teachers ?? [];
+  const teachers = classTeachers({ term_teachers: terms });
+  const members = data?.members ?? [];
+  return (
+    <Sheet open onClose={onBack} title={`Lớp ${cls.name}`} subtitle={`${schoolName} · Năm học ${cls.school_year}`} wide
+      footer={<View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}><Btn title="Về thông tin trường" tone="giay" onPress={onBack} testID="school-class-back" /></View>}>
+      <ErrorNote message={error} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <StatusChip kind="info" text={`Khối ${cls.grade ?? '?'}`} />
+        <StatusChip kind="info" text={`${fmt(data ? members.length : cls.students)} học sinh`} />
+        <StatusChip kind={teachers.count ? 'info' : 'warn'} text={teachers.count ? `${fmt(teachers.count)} giáo viên phụ trách` : 'Chưa phân công giáo viên'} />
+        {cls.is_active ? null : <StatusChip kind="muted" text="Đã lưu trữ" />}
+      </View>
+      <View style={{ gap: 4 }} testID="school-class-teachers">
+        <Txt f="bold" size={14}>Giáo viên phụ trách</Txt>
+        {[1, 2].map((n) => {
+          const names = terms.filter((t) => t.semester === n && t.teacher_id).map((t) => t.teacher_name).join(', ');
+          return <Txt key={n} size={14} color={names ? c.muc : c.muc3}>Học kỳ {n}: {names || 'Chưa phân công'}</Txt>;
+        })}
+      </View>
+      <Txt f="bold" size={14}>Học sinh</Txt>
+      {!data && !error ? <Spinner label="Đang tải danh sách học sinh…" /> : null}
+      {data ? (
+        <DataTable rows={members} rowKey={(m) => m.id} empty="Lớp chưa có học sinh."
+          columns={[
+            { key: 'stt', label: 'STT', width: 40, minWidth: 40, render: (m) => <Txt size={14} color={c.muc2}>{members.indexOf(m) + 1}</Txt> },
+            { key: 'code', label: 'Mã học sinh', width: 150, minWidth: 140, render: (m) => <Txt size={12} selectable numberOfLines={1}>{m.user_code ?? '—'}</Txt> },
+            { key: 'name', label: 'Họ và tên', width: 180, minWidth: 150, grow: 2, render: (m) => <NameCell main={`${m.full_name}${m.is_active ? '' : ' (đã khóa)'}`} /> },
+            { key: 'birth', label: 'Ngày sinh', width: 96, minWidth: 88, render: (m) => <Txt size={14}>{birthText(m.birth_date)}</Txt> },
+            { key: 'gender', label: 'Giới tính', width: 72, minWidth: 64, render: (m) => <Txt size={14}>{m.gender ? GENDER_TEXT[m.gender] : '—'}</Txt> },
+          ]} />
       ) : null}
     </Sheet>
   );

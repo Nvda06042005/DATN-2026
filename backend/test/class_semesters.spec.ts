@@ -71,6 +71,15 @@ import { bootstrap, Fixture } from './fixture';
     const many=await Promise.all([2,3,4,5].map(n=>api('POST','/api/admin/classes',{year_id:f.yearId,grade:7,name:`7M${n}`})));
     expect(many.map(r=>r.status)).toEqual([201,201,201,201]);expect(new Set(many.map(r=>r.body.registration_code)).size).toBe(4);
     expect((await api('GET',`/api/admin/classes?q=${preview}`)).body.items.map((c:any)=>c.id)).toContain(made.body.id);
+    // danh sách lớp ghi giáo viên của cả hai học kỳ (chi tiết trường của quản trị tổng, 27/12/2026): HK2 chưa phân công thì teacher_id null
+    const listed=(await api('GET',`/api/admin/classes?q=${preview}`)).body.items.find((c:any)=>c.id===made.body.id);
+    expect(listed.term_teachers.map((t:any)=>[t.semester,t.teacher_id])).toEqual([[1,f.T1.id],[2,null]]);
+    expect(listed.term_teachers[0].teacher_name).toBe('Nguyễn Văn Sử');
+    // quản trị tổng xem lớp của một trường theo năm học: cùng sĩ số và giáo viên như quản trị trường thấy
+    const rooted=await api('GET',`/api/admin/classes?school_id=${f.A.schoolId}&year_id=${f.yearId}&limit=200`,undefined,f.root);
+    expect(rooted.status).toBe(200);
+    expect(rooted.body.items.find((c:any)=>c.id===made.body.id)).toMatchObject({students:0,term_teachers:listed.term_teachers});
+    expect(rooted.body.items.every((c:any)=>c.school_id===f.A.schoolId)).toBe(true);
   });
   test('một giáo viên nhiều lớp, mỗi học kỳ chỉ một giáo viên; chặn học kỳ sai và giáo viên trường khác',async()=>{
     for(const n of [1,2])expect((await api('POST','/api/admin/classes',{year_id:f.yearId,grade:7,name:`7P${n}`,semester:1,teacher_ids:[f.T1.id]})).status).toBe(201);
@@ -84,6 +93,8 @@ import { bootstrap, Fixture } from './fixture';
     const first=(await api('GET',`/api/admin/classes/${id}?semester=1`)).body;
     expect(first.teachers.map((t:any)=>t.id)).toEqual([f.T1.id]);
     expect(first.term_teachers.map((t:any)=>[t.semester,t.teacher_id])).toEqual([[1,f.T1.id],[2,f.T2.id]]);
+    const listed=(await api('GET',`/api/admin/classes?year_id=${f.yearId}&limit=200`)).body.items.find((c:any)=>c.id===id);
+    expect(listed.term_teachers.map((t:any)=>[t.semester,t.teacher_id])).toEqual([[1,f.T1.id],[2,f.T2.id]]);
     const dates=(await sql(s.url,'SELECT term1_starts_on::text AS starts_on,term1_ends_on::text AS ends_on FROM app_school_years WHERE id=$1',[f.yearId]))[0];
     expect(first.term_teachers[0]).toMatchObject(dates);
     expect((await api('PATCH',`/api/admin/classes/${id}`,{semester:1,teacher_ids:[f.T2.id]})).status).toBe(409);

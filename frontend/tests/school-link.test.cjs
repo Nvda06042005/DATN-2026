@@ -100,6 +100,30 @@ test('không có hook sau lệnh return sớm trong ô chọn trường (lỗi R
   assert.doesNotMatch(picker.slice(firstReturn), /\buse(State|Effect|Memo|Callback|Debounced|Load)\(/);
 });
 
+test('chi tiết trường của quản trị tổng có mục Lớp học (27/12/2026): theo năm học, số lớp, học sinh, giáo viên phụ trách từng lớp; bấm lớp xem học sinh', () => {
+  const admin = read('components', 'admin', 'RootAdmin.tsx');
+  const detail = admin.slice(admin.indexOf('const SchoolDetailSheet'), admin.indexOf('function classTeachers'));
+  assert.match(detail, /<SchoolClassList session=\{session\} schoolId=\{data\.id\} yearId=\{yearId\} onYear=\{setYearId\} onOpen=\{setOpenClass\} \/>/);
+  // mở trường là thấy lớp: mục Lớp học ngay dưới hàng số liệu, trước đường dẫn riêng, địa chỉ và quản trị viên
+  const at = (s) => detail.indexOf(s);
+  assert.ok(at('lớp (mọi năm học)') > 0 && at('lớp (mọi năm học)') < at('<SchoolClassList'));
+  assert.ok(at('<SchoolClassList') < at('<SchoolLinkBox link={data.link} />') && at('<SchoolLinkBox link={data.link} />') < at('Quản trị viên trường học'));
+  // mở một lớp thay bảng chi tiết trường; mọi hook đứng trước lệnh return sớm (lỗi React #310)
+  const early = detail.indexOf('if (openClass && data) return <SchoolClassSheet');
+  assert.ok(early > 0);
+  assert.doesNotMatch(detail.slice(early), /\buse(State|Effect|Memo|Callback|Load|Action|Theme)\(/);
+  const list = admin.slice(admin.indexOf('const SchoolClassList'), admin.indexOf('const SchoolClassSheet'));
+  assert.match(list, /api\.listYears\(session\.token, schoolId\)/);
+  assert.match(list, /api\.listClasses\(session\.token, \{ school_id: schoolId, year_id: year\.id, limit: 200 \}\)/);
+  assert.match(list, /lớp<\/Txt>[\s\S]*học sinh · [\s\S]*giáo viên phụ trách/);
+  assert.match(list, /onRowPress=\{onOpen\}/);
+  const sheet = admin.slice(admin.indexOf('const SchoolClassSheet'), admin.indexOf('// ---------------------------------------------------------------------- người dùng'));
+  assert.match(sheet, /api\.getClass\(session\.token, cls\.id\)/);
+  assert.match(sheet, /Học kỳ \{n\}: \{names \|\| 'Chưa phân công'\}/);
+  // máy chủ trả giáo viên của cả hai học kỳ trong danh sách lớp
+  assert.match(fs.readFileSync(path.join(root, '..', 'backend', 'src', 'admin', 'class.service.ts'), 'utf8'), /AS term_teachers,\s*\(SELECT count\(\*\)::int FROM app_class_members/);
+});
+
 test('tạo xong: hộp thông tin hiện đường dẫn riêng (sao chép, mở); danh sách và chi tiết trường của quản trị tổng cũng có đường dẫn và huy hiệu; quản trị trường không hiện', () => {
   const admin = read('components', 'admin', 'RootAdmin.tsx');
   assert.match(admin, /title="Đã thêm trường"[\s\S]*<SchoolLinkBox link=\{created\.school\.link\} \/>/);

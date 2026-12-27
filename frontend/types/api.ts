@@ -223,6 +223,8 @@ export interface ClassItem {
   status: string;
   year_status: 'planned' | 'active' | 'ended' | null;
   teachers: Array<{ id: number; full_name: string }>;
+  /** Giáo viên phụ trách của học kỳ 1 và học kỳ 2 (danh sách lớp, 27/12/2026); chưa phân công thì teacher_id null */
+  term_teachers?: Array<{ semester: number; teacher_id: number | null; teacher_name: string | null }>;
   students: number;
   description?: string | null;
   closed_at?: string | null;

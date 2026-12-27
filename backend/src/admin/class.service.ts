@@ -156,6 +156,9 @@ export class ClassService {
         `SELECT c.id, c.school_id, c.year_id, c.school_year, c.class_code, c.registration_code, c.name, c.grade, c.is_active, c.join_code, c.join_open, c.expected_size, c.status, y.status AS year_status,
                 COALESCE($${params.length+3}::int,public.app_class_semester(c.year_id),1) AS semester,
                 COALESCE((SELECT json_agg(json_build_object('id', u.id, 'full_name', u.full_name) ORDER BY u.full_name) FROM app_class_teacher_assignments t JOIN app_users u ON u.id = t.teacher_id WHERE t.class_id = c.id AND t.semester=COALESCE($${params.length+3}::int,public.app_class_semester(c.year_id),1)), '[]'::json) AS teachers,
+                -- giáo viên phụ trách của cả hai học kỳ (27/12/2026, chi tiết trường của quản trị tổng): cùng dạng term_teachers của chi tiết lớp, chưa phân công thì teacher_id null
+                (SELECT json_agg(json_build_object('semester', s.n, 'teacher_id', t.teacher_id, 'teacher_name', u.full_name) ORDER BY s.n, u.full_name)
+                  FROM (VALUES(1),(2)) s(n) LEFT JOIN app_class_teacher_assignments t ON t.class_id = c.id AND t.semester = s.n LEFT JOIN app_users u ON u.id = t.teacher_id) AS term_teachers,
                 (SELECT count(*)::int FROM app_class_members m JOIN app_users u ON u.id = m.user_id WHERE m.class_id = c.id AND u.role = 'student' AND u.deleted_at IS NULL) AS students
          FROM app_classes c LEFT JOIN app_school_years y ON y.id = c.year_id WHERE ${condition}
          ORDER BY c.school_year DESC, c.grade NULLS LAST, c.name, c.id LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, limit, (page - 1) * limit,f.semester ?? null]);

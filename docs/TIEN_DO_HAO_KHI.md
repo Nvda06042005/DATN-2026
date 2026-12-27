@@ -2023,3 +2023,19 @@ Người dùng trả lời câu hỏi có xóa hẳn các yêu cầu chia sẻ v
     - `sprint4`, `assignments`, `classroom`, `live`, `journey_editor` 56/56.
   - Giao diện: `npm test` 279/279, `typecheck`, `check:browsers`.
   - Trên trình duyệt (cơ sở dữ liệu thử đã chạy 115): `wt9_tmp/v65/s238_bo_duyet_noi_dung.cjs` 43/43; gửi, đọc thư và hộp thư đến của học sinh / quản trị trường, danh sách bài tập của học sinh đều trả 200.
+
+## Trường học: chi tiết trường có mục "Lớp học" (27/12/2026, lần 8)
+
+Người dùng: ở trang quản trị tổng, bấm vào một trường "chưa xem được là trường đó có bao nhiêu lớp và lớp đó có bao nhiêu học sinh và giáo viên".
+
+- **Chi tiết trường** (Trường học → bấm một trường): mục **Lớp học** đứng ngay dưới hàng số liệu, trước đường dẫn riêng, địa chỉ và quản trị viên, nên mở trường là thấy.
+  - Chọn năm học bằng nút (chỉ hiện khi trường có hơn một năm học), mặc định năm đang hoạt động, không có thì năm mới nhất.
+  - Dòng tổng: "Năm học X: N lớp (k lớp đã lưu trữ) · S học sinh · T giáo viên phụ trách".
+  - Bảng từng lớp: tên lớp và khối, số học sinh (kèm sĩ số dự kiến nếu có), giáo viên phụ trách học kỳ 1 / học kỳ 2 (một người cả năm thì ghi tên, một học kỳ thì ghi "(HK1)" hoặc "(HK2)", chưa có thì "Chưa phân công").
+  - Bấm một lớp: giáo viên phụ trách từng học kỳ và danh sách học sinh (mã, họ tên, ngày sinh, giới tính); nút "Về thông tin trường" quay lại đúng năm học đang xem. Chỉ xem, không sửa.
+  - Thẻ số lớp ở hàng số liệu ghi "(mọi năm học)" để khác với số lớp của một năm.
+- **Máy chủ:** `GET /api/admin/classes` trả thêm `term_teachers` (giáo viên phụ trách cả hai học kỳ, cùng dạng chi tiết lớp). Quản trị tổng xem lớp của một trường bằng `school_id`; quản trị trường vẫn chỉ thấy trường mình. Không đổi cơ sở dữ liệu, không có migration.
+- **Kiểm thử:**
+  - Máy chủ: `class_semesters`, `sprint2`, `class_excel` 37/37 (thêm kiểm tra `term_teachers` và lớp của trường khi quản trị tổng xem).
+  - Giao diện: `npm test` 280/280 (thêm ca cho mục Lớp học và thứ tự trong chi tiết trường), `typecheck`.
+  - Trên trình duyệt: `wt9_tmp/v65/s239_lop_cua_truong.cjs` 52/52 ở 1366×657, 1920×940 và điện thoại 390×844: số trên dòng tổng và từng lớp khớp máy chủ, nút năm học, năm học chưa có lớp, mở lớp đông nhất (giáo viên từng học kỳ, đủ học sinh), quay lại giữ năm học, không tràn ngang, không lỗi console.
