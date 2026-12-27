@@ -4,20 +4,19 @@
  */
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { ArrowLeft, Play, Plus } from 'lucide-react-native';
+import { ArrowLeft, BookOpen, Play, Plus } from 'lucide-react-native';
 import * as classroom from '@/api/classroomApi';
 import * as api from '@/api/liveApi';
 import * as learning from '@/api/learningApi';
 import { Cell, DataTable, DownloadButton, ErrorNote, Page, PageHeader, StatusChip, useLoad } from '@/components/admin/kit';
 import { AdminSelect } from '@/components/admin/AdminSelect';
-import { QuestionPicker } from '@/components/admin/ContentKit';
 import { errorMessage } from '@/api/client';
 import { LiveHost } from '@/components/admin/LiveHost';
 import type { Session } from '@/components/auth';
-import { Bar, Btn, Card, EmptyState, Field, InfoNote, Segmented, Spinner, Txt } from '@/components/ui';
+import { Bar, Btn, Card, EmptyState, Field, InfoNote, Spinner, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { LIVE_MODE_TEXT, LIVE_STATE_TEXT, type LiveReport, type LiveRoomRow } from '@/types/live';
-import { QTYPE_TEXT, type QuestionItem } from '@/types/learning';
+import { QTYPE_TEXT } from '@/types/learning';
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' }) : '—');
 
@@ -103,22 +102,19 @@ const Report: React.FC<{ session: Session; roomId: number; onBack: () => void }>
 
 /**
  * Trang tạo phòng thi đấu (16/11/2026: thay hộp thoại cũ bằng trang riêng). Giữ các trường Lớp, Tên phòng (để trống thì tự đặt; hệ thống tự sinh mã PIN)
- * và các tùy chọn khóa phòng, tên hiển thị, câu hỏi trên thiết bị, xáo đáp án, cảnh báo chuyển tab. Câu hỏi lấy từ **ngân hàng câu hỏi** (chọn từng câu,
- * hệ thống gộp thành bộ đề của phòng) hoặc một **bộ đề trong thư viện học liệu** (của tôi, của trường, hệ thống). Tạo xong mở phòng chờ chỉ hiện mã PIN.
+ * và các tùy chọn khóa phòng, tên hiển thị, câu hỏi trên thiết bị, xáo đáp án, cảnh báo chuyển tab. Câu hỏi lấy từ một **bộ đề trong Thư viện học liệu**
+ * (28/12/2026, người dùng: "xóa luôn cái ngân hàng câu hỏi đi nha giờ chỉ còn thư viện học liệu": bỏ cách chọn từng câu từ ngân hàng câu hỏi).
+ * Chưa có bộ đề nào có câu hỏi thì chỉ sang Thư viện học liệu để soạn. Tạo xong mở phòng chờ chỉ hiện mã PIN.
  */
 const yesNo = (yes: string, no: string) => [{ value: 'yes', label: yes }, { value: 'no', label: no }];
-const LIVE_QTYPES = ['single', 'multiple', 'truefalse', 'poll'];
 
-const CreateRoomPage: React.FC<{ session: Session; quizId?: number; onBack: () => void; onCreated: (id: number) => void }> = ({ session, quizId, onBack, onCreated }) => {
+const CreateRoomPage: React.FC<{ session: Session; quizId?: number; onBack: () => void; onCreated: (id: number) => void; onGoLibrary?: () => void }> = ({ session, quizId, onBack, onCreated, onGoLibrary }) => {
   const { c } = useTheme();
   const classes = useLoad(() => classroom.teacherClasses(session.token), [session.token], session.expired);
   const quizzes = useLoad(() => learning.listQuizzes(session.token, { limit: 100 }), [session.token], session.expired);
   const [classId, setClassId] = useState('');
   const [title, setTitle] = useState('');
-  const [source, setSource] = useState<'bank' | 'library'>(quizId ? 'library' : 'bank');
   const [quiz, setQuiz] = useState(quizId ? String(quizId) : '');
-  const [picked, setPicked] = useState<QuestionItem[]>([]);
-  const [picking, setPicking] = useState(false);
   const [opt, setOpt] = useState({ auto_lock: 'start', profile_names: 'yes', hide_on_device: 'yes', shuffle_device: 'yes', tab_alert: 'yes' });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -126,18 +122,20 @@ const CreateRoomPage: React.FC<{ session: Session; quizId?: number; onBack: () =
   const cls = active.find((k) => String(k.id) === classId);
   const today = new Date().toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });
   const autoTitle = cls ? `Phòng thi lớp ${cls.name} · ${today}` : 'Phòng thi';
-  const usable = picked.filter((q) => LIVE_QTYPES.includes(q.qtype));
+  // bộ đề của Thư viện học liệu đã có câu hỏi; bộ đề mở từ nút "Tổ chức thi" mà không nằm trong danh sách thì vẫn giữ để chọn
+  const ready = (quizzes.data?.items ?? []).filter((z) => z.question_count > 0);
+  const quizOptions = [{ value: '', label: '— Chọn bộ đề —' },
+    ...(quiz && !ready.some((z) => String(z.id) === quiz) ? [{ value: quiz, label: 'Bộ đề đã chọn trong Thư viện học liệu' }] : []),
+    ...ready.map((z) => ({ value: String(z.id), label: `${z.title} (${z.question_count} câu, ${Math.ceil(z.total_seconds / 60)} phút)` }))];
   const create = async (): Promise<void> => {
     setProblem(null);
     if (!cls) { setProblem('Hãy chọn lớp.'); return; }
-    if (source === 'bank' && !usable.length) { setProblem('Hãy chọn ít nhất một câu hỏi một đáp án, nhiều đáp án, đúng / sai hoặc bình chọn từ ngân hàng câu hỏi.'); return; }
-    if (source === 'library' && !quiz) { setProblem('Hãy chọn một bộ đề trong thư viện học liệu.'); return; }
+    if (!quiz) { setProblem('Hãy chọn một bộ đề trong Thư viện học liệu.'); return; }
     setBusy(true);
     try {
       const name = title.trim() || autoTitle;
-      const quizIdToUse = source === 'library' ? Number(quiz) : (await learning.createQuiz(session.token, { title: name, items: usable.map((q) => ({ question_id: q.id })) })).id;
       const room = await api.createRoom(session.token, {
-        class_id: cls.id, quiz_id: quizIdToUse, mode: 'solo', title: name,
+        class_id: cls.id, quiz_id: Number(quiz), mode: 'solo', title: name,
         auto_lock_seconds: opt.auto_lock === 'off' ? null : opt.auto_lock === 'start' ? 0 : Number(opt.auto_lock),
         profile_names: opt.profile_names !== 'no', hide_on_device: opt.hide_on_device !== 'no', shuffle_device: opt.shuffle_device !== 'no', tab_alert: opt.tab_alert !== 'no',
       });
@@ -148,7 +146,7 @@ const CreateRoomPage: React.FC<{ session: Session; quizId?: number; onBack: () =
   return (
     <Page>
       <Btn icon={ArrowLeft} title="Danh sách phòng thi" tone="ghost" size="sm" onPress={onBack} testID="live-create-back" style={{ marginLeft: -10 }} />
-      <PageHeader title="Tạo phòng thi đấu" subtitle="Chọn lớp và câu hỏi; hệ thống tự sinh mã PIN 6 số để học sinh của lớp vào phòng."
+      <PageHeader title="Tạo phòng thi đấu" subtitle="Chọn lớp và một bộ đề trong Thư viện học liệu; hệ thống tự sinh mã PIN 6 số để học sinh của lớp vào phòng."
         actions={<Btn icon={Play} title="Tạo phòng" tone="son" size="sm" loading={busy} onPress={() => { void create(); }} testID="live-create-submit" />} />
       <Card flat pad={16} style={{ gap: 14, borderRadius: 12 }} testID="live-create-page">
         <Txt f="bold" size={15} accessibilityRole="header">Thông tin phòng</Txt>
@@ -162,30 +160,25 @@ const CreateRoomPage: React.FC<{ session: Session; quizId?: number; onBack: () =
           </View>
         </View>
       </Card>
-      <Card flat pad={16} style={{ gap: 14, borderRadius: 12 }}>
-        <Txt f="bold" size={15} accessibilityRole="header">Câu hỏi</Txt>
-        <Segmented<'bank' | 'library'> label="Nguồn câu hỏi" value={source} onChange={setSource}
-          options={[{ value: 'bank', label: 'Chọn từ ngân hàng câu hỏi' }, { value: 'library', label: 'Bộ đề trong thư viện học liệu' }]} />
-        {source === 'bank' ? (
-          <View style={{ gap: 10 }}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-              <Btn icon={Plus} title="Chọn câu hỏi" tone="giay" size="sm" onPress={() => setPicking(true)} testID="live-create-pick" />
-              <Txt size={13} color={c.muc2}>{usable.length ? `${usable.length} câu đã chọn` : 'Chưa chọn câu nào'}{picked.length > usable.length ? ` · ${picked.length - usable.length} câu không dùng được trong thi đấu (chỉ nhận một đáp án, nhiều đáp án, đúng / sai, bình chọn)` : ''}</Txt>
-            </View>
-            {picked.length ? (
-              <DataTable<QuestionItem> rows={picked} rowKey={(q) => q.id} paginate={false} empty=""
-                columns={[
-                  { key: 'n', label: 'STT', width: 56, render: (q) => <Txt f="bold" size={13}>{picked.indexOf(q) + 1}</Txt> },
-                  { key: 'prompt', label: 'Câu hỏi', width: 380, grow: 2, render: (q) => <Cell main={q.prompt} sub={QTYPE_TEXT[q.qtype]} /> },
-                  { key: 'ok', label: 'Dùng được', width: 120, render: (q) => <StatusChip kind={LIVE_QTYPES.includes(q.qtype) ? 'on' : 'off'} text={LIVE_QTYPES.includes(q.qtype) ? 'Có' : 'Không'} /> },
-                ]}
-                actions={(q) => <Btn title="Bỏ" tone="giay" size="sm" onPress={() => setPicked((list) => list.filter((x) => x.id !== q.id))} />} actionsWidth={90} />
+      <Card flat pad={16} style={{ gap: 14, borderRadius: 12 }} testID="live-create-quiz-card">
+        <Txt f="bold" size={15} accessibilityRole="header">Bộ đề</Txt>
+        <ErrorNote message={quizzes.error} />
+        {quizzes.loading && !quizzes.data ? <Spinner label="Đang tải bộ đề trong Thư viện học liệu…" /> : null}
+        {quizzes.data && !ready.length && !quiz ? (
+          <View style={{ gap: 10 }} testID="live-create-no-quiz">
+            <InfoNote>Chưa có bộ đề nào có câu hỏi. Hãy soạn đề ở Thư viện học liệu (nút “Tạo đề”) rồi quay lại tạo phòng.</InfoNote>
+            {onGoLibrary ? (
+              <View style={{ flexDirection: 'row' }}>
+                <Btn icon={BookOpen} title="Mở Thư viện học liệu" tone="giay" size="sm" onPress={onGoLibrary} testID="live-create-library" />
+              </View>
             ) : null}
           </View>
-        ) : (
-          <AdminSelect label="Bộ đề *" value={quiz} onChange={setQuiz} testID="live-create-quiz"
-            options={[{ value: '', label: '— Chọn bộ đề —' }, ...(quizzes.data?.items ?? []).filter((z) => z.question_count > 0).map((z) => ({ value: String(z.id), label: `${z.title} (${z.question_count} câu, ${Math.ceil(z.total_seconds / 60)} phút)` }))]} />
-        )}
+        ) : quizzes.data || quiz ? (
+          <View style={{ gap: 6 }}>
+            <AdminSelect label="Bộ đề trong Thư viện học liệu *" value={quiz} onChange={setQuiz} testID="live-create-quiz" options={quizOptions} />
+            <Txt size={12} color={c.muc3}>Bộ đề soạn ở Thư viện học liệu (nút “Tạo đề”); ở đó bấm “Tổ chức thi” cũng mở trang này với bộ đề đã chọn.</Txt>
+          </View>
+        ) : null}
       </Card>
       <Card flat pad={16} style={{ gap: 14, borderRadius: 12 }}>
         <Txt f="bold" size={15} accessibilityRole="header">Tùy chọn phòng</Txt>
@@ -213,27 +206,26 @@ const CreateRoomPage: React.FC<{ session: Session; quizId?: number; onBack: () =
         <Btn title="Hủy" tone="giay" onPress={onBack} />
         <Btn icon={Play} title="Tạo phòng" tone="son" loading={busy} onPress={() => { void create(); }} />
       </View>
-      {picking ? <QuestionPicker session={session} title="Chọn câu hỏi cho phòng thi" exclude={picked.map((q) => q.id)} onClose={() => setPicking(false)} onPick={(items) => { setPicked((list) => [...list, ...items]); setPicking(false); }} /> : null}
     </Page>
   );
 };
 
 type Screen = { kind: 'list' } | { kind: 'create' } | { kind: 'host'; id: number } | { kind: 'report'; id: number };
 
-export const LiveManager: React.FC<{ session: Session; startQuizId?: number | null; onStarted?: () => void }> = ({ session, startQuizId, onStarted }) => {
+export const LiveManager: React.FC<{ session: Session; startQuizId?: number | null; onStarted?: () => void; onGoLibrary?: () => void }> = ({ session, startQuizId, onStarted, onGoLibrary }) => {
   const rooms = useLoad(() => api.listRooms(session.token), [session.token], session.expired);
   const [screen, setScreen] = useState<Screen>(startQuizId ? { kind: 'create' } : { kind: 'list' });
   const back = () => { setScreen({ kind: 'list' }); rooms.reload(); };
   if (screen.kind === 'host') return <LiveHost session={session} roomId={screen.id} onBack={back} onReport={(id) => setScreen({ kind: 'report', id })} />;
   if (screen.kind === 'report') return <Report session={session} roomId={screen.id} onBack={back} />;
-  if (screen.kind === 'create') return <CreateRoomPage session={session} quizId={startQuizId ?? undefined} onBack={() => { onStarted?.(); back(); }} onCreated={(id) => { onStarted?.(); rooms.reload(); setScreen({ kind: 'host', id }); }} />;
+  if (screen.kind === 'create') return <CreateRoomPage session={session} quizId={startQuizId ?? undefined} onBack={() => { onStarted?.(); back(); }} onCreated={(id) => { onStarted?.(); rooms.reload(); setScreen({ kind: 'host', id }); }} onGoLibrary={onGoLibrary} />;
   return (
     <Page>
-      <PageHeader title="Thi đấu trực tiếp" subtitle="Tổ chức thi kiểu Kahoot cho cả lớp: chọn câu hỏi từ ngân hàng câu hỏi hoặc thư viện học liệu, chiếu mã PIN, học sinh vào bằng điện thoại hoặc máy tính; xem báo cáo sau trận."
+      <PageHeader title="Thi đấu trực tiếp" subtitle="Tổ chức thi kiểu Kahoot cho cả lớp: chọn một bộ đề trong Thư viện học liệu, chiếu mã PIN, học sinh vào bằng điện thoại hoặc máy tính; xem báo cáo sau trận."
         actions={<Btn icon={Plus} title="Tạo phòng thi" tone="son" size="sm" onPress={() => setScreen({ kind: 'create' })} testID="live-create" />} />
       <ErrorNote message={rooms.error} />
       {rooms.loading && !rooms.data ? <Spinner /> : null}
-      {rooms.data && !rooms.data.length ? <EmptyState mood="thinking" title="Chưa có phòng thi nào" text="Bấm “Tạo phòng thi”, chọn lớp và câu hỏi. Khi phòng sẵn sàng, mở màn hình điều khiển và chiếu mã PIN lên lớp." /> : null}
+      {rooms.data && !rooms.data.length ? <EmptyState mood="thinking" title="Chưa có phòng thi nào" text="Bấm “Tạo phòng thi”, chọn lớp và bộ đề. Khi phòng sẵn sàng, mở màn hình điều khiển và chiếu mã PIN lên lớp." /> : null}
       {rooms.data?.length ? (
         <DataTable<LiveRoomRow> rows={rooms.data} rowKey={(r) => r.id} empty="" onRowPress={(r) => setScreen(r.state === 'ended' ? { kind: 'report', id: r.id } : { kind: 'host', id: r.id })}
           columns={[

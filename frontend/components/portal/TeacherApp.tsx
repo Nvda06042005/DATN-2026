@@ -4,6 +4,8 @@
  * 16/11/2026 (yêu cầu của người dùng): xóa hẳn mục Khảo sát, trình soạn "Quiz (Kahoot-style)" và hộp "Soạn đề bằng AI"; hộp "+ Tạo" chỉ còn Câu hỏi và Phòng thi đấu.
  * 27/12/2026 (người dùng: "thư viện tài liệu á thì xóa cái ngân hàng câu hỏi đi"): bỏ hẳn mục Ngân hàng câu hỏi – giáo viên soạn câu hỏi ngay trong trình biên tập đề
  * của Thư viện học liệu; câu hỏi đã soạn vẫn giữ trong cơ sở dữ liệu. Nút "Xem Thống kê lớp" ở trang lớp mở Thống kê lớp với đúng lớp đó.
+ * 28/12/2026 (người dùng: "xóa luôn cái ngân hàng câu hỏi đi nha giờ chỉ còn thư viện học liệu"): phòng thi đấu chỉ lấy bộ đề trong Thư viện học liệu;
+ * chưa có bộ đề thì nút "Mở Thư viện học liệu" ở trang tạo phòng chuyển sang mục đó.
  */
 import React, { useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -55,7 +57,7 @@ export const TeacherApp: React.FC<{ session: Session }> = ({ session }) => {
           : tab === 'analytics' ? <TeacherDashboard session={session} />
           : tab === 'library' ? <TeacherLibraryView session={session} onStartLiveQuiz={(quizId) => { setLiveQuiz(quizId); setTab('live', { quiz: String(quizId) }); }} />
           : tab === 'journeys' ? <JourneyManager session={session} />
-          : tab === 'live' ? <LiveManager session={session} startQuizId={liveQuiz ?? (typeof params.quiz === 'string' && /^\d+$/.test(params.quiz) ? Number(params.quiz) : null)} onStarted={() => { setLiveQuiz(null); router.setParams({ quiz: '' }); }} />
+          : tab === 'live' ? <LiveManager session={session} startQuizId={liveQuiz ?? (typeof params.quiz === 'string' && /^\d+$/.test(params.quiz) ? Number(params.quiz) : null)} onStarted={() => { setLiveQuiz(null); router.setParams({ quiz: '' }); }} onGoLibrary={() => setTab('library')} />
           : tab === 'ai' ? <AiTeacher session={session} onGoLibrary={() => setTab('library')} />
           : tab === 'notices' ? <BroadcastManager session={session} />
           : tab === 'help' ? <HelpPage session={session} />

@@ -630,8 +630,8 @@ describe('file migration', () => {
     await expect(sql(url, "INSERT INTO public.hk_system_settings (id) VALUES (2)")).rejects.toThrow(); // chỉ một dòng cấu hình
     expect(await count('SELECT count(*) AS n FROM hk_reco_settings')).toBe(1);
     expect(await count("SELECT count(DISTINCT audience) AS n FROM hk_faq")).toBe(4);
-    // các migration sau ẩn câu đã cũ (114: Duyệt nội dung, 116: Giao bài tập), không xóa dòng
-    expect(await count('SELECT count(*) AS n FROM hk_faq WHERE is_published')).toBeGreaterThanOrEqual(29);
+    // các migration sau ẩn câu đã cũ (114: Duyệt nội dung, 116: Giao bài tập, 117: Hành trình học), không xóa dòng
+    expect(await count('SELECT count(*) AS n FROM hk_faq WHERE is_published')).toBeGreaterThanOrEqual(28);
     expect(await count('SELECT count(*) AS n FROM hk_survey_templates WHERE is_active')).toBe(3);
     expect(await count("SELECT count(*) AS n FROM hk_survey_templates WHERE jsonb_array_length(questions) >= 7")).toBe(3);
     expect(await count('SELECT count(*) AS n FROM hk_message_templates')).toBe(0); // mẫu thư mặc định nằm trong mã nguồn
@@ -1229,6 +1229,53 @@ describe('file migration', () => {
     expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows);
     // chạy lại không đổi gì thêm (kể cả thời điểm sửa)
     const snapshot = () => sql(url, "SELECT id, question, answer, is_published, updated_at FROM hk_faq WHERE audience = 'teacher' ORDER BY id");
+    const before = await snapshot();
+    await sql(url, text);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  test('117 phòng thi đấu chỉ lấy bộ đề trong Thư viện học liệu; Hướng dẫn chỉ nói điều có trên trang: sửa năm câu (hai câu chung, ba câu của giáo viên), ẩn câu Hành trình học; câu quản trị đã sửa giữ nguyên, chạy lại không đổi gì', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('117_'))!;
+    const text = readFileSync(join(dir, change), 'utf8');
+    expect(text).not.toMatch(/\b(DELETE|DROP|TRUNCATE|ALTER|INSERT)\b/i);
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 117)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    const forgot = 'Tôi quên mật khẩu thì làm thế nào?';
+    const first = 'Vì sao hệ thống bắt tôi đổi mật khẩu khi đăng nhập lần đầu?';
+    const compose = 'Soạn câu hỏi và bộ đề ở đâu?';
+    const live = 'Tổ chức thi đấu trực tiếp trên lớp ra sao?';
+    const bug = 'Gặp lỗi hệ thống thì báo ở đâu?';
+    const journey = 'Thiết kế hành trình học cho lớp như thế nào?';
+    const faq = (audience: string, question: string) =>
+      sql<{ answer: string; is_published: boolean; edited: boolean }>(url, 'SELECT answer, is_published, updated_by IS NOT NULL AS edited FROM hk_faq WHERE audience = $1 AND question = $2 ORDER BY id', [audience, question]);
+    // trước 117: câu mẫu nói sai quy tắc mật khẩu, nhờ giáo viên đặt lại mật khẩu, còn mã QR, thẻ "Gửi yêu cầu hỗ trợ" không có, và mục Hành trình học đã ẩn khỏi menu
+    expect(await faq('all', forgot)).toEqual([expect.objectContaining({ answer: expect.stringContaining('nhờ giáo viên'), is_published: true, edited: false })]);
+    expect(await faq('all', first)).toEqual([expect.objectContaining({ answer: expect.stringContaining('tối thiểu 8 ký tự'), is_published: true, edited: false })]);
+    expect(await faq('teacher', compose)).toEqual([expect.objectContaining({ answer: expect.stringContaining('vẫn được giữ'), is_published: true, edited: false })]);
+    expect(await faq('teacher', live)).toEqual([expect.objectContaining({ answer: expect.stringContaining('mã QR'), is_published: true, edited: false })]);
+    expect(await faq('teacher', bug)).toEqual([expect.objectContaining({ answer: expect.stringContaining('Gửi yêu cầu hỗ trợ'), is_published: true, edited: false })]);
+    expect(await faq('teacher', journey)).toEqual([expect.objectContaining({ is_published: true, edited: false })]);
+    // một câu cùng tên do quản trị tự sửa: giữ nguyên
+    await sql(url, `INSERT INTO app_users(id,username,full_name,role,password_hash,is_active,created_at) VALUES (91170,'faq.editor117','Quản trị sửa hướng dẫn','root_admin','fixture-hash',1,'2026-01-01');
+      INSERT INTO hk_faq(audience, category, question, answer, position, is_published, updated_by) VALUES ('teacher', 'Thi đấu', '${live}', 'Câu quản trị tự viết.', 90, true, 91170)`);
+    const rows = await count('SELECT count(*) AS n FROM hk_faq');
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    expect(await faq('all', forgot)).toEqual([{ answer: expect.stringContaining('rồi bấm "Gửi mã xác thực"'), is_published: true, edited: false }]);
+    expect(await faq('all', first)).toEqual([{ answer: expect.stringContaining('từ 6 ký tự, có chữ không dấu, số và ký tự đặc biệt'), is_published: true, edited: false }]);
+    expect(await faq('teacher', compose)).toEqual([{ answer: expect.stringContaining('tải file Word (.docx) lên'), is_published: true, edited: false }]);
+    expect(await faq('teacher', live)).toEqual([
+      { answer: expect.stringContaining('"Tạo phòng thi": chọn lớp và một bộ đề trong Thư viện học liệu'), is_published: true, edited: false },
+      { answer: 'Câu quản trị tự viết.', is_published: true, edited: true },
+    ]);
+    expect(await faq('teacher', bug)).toEqual([{ answer: expect.stringContaining('"Gửi phản hồi"'), is_published: true, edited: false }]);
+    expect(await faq('teacher', journey)).toEqual([expect.objectContaining({ is_published: false, edited: false })]);
+    // câu mẫu đang hiện cho giáo viên không còn nói tới thứ không có trên trang
+    expect(await count(`SELECT count(*) AS n FROM hk_faq WHERE audience IN ('teacher', 'all') AND is_published AND updated_by IS NULL
+      AND (answer ILIKE '%mã QR%' OR answer LIKE '%8 ký tự%' OR answer LIKE '%Hành trình học%' OR answer LIKE '%Gửi yêu cầu hỗ trợ%' OR answer ILIKE '%ngân hàng câu hỏi%' OR answer LIKE '%nhờ giáo viên%' OR answer LIKE '%vẫn được giữ%')`)).toBe(0);
+    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows);
+    // chạy lại không đổi gì thêm (kể cả thời điểm sửa)
+    const snapshot = () => sql(url, "SELECT id, question, answer, is_published, updated_at FROM hk_faq WHERE audience IN ('teacher', 'all') ORDER BY id");
     const before = await snapshot();
     await sql(url, text);
     expect(await snapshot()).toEqual(before);

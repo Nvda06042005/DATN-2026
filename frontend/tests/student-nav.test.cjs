@@ -297,13 +297,17 @@ test('các màn Hành trình dùng thành phần hiện tại, giữ bản đồ
   assert.match(read('components', 'portal', 'StudentQuestsShop.tsx'), /game\.leaderboard\(t, \{ scope: 'class', period: 'week' \}\)/);
 });
 
-test('16/11/2026: tạo phòng thi đấu ở trang riêng (không còn hộp thoại), câu hỏi lấy từ ngân hàng câu hỏi hoặc bộ đề trong thư viện học liệu; phòng chờ chỉ hiện mã PIN, không còn mã QR', () => {
+test('16/11/2026: tạo phòng thi đấu ở trang riêng (không còn hộp thoại); 28/12/2026 chỉ lấy bộ đề trong Thư viện học liệu (bỏ "Chọn từ ngân hàng câu hỏi"); phòng chờ chỉ hiện mã PIN, không còn mã QR', () => {
   const live = read('components', 'admin', 'LiveManager.tsx');
+  const code = live.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   assert.match(live, /const CreateRoomPage: React\.FC</);
   assert.match(live, /if \(screen\.kind === 'create'\) return <CreateRoomPage /);
   assert.doesNotMatch(live, /<FormSheet title="Tạo phòng thi đấu"/);
-  for (const t of ["label=\"Lớp *\"", "label=\"Tên phòng\"", 'Chọn từ ngân hàng câu hỏi', 'Bộ đề trong thư viện học liệu', '<QuestionPicker ', 'label="Khóa phòng"', 'label="Tên hiển thị"', 'label="Câu hỏi trên thiết bị học sinh"', 'label="Xáo thứ tự đáp án theo thiết bị"', 'label="Cảnh báo chuyển tab"']) assert.ok(live.includes(t), t);
-  assert.match(live, /learning\.createQuiz\(session\.token, \{ title: name, items: usable\.map/);
+  for (const t of ["label=\"Lớp *\"", "label=\"Tên phòng\"", 'label="Bộ đề trong Thư viện học liệu *"', 'testID="live-create-no-quiz"', 'title="Mở Thư viện học liệu"', 'label="Khóa phòng"', 'label="Tên hiển thị"', 'label="Câu hỏi trên thiết bị học sinh"', 'label="Xáo thứ tự đáp án theo thiết bị"', 'label="Cảnh báo chuyển tab"']) assert.ok(live.includes(t), t);
+  // không còn chọn từng câu từ ngân hàng câu hỏi: phòng tạo thẳng từ bộ đề đã chọn
+  for (const gone of ['ngân hàng câu hỏi', 'Chọn câu hỏi', '<QuestionPicker', '<Segmented', 'createQuiz', 'LIVE_QTYPES']) assert.ok(!code.includes(gone), gone);
+  assert.match(live, /quiz_id: Number\(quiz\)/);
+  assert.match(read('components', 'portal', 'TeacherApp.tsx'), /<LiveManager [^\n]*onGoLibrary=\{\(\) => setTab\('library'\)\}/);
   const host = read('components', 'admin', 'LiveHost.tsx');
   assert.match(host, /testID="live-pin-display"/);
   assert.doesNotMatch(host, /join\.qr|quét mã QR|<Image /);
