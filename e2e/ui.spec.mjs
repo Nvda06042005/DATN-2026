@@ -68,7 +68,9 @@ test.describe('Chặng 2 – Kiểm thử giao diện người dùng (UI E2E) H�
     await expect(page.getByText('Thống kê hệ thống').first()).toBeVisible({ timeout: 20_000 });
     await page.getByText('Quản lý').first().click();
     await page.getByText('Trường học').first().click();
-    await expect(page.getByText(seed.school.name).first()).toBeVisible({ timeout: 20_000 });
+    // Màn Thống kê hệ thống vẫn nằm ẩn phía sau (expo-router giữ màn trước) và bảng theo từng trường của nó cũng có tên trường:
+    // chỉ xét chữ đang hiện, nếu không .first() có thể trúng ô ẩn đó và kịch bản đạt hay hỏng tùy trang nào tải xong trước (27/12/2026)
+    await expect(page.getByText(seed.school.name).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
 
     await page.screenshot({ path: path.join(SHOTS_DIR, 'UI-03-quan-tri-tong.png') });
   });
