@@ -17,7 +17,7 @@ import { Avatar, Btn, Inset, Spinner, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import type { SchoolRole } from '@/lib/school-portal';
 import { schoolSessionPath } from '@/lib/school-session';
-import { readToken, readTokenNow, saveToken } from '@/lib/storage';
+import { forgetToken, readToken, readTokenNow, signedOutHere } from '@/lib/storage';
 import type { AuthUser } from '@/types/api';
 
 const ROLE_NAME: Record<SchoolRole, string> = { student: 'Học sinh', teacher: 'Giáo viên', school_admin: 'Quản trị trường' };
@@ -50,12 +50,12 @@ export function useSavedAccounts(roles: readonly SchoolRole[]): State & { retry:
       let offline: string | null = null;
       for (const role of (key ? key.split(',') : []) as SchoolRole[]) {
         const token = await readToken(role);
-        if (!token) continue;
+        if (!token || signedOutHere(role)) continue; // tab này vừa bấm Đăng xuất vai trò đó: không tự mở lại tài khoản nhớ trên máy
         try {
           const user = await authApi.getMe(token);
           if (user.role === role) accounts.push({ role, token, user });
         } catch (err) {
-          if (err instanceof ApiError && err.status === 401) await saveToken(role, null); // hết hạn, đã đổi mật khẩu hoặc bị khóa
+          if (err instanceof ApiError && err.status === 401) await forgetToken(role, token); // hết hạn, đã đổi mật khẩu hoặc bị khóa
           else offline = errorMessage(err);
         }
       }

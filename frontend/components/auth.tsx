@@ -21,7 +21,7 @@ import { ProfileSheet } from '@/components/profile';
 import { Avatar, Btn, Card, Field, Inset, PaperBg, Sheet, Spinner, Txt, useToast } from '@/components/ui';
 import { useSystemBrand } from '@/hooks/use-system-brand';
 import { useTheme } from '@/hooks/use-theme';
-import { readToken, readTokenNow, saveToken } from '@/lib/storage';
+import { forgetToken, keepInTab, markSignedOut, markTabUse, otherTabUses, readToken, readTokenNow, saveToken, signedOutHere, tabToken } from '@/lib/storage';
 import { forgetVerifiedUser, peekVerifiedUser, rememberVerifiedUser } from '@/lib/verified-session';
 import { deepLinkParams, schoolSessionPath } from '@/lib/school-session';
 import { newPasswordError, PASSWORD_HINT } from '@/lib/password-policy';
@@ -94,6 +94,11 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
       const scoped = await readToken(portal, school?.school_code);
       const saved = scoped ?? (school ? await readToken(portal) : null);
       if (!current()) return;
+      // tab vừa bấm Đăng xuất không tự vào lại bằng phiên nhớ trên máy (có thể là tài khoản khác ở tab khác) cho tới khi đăng nhập ở tab này
+      const own = tabToken(portal, school?.school_code) ?? (school ? tabToken(portal) : null);
+      if (saved && saved !== own && (signedOutHere(portal, school?.school_code) || (school && signedOutHere(portal)))) {
+        setToken(null); setUser(null); setOffline(null); return;
+      }
       if (!saved) {
         if (visibleToken.current) forgetVerifiedUser(visibleToken.current);
         setToken(null); setUser(null); setOffline(null); return;
@@ -105,22 +110,26 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
         if (!current()) return;
         setOffline(null);
         if (u.role === portal && (!school || u.school_code === school.school_code)) {
-          if (school) await saveToken(portal, saved, school.school_code);
-          if (!current()) return;
+          // tab giữ bản phiên riêng; không ghi lại phiên nhớ trên máy (tab khác vừa đăng xuất thì tab mới mở vẫn phải đăng nhập)
+          keepInTab(portal, saved, school?.school_code);
           setToken(saved);
           setUser(u);
         } else {
           setToken(null); setUser(null);
-          if (scoped) await saveToken(portal, null, school?.school_code);
+          if (scoped) await forgetToken(portal, saved, school?.school_code);
         }
       } catch (err) {
         if (!current()) return;
         if (!(err instanceof ApiError) || err.status !== 401) setOffline(errorMessage(err));
         else {
           setOffline(null);
-          const code = scoped ? school?.school_code : undefined;
-          if (await readToken(portal, code) === saved) await saveToken(portal, null, code);
+          await forgetToken(portal, saved, school?.school_code);
+          if (school) await forgetToken(portal, saved);
           if (!current()) return;
+          // phiên riêng của tab hết hiệu lực (vd: đổi mật khẩu ở tab khác): thử phiên nhớ trên máy nếu là phiên khác
+          const next = (await readToken(portal, school?.school_code)) ?? (school ? await readToken(portal) : null);
+          if (!current()) return;
+          if (next && next !== saved) { void run(true); return; }
           setToken(null); setUser(null);
         }
       }
@@ -130,6 +139,8 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
     const active = () => { if (document.visibilityState === 'visible') void run(true); };
     const storageChanged = (event: StorageEvent) => {
       if (event.key === null || event.key === `donga_token_${portal}` || event.key === `donga_token_${portal}_school_${school?.school_code}`) {
+        // tab đã có phiên riêng: đăng nhập, đăng xuất ở tab khác không đổi tab này (27/12/2026); tab đang ở form đăng nhập thì vào theo
+        if (tabToken(portal, school?.school_code) || (school && tabToken(portal))) return;
         if (event.oldValue) forgetVerifiedUser(event.oldValue);
         void run(true);
       }
@@ -172,9 +183,11 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
   const end = useCallback(
     (msg: string | null = null) => {
       ++verification.current;
-      if (token) forgetVerifiedUser(token);
-      void readToken(portal, school?.school_code).then(saved => { if (saved === token) return saveToken(portal, null, school?.school_code); });
-      if (school && token) void readToken(portal).then(saved => { if (saved === token) return saveToken(portal, null); });
+      if (token) {
+        // chỉ bỏ phiên của tab này (và phiên nhớ trên máy nếu là phiên này); tab khác đang đăng nhập giữ bản riêng của nó
+        void forgetToken(portal, token, school?.school_code);
+        if (school) void forgetToken(portal, token);
+      }
       setToken(null);
       setUser(null);
       setChanging(false);
@@ -184,21 +197,32 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
     [portal, school?.school_code, token],
   );
 
+  const signedOut = useCallback(() => {
+    markSignedOut(portal, school?.school_code);
+    if (school) markSignedOut(portal);
+  }, [portal, school?.school_code]);
   const logout = useCallback(async (message?: string) => {
+    // tab khác (tab nhân đôi, tab mở thêm) còn dùng phiên này: chỉ đăng xuất tab này, không thu hồi phiên trên máy chủ (27/12/2026)
+    const shared = token ? otherTabUses(token) : false;
     try {
-      if (token) await authApi.logout(token);
-      end(message ?? (isAdminPortal(portal) ? 'Bạn đã đăng xuất khỏi hệ thống.' : 'Đã đăng xuất. Hẹn gặp lại!'));
+      if (token && !shared) await authApi.logout(token);
+      end(message ?? (shared ? 'Đã đăng xuất ở tab này. Tab khác đang mở vẫn giữ đăng nhập.' : isAdminPortal(portal) ? 'Bạn đã đăng xuất khỏi hệ thống.' : 'Đã đăng xuất. Hẹn gặp lại!'));
+      signedOut();
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) end('Phiên đăng nhập đã kết thúc.');
+      if (error instanceof ApiError && error.status === 401) { end('Phiên đăng nhập đã kết thúc.'); signedOut(); }
       else toast('Chưa thu hồi được phiên trên máy chủ. Kiểm tra kết nối và thử đăng xuất lại.');
     }
-  }, [token, end, portal, toast]);
+  }, [token, end, portal, toast, signedOut]);
 
   /** Một chức năng báo 401: hỏi lại máy chủ trước; chỉ đăng xuất khi phiên thật sự hết hiệu lực */
   const expired = useCallback(() => {
     if (!token) return;
     authApi.getMe(token, true).catch((err) => { if (err instanceof ApiError && err.status === 401) end('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.'); });
   }, [token, end]);
+
+  // tab đang đăng nhập ghi dấu cho tab khác biết (27/12/2026): đăng xuất ở tab kia không thu hồi phiên mà tab này đang dùng
+  const signedIn = Boolean(token && user);
+  useEffect(() => (signedIn && token ? markTabUse(token) : undefined), [signedIn, token]);
 
   if (reconnecting) return <LoginWait><SessionWaiting message={offline!} onRetry={() => setAttempt((n) => n + 1)} /></LoginWait>;
   if (checking && (!token || !user)) return <LoginWait late>{isAdminPortal(portal) ? null : <Mascot size={110} mood="happy" bob />}<Spinner label="Đang kiểm tra phiên đăng nhập…" /></LoginWait>;

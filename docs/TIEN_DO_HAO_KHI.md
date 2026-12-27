@@ -2039,3 +2039,14 @@ Người dùng: ở trang quản trị tổng, bấm vào một trường "chưa
   - Máy chủ: `class_semesters`, `sprint2`, `class_excel` 37/37 (thêm kiểm tra `term_teachers` và lớp của trường khi quản trị tổng xem).
   - Giao diện: `npm test` 280/280 (thêm ca cho mục Lớp học và thứ tự trong chi tiết trường), `typecheck`.
   - Trên trình duyệt: `wt9_tmp/v65/s239_lop_cua_truong.cjs` 52/52 ở 1366×657, 1920×940 và điện thoại 390×844: số trên dòng tổng và từng lớp khớp máy chủ, nút năm học, năm học chưa có lớp, mở lớp đông nhất (giáo viên từng học kỳ, đủ học sinh), quay lại giữ năm học, không tràn ngang, không lỗi console.
+
+## Đăng xuất ở một tab không làm tab khác đăng xuất theo (27/12/2026, lần 9)
+
+Người dùng (kèm ảnh trang đăng nhập "Bạn đã đăng xuất khỏi hệ thống."): "cùng 1 trang chrome á thì 1 tab đăng xuất thì tab nếu nhân đôi cũng không có được đăng xuất theo".
+
+- **Nguyên nhân:** cả trình duyệt dùng chung một phiên trong localStorage; tab đăng xuất xóa phiên đó và thu hồi trên máy chủ, các tab khác nhận sự kiện `storage` nên đăng xuất theo.
+- **Mỗi tab một phiên** (`lib/storage.ts`, `components/auth.tsx`): tab giữ bản phiên riêng trong sessionStorage (tab nhân đôi có sẵn bản chép, tab mở thêm vào bằng phiên nhớ trên máy rồi giữ bản riêng); tab đã đăng nhập không đi theo đăng nhập / đăng xuất của tab khác. Đăng xuất ở một tab: còn tab khác dùng cùng phiên thì chỉ đăng xuất tab đó ("Đã đăng xuất ở tab này. Tab khác đang mở vẫn giữ đăng nhập."), tab cuối cùng đăng xuất thì máy chủ thu hồi phiên như trước. Tab mới mở sau khi đăng xuất phải đăng nhập; tab vừa bấm Đăng xuất không tự vào lại bằng phiên nhớ trên máy (vd: tài khoản khác đang đăng nhập ở tab khác) cho tới khi đăng nhập ở chính tab đó. Áp dụng cả bốn cổng.
+- Không đổi máy chủ, không có migration. Tài liệu: `docs/DANG_NHAP_VA_DIEU_HUONG.md` (mục "Mỗi tab một phiên"), `AGENTS.md`.
+- **Kiểm thử:**
+  - Giao diện: `npm test` 284/284 (thêm bốn ca trong `stay-signed-in.test.cjs`, chạy thật `lib/storage.ts` với nhiều tab giả), `typecheck`, `check:browsers`.
+  - Trên trình duyệt: `wt9_tmp/v65/s240_tab_dang_xuat.cjs` 51/51: tab nhân đôi và tab mở thêm vẫn đăng nhập sau khi một tab đăng xuất (cả khi hiện lại, tải lại), phiên chưa bị thu hồi, tab mới mở phải đăng nhập, tab cuối đăng xuất thì thu hồi; một tab đăng xuất như cũ; tab đang ở form đăng nhập vào theo; tab học sinh không bị đổi tài khoản khi tab khác đăng nhập học sinh khác; phiên riêng bị thu hồi thì dùng phiên còn nhớ; tab vừa bấm Đăng xuất không tự vào tài khoản học sinh khác (hiện lại, tải lại) và đăng nhập lại bằng form được; không lỗi console.

@@ -56,7 +56,7 @@ Ngày 31/10/2026 dự án từng được rút gọn còn trang chủ, Điều k
 
 # Đăng nhập
 
-**03/12/2026 (người dùng: "đăng nhập vô là vẫn bên trong tài khoản", cả bốn vai trò):** phiên giữ 30 ngày; `/portal` vào thẳng tài khoản còn phiên (`saved-accounts.tsx`); chỉ mã 401 của `/api/auth/me` mới được đăng xuất người dùng – máy chủ khởi động lại / mất mạng thì chờ và tự nối lại. Không đưa lại việc hiện form đăng nhập khi gọi máy chủ lỗi. API không trả 401 cho lỗi nhập liệu của người đã đăng nhập. Thư mã xác thực có mã ở đầu tiêu đề, gửi song song hai hộp thư. Chi tiết `docs/DANG_NHAP_VA_DIEU_HUONG.md`.
+**03/12/2026 (người dùng: "đăng nhập vô là vẫn bên trong tài khoản", cả bốn vai trò):** phiên giữ 30 ngày; `/portal` vào thẳng tài khoản còn phiên (`saved-accounts.tsx`); chỉ mã 401 của `/api/auth/me` mới được đăng xuất người dùng – máy chủ khởi động lại / mất mạng thì chờ và tự nối lại. Không đưa lại việc hiện form đăng nhập khi gọi máy chủ lỗi. API không trả 401 cho lỗi nhập liệu của người đã đăng nhập. Thư mã xác thực có mã ở đầu tiêu đề, gửi song song hai hộp thư. Chi tiết `docs/DANG_NHAP_VA_DIEU_HUONG.md`. **27/12/2026 (người dùng: một tab đăng xuất thì tab nhân đôi không được đăng xuất theo):** trên web mỗi tab giữ bản phiên riêng trong sessionStorage, localStorage chỉ là phiên nhớ cho tab mới mở; tab đã đăng nhập không đi theo đăng nhập / đăng xuất của tab khác; đăng xuất chỉ thu hồi phiên trên máy chủ khi không còn tab nào khác dùng (`lib/storage.ts`: `markTabUse`, `otherTabUses`, `forgetToken`); tab vừa bấm Đăng xuất không tự vào lại bằng phiên nhớ trên máy cho tới khi đăng nhập ở chính tab đó (`markSignedOut`). Không đưa lại việc mọi tab cùng đăng xuất.
 
 # Tốc độ
 

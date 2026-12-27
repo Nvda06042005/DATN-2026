@@ -9,9 +9,9 @@ Cập nhật 07/11/2026 theo yêu cầu giữ khu vực của từng trường t
 
 ## Phiên và Back/Forward
 
-`usePortalTab` ghi mục menu vào tham số `tab` bằng router push, giữ role và đường dẫn hiện tại. Back/Forward trở lại mục trước/sau; tải lại dùng cùng tab. Link và cookie không chứa token; web vẫn lưu phiên trong localStorage, điện thoại dùng SecureStore như trước. Phiên riêng dùng khóa theo vai trò và mã trường; khóa vai trò cũ chỉ dùng tương thích, luôn kiểm tra `/api/auth/me` và mã trường trước khi nhận. Đăng xuất một trường không xóa phiên của trường khác. API/RLS tiếp tục là nơi quyết định quyền truy cập.
+`usePortalTab` ghi mục menu vào tham số `tab` bằng router push, giữ role và đường dẫn hiện tại. Back/Forward trở lại mục trước/sau; tải lại dùng cùng tab. Link và cookie không chứa token; web lưu phiên trong localStorage (phiên nhớ trên máy) và từ 27/12/2026 thêm một bản riêng của từng tab trong sessionStorage, điện thoại dùng SecureStore như trước. Phiên riêng dùng khóa theo vai trò và mã trường; khóa vai trò cũ chỉ dùng tương thích, luôn kiểm tra `/api/auth/me` và mã trường trước khi nhận. Đăng xuất một trường không xóa phiên của trường khác. API/RLS tiếp tục là nơi quyết định quyền truy cập.
 
-`PortalApp` kiểm tra lại phiên khi màn được focus, thay vì chỉ khi mount. Theo sửa lỗi chờ trắng ngày 07/11, các màn menu dùng lại kết quả `/me` đã xác thực tối đa 30 giây theo chính token, gộp request đồng thời; nhận diện công khai của trường được dùng lại 60 giây theo slug. Không lưu user/quyền vào localStorage. Khi render màn mới, chỉ khôi phục tức thì user đã được API xác thực trong bộ nhớ và khớp token đang lưu, vai trò, mã trường. Kết quả dưới 5 phút có thể giữ giao diện trong lúc xác minh nền, không phủ màn trắng; mở mới/tải lại trang vẫn kiểm tra máy chủ. Trở lại tab trình duyệt hoặc storage thay đổi buộc xác minh lại. Logout, đổi token và mọi API trả 401 loại kết quả cũ; phản hồi chậm không được ghi đè phiên/hồ sơ mới. Đổi thông tin trường xóa cache nhận diện. API/RLS tiếp tục kiểm tra mọi request nghiệp vụ, cache không cấp quyền.
+`PortalApp` kiểm tra lại phiên khi màn được focus, thay vì chỉ khi mount. Theo sửa lỗi chờ trắng ngày 07/11, các màn menu dùng lại kết quả `/me` đã xác thực tối đa 30 giây theo chính token, gộp request đồng thời; nhận diện công khai của trường được dùng lại 60 giây theo slug. Không lưu user/quyền vào localStorage. Khi render màn mới, chỉ khôi phục tức thì user đã được API xác thực trong bộ nhớ và khớp token đang lưu, vai trò, mã trường. Kết quả dưới 5 phút có thể giữ giao diện trong lúc xác minh nền, không phủ màn trắng; mở mới/tải lại trang vẫn kiểm tra máy chủ. Trở lại tab trình duyệt buộc xác minh lại; storage thay đổi ở tab khác chỉ làm tab chưa có phiên riêng (đang ở form đăng nhập) xác minh lại. Logout, đổi token và mọi API trả 401 loại kết quả cũ; phản hồi chậm không được ghi đè phiên/hồ sơ mới. Đổi thông tin trường xóa cache nhận diện. API/RLS tiếp tục kiểm tra mọi request nghiệp vụ, cache không cấp quyền.
 
 Điều này ngăn Back mở lại dữ liệu của màn cũ đã nằm trong bộ nhớ của Expo Stack sau khi đăng xuất hoặc đổi mật khẩu. Back khi còn phiên hợp lệ không thực hiện logout. Màn chi tiết có nút quay lại riêng vẫn dùng nút của chính màn đó; lịch sử này áp dụng cho các mục menu chính.
 
@@ -26,6 +26,18 @@ Yêu cầu: "hay bị văng ra rồi phải đăng nhập lại lâu lắm… đ
 - **Máy chủ khởi động lại / mất mạng không làm đăng xuất**: chỉ mã 401 của `/api/auth/me` mới bỏ phiên. Lỗi khác thì hiện "Đang nối lại với máy chủ…" và tự thử lại mỗi 5 giây, ở cả `PortalApp` và trang riêng của trường (trước đó trang trường báo "Rất tiếc, đã có sự cố").
 - **Một chức năng lẻ trả 401** thì giao diện hỏi lại `/api/auth/me` trước khi đăng xuất. Gõ sai mật khẩu ở "Tắt xác thực hai lớp" nay trả 400 (trước là 401 nên bị đăng xuất).
 - Kiểm thử: `frontend/tests/stay-signed-in.test.cjs`, `backend/test/recovery_email.spec.ts` (hạn phiên).
+
+## Mỗi tab một phiên (27/12/2026)
+
+Yêu cầu: "cùng 1 trang chrome á thì 1 tab đăng xuất thì tab nếu nhân đôi cũng không có được đăng xuất theo". Trước đó cả trình duyệt dùng chung một phiên trong localStorage: tab A đăng xuất là xóa phiên đó và thu hồi trên máy chủ, tab B nhận sự kiện `storage` nên đăng xuất theo.
+
+- **Bản phiên riêng của tab** (`lib/storage.ts`): đăng nhập ghi phiên vào sessionStorage của tab và localStorage (phiên nhớ trên máy). Tab mới mở chưa có bản riêng thì đọc phiên nhớ trên máy, `/api/auth/me` xác minh xong thì giữ một bản riêng (`keepInTab`). Tab nhân đôi được Chrome chép sessionStorage nên có sẵn bản riêng.
+- **Tab đã có phiên riêng không đi theo tab khác**: sự kiện `storage` (tab khác đăng nhập, đăng xuất) chỉ làm tab chưa có phiên riêng xác minh lại; tab đang ở form đăng nhập (chưa bấm Đăng xuất ở tab đó) vẫn tự vào theo khi tab khác đăng nhập.
+- **Tab vừa bấm Đăng xuất** không tự vào lại bằng phiên nhớ trên máy (có thể là tài khoản khác đang đăng nhập ở tab khác), kể cả khi tab hiện lại hay tải lại, cho tới khi đăng nhập ở chính tab đó (dấu `donga_signed_out_…` trong sessionStorage của tab, `saveToken` xóa khi đăng nhập); `/portal` cũng không tự mở tài khoản nhớ trên máy của vai trò đó.
+- **Đăng xuất** (`PortalApp.logout`): mỗi tab đang đăng nhập ghi một mục `donga_tab_<mã>` trong localStorage (dấu vân tay của phiên và thời điểm, không có token; xóa khi đóng tab / tải lại, mục không làm mới quá 7 ngày bị bỏ). Còn tab khác dùng cùng phiên thì chỉ đăng xuất tab này, lời nhắn "Đã đăng xuất ở tab này. Tab khác đang mở vẫn giữ đăng nhập."; tab cuối cùng đăng xuất thì thu hồi phiên trên máy chủ như trước. Đăng xuất bỏ phiên của tab và phiên nhớ trên máy nếu đó là cùng phiên, nên tab mới mở sau đó phải đăng nhập.
+- **Phiên riêng của tab hết hiệu lực** (vd: đổi mật khẩu ở tab khác) trong khi máy còn nhớ phiên khác: tab thử phiên đó trước khi hiện form.
+- Điện thoại (SecureStore) không có tab nên giữ như cũ.
+- Kiểm thử: `frontend/tests/stay-signed-in.test.cjs` (chạy thật `lib/storage.ts` với nhiều tab giả: tab nhân đôi, tab mở thêm, mục cũ), trình duyệt `wt9_tmp/v65/s240_tab_dang_xuat.cjs` (51 mục).
 
 ## Mã đăng nhập qua email (03/12/2026)
 
