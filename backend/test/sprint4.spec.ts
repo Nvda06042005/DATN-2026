@@ -326,7 +326,7 @@ const MAP = { qtype: 'map', prompt: 'Kéo các địa danh lên bản đồ.', d
     expect(sent.body).toMatchObject({ status: 'pending', target: 'school', entity: 'question', can_review: false });
     const shareId = sent.body.id;
     expect((await api('POST', '/api/content/shares', { entity: 'question', entity_id: ids.single, target: 'school' })).status).toBe(409); // đang chờ duyệt
-    expect((await api('POST', '/api/content/shares', { entity: 'question', entity_id: ids.single, target: 'system' })).status).toBe(403); // giáo viên không gửi thẳng lên hệ thống
+    expect((await api('POST', '/api/content/shares', { entity: 'question', entity_id: ids.single, target: 'system' })).status).toBe(422); // không còn gửi lên kho hệ thống (27/12/2026)
     expect((await api('POST', '/api/content/shares', { entity: 'question', entity_id: ids.single, target: 'school' }, f.T2.token)).status).toBe(404); // không phải của mình
     expect((await api('POST', '/api/content/shares', { entity: 'question', entity_id: ids.system, target: 'school' })).status).toBe(404); // câu hệ thống không phải kho riêng
 
@@ -371,7 +371,7 @@ const MAP = { qtype: 'map', prompt: 'Kéo các địa danh lên bản đồ.', d
     ids.school = approved.body.result_id;
   });
 
-  test('HK.QT.041/HK.AD.045 bộ đề được duyệt kèm bản sao các câu hỏi riêng; quản trị trường đề xuất lên hệ thống, quản trị tổng duyệt', async () => {
+  test('HK.QT.041 bộ đề được duyệt kèm bản sao các câu hỏi riêng; đã bỏ đề xuất lên kho hệ thống, yêu cầu cũ không hiện và không duyệt được; rút lại yêu cầu', async () => {
     const q1 = (await api('POST', '/api/content/questions', { ...TRUEFALSE, prompt: 'Câu riêng thứ nhất của đề chia sẻ.' })).body.id;
     const q2 = (await api('POST', '/api/content/questions', { ...SINGLE, prompt: 'Câu riêng thứ hai của đề chia sẻ.' })).body.id;
     const quiz = (await api('POST', '/api/content/quizzes', { title: 'Đề chia sẻ', items: [{ question_id: q1 }, { question_id: q2 }, { question_id: ids.system }] })).body.id;
@@ -388,19 +388,21 @@ const MAP = { qtype: 'map', prompt: 'Kéo các địa danh lên bản đồ.', d
     expect(copy.body.items.every((i: any) => ![q1, q2].includes(i.question_id))).toBe(true);
     expect((await api('POST', `/api/play/quizzes/${copyId}/preview`, undefined, f.T2.token)).status).toBe(200); // giáo viên khác làm thử được
 
-    // Quản trị trường đề xuất câu hỏi của kho trường lên hệ thống
-    expect((await api('POST', '/api/content/shares', { entity: 'question', entity_id: ids.school, target: 'system' }, f.A.token)).status).toBe(201);
-    expect((await api('POST', '/api/content/shares', { entity: 'question', entity_id: ids.school, target: 'system' }, f.B.token)).status).toBe(404);
+    // 27/12/2026: bỏ phần quản trị trường đề xuất lên kho hệ thống và quản trị tổng duyệt (không còn màn hình nào dùng); chỉ giáo viên gửi vào kho trường
+    expect((await api('POST', '/api/content/shares', { entity: 'question', entity_id: ids.school, target: 'system' }, f.A.token)).status).toBe(422);
     expect((await api('POST', '/api/content/shares', { entity: 'question', entity_id: ids.school, target: 'school' }, f.A.token)).status).toBe(403);
-    const inbox = await api('GET', '/api/content/shares?status=pending', undefined, f.root);
-    expect(inbox.body).toHaveLength(1);
-    expect(inbox.body[0]).toMatchObject({ target: 'system', school_name: 'THCS Học Tập A', can_review: true });
-    expect((await api('POST', `/api/content/shares/${inbox.body[0].id}/review`, { approve: true }, f.A.token)).status).toBe(404); // quản trị trường không duyệt đề xuất lên hệ thống
-    const done = await api('POST', `/api/content/shares/${inbox.body[0].id}/review`, { approve: true }, f.root);
-    expect(done.body.status).toBe('approved');
-    const systemList = await api('GET', '/api/content/questions?store=system', undefined, f.TB.token);
-    expect(systemList.body.items.map((q: any) => q.id)).toContain(done.body.result_id); // trường khác dùng được nội dung hệ thống
-    expect(systemList.body.items.find((q: any) => q.id === done.body.result_id)).toMatchObject({ scope: 'system', can_edit: false });
+    expect((await api('POST', '/api/content/shares', { entity: 'question', entity_id: ids.school }, f.A.token)).status).toBe(403);
+    expect((await api('GET', '/api/content/shares', undefined, f.root)).status).toBe(403);
+    // yêu cầu cũ gửi lên hệ thống (trước 27/12/2026) vẫn nằm trong cơ sở dữ liệu nhưng không hiện ở mục Duyệt nội dung, không ai duyệt được
+    const old = (await db.query<{ id: number }>("INSERT INTO hk_shares (entity, entity_id, target, school_id, requested_by) VALUES ('question', $1, 'system', $2, $3) RETURNING id",
+      [ids.school, f.A.schoolId, f.A.id]))[0].id;
+    try {
+      expect((await api('GET', '/api/content/shares', undefined, f.A.token)).body.map((x: any) => x.id)).not.toContain(old);
+      expect((await api('GET', `/api/content/shares/${old}`, undefined, f.A.token)).status).toBe(404);
+      expect((await api('POST', `/api/content/shares/${old}/review`, { approve: true }, f.A.token)).status).toBe(404);
+      expect((await api('POST', `/api/content/shares/${old}/review`, { approve: true }, f.root)).status).toBe(403);
+      expect((await api('DELETE', `/api/content/shares/${old}`, undefined, f.A.token)).status).toBe(403);
+    } finally { await db.query('DELETE FROM hk_shares WHERE id = $1', [old]); }
     // Rút lại yêu cầu
     const q3 = (await api('POST', '/api/content/questions', TRUEFALSE)).body.id;
     const pend = await api('POST', '/api/content/shares', { entity: 'question', entity_id: q3, target: 'school' });

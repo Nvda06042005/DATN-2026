@@ -136,7 +136,7 @@ const JourneyEditor: React.FC<{ session: Session; id: number; onBack: () => void
     const next = await run(() => api.reorderNodes(token, j.id, ids));
     if (next) apply(next);
   };
-  const shareTarget = role === 'teacher' && j?.scope === 'teacher' ? 'school' : role === 'school_admin' && j?.scope === 'school' ? 'system' : null;
+  const shareTarget = role === 'teacher' && j?.scope === 'teacher' ? 'school' : null; // 27/12/2026: bỏ đề xuất lên kho hệ thống
   const shared = j?.shares.find((x) => x.target === shareTarget);
   const nodeWarn = (n: JourneyNode) => [
     n.kind === 'lesson' && n.lesson_status !== 'published' ? 'bài học chưa công bố' : '', n.kind === 'source' && n.source_status !== 'published' ? 'tư liệu chưa công bố' : '',
@@ -178,8 +178,8 @@ const JourneyEditor: React.FC<{ session: Session; id: number; onBack: () => void
               onPress={async () => { const next = await run(() => api.setJourneyDefault(token, j.id, !j.is_default), j.is_default ? 'Đã bỏ mặc định' : 'Đã đặt làm hành trình mặc định'); if (next) apply(next); }} testID="journey-default" /> : null}
             {role === 'teacher' && j.can_edit ? <Btn icon={Users} title="Giao cho lớp" tone="ngoc" size="sm" onPress={() => setAssign(true)} testID="journey-assign" /> : null}
             {role === 'teacher' && j.can_edit ? <Btn icon={CopyPlus} title="Nhân bản sang lớp / năm học mới" tone="giay" size="sm" onPress={() => setCopying(true)} testID="journey-copy" /> : null}
-            {shareTarget ? <Btn icon={Send} title={shareTarget === 'school' ? 'Gửi vào kho của trường' : 'Đề xuất lên kho hệ thống'} tone="giay" size="sm" loading={busy} disabled={shared?.status === 'pending'}
-              onPress={async () => { if (await run(() => api.requestShare(token, 'journey', j.id, shareTarget), 'Đã gửi đi duyệt')) detail.reload(); }} /> : null}
+            {shareTarget ? <Btn icon={Send} title="Gửi vào kho của trường" tone="giay" size="sm" loading={busy} disabled={shared?.status === 'pending'}
+              onPress={async () => { if (await run(() => api.requestShare(token, 'journey', j.id), 'Đã gửi đi duyệt')) detail.reload(); }} /> : null}
             {j.can_edit ? <Btn icon={Trash2} title="Xóa hành trình" tone="giay" size="sm" onPress={() => setDeleting(true)} /> : null}
           </View>
 

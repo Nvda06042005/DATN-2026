@@ -76,9 +76,9 @@ export const unassignJourney = (token: string, journeyId: number, classId: numbe
 // ---------------------------------------------------------------------- chia sẻ và duyệt (HK.GV.029, 039, HK.QT.041)
 export const listShares = (token: string, query: Query = {}) => apiRequest<ShareItem[]>(`/api/content/shares${qs(query)}`, { token });
 export const getShare = (token: string, id: number) => apiRequest<ShareDetail>(`/api/content/shares/${id}`, { token });
-/** `mail`: tiêu đề và lời nhắn của thư gửi duyệt (16/11/2026, tùy chọn) */
-export const requestShare = (token: string, entity: 'question' | 'quiz' | 'journey', entityId: number, target: 'school' | 'system', mail?: { subject?: string; message?: string }) =>
-  apiRequest<ShareItem>('/api/content/shares', { token, body: { entity, entity_id: entityId, target, ...mail } });
+/** Giáo viên gửi nội dung vào kho chung của trường (27/12/2026: bỏ đề xuất lên kho hệ thống). `mail`: tiêu đề và lời nhắn của thư gửi duyệt (16/11/2026, tùy chọn) */
+export const requestShare = (token: string, entity: 'question' | 'quiz' | 'journey', entityId: number, mail?: { subject?: string; message?: string }) =>
+  apiRequest<ShareItem>('/api/content/shares', { token, body: { entity, entity_id: entityId, target: 'school', ...mail } });
 export const reviewShare = (token: string, id: number, approve: boolean, note?: string) => apiRequest<ShareDetail>(`/api/content/shares/${id}/review`, { token, body: { approve, note } });
 // thư của giáo viên (16/11/2026, migration 070): người nhận cùng trường, gửi, thư đã gửi
 export const sentMessages = (token: string) => apiRequest<SentMessage[]>('/api/content/messages', { token });

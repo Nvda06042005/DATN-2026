@@ -3,7 +3,7 @@
  * - "Giáo viên khác": bộ đề trong kho chung của trường do giáo viên khác cùng trường soạn (đã được duyệt vào kho trường), xem trước, tổ chức thi đấu.
  * - "Đề kiểm tra": giáo viên gửi đề giữa kỳ / cuối kỳ cho quản trị trường duyệt; đề được duyệt thì "Tổ chức thi" (mật khẩu, giờ mở, giờ đóng),
  *   hệ thống tạo bài thi cho lớp và báo học sinh; học sinh nhập mật khẩu giáo viên cung cấp để làm (migration 068).
- * - Quản trị trường duyệt đề ở mục Duyệt nội dung (`ExamReview`); học sinh làm bài ở mục Kỳ thi (`StudentExams`).
+ * - Quản trị trường duyệt đề ở mục Duyệt nội dung (`ExamReview`); học sinh làm bài ở trang Thách đấu, phần "Bài kiểm tra của lớp" (`StudentExams`; mục Kỳ thi bỏ 04/12/2026).
  */
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
@@ -200,7 +200,7 @@ export const ExamRequests: React.FC<{ session: Session }> = ({ session }) => {
           <View style={{ gap: 10, alignItems: 'center' }} testID="exam-password-shown">
             <Txt size={14} color={c.muc2} center>Mật khẩu bài thi (đọc cho học sinh khi vào giờ thi; hệ thống không hiển thị lại):</Txt>
             <Txt f="heavy" size={34} selectable style={{ letterSpacing: 4 }}>{shown.password}</Txt>
-            <Txt size={13} color={c.muc3} center>Học sinh đã được báo; bài thi nằm ở mục Kỳ thi của học sinh.</Txt>
+            <Txt size={13} color={c.muc3} center>Học sinh đã được báo; bài thi nằm ở mục Thách đấu của học sinh, phần Bài kiểm tra của lớp.</Txt>
           </View>
         </Sheet>
       ) : null}

@@ -223,7 +223,7 @@ const QuestionDetailSheet: React.FC<{ session: Session; id: number; onClose: () 
   const [removing, setRemoving] = useState(false);
   const [versions, setVersions] = useState<QuestionVersion[] | null>(null);
   const d = detail.data;
-  const shareTarget = role === 'teacher' && d?.scope === 'teacher' ? 'school' : role === 'school_admin' && d?.scope === 'school' ? 'system' : null;
+  const shareTarget = role === 'teacher' && d?.scope === 'teacher' ? 'school' : null; // 27/12/2026: bỏ đề xuất lên kho hệ thống
   const shared = d?.shares.find((x) => x.target === shareTarget);
   return (
     <Sheet open onClose={onClose} title="Câu hỏi" subtitle={d ? `${QTYPE_TEXT[d.qtype]} · phiên bản ${d.version_no}` : undefined} wide>
@@ -248,8 +248,8 @@ const QuestionDetailSheet: React.FC<{ session: Session; id: number; onClose: () 
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {d.can_edit ? <Btn icon={Pencil} title="Sửa" tone="son" size="sm" onPress={() => setEditing(true)} testID="question-edit" /> : null}
             {!d.can_edit && role === 'teacher' ? <Btn icon={Copy} title="Sao chép về kho của tôi" tone="giay" size="sm" loading={busy} onPress={async () => { if (await run(() => api.copyQuestion(session.token, d.id), 'Đã sao chép về kho của bạn')) { onChanged(); onClose(); } }} /> : null}
-            {shareTarget ? <Btn icon={Send} title={shareTarget === 'school' ? 'Gửi vào kho của trường' : 'Đề xuất lên kho hệ thống'} tone="giay" size="sm" loading={busy} disabled={shared?.status === 'pending'}
-              onPress={async () => { if (await run(() => api.requestShare(session.token, 'question', d.id, shareTarget), 'Đã gửi đi duyệt')) detail.reload(); }} /> : null}
+            {shareTarget ? <Btn icon={Send} title="Gửi vào kho của trường" tone="giay" size="sm" loading={busy} disabled={shared?.status === 'pending'}
+              onPress={async () => { if (await run(() => api.requestShare(session.token, 'question', d.id), 'Đã gửi đi duyệt')) detail.reload(); }} /> : null}
             <Btn icon={History} title="Lịch sử chỉnh sửa" tone="giay" size="sm" onPress={async () => setVersions(await api.questionVersions(session.token, d.id).catch(() => []))} />
             {d.can_edit ? <Btn icon={Trash2} title="Xóa" tone="giay" size="sm" onPress={() => setRemoving(true)} /> : null}
           </View>

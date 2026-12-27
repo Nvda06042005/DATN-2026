@@ -9,7 +9,7 @@ import { LessonService } from './lesson.service';
 import { JourneyService, NodeInput } from './journey.service';
 import { QuestionService, QuestionInput } from './question.service';
 import { MatrixInput, QuizService, QuizInput } from './quiz.service';
-import { ShareEntity, ShareService, ShareTarget } from './share.service';
+import { ShareEntity, ShareService } from './share.service';
 import { MessageService } from './message.service';
 import { QTYPE_LABEL, QTYPES } from './questions';
 import { LINK_TYPES } from './access';
@@ -199,7 +199,8 @@ class DefaultDto {
 class ShareDto {
   @IsIn(['question', 'quiz', 'journey']) entity: ShareEntity;
   @num() @IsInt() @Min(1) entity_id: number;
-  @IsIn(['school', 'system']) target: ShareTarget;
+  /** Chỉ còn gửi vào kho chung của trường (27/12/2026: bỏ đề xuất lên kho hệ thống) */
+  @IsOptional() @IsIn(['school'], { message: 'Chỉ còn gửi nội dung vào kho chung của trường' }) target?: 'school';
   /** Tiêu đề và lời nhắn của thư gửi duyệt (16/11/2026) */
   @IsOptional() @IsString() @MaxLength(150) subject?: string;
   @IsOptional() @IsString() @MaxLength(2000) message?: string;
@@ -443,18 +444,18 @@ export class ContentController {
   listShares(@CurrentUser() user: UserRow, @Query() query: ShareListQuery) { return this.shares.list(user, query); }
 
   @Post('shares')
-  requestShare(@CurrentUser() user: UserRow, @Body() body: ShareDto) { return this.shares.request(user, body.entity, body.entity_id, body.target, { subject: body.subject, message: body.message }); }
+  requestShare(@CurrentUser() user: UserRow, @Body() body: ShareDto) { return this.shares.request(user, body.entity, body.entity_id, { subject: body.subject, message: body.message }); }
 
   @Get('shares/:id')
   getShare(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.shares.detail(user, id); }
 
   @Post('shares/:id/review')
-  @Roles('school_admin', 'root_admin')
+  @Roles('school_admin')
   @HttpCode(200)
   review(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Body() body: ReviewDto) { return this.shares.review(user, id, body.approve, body.note); }
 
   @Delete('shares/:id')
-  @Roles('teacher', 'school_admin')
+  @Roles('teacher')
   @HttpCode(204)
   async withdraw(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { await this.shares.withdraw(user, id); }
 }

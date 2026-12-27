@@ -3,7 +3,6 @@ import { Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions }
 import { Activity, Building2, CalendarDays, GraduationCap, RefreshCw, TrendingUp, UserRound } from 'lucide-react-native';
 import * as api from '@/api/analyticsApi';
 import { ErrorNote, PAGE_SCROLL, useLoad, useSizeBeforePaint } from '@/components/admin/kit';
-import type { GaugeLevel } from '@/components/admin/DashboardGauge';
 import { DashboardMetric as Metric } from '@/components/admin/DashboardMetric';
 import { BLUE, GOLD, GREEN, PURPLE } from '@/components/admin/DashboardPanels';
 import { DashboardSummary } from '@/components/admin/DashboardSummary';
@@ -23,7 +22,6 @@ import type { YearItem } from '@/types/api';
 export const dateText = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`;
 export type Tab = 'users' | 'learning' | 'ai';
 export const TABS: Array<{ value: Tab; label: string }> = [{ value: 'users', label: 'Người dùng' }, { value: 'learning', label: 'Học tập' }, { value: 'ai', label: 'Trợ lý học tập' }];
-export const grade = (value: number | null, good: number, ok: number): GaugeLevel => (value == null ? 'none' : value >= good ? 'good' : value >= ok ? 'ok' : 'low');
 
 /**
  * Nút nhỏ dạng thẻ chọn (khoảng thời gian, tab biểu đồ); `disabled`: chưa chọn được (vd. học kỳ chưa bắt đầu), vẫn giữ chỗ để hàng nút không đổi bề ngang.

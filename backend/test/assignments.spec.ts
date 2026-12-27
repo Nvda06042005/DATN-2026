@@ -362,7 +362,10 @@ async function playQuiz(who: { token: string }, start: any, right: (index: numbe
     expect((await db.query<{ password_hash: string }>('SELECT password_hash FROM hk_exams WHERE id = $1', [id]))[0].password_hash).not.toContain('LS7-GK1'); // chỉ lưu băm
     expect((await api('POST', `/api/classroom/exams/${id}/organize`, window)).status).toBe(409);
     // học sinh được báo, thấy bài thi; thiếu / sai mật khẩu không vào được; đúng mật khẩu thì làm, chỉ một lượt
-    expect((await notes(f.S1)).items.some((n: any) => n.title.startsWith('Kỳ thi: Kiểm tra giữa kỳ'))).toBe(true);
+    // mục "Kỳ thi" của học sinh đã bỏ (04/12/2026): thông báo trỏ tới mục Thách đấu, phần "Bài kiểm tra của lớp" (27/12/2026)
+    const notice = (await notes(f.S1)).items.find((n: any) => n.title.startsWith('Bài kiểm tra: Kiểm tra giữa kỳ'));
+    expect(notice.body).toContain('Vào mục Thách đấu, phần "Bài kiểm tra của lớp"');
+    expect(notice.body).not.toContain('Kỳ thi');
     const exam = (await mine(f.S1)).find((x) => x.id === run.body.assignment_id);
     expect(exam).toMatchObject({ exam_kind: 'midterm', max_attempts: 1 });
     expect((await as(f.S1)('POST', `/api/classroom/my-assignments/${exam.id}/start`, {})).status).toBe(400);

@@ -1,7 +1,9 @@
 /**
- * Chia sẻ và duyệt nội dung (HK.GV.029, 039, HK.QT.041, HK.QT.042, HK.AD.045): giáo viên gửi câu hỏi / bộ đề / hành trình vào kho trường,
- * quản trị viên trường duyệt (hoặc từ chối kèm lý do) và có thể đề xuất nội dung của kho trường lên kho hệ thống để quản trị tổng duyệt.
- * Khi duyệt, nội dung được sao thành bản mới trong kho đích; bản của người gửi giữ nguyên để họ tiếp tục sửa.
+ * Chia sẻ và duyệt nội dung (HK.GV.029, 039, HK.QT.041, HK.QT.042): giáo viên gửi câu hỏi / bộ đề / hành trình vào kho chung của trường,
+ * quản trị viên trường duyệt (hoặc từ chối kèm lý do). Khi duyệt, nội dung được sao thành bản mới trong kho trường; bản của người gửi giữ nguyên để họ tiếp tục sửa.
+ * 27/12/2026 (người dùng: kiểm tra luồng của "Duyệt nội dung", phần nào không còn thì xóa): bỏ phần quản trị trường đề xuất nội dung lên kho hệ thống và quản trị tổng
+ * duyệt – cổng quản trị trường không còn Ngân hàng câu hỏi / Bộ đề / Hành trình từ 14/11/2026, cổng quản trị tổng không có mục duyệt. Yêu cầu cũ gửi lên hệ thống
+ * (target = 'system') vẫn nằm trong cơ sở dữ liệu, không hiện ở đâu và không duyệt được nữa.
  */
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { DatabaseService, Q, UserRow } from '../database/database.service';
@@ -42,20 +44,16 @@ export class ShareService {
     private readonly journeys: JourneyService,
   ) {}
 
-  /** Gửi nội dung đi duyệt: giáo viên → kho trường; quản trị viên trường → kho hệ thống. `mail`: tiêu đề và lời nhắn như một thư (16/11/2026) */
-  async request(user: UserRow, entity: ShareEntity, entityId: number, to: ShareTarget, mail?: { subject?: string | null; message?: string | null }) {
+  /** Giáo viên gửi nội dung trong kho riêng vào kho chung của trường để quản trị trường duyệt. `mail`: tiêu đề và lời nhắn như một thư (16/11/2026) */
+  async request(user: UserRow, entity: ShareEntity, entityId: number, mail?: { subject?: string | null; message?: string | null }) {
     if (!ENTITIES.includes(entity)) throw new BadRequestException('Loại nội dung không hợp lệ');
     const letter = mailFields(mail);
-    const wantRole = to === 'school' ? 'teacher' : 'school_admin';
-    if (user.role !== wantRole) {
-      throw new ForbiddenException(to === 'school' ? 'Giáo viên gửi nội dung vào kho chung của trường' : 'Quản trị viên trường đề xuất nội dung của kho trường lên kho hệ thống');
-    }
+    if (user.role !== 'teacher') throw new ForbiddenException('Giáo viên gửi nội dung vào kho chung của trường');
     if (!user.school_id) throw new ForbiddenException('Tài khoản chưa được gán trường');
-    const fromScope: Scope = to === 'school' ? 'teacher' : 'school';
+    const to: ShareTarget = 'school';
     const share = await this.db.tx(async (q) => {
       const item = (await q<{ scope: Scope; school_id: number | null; owner_id: number | null }>(`SELECT scope, school_id, owner_id FROM ${TABLE[entity]} WHERE id = $1 FOR UPDATE`, [entityId]))[0];
-      const mine = item && item.scope === fromScope && (fromScope === 'teacher' ? item.owner_id === user.id : item.school_id === user.school_id);
-      if (!item || !mine) throw notFound(LABEL[entity]);
+      if (!item || item.scope !== 'teacher' || item.owner_id !== user.id) throw notFound(LABEL[entity]);
       if (entity === 'journey') {
         const problems = await this.journeys.problems(q, entityId);
         if (problems.length) throw new BadRequestException(`Hành trình chưa đủ điều kiện để chia sẻ: ${problems.join('; ')}`);
@@ -84,13 +82,12 @@ export class ShareService {
     });
   }
 
-  /** Danh sách theo vai trò: giáo viên – yêu cầu của mình; quản trị trường – cần duyệt và đề xuất của trường; quản trị tổng – đề xuất lên hệ thống */
+  /** Danh sách theo vai trò: giáo viên – yêu cầu của mình; quản trị trường – nội dung giáo viên của trường gửi vào kho trường */
   async list(user: UserRow, f: { status?: string; entity?: string }) {
     const params: unknown[] = [];
     const parts: string[] = [];
     if (user.role === 'teacher') { params.push(user.id); parts.push(`s.requested_by = $${params.length}`); }
-    else if (user.role === 'school_admin') { params.push(user.school_id); parts.push(`s.school_id = $${params.length}`); }
-    else if (user.role === 'root_admin') parts.push("s.target = 'system'");
+    else if (user.role === 'school_admin') { params.push(user.school_id); parts.push(`s.target = 'school' AND s.school_id = $${params.length}`); }
     else throw new ForbiddenException('Không có quyền xem danh sách chia sẻ');
     if (f.status && ['pending', 'approved', 'rejected'].includes(f.status)) { params.push(f.status); parts.push(`s.status = $${params.length}`); }
     if (f.entity && ENTITIES.includes(f.entity as ShareEntity)) { params.push(f.entity); parts.push(`s.entity = $${params.length}`); }
@@ -106,17 +103,14 @@ export class ShareService {
   }
 
   private canReview(user: UserRow, s: ShareRow): boolean {
-    if (s.status !== 'pending') return false;
-    if (user.role === 'school_admin') return s.target === 'school' && s.school_id === user.school_id;
-    return user.role === 'root_admin' && s.target === 'system';
+    return s.status === 'pending' && user.role === 'school_admin' && s.target === 'school' && s.school_id === user.school_id;
   }
 
   private async mustView(q: Q, user: UserRow, id: number): Promise<ShareRow> {
     const s = (await q<ShareRow>('SELECT * FROM hk_shares WHERE id = $1', [id]))[0];
     if (!s) throw notFound('yêu cầu chia sẻ');
     const ok = user.role === 'teacher' ? s.requested_by === user.id
-      : user.role === 'school_admin' ? s.school_id === user.school_id
-        : user.role === 'root_admin' && s.target === 'system';
+      : user.role === 'school_admin' && s.target === 'school' && s.school_id === user.school_id;
     if (!ok) throw notFound('yêu cầu chia sẻ');
     return s;
   }
@@ -146,7 +140,7 @@ export class ShareService {
     });
   }
 
-  /** Duyệt hoặc từ chối. Từ chối phải ghi lý do; duyệt sao nội dung vào kho đích. */
+  /** Quản trị trường duyệt hoặc từ chối. Từ chối phải ghi lý do; duyệt sao nội dung vào kho chung của trường. */
   async review(user: UserRow, id: number, approve: boolean, note?: string | null) {
     const cleaned = (note ?? '').trim();
     if (!approve && cleaned.length < 3) throw new BadRequestException('Hãy ghi lý do từ chối (ít nhất 3 ký tự)');
@@ -159,7 +153,7 @@ export class ShareService {
       }
       let resultId: number | null = null;
       if (approve) {
-        const to = s.target === 'school' ? { scope: 'school' as Scope, school_id: s.school_id, owner_id: s.requested_by } : { scope: 'system' as Scope, school_id: null, owner_id: s.requested_by };
+        const to = { scope: 'school' as Scope, school_id: s.school_id, owner_id: s.requested_by };
         if (s.entity === 'question') resultId = await this.questions.cloneInto(q, s.entity_id, to, user.id);
         else if (s.entity === 'quiz') resultId = await this.quizzes.cloneInto(q, s.entity_id, to, user.id);
         else resultId = await this.journeys.cloneInto(q, s.entity_id, to, user.id);

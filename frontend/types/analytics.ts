@@ -82,13 +82,23 @@ export interface ClassStudents {
   class: { id: number; name: string; grade: number | null; school_name: string; year_label: string | null; teachers: string | null };
   students: ClassStudentRow[];
 }
-export interface ResultGroup {
-  key: string; label: string; classes: number; students: number; active_students: number; participation: number | null; avg_progress: number | null; avg_percent: number | null; accuracy: number | null; avg_points: number | null; rank: number;
+/** "Kết quả học tập" (27/12/2026, lần 5): số em ở từng mức điểm quiz tổng theo mốc 8,0 / 6,5 / 5,0 */
+export interface ResultLevels { tot: number; kha: number; dat: number; chua_dat: number }
+/**
+ * Số liệu của một nhóm học sinh trong khoảng ngày (cả trường, một lớp, một khối, các lớp của một giáo viên): learners số em có học, progress số chặng trung bình
+ * đã hoàn thành tới hết ngày cuối (null: nhóm không có học sinh), quiz_avg điểm quiz tổng thang 10 trung bình của quiz_students em có làm.
+ */
+export interface ResultMeasure { students: number; learners: number; progress: number | null; quiz_students: number; quiz_avg: number | null; levels: ResultLevels }
+/** Một dòng của bảng so sánh: `sub` là giáo viên phụ trách (theo lớp) hoặc tên các lớp (theo khối, theo giáo viên); nhóm chưa có điểm không có hạng */
+export interface ResultRow extends ResultMeasure { key: string; label: string; sub: string | null; classes: number; rank: number | null }
+/** Điểm quiz tổng của một chặng: trung bình lượt cao nhất của các em làm quiz tổng chặng đó trong khoảng, thang 10 */
+export interface ResultStage { id: number; title: string; part: number | null; position: number; quiz_students: number; quiz_avg: number | null }
+/** Một câu của quiz tổng học sinh hay trả lời sai (từ min_answers lượt trả lời trong khoảng) */
+export interface ResultItem { id: number; prompt: string; stage_title: string; answers: number; correct: number; percent: number }
+export interface ResultsOverview {
+  from: string; to: string; days: number; by: 'class' | 'grade' | 'teacher'; stages: number; classes: number; min_answers: number;
+  school: ResultMeasure; groups: ResultRow[]; by_stage: ResultStage[]; hard_items: ResultItem[];
 }
-export interface ResultClass {
-  class_id: number; class_name: string; grade: number | null; teachers: string | null; school_name: string; students: number; active_students: number; participation: number | null; avg_progress: number | null; avg_percent: number | null; accuracy: number | null;
-}
-export interface Results { by: 'class' | 'grade' | 'teacher'; period: { from: string | null; to: string | null }; groups: ResultGroup[]; classes: ResultClass[] }
 
 export interface StudentProfile {
   student: { id: number; full_name: string; user_code: string | null; email: string | null; grade: number | null; classes: Array<{ id: number; name: string }> };

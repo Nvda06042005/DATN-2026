@@ -128,7 +128,6 @@ test('menu quản trị tổng: Thống kê hệ thống đứng đầu rồi Tr
 test('thống kê hệ thống: một trang tổng quan vừa một màn hình, khung Chỉ số tổng quan theo khoảng ngày chọn trên lịch; số liệu thực từ API; cửa sổ nhỏ thì xếp chồng và cuộn', () => {
   const dash = read('components', 'admin', 'SystemDashboard.tsx');
   const panels = read('components', 'admin', 'DashboardPanels.tsx');
-  const gauge = read('components', 'admin', 'DashboardGauge.tsx');
   assert.match(read('components', 'admin', 'AnalyticsAdmin.tsx'), /export const SystemStats: React\.FC<\{ session: Session \}> = \(\{ session \}\) => <SystemDashboard session=\{session\} \/>;/);
   // một khoảng ngày chung (chọn nhanh hoặc chọn trên lịch, 26/12/2026) cho biểu đồ, AI, khung Chỉ số tổng quan và danh sách "Cần chú ý"
   for (const call of ['api.systemOverview(token)', 'api.usage(token, granularity, undefined, { from, to })', 'api.aiUsage(token, days, { from, to })', 'api.summary(token, { from, to })']) assert.ok(dash.includes(call), call);
@@ -155,12 +154,9 @@ test('thống kê hệ thống: một trang tổng quan vừa một màn hình, 
   for (const id of ['dashboard-roles', 'dashboard-content']) assert.ok(panels.includes(`testID="${id}"`), id);
   // 27/12/2026: thẻ sử dụng học tập và thẻ trợ lý AI (token, chi phí, tư liệu) chỉ trang "Sử dụng và AI" cũ dùng, đã bỏ cùng trang đó
   for (const card of ['UsageCard', 'AiCard']) assert.ok(!panels.includes(`export function ${card}`), card);
-  // đồng hồ: cung xám nền, cung màu theo tỉ lệ, số lớn, nhãn mức có 5 ô
-  assert.match(gauge, /export const gaugeArc = /);
-  assert.match(gauge, /const PIPS = 5;/);
-  assert.match(gauge, /strokeLinecap="round"/);
-  // gauge hẹp (cửa sổ 1280 px) bỏ 5 ô nhỏ để nhãn mức ('Cần xuất bản', 'Thiếu tư liệu') không bị cắt thành 'Cần xuất…'
-  assert.match(gauge, /\{width >= 130 \? <View style=\{\{ flexDirection: 'row', gap: 2 \}\}>\{Array\.from\(\{ length: PIPS \}/);
+  // 27/12/2026 (lần 5): đồng hồ nửa vòng cuối cùng (tab Kết quả của Thống kê trường) đã bỏ, thành phần DashboardGauge xóa hẳn
+  assert.ok(!fs.existsSync(path.join(__dirname, '..', 'components', 'admin', 'DashboardGauge.tsx')));
+  assert.ok(!panels.includes('export function ResultsCard'));
   // biểu đồ gọn: số liệu mốc đang chọn là một dòng phía trên, không phủ lên biểu đồ
   const trend = read('components', 'admin', 'TrendChart.tsx');
   assert.match(trend, /compact\?: boolean; chartHeight\?: number/);
@@ -208,9 +204,11 @@ test('Thống kê trường (14/11/2026, làm lại 27/12/2026): Lớp và học
   // 27/12/2026: chọn khoảng ngày trên lịch như Tổng quan (quản trị trường có Học kỳ 1, Học kỳ 2, Cả năm học; giáo viên chỉ 7 / 30 / 90 ngày và lịch)
   assert.match(teacher, /const \{ range, bar \} = useDashboardRange\('class', years, !teacher\);/);
   assert.match(reports, /const \{ range, bar \} = useDashboardRange\('usage', years, true\);/);
-  for (const label of ["'Học kỳ 1'", "'Học kỳ 2'", "'Cả năm học'", "'30 ngày'", "'90 ngày'", "'Tất cả'", '"Tùy chọn"']) assert.ok(kit.includes(label), label);
-  assert.match(kit, /const ready = years !== undefined;/); // chờ năm học rồi mới tải, không tải hai lần
-  assert.match(kit, /<CalendarInput def=\{\{ name: `\$\{idPrefix\}-from`/);
+  assert.match(teacher, /const \{ range, bar \} = useDashboardRange\('results', years, true\);/);
+  const range = read('components', 'admin', 'SystemDashboard.tsx');
+  for (const label of ["'Học kỳ 1'", "'Học kỳ 2'", "'Cả năm học'", "'7 ngày'", "'30 ngày'", "'90 ngày'"]) assert.ok(range.includes(label), label);
+  // 27/12/2026 (lần 5): bộ chọn cũ (Tất cả / Tùy chọn) bỏ cùng tab Kết quả cũ; không còn đồng hồ nửa vòng
+  for (const src of [teacher, reports, kit]) assert.doesNotMatch(src, /usePeriodPicker|<DashboardGauge |\bgrade\(/);
   // bố cục dashboard: tiêu đề hai nửa, hàng chỉ số, biểu đồ + đồng hồ, các thẻ, bảng
   assert.match(kit, /const \[head, tail\] = splitTitle\(title\);/);
   // "Lớp và học sinh" / "Thống kê lớp" (27/12/2026, "quá chi tiết rồi và cũng không hiểu gì"): một bảng theo từng lớp, bấm lớp mở danh sách học sinh
@@ -218,7 +216,10 @@ test('Thống kê trường (14/11/2026, làm lại 27/12/2026): Lớp và học
   for (const label of ["label: 'Sĩ số'", "label: 'Đang học'", "label: 'Tiến độ Hành trình'", "label: 'Điểm quiz tổng'", "label: 'Cần chú ý'", "label: 'Học gần nhất'", "label: 'Ghi chú'", 'Không ai cần nhắc', 'em dưới 5 điểm', 'em chưa học']) assert.ok(teacher.includes(label), label);
   assert.match(teacher, /const levelOf = \(score: number\) => \(score >= 8 \? 'Tốt' : score >= 6\.5 \? 'Khá' : score >= 5 \? 'Đạt' : 'Chưa đạt'\);/);
   for (const id of ['class-metrics', 'class-gauges', 'class-distribution', 'class-topics', 'class-support', 'class-compare', 'class-stages', 'class-top', 'class-roster']) assert.ok(!teacher.includes(id), `đã bỏ ${id}`);
-  for (const id of ['results-metrics', 'results-compare', 'results-gauges', 'results-highlights', 'results-table', 'results-classes', 'results-by-${v}']) assert.ok(teacher.includes(id), id);
+  // "Kết quả" (27/12/2026, lần 5, "làm lại tab kết quả đi"): ba câu hỏi, bảng có hạng theo điểm quiz tổng; không còn đồng hồ "Sôi nổi / Cần thúc đẩy", điểm phần trăm, thẻ Nổi bật
+  for (const id of ['results-groups', 'results-by-${o.value}', 'results-school', 'results-verdict', 'results-stages', 'results-stage-${x.id}', 'results-items', 'results-item-${h.id}']) assert.ok(teacher.includes(id), id);
+  for (const label of ['1. Lớp nào học tốt, lớp nào cần giúp?', '2. Chặng nào học sinh còn yếu?', '3. Câu nào học sinh hay trả lời sai?', "label: 'Từng lớp'", "label: 'Theo khối'", "label: 'Theo giáo viên'", "label: 'Số em theo mức'"]) assert.ok(teacher.includes(label), label);
+  for (const id of ['results-metrics', 'results-compare', 'results-gauges', 'results-highlights', 'results-table', 'results-classes', 'Sôi nổi', 'Cần thúc đẩy', 'Tỉ lệ đúng']) assert.ok(!teacher.includes(id), `đã bỏ ${id}`);
   // "Sử dụng và Trợ lý học tập" (27/12/2026, "quá là khó hiểu"): ba câu hỏi, gọi các bước theo trang học sinh; không còn đồng hồ, token, hạn mức, tư liệu
   for (const id of ['usage-attendance', 'usage-facts', 'usage-attendance-trend', 'usage-activity', 'usage-step-${s.key}', 'usage-duels', 'usage-live', 'usage-assistant', 'usage-ai-refused']) assert.ok(reports.includes(id), id);
   for (const label of ['1. Học sinh có vào học đều không?', '2. Học sinh đã làm gì?', '3. Trợ lý học tập', "'Nghe kể chuyện'", "'Làm bài quiz tổng'", "'Vào trận đánh'", "'Hoàn thành chặng'", '"Thách đấu"', '"Thi cùng lớp"', 'chỉ đếm, không hiện nội dung câu hỏi']) assert.ok(reports.includes(label), label);
@@ -227,7 +228,7 @@ test('Thống kê trường (14/11/2026, làm lại 27/12/2026): Lớp và học
   // 11/12/2026: nút Xuất PDF có mặt (tắt) ngay lúc danh sách lớp còn đang tải, để hàng nút không nhảy xuống dòng khi lớp về
   assert.match(teacher, /pdf=\{\(\) => api\.exportClassesOverview\(token, 'pdf', \{ from, to \}\)\} pdfReady=\{!!d && rows\.length > 0\}/);
   assert.match(teacher, /<DownloadButton title="Tải báo cáo PDF của lớp" fetchBlob=\{\(\) => api\.exportClass\(token, row\.id, 'pdf', \{ from, to \}\)\}/);
-  assert.match(teacher, /pdf=\{\(\) => api\.exportResults\(token, by, 'pdf', p\)\}/);
+  assert.match(teacher, /pdf=\{\(\) => api\.exportResults\(token, by, 'pdf', \{ from, to \}\)\} pdfReady=\{!!d\}/);
   assert.match(reports, /pdf=\{\(\) => api\.exportUsage\(token, 'pdf', \{ from, to \}\)\}/);
   for (const src of [teacher, reports, kit]) assert.doesNotMatch(src, /'xlsx'|Xuất Excel/);
   const analyticsApi = read('api', 'analyticsApi.ts');
@@ -280,7 +281,7 @@ test('trang Thống kê trường: cùng bố cục một màn hình với Thố
   for (const card of ['RolesCard', 'ResultsCard', 'UsageCard', 'AiCard']) assert.ok(!dash.includes(`<${card} `), card);
   assert.match(dash, /<ClassesCard list=\{classes\} \/>/);
   assert.match(dash, /onPress=\{\(\) => setDetail\('classes'\)\}/);
-  assert.match(panels, /testID="school-results"/);
+  assert.ok(!panels.includes('testID="school-results"')); // 27/12/2026: thẻ kết quả theo khối (không trang nào dùng từ 18/11/2026) xóa cùng kiểu số liệu cũ của tab Kết quả
   assert.match(panels, /newUsers != null \?/);
 });
 
@@ -404,7 +405,6 @@ test('trang thống kê chờ đủ bảng rồi mới vẽ; biểu đồ, đồ
   const detail = adminRead('DashboardDetail.tsx');
   assert.match(detail, /export function ClassesCard\(\{ list \}: \{ list: LoadedRows \}\)/);
   assert.match(detail, /export function SchoolsCard\(\{ list \}: \{ list: LoadedRows \}\)/);
-  assert.match(adminRead('DashboardGauge.tsx'), /useSizeBeforePaint\(box, \(w\) => setWidth\(w\), \[\]\);[\s\S]*<View ref=\{box\} testID=\{id\}/);
   assert.match(adminRead('TrendChart.tsx'), /useSizeBeforePaint\(box, \(w\) => setWidth\(Math\.max\(100, w\)\), \[data\.length > 0\]\);[\s\S]*<View ref=\{box\} onLayout=/);
 });
 

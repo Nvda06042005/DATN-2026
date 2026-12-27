@@ -1,6 +1,8 @@
 /**
- * Chia sẻ và duyệt nội dung (HK.GV.029, 039, HK.QT.041, HK.AD.045): giáo viên theo dõi nội dung đã gửi; quản trị viên trường duyệt hoặc từ chối nội dung giáo viên chia sẻ
- * vào kho chung của trường; quản trị tổng duyệt nội dung các trường đề xuất lên kho hệ thống. Từ chối phải ghi lý do.
+ * Chia sẻ và duyệt nội dung (HK.GV.029, 039, HK.QT.041): giáo viên theo dõi nội dung đã gửi; quản trị viên trường duyệt hoặc từ chối nội dung giáo viên chia sẻ
+ * vào kho chung của trường. Từ chối phải ghi lý do.
+ * 27/12/2026: bỏ phần quản trị trường đề xuất lên kho hệ thống và quản trị tổng duyệt (HK.AD.045) – cổng quản trị trường không còn soạn câu hỏi / bộ đề / hành trình
+ * từ 14/11/2026, quản trị tổng không có trang duyệt; yêu cầu cũ vẫn nằm trong cơ sở dữ liệu nhưng không hiện ra.
  * 16/11/2026: trang "Nội dung đã gửi" của giáo viên là hộp thư như Gmail (`SentMailbox`): chọn người nhận cùng trường (quản trị trường, giáo viên, học sinh),
  * người nhận được thông báo (migration 070); người duyệt thấy tiêu đề và lời nhắn của thư.
  */
@@ -67,18 +69,17 @@ const ReviewSheet: React.FC<{ session: Session; id: number; onClose: () => void;
   const [rejecting, setRejecting] = useState(false);
   const d = detail.data;
   const decide = async (approve: boolean) => {
-    const res = await run(() => api.reviewShare(session.token, id, approve, note), approve ? 'Đã duyệt: nội dung đã vào kho đích' : 'Đã từ chối');
+    const res = await run(() => api.reviewShare(session.token, id, approve, note), approve ? 'Đã duyệt: nội dung đã vào kho chung của trường' : 'Đã từ chối');
     if (res) { onDone(); onClose(); }
   };
   return (
-    <Sheet open onClose={onClose} title={d ? `Duyệt ${d.entity_label}` : 'Duyệt nội dung'} subtitle={d ? `Gửi bởi ${d.requester ?? 'không rõ'}${d.school_name ? ` · ${d.school_name}` : ''} · ${dateText(d.created_at)}` : undefined} wide>
+    <Sheet open onClose={onClose} title={d ? `Duyệt ${d.entity_label}` : 'Duyệt nội dung'} subtitle={d ? `Gửi bởi ${d.requester ?? 'không rõ'} · ${dateText(d.created_at)}` : undefined} wide>
       <ErrorNote message={detail.error} />
       {detail.loading && !d ? <Spinner /> : null}
       {d ? (
         <View style={{ gap: 12 }}>
           <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
             <StatusChip kind={STATUS_KIND[d.status]} text={STATUS_TEXT[d.status]} />
-            <StatusChip kind="info" text={d.target === 'school' ? 'Vào kho của trường' : 'Lên kho hệ thống'} />
           </View>
           {d.subject ? <Txt f="bold" size={16}>{d.subject}</Txt> : null}
           {d.message ? <Card flat pad={12}><Txt size={14} style={{ lineHeight: 22 }} selectable>{d.message}</Txt></Card> : null}
@@ -100,7 +101,7 @@ const ReviewSheet: React.FC<{ session: Session; id: number; onClose: () => void;
                   <Btn icon={Check} title="Duyệt" tone="ngoc" loading={busy} onPress={() => decide(true)} testID="share-approve" />
                   <Btn icon={X} title="Từ chối…" tone="giay" onPress={() => setRejecting(true)} testID="share-reject" />
                 </View>
-                <Txt size={12} color={c.muc3}>Khi duyệt, hệ thống sao nội dung vào kho đích; bản của người gửi vẫn giữ nguyên để họ tiếp tục sửa.</Txt>
+                <Txt size={12} color={c.muc3}>Khi duyệt, hệ thống sao nội dung vào kho chung của trường để các thầy cô khác cùng dùng; bản của người gửi vẫn giữ nguyên để họ tiếp tục sửa.</Txt>
               </View>
             )
           ) : null}
@@ -520,8 +521,8 @@ const SentMailbox: React.FC<{ session: Session }> = ({ session }) => {
   );
 };
 
-/** Giáo viên: hộp thư đã gửi; quản trị trường / quản trị tổng: bảng duyệt nội dung */
-export const ShareInbox: React.FC<{ session: Session }> = ({ session }) => (session.user.role === 'teacher' ? <SentMailbox session={session} /> : session.user.role === 'school_admin' ? <SchoolReview session={session} /> : <ReviewInbox session={session} />);
+/** Giáo viên: hộp thư đã gửi; quản trị trường: Duyệt nội dung (quản trị tổng không có trang này) */
+export const ShareInbox: React.FC<{ session: Session }> = ({ session }) => (session.user.role === 'teacher' ? <SentMailbox session={session} /> : session.user.role === 'school_admin' ? <SchoolReview session={session} /> : null);
 
 /** Quản trị trường: Duyệt nội dung gồm nội dung giáo viên chia sẻ và đề kiểm tra giữa kỳ / cuối kỳ (16/11/2026) */
 const SchoolReview: React.FC<{ session: Session }> = ({ session }) => {
@@ -530,23 +531,20 @@ const SchoolReview: React.FC<{ session: Session }> = ({ session }) => {
   return view === 'exams' ? <ExamReview session={session} switcher={switcher} /> : <ReviewInbox session={session} switcher={switcher} />;
 };
 
+/** Nội dung giáo viên gửi vào kho chung của trường, quản trị trường duyệt hoặc từ chối */
 const ReviewInbox: React.FC<{ session: Session; switcher?: React.ReactNode }> = ({ session, switcher }) => {
-  const role = session.user.role;
-  const reviewer = role !== 'teacher';
-  const [status, setStatus] = useState(reviewer ? 'pending' : '');
+  const [status, setStatus] = useState('pending');
   const [entity, setEntity] = useState('');
   const [open, setOpen] = useState<number | null>(null);
   const list = useLoad(() => api.listShares(session.token, { status, entity }), [session.token, status, entity], session.expired);
-  const { busy, run } = useAction(session.expired);
   const [q, setQ] = useState('');
   const term = q.trim().toLowerCase();
-  const rows = (list.data ?? []).filter((r) => !term || `${r.title} ${r.requester ?? ''} ${r.school_name ?? ''}`.toLowerCase().includes(term));
+  const rows = (list.data ?? []).filter((r) => !term || `${r.title} ${r.requester ?? ''}`.toLowerCase().includes(term));
   const f_status: SearchFilter = { key: 'status', label: 'Trạng thái', value: status, options: [{ value: '', label: 'Tất cả' }, { value: 'pending', label: 'Chờ duyệt' }, { value: 'approved', label: 'Đã duyệt' }, { value: 'rejected', label: 'Bị từ chối' }], onChange: setStatus };
   const f_entity: SearchFilter = { key: 'entity', label: 'Loại nội dung', value: entity, options: [{ value: '', label: 'Tất cả' }, { value: 'question', label: 'Câu hỏi' }, { value: 'quiz', label: 'Bộ đề' }, { value: 'journey', label: 'Hành trình' }], onChange: setEntity };
   return (
     <Page>
-      <PageHeader title={reviewer ? 'Duyệt nội dung' : 'Nội dung đã gửi'}
-        subtitle={role === 'root_admin' ? 'Câu hỏi, bộ đề, hành trình do các trường đề xuất lên kho hệ thống.' : role === 'school_admin' ? 'Câu hỏi, bộ đề, hành trình giáo viên chia sẻ vào kho chung của trường, và nội dung trường đã đề xuất lên hệ thống.' : 'Theo dõi câu hỏi, bộ đề, hành trình đã gửi vào kho chung của trường. Có thể rút lại khi còn chờ duyệt.'} />
+      <PageHeader title="Duyệt nội dung" subtitle="Câu hỏi, bộ đề, hành trình giáo viên gửi vào kho chung của trường. Duyệt xong, nội dung vào kho chung để các thầy cô khác cùng dùng." />
       {switcher}
       <SearchFilterBar placeholder="Tìm theo tên nội dung hoặc người gửi" value={q} onChange={setQ} searchId="share-search" filters={[f_status, f_entity]} />
       <ErrorNote message={list.error} />
@@ -556,13 +554,10 @@ const ReviewInbox: React.FC<{ session: Session; switcher?: React.ReactNode }> = 
           columns={[
             { key: 'title', label: 'Nội dung', flex: 3, render: (r) => <Cell main={r.title} sub={r.subject ?? undefined} /> },
             { key: 'entity', filter: f_entity, label: 'Loại', flex: 1, render: (r) => <Txt size={13}>{r.entity_label}</Txt> },
-            { key: 'target', label: 'Gửi tới', flex: 1.2, render: (r) => <Txt size={13}>{r.target === 'school' ? 'Kho của trường' : 'Kho hệ thống'}</Txt> },
-            { key: 'who', label: 'Người gửi', flex: 1.5, render: (r) => <Cell main={r.requester ?? '—'} sub={r.school_name} /> },
+            { key: 'who', label: 'Người gửi', flex: 1.5, render: (r) => <Txt size={13}>{r.requester ?? '—'}</Txt> },
             { key: 'status', filter: f_status, label: 'Trạng thái', flex: 1.2, render: (r) => <StatusChip kind={STATUS_KIND[r.status]} text={STATUS_TEXT[r.status]} /> },
             { key: 'time', label: 'Ngày gửi', flex: 1, hideOnCard: true, render: (r) => <Txt size={13}>{dateText(r.created_at)}</Txt> },
-          ]}
-          actions={role === 'teacher' || role === 'school_admin' ? (r) => (r.status === 'pending' && r.requested_by === session.user.id
-            ? <Btn icon={Trash2} label={`Rút lại ${r.title}`} title="Rút lại" tone="giay" size="sm" disabled={busy} onPress={async () => { if (await run(async () => { await api.withdrawShare(session.token, r.id); return true; }, 'Đã rút lại')) list.reload(); }} /> : null) : undefined} />
+          ]} />
       ) : null}
       {open !== null ? <ReviewSheet session={session} id={open} onClose={() => setOpen(null)} onDone={list.reload} /> : null}
     </Page>

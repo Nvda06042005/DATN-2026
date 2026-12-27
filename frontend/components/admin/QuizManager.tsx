@@ -267,7 +267,7 @@ const QuizDetailSheet: React.FC<{ session: Session; id: number; onClose: () => v
   const [removing, setRemoving] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const d = detail.data;
-  const shareTarget = role === 'teacher' && d?.scope === 'teacher' ? 'school' : role === 'school_admin' && d?.scope === 'school' ? 'system' : null;
+  const shareTarget = role === 'teacher' && d?.scope === 'teacher' ? 'school' : null; // 27/12/2026: bỏ đề xuất lên kho hệ thống
   const shared = d?.shares.find((x) => x.target === shareTarget);
   const total = d ? d.items.reduce((n, i) => n + (i.seconds ?? d.seconds_per_question), 0) : 0;
   return (
@@ -295,8 +295,8 @@ const QuizDetailSheet: React.FC<{ session: Session; id: number; onClose: () => v
             <Btn icon={ChartNoAxesColumn} title={showStats ? 'Ẩn thống kê' : 'Thống kê kết quả'} tone="giay" size="sm" onPress={() => setShowStats((x) => !x)} testID="quiz-stats-toggle" />
             {d.can_edit ? <Btn icon={Pencil} title="Sửa" tone="son" size="sm" disabled={d.locked} onPress={() => setEditing(true)} testID="quiz-edit" /> : null}
             {role === 'teacher' || role === 'school_admin' || role === 'root_admin' ? <Btn icon={Copy} title="Nhân bản" tone="giay" size="sm" loading={busy} onPress={async () => { if (await run(() => api.duplicateQuiz(session.token, d.id), 'Đã nhân bản bộ đề')) { onChanged(); onClose(); } }} /> : null}
-            {shareTarget ? <Btn icon={Send} title={shareTarget === 'school' ? 'Gửi vào kho của trường' : 'Đề xuất lên kho hệ thống'} tone="giay" size="sm" loading={busy} disabled={shared?.status === 'pending'}
-              onPress={async () => { if (await run(() => api.requestShare(session.token, 'quiz', d.id, shareTarget), 'Đã gửi đi duyệt')) detail.reload(); }} /> : null}
+            {shareTarget ? <Btn icon={Send} title="Gửi vào kho của trường" tone="giay" size="sm" loading={busy} disabled={shared?.status === 'pending'}
+              onPress={async () => { if (await run(() => api.requestShare(session.token, 'quiz', d.id), 'Đã gửi đi duyệt')) detail.reload(); }} /> : null}
             {d.can_edit ? <Btn icon={Trash2} title="Xóa" tone="giay" size="sm" onPress={() => setRemoving(true)} /> : null}
           </View>
           {showStats ? <QuizStatsPanel session={session} id={d.id} /> : null}

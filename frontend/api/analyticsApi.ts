@@ -1,7 +1,7 @@
 /** API gợi ý học tập, thống kê và báo cáo (/api/analytics, Sprint 10). */
 import { apiBlob, apiRequest } from '@/api/client';
 import type {
-  AiUsage, ClassDashboard, ClassesOverview, ClassInfo, ClassStudents, ClassTopics, ContentStats, ExamPlans, FeedbackDraft, FeedbackLog, PeriodSummary, Results, SchoolOverview, Strengths, StudentAiProfile,
+  AiUsage, ClassDashboard, ClassesOverview, ClassInfo, ClassStudents, ClassTopics, ContentStats, ExamPlans, FeedbackDraft, FeedbackLog, PeriodSummary, ResultsOverview, SchoolOverview, Strengths, StudentAiProfile,
   StudentProfile, SupportList, SystemOverview, Usage, UsageOverview,
 } from '@/types/analytics';
 import type { AttemptState } from '@/types/learning';
@@ -29,7 +29,7 @@ export const classStudents = (token: string, id: number, p: Period = {}) => apiR
 export const dashboard = (token: string, id: number, p: Period & { days?: number } = {}) => apiRequest<ClassDashboard>(`${base}/classes/${id}/dashboard${qs({ ...p })}`, { token });
 export const classTopics = (token: string, id: number, p: Period = {}) => apiRequest<ClassTopics>(`${base}/classes/${id}/topics${qs({ ...p })}`, { token });
 export const support = (token: string, id: number) => apiRequest<SupportList>(`${base}/classes/${id}/support`, { token });
-export const results = (token: string, by: 'class' | 'grade' | 'teacher', p: Period = {}) => apiRequest<Results>(`${base}/results${qs({ by, ...p })}`, { token });
+export const results = (token: string, by: 'class' | 'grade' | 'teacher', p: Period = {}) => apiRequest<ResultsOverview>(`${base}/results${qs({ by, ...p })}`, { token });
 export const studentProfile = (token: string, id: number) => apiRequest<StudentProfile>(`${base}/students/${id}`, { token });
 export const feedbackDraft = (token: string, id: number) => apiRequest<FeedbackDraft>(`${base}/students/${id}/feedback-draft`, { token });
 export const feedbackHistory = (token: string, id: number) => apiRequest<FeedbackLog[]>(`${base}/students/${id}/feedback`, { token });

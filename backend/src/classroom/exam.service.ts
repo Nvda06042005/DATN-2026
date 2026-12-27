@@ -127,7 +127,7 @@ export class ExamService {
     const created = await this.assignments.create(user, e.class_id, {
       title: label.slice(0, 160), description: `Mở lúc ${when(starts)}, đóng lúc ${when(ends)}. Nhập mật khẩu giáo viên cung cấp để vào làm; chỉ được làm một lần.`,
       kind: 'quiz', quiz_id: e.quiz_id, audience: 'class', due_at: ends.toISOString(), max_attempts: 1, bonus_points: 0,
-    }, { title: `Kỳ thi: ${label}`.slice(0, 160), body: `Mở lúc ${when(starts)}, đóng lúc ${when(ends)}. Vào mục Kỳ thi, nhập mật khẩu thầy cô cung cấp để làm bài (một lần).` });
+    }, { title: `Bài kiểm tra: ${label}`.slice(0, 160), body: `Mở lúc ${when(starts)}, đóng lúc ${when(ends)}. Vào mục Thách đấu, phần "Bài kiểm tra của lớp", nhập mật khẩu thầy cô cung cấp để làm bài (một lần).` });
     await this.db.tx(async (q) => {
       const cur = await this.load(q, id, true);
       if (cur.status !== 'approved') throw new ConflictException('Đề này đã được tổ chức thi');

@@ -6,166 +6,173 @@
  * 16/11/2026: tiến độ, điểm, tỉ lệ đúng và thời gian học lấy theo Hành trình Đông A (học sinh chỉ còn học ở đó); thêm thẻ Tiến độ từng chặng, Bảng vàng thành tích
  * và cột Hành trình (chặng), Sao, Thẻ trong danh sách học sinh.
  * 27/12/2026: "Lớp và học sinh" / "Thống kê lớp" chỉ còn bảng theo từng lớp (người dùng: "quá chi tiết rồi và cũng không hiểu gì luôn"); chi tiết một lớp nằm trong PDF của lớp.
+ * 27/12/2026 (lần 5, người dùng: "làm lại tab kết quả đi"): "Kết quả" bỏ ba đồng hồ, điểm phần trăm và thẻ Nổi bật; thay bằng ba câu hỏi với bảng và câu chữ dễ hiểu.
  */
 import React, { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
-import { Activity, CircleCheck, GraduationCap, Mail, Route, School, Trophy, UserRound } from 'lucide-react-native';
+import { Mail, UserRound } from 'lucide-react-native';
 import * as api from '@/api/analyticsApi';
-import { DashboardGauge } from '@/components/admin/DashboardGauge';
 import { spanText } from '@/components/admin/DashboardDetail';
-import { DashboardMetric as Metric } from '@/components/admin/DashboardMetric';
-import { BLUE, GOLD, PURPLE } from '@/components/admin/DashboardPanels';
+import { BLUE } from '@/components/admin/DashboardPanels';
 import { Cell, DataTable, DownloadButton, ErrorNote, StatusChip, useAction, useLoad } from '@/components/admin/kit';
-import { BarRow, Panel, ReportActions, ReportShell, SlowNote, usePeriodPicker } from '@/components/admin/ReportKit';
-import { grade, Pill, useDashboardRange, type DashRange } from '@/components/admin/SystemDashboard';
+import { BarRow, Panel, ReportActions, ReportShell, SlowNote } from '@/components/admin/ReportKit';
+import { Pill, useDashboardRange, type DashRange } from '@/components/admin/SystemDashboard';
 import type { Session } from '@/components/auth';
 import { ago, fmtPct, StatGrid, StatTile, TopicBars, TypeBars } from '@/components/charts';
 import { Bar, Btn, Card, Chip, EmptyState, Field, InfoNote, Sheet, Spinner, ToggleRow, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { fmt } from '@/lib/format';
-import type { ClassOverviewRow, ClassStudentRow, ResultClass, ResultGroup } from '@/types/analytics';
+import type { ClassOverviewRow, ClassStudentRow, ResultLevels, ResultRow, ResultsOverview } from '@/types/analytics';
 import type { YearItem } from '@/types/api';
 
 const fileName = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
-/** Đồng hồ nửa vòng: mốc tốt / khá và chữ của ba mức */
-const gaugeOf = (id: string, label: string, value: number | null, good: number, ok: number, texts: [string, string, string], hint: string) => (
-  <DashboardGauge key={id} id={id} label={label} value={value} level={grade(value, good, ok)} levelText={value == null ? 'Chưa có' : value >= good ? texts[0] : value >= ok ? texts[1] : texts[2]} hint={hint} />
-);
-const GOODNESS: [string, string, string] = ['Tốt', 'Khá', 'Cần ôn tập'];
-const ACTIVITY: [string, string, string] = ['Sôi nổi', 'Khá', 'Cần thúc đẩy'];
-/** Trung bình theo sĩ số các lớp có số liệu (tổng hợp toàn trường) */
-const weighted = (rows: ResultClass[], pick: (r: ResultClass) => number | null): number | null => {
-  const has = rows.filter((r) => pick(r) != null && r.students > 0);
-  const total = has.reduce((n, r) => n + r.students, 0);
-  return total ? Math.round(has.reduce((n, r) => n + (pick(r) as number) * r.students, 0) / total) : null;
+
+// ---------------------------------------------------------------------- số và mức điểm dùng chung (Kết quả, bảng theo từng lớp)
+/** Số có một chữ số thập phân, dấu phẩy như điểm ở trường: 6.8 → "6,8", 3 → "3,0" */
+const dec = (n: number) => n.toFixed(1).replace('.', ',');
+/** Mức của điểm quiz tổng theo mốc 8,0 / 6,5 / 5,0 (như máy chủ, QUIZ_LEVELS: Điều 9 Thông tư 22/2021/TT-BGDĐT) */
+const levelOf = (score: number) => (score >= 8 ? 'Tốt' : score >= 6.5 ? 'Khá' : score >= 5 ? 'Đạt' : 'Chưa đạt');
+/** Dưới mốc này là "dưới 5 điểm" ở mục Cần chú ý */
+const LOW_SCORE = 5;
+/** "Thông tư 22" không bị ngắt giữa chừng khi chú thích xuống dòng */
+const TT22 = 'Thông\u00a0tư\u00a022';
+/** Số em ở từng mức: "Tốt 1 · Khá 0 · Đạt 0 · Chưa đạt 1" */
+const levelsText = (l: ResultLevels) => `Tốt ${fmt(l.tot)} · Khá ${fmt(l.kha)} · Đạt ${fmt(l.dat)} · Chưa đạt ${fmt(l.chua_dat)}`;
+
+// ---------------------------------------------------------------------- kết quả học tập (HK.QT.008, HK.QT.047; làm lại 27/12/2026)
+type By = ResultsOverview['by'];
+const BY_OPTIONS: Array<{ value: By; label: string }> = [{ value: 'class', label: 'Từng lớp' }, { value: 'grade', label: 'Theo khối' }, { value: 'teacher', label: 'Theo giáo viên' }];
+/** Chữ của phần 1 theo cách so sánh: tên cột, tên file báo cáo, câu khi chưa nhóm nào có điểm, câu về nhóm chưa có điểm, tên nhóm trong câu */
+const BY_TEXT: Record<By, { noun: string; file: string; none: string; unscored: (n: string) => string; name: (g: ResultRow) => string }> = {
+  class: { noun: 'Lớp', file: 'lop', none: 'Chưa lớp nào có điểm quiz tổng trong khoảng này.', unscored: (n) => `${n} lớp chưa có em nào làm quiz tổng nên chưa xếp hạng.`, name: (g) => `lớp ${g.label}` },
+  grade: { noun: 'Khối', file: 'khoi', none: 'Chưa khối nào có điểm quiz tổng trong khoảng này.', unscored: (n) => `${n} khối chưa có em nào làm quiz tổng nên chưa xếp hạng.`, name: (g) => g.label },
+  teacher: { noun: 'Giáo viên', file: 'giao-vien', none: 'Chưa lớp của thầy cô nào có điểm quiz tổng trong khoảng này.',
+    unscored: (n) => `Lớp của ${n} thầy cô chưa có em nào làm quiz tổng nên chưa xếp hạng.`, name: (g) => `các lớp của ${g.label}` },
 };
+/** Dòng phụ của một nhóm: giáo viên phụ trách (theo lớp), các lớp của khối / của giáo viên */
+const subOf = (by: By, g: ResultRow) => (by === 'class' ? g.sub || 'Chưa phân công giáo viên' : by === 'grade' ? `${fmt(g.classes)} lớp: ${g.sub ?? ''}` : `Phụ trách ${g.sub ?? ''}`);
 
-// ---------------------------------------------------------------------- kết quả: so sánh và xếp hạng lớp / khối / giáo viên (HK.GV.070, HK.QT.008, HK.QT.047)
-const BY_LABEL = { class: 'Theo lớp', grade: 'Theo khối', teacher: 'Theo giáo viên' } as const;
-const BY_NOUN = { class: 'Lớp', grade: 'Khối', teacher: 'Giáo viên' } as const;
-type By = keyof typeof BY_LABEL;
-
-/** Dashboard "Kết quả" của Thống kê trường: chỉ số toàn trường, biểu đồ so sánh, đồng hồ, nhóm cao nhất / cần quan tâm, bảng xếp hạng và chi tiết từng lớp */
+/**
+ * "Kết quả học tập" của Thống kê trường, làm lại 27/12/2026 (người dùng: "làm lại tab kết quả đi"; trước đây là sáu chỉ số phần trăm, biểu đồ ba thanh, ba đồng hồ
+ * có nhãn mức tự đặt, thẻ Nổi bật, hai bảng). Trong khoảng ngày chọn trên lịch hoặc theo học kỳ / năm học của trường, cùng cách tính với khung "Chỉ số tổng quan"
+ * và bảng "Lớp và học sinh":
+ * 1. Lớp nào học tốt, lớp nào cần giúp? – toàn trường trong một câu, cao nhất / thấp nhất, bảng từng lớp (hoặc gộp theo khối, theo giáo viên) có hạng theo điểm quiz tổng.
+ * 2. Chặng nào học sinh còn yếu? – điểm quiz tổng từng chặng, thấp trước.
+ * 3. Câu nào học sinh hay trả lời sai? – câu của quiz tổng có từ 5 lượt trả lời, tỉ lệ đúng thấp trước.
+ * Một lượt tải (/api/analytics/results); xuất PDF cùng khoảng ngày và cách so sánh.
+ */
 export const ResultsDashboard: React.FC<{ session: Session; years?: YearItem[] | null; schoolName?: string }> = ({ session, years, schoolName }) => {
-  const { c } = useTheme();
   const { width } = useWindowDimensions();
   const wide = width >= 1240;
   const { token, expired } = session;
   const [by, setBy] = useState<By>('class');
   const [refresh, setRefresh] = useState(0);
-  const pick = usePeriodPicker(years, 'results');
-  const p = pick.period;
-  const data = useLoad(() => (pick.ready ? api.results(token, by, p) : Promise.resolve(null)), [token, by, p.from, p.to, refresh, pick.ready], expired);
-  const r = data.data;
-  const groups = r?.groups ?? [];
-  const classes = r?.classes ?? [];
-  const students = classes.reduce((n, x) => n + x.students, 0), active = classes.reduce((n, x) => n + x.active_students, 0);
-  const participation = students ? Math.round((active / students) * 100) : null;
-  const avgScore = weighted(classes, (x) => x.avg_percent), avgProgress = weighted(classes, (x) => x.avg_progress), accuracy = weighted(classes, (x) => x.accuracy);
-  const scored = groups.filter((g) => g.avg_percent != null);
-  const top = scored[0], low = scored.length > 1 ? scored[scored.length - 1] : null;
-  const noun = BY_NOUN[by];
-  const chartRows = groups.slice(0, wide ? 10 : 8);
+  const { range, bar } = useDashboardRange('results', years, true);
+  const { from, to } = range;
+  const data = useLoad(() => api.results(token, by, { from, to }), [token, by, from, to, refresh], expired);
+  const d = data.data;
+  const reload = () => setRefresh((n) => n + 1);
+  const span = spanText(from, to);
   return (
-    <ReportShell testID="results-dashboard" title="Kết quả học tập" subtitle={`${schoolName ? `${schoolName} · ` : ''}${pick.label} · Xếp hạng theo điểm trung bình, sau đó theo tiến độ`}
-      actions={<ReportActions idPrefix="results" filename={`bao-cao-ket-qua-theo-${fileName(noun)}`} pdf={() => api.exportResults(token, by, 'pdf', p)} onRefresh={() => setRefresh((n) => n + 1)} busy={data.loading} />}
-      filters={<View style={{ gap: 8 }}>
-        <View accessibilityRole="tablist" accessibilityLabel="Nhóm kết quả" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-          <Txt size={12} f="semibold" color={c.muc2}>So sánh:</Txt>
-          {(Object.keys(BY_LABEL) as By[]).map((v) => <Pill key={v} testID={`results-by-${v}`} label={BY_LABEL[v]} on={by === v} onPress={() => setBy(v)} />)}
-        </View>
-        {pick.bar}
-      </View>}>
+    <ReportShell testID="results-dashboard" title="Kết quả học tập" subtitle={`${schoolName ? `${schoolName} · ` : ''}${span} · Giờ Việt Nam`}
+      actions={<ReportActions idPrefix="results" filename={`bao-cao-ket-qua-theo-${BY_TEXT[by].file}-${from}-${to}`} pdf={() => api.exportResults(token, by, 'pdf', { from, to })} pdfReady={!!d}
+        onRefresh={reload} busy={data.loading} />}
+      filters={bar}>
       <ErrorNote message={data.error} />
-      <SlowNote loading={data.loading && !r} onRetry={() => setRefresh((n) => n + 1)} />
-      {data.loading && !r ? <Spinner label="Đang tải kết quả học tập…" /> : null}
-      {r ? <>
-        <View testID="results-metrics" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Metric compact label="Số lớp" value={classes.length} hint="" icon={School} color={c.son} background={c.sonNhat} />
-          <Metric compact label="Học sinh" value={students} hint={`${fmt(active)} có học`} icon={GraduationCap} color={c.thuyChu} background={c.thuyNhat} />
-          <Metric compact label="Tham gia" value={fmtPct(participation)} hint="học sinh" icon={Activity} color={c.ngocChu} background={c.ngocNhat} />
-          <Metric compact label="Điểm trung bình" value={fmtPct(avgScore)} hint="toàn trường" icon={Trophy} color={c.vangChu} background={c.vangNhat} />
-          <Metric compact label="Tiến độ hành trình" value={fmtPct(avgProgress)} hint="trung bình" icon={Route} color={c.thongChu} background={c.thongNhat} />
-          <Metric compact label="Tỉ lệ đúng" value={fmtPct(accuracy)} hint="câu trả lời" icon={CircleCheck} color={c.son} background={c.sonNhat} />
+      <SlowNote loading={data.loading && !d} onRetry={reload} />
+      {data.loading && !d ? <Spinner label="Đang tải kết quả học tập…" /> : null}
+      {d ? <View style={{ gap: 8, opacity: data.loading ? 0.55 : 1 }}>
+        <ResultGroups d={d} by={by} onBy={setBy} />
+        <View style={{ flexDirection: wide ? 'row' : 'column', alignItems: wide ? 'flex-start' : 'stretch', gap: 8 }}>
+          <ResultStages d={d} style={wide ? { flex: 1 } : undefined} />
+          <ResultItems d={d} style={wide ? { flex: 1 } : undefined} />
         </View>
-        <View style={{ flexDirection: wide ? 'row' : 'column', gap: 8 }}>
-          <Panel title={`So sánh ${BY_LABEL[by].toLowerCase()}`} note={groups.length > chartRows.length ? `${chartRows.length}/${groups.length} nhóm đầu bảng xếp hạng` : `${groups.length} nhóm`} style={{ flex: wide ? 2.2 : undefined }} testID="results-compare">
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-              {[['Điểm TB', BLUE], ['Tiến độ', PURPLE], ['Tham gia', GOLD]].map(([l, col]) => <View key={l} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: col }} /><Txt size={11} color={c.muc2}>{l}</Txt></View>)}
-            </View>
-            {!chartRows.length ? <Txt size={13} color={c.muc3}>Chưa có lớp đang hoạt động để so sánh.</Txt> : chartRows.map((g) => (
-              <View key={g.key} style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 12 : 4, alignItems: wide ? 'center' : 'stretch', paddingVertical: 3, borderTopWidth: 1, borderTopColor: c.adminLine }}>
-                <View style={{ width: wide ? 170 : undefined, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: g.rank <= 3 ? c.vangNhat : c.adminCanvas }}><Txt f="bold" size={11} color={g.rank <= 3 ? c.vangChu : c.muc2}>{g.rank}</Txt></View>
-                  <View style={{ flex: 1, minWidth: 0 }}><Txt f="semibold" size={13} numberOfLines={1}>{g.label}</Txt><Txt size={10} color={c.muc3} numberOfLines={1}>{g.classes} lớp · {g.students} học sinh</Txt></View>
-                </View>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <BarRow label="Điểm TB" value={g.avg_percent} color={BLUE} />
-                  <BarRow label="Tiến độ" value={g.avg_progress} color={PURPLE} />
-                  <BarRow label="Tham gia" value={g.participation} color={GOLD} />
-                </View>
-              </View>
-            ))}
-          </Panel>
-          <View style={{ flex: wide ? 1.3 : undefined, gap: 8 }}>
-            <Panel title="Chỉ số toàn trường" note="trung bình theo sĩ số" testID="results-gauges">
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {gaugeOf('results-gauge-participation', 'Tham gia', participation, 70, 40, ACTIVITY, `${fmt(active)} / ${fmt(students)} học sinh`)}
-                {gaugeOf('results-gauge-score', 'Điểm TB', avgScore, 70, 50, GOODNESS, 'các bài làm')}
-                {gaugeOf('results-gauge-accuracy', 'Tỉ lệ đúng', accuracy, 75, 55, GOODNESS, 'câu trả lời')}
-              </View>
-            </Panel>
-            <Panel title="Nổi bật" note={pick.label.split(' (')[0]} testID="results-highlights">
-              <Highlight tone="good" title={`${noun} có điểm cao nhất`} g={top} />
-              <Highlight tone="low" title={`${noun} cần quan tâm`} g={low} />
-              <Txt size={11} color={c.muc3}>Hạng chỉ để tham khảo, so sánh cùng khoảng thời gian; nhóm chưa có bài làm xếp cuối.</Txt>
-            </Panel>
-          </View>
-        </View>
-        <Panel title={`Bảng xếp hạng ${BY_LABEL[by].toLowerCase()}`} note={`${groups.length} ${noun.toLowerCase()}`} testID="results-table">
-          <DataTable<ResultGroup> rows={groups} rowKey={(g) => g.key} empty="Chưa có dữ liệu để so sánh."
-            columns={[
-              { key: 'rank', label: 'Hạng', width: 64, render: (g) => <Txt f="bold" size={15} color={g.rank <= 3 ? c.vangChu : c.muc}>{g.rank}</Txt> },
-              { key: 'label', label: noun, width: 220, grow: 2, render: (g) => <Cell main={g.label} sub={`${g.classes} lớp · ${g.students} học sinh`} /> },
-              { key: 'part', label: 'Tham gia', width: 110, render: (g) => <Txt size={14}>{fmtPct(g.participation)}</Txt> },
-              { key: 'prog', label: 'Tiến độ TB', width: 110, render: (g) => <Txt size={14}>{fmtPct(g.avg_progress)}</Txt> },
-              { key: 'avg', label: 'Điểm TB', width: 160, grow: 1, render: (g) => <View style={{ gap: 4 }}><Txt f="bold" size={14}>{fmtPct(g.avg_percent)}</Txt><Bar value={g.avg_percent ?? 0} max={100} fill={BLUE} height={6} label={`${g.label}: điểm trung bình ${fmtPct(g.avg_percent)}`} /></View> },
-              { key: 'acc', label: 'Tỉ lệ đúng', width: 110, render: (g) => <Txt size={14}>{fmtPct(g.accuracy)}</Txt> },
-            ]} />
-        </Panel>
-        {by !== 'class' ? (
-          <Panel title="Chi tiết từng lớp" note={`${classes.length} lớp`} testID="results-classes">
-            <DataTable<ResultClass> rows={classes} rowKey={(x) => x.class_id} empty="Chưa có lớp."
-              columns={[
-                { key: 'name', label: 'Lớp', width: 120, render: (x) => <Cell main={x.class_name} sub={x.grade ? `Khối ${x.grade}` : null} /> },
-                { key: 'teachers', label: 'Giáo viên phụ trách', width: 220, grow: 2, render: (x) => <Txt size={14} numberOfLines={2}>{x.teachers || 'Chưa phân công'}</Txt> },
-                { key: 'students', label: 'Học sinh', width: 90, render: (x) => <Txt size={14}>{x.students}</Txt> },
-                { key: 'part', label: 'Tham gia', width: 100, render: (x) => <Txt size={14}>{fmtPct(x.participation)}</Txt> },
-                { key: 'prog', label: 'Tiến độ TB', width: 100, render: (x) => <Txt size={14}>{fmtPct(x.avg_progress)}</Txt> },
-                { key: 'avg', label: 'Điểm TB', width: 100, render: (x) => <Txt f="bold" size={14}>{fmtPct(x.avg_percent)}</Txt> },
-                { key: 'acc', label: 'Tỉ lệ đúng', width: 100, render: (x) => <Txt size={14}>{fmtPct(x.accuracy)}</Txt> },
-              ]} />
-          </Panel>
-        ) : null}
-      </> : null}
+      </View> : null}
     </ReportShell>
   );
 };
 
-const Highlight: React.FC<{ tone: 'good' | 'low'; title: string; g: ResultGroup | null | undefined }> = ({ tone, title, g }) => {
+/** Phần 1: toàn trường, cao nhất / thấp nhất, bảng xếp hạng. Bảng theo cách so sánh của số liệu đang có (đang tải cách khác thì vẫn đúng tên cột) */
+function ResultGroups({ d, by, onBy }: { d: ResultsOverview; by: By; onBy: (b: By) => void }) {
   const { c } = useTheme();
-  const [bg, fg] = tone === 'good' ? [c.mocNhat, c.mocChu] : [c.vangNhat, c.vangChu];
+  const t = BY_TEXT[d.by];
+  const s = d.school;
+  const scored = d.groups.filter((g) => g.quiz_avg != null);
+  const unscored = d.groups.length - scored.length;
+  const top = scored[0], low = scored[scored.length - 1];
+  const verdict = !d.groups.length ? '' : !top ? t.none
+    : scored.length === 1 ? `Mới có ${t.name(top)} có điểm quiz tổng: ${dec(top.quiz_avg ?? 0)} điểm.`
+    : `Cao nhất: ${t.name(top)} (${dec(top.quiz_avg ?? 0)} điểm). Thấp nhất: ${t.name(low)} (${dec(low.quiz_avg ?? 0)} điểm).`;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 10, backgroundColor: c.adminCanvas }}>
-      <View style={{ width: 34, height: 34, borderRadius: 9, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}><Trophy size={17} color={fg} /></View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Txt size={11} f="semibold" color={c.muc2}>{title}</Txt>
-        <Txt f="bold" size={14} numberOfLines={1}>{g ? g.label : 'Chưa đủ số liệu'}</Txt>
+    <Panel title="1. Lớp nào học tốt, lớp nào cần giúp?" testID="results-groups" right={
+      <View accessibilityRole="tablist" accessibilityLabel="So sánh" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+        <Txt size={12} f="semibold" color={c.muc2}>So sánh:</Txt>
+        {BY_OPTIONS.map((o) => <Pill key={o.value} testID={`results-by-${o.value}`} label={o.label} on={by === o.value} onPress={() => onBy(o.value)} />)}
+      </View>}>
+      <View testID="results-school" style={{ gap: 4, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10, backgroundColor: c.adminCanvas }}>
+        <Txt size={13}><Txt f="bold" size={13}>Toàn trường: </Txt>{fmt(s.learners)}/{fmt(s.students)} học sinh có học, trung bình mỗi em xong {s.progress == null ? '0,0' : dec(s.progress)}/{fmt(d.stages)} chặng
+          {s.quiz_avg == null ? ', chưa có điểm quiz tổng.' : `, điểm quiz tổng trung bình ${dec(s.quiz_avg)} (${levelOf(s.quiz_avg)}) của ${fmt(s.quiz_students)} em có làm.`}</Txt>
+        {s.quiz_students ? <Txt size={12} color={c.muc2}>Số em theo mức: {levelsText(s.levels)}.</Txt> : null}
+        {verdict ? <Txt testID="results-verdict" size={13} f="semibold">{verdict}{unscored && top ? ` ${t.unscored(fmt(unscored))}` : ''}</Txt> : null}
       </View>
-      {g ? <View style={{ alignItems: 'flex-end' }}><Txt f="displayHeavy" size={20}>{fmtPct(g.avg_percent)}</Txt><Txt size={10} color={c.muc3}>điểm TB</Txt></View> : null}
-    </View>
+      <DataTable<ResultRow> rows={d.groups} rowKey={(g) => g.key} empty="Chưa có lớp đang hoạt động để so sánh."
+        columns={[
+          { key: 'rank', label: 'Hạng', width: 64, render: (g) => (g.rank == null ? <Txt size={14} color={c.muc3}>–</Txt> : <Txt f="bold" size={15} color={g.rank <= 3 ? c.vangChu : c.muc}>{g.rank}</Txt>) },
+          { key: 'label', label: t.noun, width: 200, grow: 2, render: (g) => <Cell main={g.label} sub={subOf(d.by, g)} /> },
+          { key: 'learners', label: 'Đang học', width: 96, render: (g) => <Txt size={14}>{fmt(g.learners)}/{fmt(g.students)}</Txt> },
+          { key: 'progress', label: 'Tiến độ Hành trình', width: 170, grow: 1, render: (g) => <View style={{ gap: 4 }}>
+            <Txt size={13}>{g.progress == null ? 'Chưa có học sinh' : `${dec(g.progress)} / ${d.stages} chặng`}</Txt>
+            <Bar value={g.progress ?? 0} max={Math.max(1, d.stages)} fill={c.thuy} height={6} label={`${g.label}: trung bình ${dec(g.progress ?? 0)} trên ${d.stages} chặng`} />
+          </View> },
+          { key: 'quiz', label: 'Điểm quiz tổng', width: 150, render: (g) => (g.quiz_avg == null ? <Txt size={13} color={c.muc3}>Chưa có bài</Txt>
+            : <Cell main={`${dec(g.quiz_avg)} · ${levelOf(g.quiz_avg)}`} sub={`${fmt(g.quiz_students)} em đã làm`} />) },
+          { key: 'levels', label: 'Số em theo mức', width: 200, grow: 1, render: (g) => (g.quiz_students ? <Txt size={12} color={c.muc2}>{levelsText(g.levels)}</Txt> : <Txt size={13} color={c.muc3}>–</Txt>) },
+        ]} />
+      <Txt size={11} color={c.muc3}>Đang học: số em có hoạt động học trong khoảng ngày đã chọn. Tiến độ: số chặng Hành trình Đông A trung bình mỗi em đã hoàn thành, tính tới hết
+        ngày cuối. Điểm quiz tổng thang 10, mỗi chặng lấy lượt cao nhất của em. Hạng theo điểm quiz tổng, bằng điểm thì theo tiến độ, chỉ để tham khảo; mức Tốt / Khá / Đạt
+        theo mốc 8,0 / 6,5 / 5,0 của {TT22}.</Txt>
+    </Panel>
   );
-};
+}
+
+/** Phần 2: điểm quiz tổng từng chặng có bài làm, chặng điểm thấp trước */
+function ResultStages({ d, style }: { d: ResultsOverview; style?: object }) {
+  const { c } = useTheme();
+  const done = d.by_stage.filter((x) => x.quiz_avg != null).sort((a, b) => (a.quiz_avg ?? 0) - (b.quiz_avg ?? 0) || a.position - b.position);
+  const empty = d.by_stage.length - done.length;
+  return (
+    <Panel title="2. Chặng nào học sinh còn yếu?" note="điểm quiz tổng từng chặng" style={style} testID="results-stages">
+      {!done.length ? <Txt size={13} color={c.muc2}>Chưa có em nào làm quiz tổng trong khoảng này.</Txt> : <>
+        <Txt testID="results-stages-lowest" size={13} f="semibold">{done.length === 1 ? `Mới có một chặng có bài làm: ${done[0].title} (${dec(done[0].quiz_avg ?? 0)} điểm).`
+          : `Điểm thấp nhất: ${done.slice(0, 3).map((x) => `${x.title} (${dec(x.quiz_avg ?? 0)})`).join(', ')}.`}</Txt>
+        {done.map((x) => <BarRow key={x.id} testID={`results-stage-${x.id}`} label={x.title} sub={`${x.part ? `Phần ${x.part} · ` : ''}${fmt(x.quiz_students)} em làm`}
+          value={x.quiz_avg} max={10} format={(v) => `${dec(v)}/10`} color={BLUE} />)}
+      </>}
+      <Txt size={11} color={c.muc3}>{empty ? `${fmt(empty)} chặng chưa có em nào làm quiz tổng trong khoảng này. ` : ''}Điểm một chặng: trung bình lượt cao nhất của các em làm quiz
+        tổng chặng đó (quiz tổng cho 3 lượt), thang 10.</Txt>
+    </Panel>
+  );
+}
+
+/** Phần 3: câu của quiz tổng học sinh hay trả lời sai (tối đa 5 câu, tỉ lệ đúng thấp trước) */
+function ResultItems({ d, style }: { d: ResultsOverview; style?: object }) {
+  const { c } = useTheme();
+  return (
+    <Panel title="3. Câu nào học sinh hay trả lời sai?" note={`câu có từ ${d.min_answers} lượt trả lời`} style={style} testID="results-items">
+      {!d.hard_items.length ? <Txt size={13} color={c.muc2}>Chưa có câu nào đủ {d.min_answers} lượt trả lời trong khoảng này.</Txt> : d.hard_items.map((h, i) => (
+        <View key={h.id} testID={`results-item-${h.id}`} accessible accessibilityLabel={`${h.prompt}. ${h.stage_title}. Trả lời đúng ${h.correct} trên ${h.answers} lượt, ${h.percent}%`}
+          style={{ gap: 3, paddingTop: i ? 8 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: c.adminLine }}>
+          <Txt size={13} numberOfLines={3}>{h.prompt}</Txt>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 8 }}>
+            <Txt size={11} color={c.muc3} numberOfLines={1} style={{ flexShrink: 1 }}>{h.stage_title}</Txt>
+            <Txt size={12} f="bold">Đúng {fmt(h.correct)}/{fmt(h.answers)} lượt ({h.percent}%)</Txt>
+          </View>
+        </View>
+      ))}
+      <Txt size={11} color={c.muc3}>Câu của quiz tổng (bước 2 của chặng) có từ {d.min_answers} lượt trả lời trong khoảng này, tỉ lệ trả lời đúng thấp nhất trước, tối đa 5 câu.</Txt>
+    </Panel>
+  );
+}
 
 // ---------------------------------------------------------------------- gửi nhận xét (HK.GV.072)
 const FeedbackSheet: React.FC<{ session: Session; studentId: number; onClose: () => void }> = ({ session, studentId, onClose }) => {
@@ -290,15 +297,6 @@ export const StudentProfileSheet: React.FC<{ session: Session; studentId: number
 };
 
 // ---------------------------------------------------------------------- bảng theo từng lớp (HK.GV.066–072, HK.QT.033; 27/12/2026)
-/** Số có một chữ số thập phân, dấu phẩy như điểm ở trường: 6.8 → "6,8", 3 → "3,0" */
-const dec = (n: number) => n.toFixed(1).replace('.', ',');
-/** Mức của điểm quiz tổng theo mốc 8,0 / 6,5 / 5,0 (như máy chủ, QUIZ_LEVELS: Điều 9 Thông tư 22/2021/TT-BGDĐT) */
-const levelOf = (score: number) => (score >= 8 ? 'Tốt' : score >= 6.5 ? 'Khá' : score >= 5 ? 'Đạt' : 'Chưa đạt');
-/** Dưới mốc này là "dưới 5 điểm" ở mục Cần chú ý */
-const LOW_SCORE = 5;
-/** "Thông tư 22" không bị ngắt giữa chừng khi chú thích xuống dòng */
-const TT22 = 'Thông\u00a0tư\u00a022';
-
 /** Cột "Cần chú ý" của một lớp: số em chưa học, số em dưới 5 điểm; không ai thì ghi rõ */
 function ClassAttention({ r }: { r: ClassOverviewRow }) {
   if (!r.students) return <StatusChip kind="muted" text="Chưa có học sinh" />;

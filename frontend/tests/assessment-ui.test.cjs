@@ -62,7 +62,15 @@ test('ngân hàng câu hỏi (16/11/2026): cột nào cũng có bộ lọc, xu�
 
 test('nội dung đã gửi (16/11/2026): giáo viên dùng hộp thư như Gmail; người duyệt thấy tiêu đề và lời nhắn', () => {
   const box = read('components', 'admin', 'ShareInbox.tsx');
-  assert.match(box, /export const ShareInbox: React\.FC<\{ session: Session \}> = \(\{ session \}\) => \(session\.user\.role === 'teacher' \? <SentMailbox session=\{session\} \/> : session\.user\.role === 'school_admin' \? <SchoolReview session=\{session\} \/> : <ReviewInbox session=\{session\} \/>\);/);
+  assert.match(box, /export const ShareInbox: React\.FC<\{ session: Session \}> = \(\{ session \}\) => \(session\.user\.role === 'teacher' \? <SentMailbox session=\{session\} \/> : session\.user\.role === 'school_admin' \? <SchoolReview session=\{session\} \/> : null\);/);
+  // 27/12/2026: bỏ đề xuất lên kho hệ thống – Duyệt nội dung chỉ còn nội dung giáo viên gửi vào kho trường, không còn cột Gửi tới; giáo viên chỉ có nút Gửi vào kho của trường
+  for (const gone of ["'Gửi tới'", 'Lên kho hệ thống', 'kho hệ thống.', "role === 'root_admin'"]) assert.ok(!box.includes(gone), `đã bỏ ${gone}`);
+  assert.match(read('api', 'learningApi.ts'), /body: \{ entity, entity_id: entityId, target: 'school', \.\.\.mail \}/);
+  for (const [file, call] of [['QuestionBank.tsx', "api.requestShare(session.token, 'question', d.id)"], ['QuizManager.tsx', "api.requestShare(session.token, 'quiz', d.id)"], ['JourneyManager.tsx', "api.requestShare(token, 'journey', j.id)"]]) {
+    const src = read('components', 'admin', file);
+    assert.ok(src.includes(call), file);
+    assert.ok(src.includes('title="Gửi vào kho của trường"') && !src.includes('Đề xuất lên kho hệ thống'), file);
+  }
   for (const id of ['mail-list', 'mail-view', 'mail-reply', 'mail-withdraw', 'mail-resend', 'share-compose', 'compose-sheet', 'compose-to', 'compose-pick-recipients', 'recipient-picker', 'recipients-done', 'compose-subject', 'compose-message', 'compose-send', 'compose-discard', 'mail-recipients']) assert.ok(box.includes(`testID="${id}"`), id);
   for (const label of ['Hộp thư đến', 'Đã gửi', 'Chờ duyệt', 'Đã duyệt', 'Bị từ chối']) assert.ok(box.includes(`label: '${label}'`), label);
   // đợt 2: chọn người nhận cùng trường (quản trị trường, giáo viên, học sinh), không còn mô tả / chữ gợi ý trong hộp soạn thư
@@ -70,7 +78,7 @@ test('nội dung đã gửi (16/11/2026): giáo viên dùng hộp thư như Gmai
   assert.match(box, /api\.sendMessage\(session\.token, \{ recipient_ids: to\.map\(\(r\) => r\.id\), subject: subject\.trim\(\)/);
   assert.doesNotMatch(box, /Gửi nội dung trong kho riêng tới Ban Giám hiệu|Kính gửi Ban Giám hiệu,\n\nTôi gửi/);
   assert.match(box, /\{d\.subject \? <Txt f="bold" size=\{16\}>\{d\.subject\}<\/Txt> : null\}/);
-  assert.match(read('api', 'learningApi.ts'), /mail\?: \{ subject\?: string; message\?: string \}\) =>\r?\n {2}apiRequest<ShareItem>\('\/api\/content\/shares', \{ token, body: \{ entity, entity_id: entityId, target, \.\.\.mail \} \}\);/);
+  assert.match(read('api', 'learningApi.ts'), /mail\?: \{ subject\?: string; message\?: string \}\) =>\r?\n {2}apiRequest<ShareItem>\('\/api\/content\/shares', \{ token, body: \{ entity, entity_id: entityId, target: 'school', \.\.\.mail \} \}\);/);
 });
 
 test('thống kê lớp (16/11/2026, gọn lại 27/12/2026): tiến độ theo Hành trình Đông A trên bảng theo từng lớp; Tiến độ từng chặng, Chủ đề cần ôn, Học sinh cần hỗ trợ nằm trong PDF của lớp', () => {
@@ -91,6 +99,7 @@ test('thư viện học liệu (16/11/2026): Giáo viên khác cùng trường, 
   assert.match(lib, /\{ id: 'exams' as const, label: 'Đề kiểm tra', icon: ClipboardCheck, badge: examCount \}/);
   assert.match(lib, /section === 'others' \? <OtherTeachersLibrary session=\{session\} onStartLiveQuiz=\{onStartLiveQuiz\} \/>/);
   const ex = read('components', 'admin', 'LibraryExams.tsx');
+  assert.ok(ex.includes('bài thi nằm ở mục Thách đấu của học sinh, phần Bài kiểm tra của lớp') && !ex.includes('mục Kỳ thi của học sinh'));
   for (const id of ['library-others', 'library-exams', 'exam-request-sheet', 'exam-organize-sheet', 'exam-password-shown', 'exam-review-sheet', 'exam-approve', 'student-exams', 'student-exam-start', 'student-exam-password']) assert.ok(ex.includes(`testID="${id}"`), id);
   assert.match(ex, /classroom\.organizeExam\(session\.token, exam\.id, \{ password, starts_at: starts, ends_at: ends \}\)/);
   assert.match(ex, /classroom\.startAssignment\(session\.token, entering\.id, password\.trim\(\)\)/);

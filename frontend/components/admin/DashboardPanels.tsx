@@ -2,9 +2,8 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { Card, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
-import { fmtPct } from '@/components/charts';
 import { fmt } from '@/lib/format';
-import type { ContentRow, ContentStats, ResultGroup } from '@/types/analytics';
+import type { ContentRow, ContentStats } from '@/types/analytics';
 
 /**
  * Các thẻ nhỏ của trang "Thống kê hệ thống" (một màn hình, không cuộn). Dữ liệu do SystemDashboard tải; thẻ chỉ trình bày.
@@ -82,22 +81,5 @@ export function ContentCard({ d }: { d: ContentStats | null }) {
         {[['Câu hỏi', d.questions.total], ['Bộ đề', d.quizzes], ['Tư liệu AI', d.ai_chunks]].map(([label, value]) => <Txt key={label} size={11} color={c.muc3}>{label}: <Txt f="bold" size={11} color={c.muc2}>{fmt(Number(value))}</Txt></Txt>)}
       </View>
     </>}
-  </Card>;
-}
-
-/** Kết quả học tập theo khối (quản trị trường): mỗi khối một dòng gồm tên khối, số học sinh, điểm trung bình và thanh điểm. `null` là đang tải. */
-export function ResultsCard({ groups }: { groups: ResultGroup[] | null }) {
-  const { c } = useTheme();
-  return <Card flat pad={12} style={cardStyle} testID="school-results">
-    <Title title="Kết quả theo khối" note="điểm trung bình" />
-    {!groups ? <Waiting text="Đang tải kết quả học tập…" /> : !groups.length ? <Waiting text="Chưa có dữ liệu kết quả." /> : groups.slice(0, 4).map((g) => (
-      <View key={g.key} accessible accessibilityLabel={`${g.label}: ${g.students} học sinh, điểm trung bình ${fmtPct(g.avg_percent)}, ${fmtPct(g.participation)} học sinh tham gia`} style={{ gap: 4 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Txt size={12} color={c.muc2} numberOfLines={1} style={{ flex: 1 }}>{g.label} · {fmt(g.students)} học sinh</Txt>
-          <Txt f="bold" size={13}>{fmtPct(g.avg_percent)}</Txt>
-        </View>
-        <View style={{ height: 4, borderRadius: 2, backgroundColor: c.adminLine }}><View style={{ width: `${Math.max(0, Math.min(100, g.avg_percent ?? 0))}%`, height: 4, borderRadius: 2, backgroundColor: GREEN }} /></View>
-      </View>
-    ))}
   </Card>;
 }

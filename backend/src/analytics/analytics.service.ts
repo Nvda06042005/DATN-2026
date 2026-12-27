@@ -112,6 +112,24 @@ export interface ClassOverviewRow {
 export interface ClassStudentRow {
   id: number; full_name: string; user_code: string | null; stages_done: number; quiz_score: number | null; quizzes: number; learned: boolean; last_activity: string | null;
 }
+/** Số em ở từng mức điểm quiz tổng theo mốc QUIZ_LEVELS ("Kết quả học tập", 27/12/2026, lần 5) */
+export interface ResultLevels { tot: number; kha: number; dat: number; chua_dat: number }
+/** Số liệu "Kết quả học tập" của một nhóm học sinh: cả trường, một lớp, một khối hoặc các lớp của một giáo viên */
+export interface ResultMeasure { students: number; learners: number; progress: number | null; quiz_students: number; quiz_avg: number | null; levels: ResultLevels }
+/** Một dòng của bảng so sánh: `sub` là giáo viên phụ trách (theo lớp) hoặc tên các lớp (theo khối, theo giáo viên); nhóm chưa có điểm không có hạng */
+export interface ResultRow extends ResultMeasure { key: string; label: string; sub: string | null; classes: number; rank: number | null }
+/** Điểm quiz tổng của một chặng: trung bình lượt cao nhất của các em làm quiz tổng chặng đó trong khoảng, thang 10 */
+export interface ResultStage { id: number; title: string; part: number | null; position: number; quiz_students: number; quiz_avg: number | null }
+/** Một câu của quiz tổng học sinh hay trả lời sai */
+export interface ResultItem { id: number; prompt: string; stage_title: string; answers: number; correct: number; percent: number }
+export interface ResultsOverview {
+  from: string; to: string; days: number; by: 'class' | 'grade' | 'teacher'; stages: number; classes: number; min_answers: number;
+  school: ResultMeasure; groups: ResultRow[]; by_stage: ResultStage[]; hard_items: ResultItem[];
+}
+/** Câu của quiz tổng cần ít nhất chừng này lượt trả lời trong khoảng mới được xét "hay trả lời sai" */
+export const RESULT_MIN_ANSWERS = 5;
+/** Số câu "hay trả lời sai" hiện ra */
+const RESULT_HARD_ITEMS = 5;
 /** Lý do Trợ lý học tập chưa trả lời được (hk_ai_messages.refusal_reason) */
 const REFUSAL_KEYS = ['out_of_scope', 'unsafe', 'quota', 'not_configured'] as const;
 interface UsageOverviewRow {
@@ -465,44 +483,99 @@ export class AnalyticsService {
     });
   }
 
-  // ---------------------------------------------------------------------- GV.070 và QT.008, QT.047: so sánh lớp, kết quả theo khối / lớp / giáo viên
-  async results(user: UserRow, by: 'class' | 'grade' | 'teacher', period: Period = {}) {
+  // ---------------------------------------------------------------------- "Kết quả học tập" của Thống kê trường (HK.QT.008, HK.QT.047)
+  /**
+   * Làm lại 27/12/2026 (lần 5). Người dùng: "làm lại tab kết quả đi" – đồng ý bỏ ba đồng hồ (Tham gia "Sôi nổi / Cần thúc đẩy", Điểm TB, Tỉ lệ đúng) và điểm phần trăm,
+   * thay bằng bảng và câu chữ dễ hiểu. Trong khoảng ngày đã chọn (không chọn thì 30 ngày gần nhất), cùng cách tính với khung "Chỉ số tổng quan" và bảng "Lớp và học sinh":
+   * 1. Lớp / khối / giáo viên nào học tốt: số em có hoạt động học, tiến độ Hành trình Đông A (số chặng trung bình mỗi em hoàn thành tới hết ngày cuối), điểm quiz tổng
+   *    thang 10 trung bình của các em có làm (QUIZ_CTE) và số em ở từng mức Tốt / Khá / Đạt / Chưa đạt (QUIZ_LEVELS). Xếp hạng theo điểm, bằng điểm thì theo tiến độ;
+   *    nhóm chưa có điểm không có hạng. Dòng toàn trường tính mọi học sinh đang có tài khoản của trường, như khung "Chỉ số tổng quan".
+   * 2. Chặng nào còn yếu: điểm quiz tổng từng chặng (trung bình lượt cao nhất của các em làm quiz tổng chặng đó, thang 10) và số em làm.
+   * 3. Câu nào hay sai: RESULT_HARD_ITEMS câu của quiz tổng có tỉ lệ trả lời đúng thấp nhất, chỉ tính câu có từ RESULT_MIN_ANSWERS lượt trả lời trở lên.
+   * Chỉ quản trị trường, trường mình. Hai lượt tới cơ sở dữ liệu (danh sách lớp, số liệu).
+   */
+  async results(user: UserRow, by: 'class' | 'grade' | 'teacher', period: Period = {}): Promise<ResultsOverview> {
+    if (user.role !== 'school_admin' || !user.school_id) throw new ForbiddenException('Chỉ quản trị viên trường xem kết quả học tập của trường');
     if (!['class', 'grade', 'teacher'].includes(by)) throw new BadRequestException('Nhóm theo class, grade hoặc teacher');
-    const classes = (await this.classes(user)).filter((c) => c.is_active || period.from);
-    return this.db.tx(async (q) => {
-      const members = await q<{ class_id: number; id: number; full_name: string; user_code: string | null; email: string | null }>(
-        `SELECT m.class_id, u.id, u.full_name, u.user_code, u.email FROM app_class_members m JOIN app_users u ON u.id = m.user_id AND u.role = 'student' AND u.deleted_at IS NULL
-         WHERE m.class_id = ANY($1)`, [classes.map((c) => c.id)]);
-      const unique = [...new Map(members.map((m) => [m.id, m])).values()];
-      const stats = new Map((await this.statsOf(q, unique, period)).map((s) => [s.id, s]));
-      const rows = classes.map((c) => {
-        const list = members.filter((m) => m.class_id === c.id).map((m) => stats.get(m.id)!).filter(Boolean);
-        const inPeriod = list.filter((s) => s.attempts > 0 || s.active_days > 0);
-        return {
-          class_id: c.id, class_name: c.name, grade: c.grade, teachers: c.teachers, teacher_ids: c.teacher_ids, school_name: c.school_name, students: list.length, active_students: inPeriod.length,
-          participation: pct(inPeriod.length, list.length), avg_progress: avg(list.filter((s) => s.progress !== null).map((s) => s.progress!)), avg_percent: avg(list.filter((s) => s.avg_percent !== null).map((s) => s.avg_percent!)),
-          accuracy: pct(list.reduce((n, s) => n + s.correct, 0), list.reduce((n, s) => n + s.answered, 0)), avg_points: avg(list.map((s) => s.xp)), _stats: list,
-        };
-      });
-      type Group = { key: string; label: string; classes: number; students: number; active_students: number; participation: number | null; avg_progress: number | null; avg_percent: number | null; accuracy: number | null; avg_points: number | null; rank: number };
-      const group = (key: string, label: string, parts: typeof rows): Omit<Group, 'rank'> => {
-        const all = parts.flatMap((r) => r._stats);
-        const uniq = [...new Map(all.map((s) => [s.id, s])).values()];
-        const activeN = uniq.filter((s) => s.attempts > 0 || s.active_days > 0).length;
-        return { key, label, classes: parts.length, students: uniq.length, active_students: activeN, participation: pct(activeN, uniq.length), avg_progress: avg(uniq.filter((s) => s.progress !== null).map((s) => s.progress!)),
-          avg_percent: avg(uniq.filter((s) => s.avg_percent !== null).map((s) => s.avg_percent!)), accuracy: pct(uniq.reduce((n, s) => n + s.correct, 0), uniq.reduce((n, s) => n + s.answered, 0)), avg_points: avg(uniq.map((s) => s.xp)) };
+    const range = rangeOr30(period);
+    const list = (await this.classes(user)).filter((c) => c.is_active);
+    const teacherIds = [...new Set(list.flatMap((c) => c.teacher_ids))];
+    // $1 đầu khoảng, $2 ngay sau ngày cuối (lọc nửa mở [$1, $2)), $3 trường, $4 các lớp đang hoạt động, $5 giáo viên phụ trách các lớp đó
+    const [r] = await this.db.query<{
+      stages: number; users: Array<{ id: number; learned: boolean; done: number; score: number | null }>; members: Array<[number, number]>;
+      by_stage: ResultStage[]; hard: Array<Omit<ResultItem, 'percent'>>; teachers: Array<{ id: number; full_name: string }>;
+    }>(
+      `WITH pupils AS (${pupilsSql('$3')}),
+       stages AS (SELECT id, title, campaign_no, position FROM hk_saga_stages WHERE status = 'published'),
+       prog AS (
+         SELECT p.user_id, count(*)::int AS done FROM hk_saga_progress p JOIN pupils pu ON pu.id = p.user_id JOIN stages st ON st.id = p.stage_id
+         WHERE p.completed_at < $2::timestamptz GROUP BY p.user_id
+       ),
+       act AS (SELECT DISTINCT e.user_id FROM hk_events e JOIN pupils pu ON pu.id = e.user_id WHERE e.created_at >= $1::timestamptz AND e.created_at < $2::timestamptz),
+       ${QUIZ_CTE},
+       ans AS (
+         SELECT a.item_id, a.correct FROM hk_saga_answers a JOIN pupils pu ON pu.id = a.user_id
+         WHERE a.mode = 'practice' AND a.created_at >= $1::timestamptz AND a.created_at < $2::timestamptz
+       ),
+       hard AS (
+         SELECT i.id, i.prompt, st.title AS stage_title, count(*)::int AS answers, (count(*) FILTER (WHERE ans.correct))::int AS correct
+         FROM ans JOIN hk_saga_items i ON i.id = ans.item_id JOIN stages st ON st.id = i.stage_id
+         GROUP BY i.id, i.prompt, st.title HAVING count(*) >= ${RESULT_MIN_ANSWERS}
+         ORDER BY (count(*) FILTER (WHERE ans.correct))::float8 / count(*), count(*) DESC, i.id LIMIT ${RESULT_HARD_ITEMS}
+       )
+       SELECT (SELECT count(*)::int FROM stages) AS stages,
+              COALESCE((SELECT json_agg(json_build_object('id', pu.id, 'learned', a.user_id IS NOT NULL, 'done', COALESCE(pr.done, 0), 'score', q.score::float8))
+                        FROM pupils pu LEFT JOIN act a ON a.user_id = pu.id LEFT JOIN prog pr ON pr.user_id = pu.id LEFT JOIN quiz q ON q.user_id = pu.id), '[]'::json) AS users,
+              COALESCE((SELECT json_agg(json_build_array(m.class_id, m.user_id))
+                        FROM (SELECT DISTINCT class_id, user_id FROM app_class_members WHERE class_id = ANY($4::int[])) m), '[]'::json) AS members,
+              COALESCE((SELECT json_agg(json_build_object('id', st.id, 'title', st.title, 'part', st.campaign_no, 'position', st.position,
+                          'quiz_students', (SELECT count(*)::int FROM best b WHERE b.ref_id = st.id),
+                          'quiz_avg', (SELECT round(avg(b.best) / 10, 1)::float8 FROM best b WHERE b.ref_id = st.id)) ORDER BY st.position) FROM stages st), '[]'::json) AS by_stage,
+              COALESCE((SELECT json_agg(json_build_object('id', h.id, 'prompt', h.prompt, 'stage_title', h.stage_title, 'answers', h.answers, 'correct', h.correct)
+                          ORDER BY h.correct::float8 / h.answers, h.answers DESC, h.id) FROM hard h), '[]'::json) AS hard,
+              COALESCE((SELECT json_agg(json_build_object('id', t.id, 'full_name', t.full_name)) FROM app_users t WHERE t.id = ANY($5::int[])), '[]'::json) AS teachers`,
+      [range.start, range.end, user.school_id, list.map((c) => c.id), teacherIds]);
+    const users = new Map(r.users.map((u) => [u.id, u]));
+    const inClass = new Map<number, number[]>();
+    for (const [classId, userId] of r.members) if (users.has(userId)) inClass.set(classId, [...(inClass.get(classId) ?? []), userId]);
+    const measure = (ids: Iterable<number>): ResultMeasure => {
+      const rows = [...new Set(ids)].flatMap((id) => users.get(id) ?? []);
+      const scores = rows.flatMap((u) => (u.score === null ? [] : [u.score]));
+      return {
+        students: rows.length, learners: rows.filter((u) => u.learned).length,
+        progress: rows.length ? Math.round((rows.reduce((n, u) => n + u.done, 0) / rows.length) * 10) / 10 : null,
+        quiz_students: scores.length,
+        // cộng theo phần mười để khớp round(avg(score), 1) của PostgreSQL ở khung "Chỉ số tổng quan" và bảng "Lớp và học sinh"
+        quiz_avg: scores.length ? Math.round(scores.reduce((n, s) => n + Math.round(s * 10), 0) / scores.length) / 10 : null,
+        levels: {
+          tot: scores.filter((s) => s >= QUIZ_LEVELS.tot).length, kha: scores.filter((s) => s >= QUIZ_LEVELS.kha && s < QUIZ_LEVELS.tot).length,
+          dat: scores.filter((s) => s >= QUIZ_LEVELS.dat && s < QUIZ_LEVELS.kha).length, chua_dat: scores.filter((s) => s < QUIZ_LEVELS.dat).length,
+        },
       };
-      let groups: Array<Omit<Group, 'rank'>>;
-      if (by === 'class') groups = rows.map((r) => group(String(r.class_id), `${r.class_name}${user.role === 'root_admin' ? ` – ${r.school_name}` : ''}`, [r]));
-      else if (by === 'grade') groups = [...new Set(rows.map((r) => r.grade))].sort((a, b) => (a ?? 99) - (b ?? 99)).map((g) => group(String(g), g ? `Khối ${g}` : 'Chưa phân khối', rows.filter((r) => r.grade === g)));
-      else {
-        const tids = [...new Set(rows.flatMap((r) => r.teacher_ids))];
-        const people = tids.length ? await q<{ id: number; full_name: string }>('SELECT id, full_name FROM app_users WHERE id = ANY($1)', [tids]) : [];
-        groups = people.map((t) => group(String(t.id), t.full_name, rows.filter((r) => r.teacher_ids.includes(t.id))));
-      }
-      const ranked = [...groups].sort((a, b) => (b.avg_percent ?? -1) - (a.avg_percent ?? -1) || (b.avg_progress ?? -1) - (a.avg_progress ?? -1)).map((g, i) => ({ ...g, rank: i + 1 }));
-      return { by, period: { from: period.from ?? null, to: period.to ?? null }, groups: ranked, classes: rows.map(({ _stats, ...r }) => r) };
-    });
+    };
+    const ofClasses = (cs: ClassInfo[]) => measure(cs.flatMap((c) => inClass.get(c.id) ?? []));
+    let groups: Array<Omit<ResultRow, 'rank'>>;
+    if (by === 'class') groups = list.map((c) => ({ key: String(c.id), label: c.name, sub: c.teachers, classes: 1, ...ofClasses([c]) }));
+    else if (by === 'grade') {
+      groups = [...new Set(list.map((c) => c.grade))].sort((a, b) => (a ?? 99) - (b ?? 99)).map((g) => {
+        const cs = list.filter((c) => c.grade === g);
+        return { key: String(g ?? 0), label: g ? `Khối ${g}` : 'Chưa phân khối', sub: cs.map((c) => c.name).join(', '), classes: cs.length, ...ofClasses(cs) };
+      });
+    } else {
+      groups = r.teachers.map((t) => {
+        const cs = list.filter((c) => c.teacher_ids.includes(t.id));
+        return { key: String(t.id), label: t.full_name, sub: cs.map((c) => c.name).join(', '), classes: cs.length, ...ofClasses(cs) };
+      });
+    }
+    // điểm quiz tổng cao trước, bằng điểm thì tiến độ cao trước; nhóm chưa có điểm không có hạng và đứng cuối
+    let rank = 0;
+    const ranked = groups.sort((a, b) => (b.quiz_avg ?? -1) - (a.quiz_avg ?? -1) || (b.progress ?? -1) - (a.progress ?? -1) || a.label.localeCompare(b.label, 'vi'))
+      .map((g) => ({ ...g, rank: g.quiz_avg === null ? null : ++rank }));
+    return {
+      from: range.from, to: range.to, days: range.days, by, stages: r.stages, classes: list.length, min_answers: RESULT_MIN_ANSWERS,
+      school: measure(users.keys()), groups: ranked, by_stage: r.by_stage,
+      hard_items: r.hard.map((h) => ({ ...h, percent: Math.round((h.correct / h.answers) * 100) })),
+    };
   }
 
   // ---------------------------------------------------------------------- QT.006 / AD.006: tổng quan

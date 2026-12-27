@@ -63,7 +63,7 @@ export class MessageService {
     if (classId !== null && !(await this.db.query('SELECT 1 FROM app_current_class_teachers t JOIN app_classes c ON c.id = t.class_id AND c.is_active WHERE t.class_id = $1 AND t.teacher_id = $2', [classId, user.id])).length) {
       throw new BadRequestException('Chỉ gửi được mã của lớp bạn đang phụ trách');
     }
-    const share = entity ? await this.shares.request(user, entity, entityId!, 'school', { subject, message: body }) : null;
+    const share = entity ? await this.shares.request(user, entity, entityId!, { subject, message: body }) : null;
     const id = await this.db.tx(async (q) => {
       const mid = (await q<{ id: number }>('INSERT INTO hk_messages (school_id, sender_id, subject, body, entity, entity_id, share_id, class_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id',
         [school, user.id, subject, body, entity, entityId, share?.id ?? null, classId]))[0].id;

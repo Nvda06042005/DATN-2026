@@ -1922,3 +1922,48 @@ Người dùng gửi bốn ảnh: (1) nút "Tiểu Tướng" ở tab biểu đ�
 - Máy chủ: `GET /api/analytics/classes/overview` (+ `/export`), `GET /api/analytics/classes/:id/students`, `GET /api/analytics/usage/overview` (quản trị trường, quản trị tổng); `usage/export` nhận `from` / `to` thay `days`. Học sinh là tài khoản học sinh đang hoạt động; ngày theo giờ Việt Nam; mỗi trang một truy vấn (bảng lớp hai). `DashboardPanels.tsx` bỏ `UsageCard`, `AiCard`. Đồng hồ nửa vòng (`DashboardGauge`) chỉ còn ở mục "Kết quả" của quản trị trường.
 - Kiểm thử: backend `analytics.spec.ts` 16/16 (ca mới: bảng theo từng lớp, học sinh của lớp, phạm vi giáo viên / trường, trang sử dụng, báo cáo PDF / Excel), `research.spec.ts`; frontend `npm test` 279/279, `typecheck`, `check:browsers`. Trên trình duyệt `wt9_tmp/v65/s236_lop_va_su_dung.cjs` 102/102 (quản trị trường: số trong bảng lớp và trang sử dụng khớp API ở 30 ngày, 7 ngày và 151 ngày theo tuần, bảng học sinh, hồ sơ, Gửi nhận xét, ba file PDF; giáo viên: chỉ lớp mình, chọn ngày trên lịch; quản trị tổng: tab "Trợ lý học tập"; sáu cỡ màn hình từ 1920×940 tới 390×844 không tràn, không cắt chữ; CLS 0; không lỗi console).
 - CI của commit 514db18: `main` đạt cả năm phần; `fuctionlist` (cùng commit) hỏng ở Chặng 2, kịch bản Playwright UI-03 (quản trị tổng mở Quản lý → Trường học, chờ thấy tên trường). Nguyên nhân nằm ở kịch bản (`e2e/ui.spec.mjs`, 25/12/2026), không ở trang: màn Thống kê hệ thống vẫn nằm ẩn phía sau (expo-router giữ màn trước, `display:none`) và bảng theo từng trường của nó (`#dashboard-schools`, có từ 18/11) cũng có tên trường; `getByText(tên trường).first()` trúng ô ẩn đó nếu bảng thống kê tải xong trước danh sách trường, nên kịch bản đạt hay hỏng tùy may rủi (trên máy dựng giống CI hỏng cả hai lượt). Sửa một dòng: `.filter({ visible: true })` trước `.first()`. Chạy lại trên máy giống CI (PostgreSQL tạm, máy chủ, web cổng 4181, dữ liệu `seed-ci-data.mjs`, Chrome): UI-03 đạt 3/3 lần, cả 10 kịch bản đạt trên dữ liệu mới.
+
+## Thống kê trường: làm lại tab "Kết quả"; rà trang "Duyệt nội dung" (27/12/2026, lần 5)
+
+Người dùng: "1) làm lại tab kết quả đi 2) hình ảnh này kiểm tra toàn bộ code coi chỗ này còn không tất là luồng đi còn không không thì xóa luôn đi" (kèm ảnh trang Duyệt nội dung của quản trị trường).
+
+- **Tab "Kết quả" của Thống kê trường** (`ResultsDashboard` trong `components/admin/AnalyticsTeacher.tsx`) thay sáu chỉ số phần trăm, biểu đồ ba thanh, ba đồng hồ có nhãn tự đặt ("Sôi nổi / Khá / Cần thúc đẩy"), thẻ Nổi bật và hai bảng xếp hạng. Số liệu theo khoảng ngày chọn (7 / 30 / 90 ngày, Học kỳ 1 / 2, Cả năm học, lịch), cùng cách tính với khung "Chỉ số tổng quan" và bảng "Lớp và học sinh". Trang trả lời ba câu hỏi:
+  1. *Lớp nào học tốt, lớp nào cần giúp?*
+     - Câu "Toàn trường": x/y học sinh có học, trung bình mỗi em xong a/13 chặng, điểm quiz tổng trung bình, số em theo mức.
+     - Câu "Cao nhất / Thấp nhất".
+     - Bảng gồm Hạng, Đang học, Tiến độ Hành trình, Điểm quiz tổng kèm mức, Số em theo mức. Hạng xếp theo điểm quiz tổng, bằng điểm thì theo tiến độ; nhóm chưa có điểm thì không xếp hạng.
+     - So sánh được theo Từng lớp, Theo khối hoặc Theo giáo viên.
+  2. *Chặng nào học sinh còn yếu?* – điểm quiz tổng của từng chặng có bài làm, chặng điểm thấp đứng trước (thang 10, mỗi em lấy lượt cao nhất).
+  3. *Câu nào học sinh hay trả lời sai?* – các câu của quiz tổng có từ 5 lượt trả lời trong khoảng ngày, tỉ lệ đúng thấp đứng trước, tối đa 5 câu.
+  - Mức Tốt / Khá / Đạt / Chưa đạt chỉ mượn mốc điểm 8,0 / 6,5 / 5,0 của Điều 9 Thông tư 22/2021, phần chú thích trên trang ghi rõ điều này.
+  - Máy chủ:
+    - `GET /api/analytics/results?by=class|grade|teacher&from&to`: chỉ quản trị trường gọi được, một truy vấn.
+    - `GET /api/analytics/export?by&format=pdf&from&to`: gồm các phần Tổng hợp, Kết quả theo lớp / khối / giáo viên, Điểm quiz tổng từng chặng, Câu hay trả lời sai.
+  - Báo cáo PDF ghi điểm và số chặng với một chữ số thập phân như trên màn hình ("6,0 / 10", "1,0 / 13"), kể cả báo cáo bảng theo từng lớp.
+  - Đã bỏ mã không còn dùng: `DashboardGauge.tsx`, `usePeriodPicker` (ReportKit), `ResultsCard` (DashboardPanels), `grade()` (SystemDashboard). `BarRow` nhận thêm tham số `format`.
+- **Rà trang "Duyệt nội dung" của quản trị trường:**
+  - *Nội dung chia sẻ:* còn dùng nên giữ nguyên.
+    - Giáo viên gửi câu hỏi, bộ đề hoặc hành trình vào kho chung của trường bằng nút "Gửi vào kho của trường" ở Ngân hàng câu hỏi / Bộ đề / Hành trình học, hoặc đính kèm khi soạn Tin nhắn.
+    - Quản trị trường duyệt ở trang này.
+    - Nội dung đã duyệt vào kho của trường; giáo viên dùng ở "Kho của trường" và ở Thư viện học liệu → "Giáo viên khác".
+  - *Đề kiểm tra* (migration 068): còn dùng nên giữ nguyên.
+    - Giáo viên gửi duyệt ở Thư viện học liệu → Đề kiểm tra.
+    - Quản trị trường duyệt, giáo viên tổ chức thi.
+    - Học sinh làm bài ở Thách đấu → "Bài kiểm tra của lớp".
+  - *Đề xuất lên kho hệ thống* (`target = 'system'`): không còn ai dùng được, nên đã bỏ.
+    - Lý do: quản trị trường không còn Ngân hàng câu hỏi / Bộ đề / Hành trình từ 14/11 (5814c80), còn quản trị tổng không có trang duyệt.
+    - Máy chủ:
+      - API chỉ nhận `target = 'school'`, gửi 'system' bị từ chối (422).
+      - Chỉ giáo viên được gửi, chỉ quản trị trường được duyệt. Quản trị tổng không còn danh sách duyệt (403).
+      - Các yêu cầu 'system' cũ không hiện ra và không duyệt được.
+    - Giao diện: bỏ cột "Gửi tới", nút rút lại của quản trị trường và chữ "kho hệ thống".
+    - Không có migration: các dòng `hk_shares` cũ có `target = 'system'` vẫn giữ nguyên trong cơ sở dữ liệu.
+  - Thông báo bài kiểm tra gửi học sinh trước đây ghi "Vào mục Kỳ thi", nhưng mục này đã bỏ từ 04/12. Nay thông báo ghi "Vào mục Thách đấu, phần "Bài kiểm tra của lớp"".
+- **Kiểm thử:**
+  - Máy chủ: `analytics.spec.ts` 16/16 (thêm ca kết quả học tập mới); `sprint4.spec.ts` (bỏ đề xuất lên kho hệ thống); `assignments.spec.ts` (lời thông báo bài kiểm tra).
+  - Giao diện: `npm test` 279/279, `typecheck`, `check:browsers`.
+  - Trên trình duyệt: `wt9_tmp/v65/s237_ket_qua_duyet.cjs` đạt 125/125. Bộ thử kiểm tra:
+    - số trên tab Kết quả khớp API ở 30 ngày, 7 ngày và một khoảng không có dữ liệu, khi so sánh theo lớp, theo khối và theo giáo viên;
+    - nút Xuất PDF; 6 cỡ màn hình; CLS 0;
+    - giáo viên gửi câu hỏi, quản trị trường duyệt, câu hỏi vào kho của trường;
+    - gửi 'system' bị từ chối.

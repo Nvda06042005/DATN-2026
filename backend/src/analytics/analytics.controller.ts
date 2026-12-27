@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseIntPi
 import { vnDayLabel, XLSX_MIME } from '../admin/excel';
 import { AuthGuard, CurrentUser, Roles } from '../auth/auth.guard';
 import { UserRow } from '../database/database.service';
-import { AnalyticsService, Period } from './analytics.service';
+import { AnalyticsService, Period, ResultLevels } from './analytics.service';
 import { officialPdf } from '../admin/pdf';
 import { ReportCol, ReportHead, ReportSection, reportPdf, reportXlsx } from './export';
 import { FeedbackService } from './feedback.service';
@@ -24,6 +24,8 @@ const pctText = (v: number | null | undefined): string => (v === null || v === u
 const SUMMARY_COLS: ReportCol[] = [{ header: 'Chỉ số', key: 'k', width: 38 }, { header: 'Giá trị', key: 'v', width: 16, center: true }, { header: 'Ghi chú', key: 'n', width: 46 }];
 /** Số có một chữ số thập phân viết kiểu Việt Nam (1,3); không có thì "–" */
 const dec = (v: number | null | undefined): string => (v === null || v === undefined ? '–' : String(v).replace('.', ','));
+/** Điểm, số chặng: luôn một chữ số thập phân như trên màn hình (6 → "6,0", 0.7 → "0,7") */
+const one = (v: number | null | undefined): string => (v === null || v === undefined ? '–' : v.toFixed(1).replace('.', ','));
 const WEEKDAY = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
 /** Lý do Trợ lý học tập chưa trả lời được, theo cách nói của trang học sinh */
 const REFUSAL_TEXT: Record<string, string> = { out_of_scope: 'ngoài bài học', unsafe: 'không phù hợp', quota: 'hết lượt hỏi trong ngày của trường', not_configured: 'trợ lý chưa sẵn sàng' };
@@ -71,7 +73,7 @@ export class AnalyticsController {
         { header: 'Lớp', key: 'name', width: 12, center: true }, { header: 'Giáo viên phụ trách', key: 'teachers', width: 26 }, { header: 'Sĩ số', key: 'students', width: 8, center: true },
         { header: 'Đang học', key: 'learning', width: 10, center: true }, { header: 'Tiến độ (chặng)', key: 'progress', width: 12, center: true }, { header: 'Điểm quiz tổng', key: 'quiz', width: 12, center: true },
         { header: 'Chưa học', key: 'idle', width: 9, center: true }, { header: 'Dưới 5 điểm', key: 'low_score', width: 10, center: true }],
-        rows: o.classes.map((c) => ({ ...c, teachers: c.teachers || 'Chưa phân công', learning: `${c.learners} / ${c.students}`, progress: `${dec(c.progress)} / ${o.stages}`, quiz: dec(c.quiz_avg) })),
+        rows: o.classes.map((c) => ({ ...c, teachers: c.teachers || 'Chưa phân công', learning: `${c.learners} / ${c.students}`, progress: `${one(c.progress)} / ${o.stages}`, quiz: one(c.quiz_avg) })),
         empty: 'Chưa có lớp đang hoạt động.' },
     ];
     return this.send(format, user.role === 'teacher' ? 'bao-cao-cac-lop-phu-trach' : 'bao-cao-lop-va-hoc-sinh', head, sections);
@@ -80,7 +82,8 @@ export class AnalyticsController {
   @Get('classes/:id/dashboard') @Roles(...STAFF) dashboard(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Query() q: Json) { return this.analytics.dashboard(user, id, { ...period(q), days: q.days ? Number(q.days) : undefined }); }
   @Get('classes/:id/topics') @Roles(...STAFF) topics(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Query() q: Json) { return this.analytics.classTopics(user, id, period(q)); }
   @Get('classes/:id/support') @Roles(...STAFF) support(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.analytics.support(user, id); }
-  @Get('results') @Roles(...STAFF) results(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.results(user, (q.by ?? 'class') as 'class', period(q)); }
+  // 27/12/2026 (lần 5): "Kết quả học tập" của Thống kê trường – chỉ quản trị trường (giáo viên xem lớp mình ở bảng theo từng lớp)
+  @Get('results') @Roles('school_admin') results(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.results(user, (q.by ?? 'class') as 'class', period(q)); }
   @Get('students/:id') @Roles(...STAFF) student(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.analytics.studentProfile(user, id); }
   @Get('students/:id/feedback-draft') @Roles(...STAFF) draft(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.feedback.draft(user, id); }
   @Get('students/:id/feedback') @Roles(...STAFF) feedbackHistory(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.feedback.history(user, id); }
@@ -161,48 +164,58 @@ export class AnalyticsController {
     return this.send(format, file, head, sections);
   }
 
-  @Get('export') @Roles('school_admin', 'root_admin')
+  /**
+   * Báo cáo "Kết quả học tập" (27/12/2026, lần 5: bảng và câu chữ dễ hiểu thay đồng hồ và điểm phần trăm): tổng hợp toàn trường, kết quả theo lớp / khối / giáo viên
+   * có hạng, điểm quiz tổng từng chặng, câu học sinh hay trả lời sai. Theo khoảng ngày from / to, không có thì 30 ngày gần nhất. Chỉ quản trị trường.
+   */
+  @Get('export') @Roles('school_admin')
   async exportResults(@CurrentUser() user: UserRow, @Query() q: Json) {
     const format = fileFormat(q);
-    const p = period(q);
-    const r = await this.analytics.results(user, (q.by ?? 'class') as 'class', p);
-    const school = user.role === 'school_admin' ? await this.analytics.reportSchool(user.school_id) : null;
+    const r = await this.analytics.results(user, (q.by ?? 'class') as 'class', period(q));
+    const school = await this.analytics.reportSchool(user.school_id);
     const label = { class: 'lớp', grade: 'khối', teacher: 'giáo viên' }[r.by];
     const Label = label[0].toUpperCase() + label.slice(1);
     const now = new Date();
-    // tổng hợp toàn trường: trung bình theo sĩ số các lớp có số liệu
-    const students = r.classes.reduce((n, c) => n + c.students, 0), active = r.classes.reduce((n, c) => n + c.active_students, 0);
-    const weighted = (pick: (c: (typeof r.classes)[number]) => number | null) => {
-      const rows = r.classes.filter((c) => pick(c) !== null && c.students > 0);
-      const total = rows.reduce((n, c) => n + c.students, 0);
-      return total ? Math.round(rows.reduce((n, c) => n + (pick(c) as number) * c.students, 0) / total) : null;
-    };
-    const scored = r.groups.filter((g) => g.avg_percent !== null);
+    const s = r.school;
+    const score = (v: number | null): string => (v === null ? 'Chưa có bài' : `${one(v)} / 10`);
+    const scored = r.groups.filter((g) => g.quiz_avg !== null);
+    const top = scored[0], low = scored.length > 1 ? scored[scored.length - 1] : null;
+    const level = (k: keyof ResultLevels): string => (s.quiz_students ? `${s.levels[k]} em` : '–');
     const head: ReportHead = {
-      identity: `Báo cáo kết quả học tập${school ? ` · ${school.name}${school.code ? ` · Mã trường ${school.code}` : ''}` : ' · Toàn hệ thống'}`, school, now,
+      identity: `Báo cáo kết quả học tập${school ? ` · ${school.name}${school.code ? ` · Mã trường ${school.code}` : ''}` : ''}`, school, now,
       title: `Báo cáo kết quả học tập theo ${label}`,
-      meta: [{ label: 'Ngày xuất', value: vnDayLabel(now) }, { label: 'Khoảng thời gian', value: rangeText(p) }, { label: 'Số lớp', value: String(r.classes.length) }, { label: 'Số học sinh', value: String(students) }],
-      signer: user.full_name, approver: user.role === 'school_admin' ? 'Hiệu trưởng' : null,
+      meta: [{ label: 'Ngày xuất', value: vnDayLabel(now) }, { label: 'Khoảng thời gian', value: `${dmy(r.from)} – ${dmy(r.to)}` },
+        { label: 'Số lớp', value: String(r.classes) }, { label: 'Số học sinh', value: String(s.students) }],
+      signer: user.full_name, approver: 'Hiệu trưởng',
     };
     const sections: ReportSection[] = [
       { title: 'Tổng hợp', cols: SUMMARY_COLS, rows: [
-        { k: 'Số lớp', v: String(r.classes.length), n: '' },
-        { k: 'Số học sinh', v: String(students), n: `${active} học sinh có làm bài hoặc học trong kỳ` },
-        { k: 'Tỉ lệ tham gia', v: pctText(students ? Math.round((active / students) * 100) : null), n: '' },
-        { k: 'Điểm trung bình', v: pctText(weighted((c) => c.avg_percent)), n: 'Trung bình theo sĩ số các lớp có bài làm' },
-        { k: 'Tiến độ hành trình trung bình', v: pctText(weighted((c) => c.avg_progress)), n: '' },
-        { k: `${Label} có điểm cao nhất`, v: scored[0] ? pctText(scored[0].avg_percent) : '–', n: scored[0]?.label ?? 'Chưa có bài làm' },
-        { k: `${Label} cần quan tâm`, v: scored.length > 1 ? pctText(scored[scored.length - 1].avg_percent) : '–', n: scored.length > 1 ? scored[scored.length - 1].label : '' },
+        { k: 'Học sinh có học', v: `${s.learners} / ${s.students}`, n: 'Có ít nhất một hoạt động học trong khoảng thời gian' },
+        { k: 'Tiến độ Hành trình Đông A', v: s.progress === null ? '–' : `${one(s.progress)} / ${r.stages} chặng`, n: 'Số chặng trung bình mỗi em đã hoàn thành, tính tới hết ngày cuối' },
+        { k: 'Điểm quiz tổng trung bình', v: score(s.quiz_avg), n: `${s.quiz_students} em có làm quiz tổng` },
+        { k: 'Mức Tốt (từ 8,0)', v: level('tot'), n: 'Mốc 8,0 / 6,5 / 5,0 theo Thông tư 22' },
+        { k: 'Mức Khá (từ 6,5 đến dưới 8,0)', v: level('kha'), n: '' },
+        { k: 'Mức Đạt (từ 5,0 đến dưới 6,5)', v: level('dat'), n: '' },
+        { k: 'Chưa đạt (dưới 5,0)', v: level('chua_dat'), n: '' },
+        { k: `${Label} điểm cao nhất`, v: top ? score(top.quiz_avg) : '–', n: top?.label ?? 'Chưa có bài làm' },
+        { k: `${Label} điểm thấp nhất`, v: low ? score(low.quiz_avg) : '–', n: low?.label ?? '' },
       ] },
-      { title: `Kết quả theo ${label}`, note: 'Xếp hạng theo điểm trung bình các bài làm, sau đó theo tiến độ; chỉ để tham khảo và so sánh cùng khoảng thời gian.', cols: [
-        { header: 'Hạng', key: 'rank', width: 7, center: true }, { header: Label, key: 'label', width: 30 }, { header: 'Số lớp', key: 'classes', width: 9, center: true }, { header: 'Học sinh', key: 'students', width: 10, center: true },
-        { header: 'Tham gia', key: 'participation', width: 11, pct: true }, { header: 'Tiến độ TB', key: 'avg_progress', width: 11, pct: true }, { header: 'Điểm TB', key: 'avg_percent', width: 11, pct: true }, { header: 'Tỉ lệ đúng', key: 'accuracy', width: 11, pct: true }], rows: r.groups },
-      { title: 'Chi tiết từng lớp', cols: [
-        { header: 'Lớp', key: 'class_name', width: 14, center: true }, { header: 'Khối', key: 'grade', width: 8, center: true }, { header: 'Giáo viên phụ trách', key: 'teachers', width: 30 }, { header: 'Học sinh', key: 'students', width: 10, center: true },
-        { header: 'Tham gia', key: 'participation', width: 11, pct: true }, { header: 'Tiến độ TB', key: 'avg_progress', width: 11, pct: true }, { header: 'Điểm TB', key: 'avg_percent', width: 11, pct: true }, { header: 'Tỉ lệ đúng', key: 'accuracy', width: 11, pct: true }],
-        rows: r.classes.map((c) => ({ ...c, teachers: c.teachers || 'Chưa phân công' })) },
+      { title: `Kết quả theo ${label}`, note: 'Xếp hạng theo điểm quiz tổng trung bình, bằng điểm thì theo tiến độ; nhóm chưa có điểm không xếp hạng. Chỉ để tham khảo, so sánh trong cùng khoảng thời gian.', cols: [
+        { header: 'Hạng', key: 'rank', width: 7, center: true }, { header: Label, key: 'label', width: 22 }, { header: r.by === 'class' ? 'Giáo viên phụ trách' : 'Các lớp', key: 'sub', width: 26 },
+        { header: 'Học sinh có học', key: 'learn', width: 12, center: true }, { header: 'Tiến độ (chặng)', key: 'prog', width: 12, center: true }, { header: 'Điểm quiz tổng', key: 'score', width: 12, center: true },
+        { header: 'Tốt', key: 'tot', width: 7, center: true }, { header: 'Khá', key: 'kha', width: 7, center: true }, { header: 'Đạt', key: 'dat', width: 7, center: true }, { header: 'Chưa đạt', key: 'chua_dat', width: 9, center: true }],
+        rows: r.groups.map((g) => ({ rank: g.rank ?? '–', label: g.label, sub: g.sub || (r.by === 'class' ? 'Chưa phân công' : '–'), learn: `${g.learners} / ${g.students}`,
+          prog: g.progress === null ? '–' : `${one(g.progress)} / ${r.stages}`, score: g.quiz_avg === null ? '–' : one(g.quiz_avg), ...g.levels })) },
+      { title: 'Điểm quiz tổng từng chặng', note: 'Trung bình lượt cao nhất (quiz tổng cho 3 lượt) của các em làm quiz tổng chặng đó trong khoảng thời gian, thang 10.', cols: [
+        { header: 'Phần', key: 'part', width: 8, center: true }, { header: 'Chặng', key: 'title', width: 42 }, { header: 'Số em làm', key: 'quiz_students', width: 12, center: true },
+        { header: 'Điểm quiz tổng', key: 'score', width: 14, center: true }],
+        rows: r.by_stage.map((x) => ({ part: x.part ?? '–', title: x.title, quiz_students: x.quiz_students, score: x.quiz_avg === null ? '–' : one(x.quiz_avg) })) },
+      { title: 'Câu hay trả lời sai', note: `Câu của quiz tổng có từ ${r.min_answers} lượt trả lời trở lên trong khoảng thời gian, tỉ lệ trả lời đúng thấp nhất trước.`,
+        empty: `Chưa có câu nào đủ ${r.min_answers} lượt trả lời trong khoảng thời gian này.`, cols: [
+          { header: 'Câu hỏi', key: 'prompt', width: 54 }, { header: 'Chặng', key: 'stage_title', width: 26 }, { header: 'Trả lời đúng', key: 'right', width: 18, center: true }],
+        rows: r.hard_items.map((h) => ({ prompt: h.prompt, stage_title: h.stage_title, right: `${h.correct} / ${h.answers} lượt (${h.percent}%)` })) },
     ];
-    return this.send(format, `bao-cao-ket-qua-theo-${{ class: 'lop', grade: 'khoi', teacher: 'giao-vien' }[r.by]}`, head, sections);
+    return this.send(format, `bao-cao-ket-qua-theo-${{ class: 'lop', grade: 'khoi', teacher: 'giao-vien' }[r.by]}-${r.from}-${r.to}`, head, sections);
   }
 
   /**
