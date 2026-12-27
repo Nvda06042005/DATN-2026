@@ -5,7 +5,10 @@
  * 27/12/2026: danh sách sau mục "Cần chú ý" của khung Chỉ số tổng quan theo khoảng ngày đã chọn – học sinh chưa học, học sinh điểm quiz tổng dưới 5,
  * trường chưa có học sinh học (quản trị tổng).
  * Dữ liệu: GET /api/analytics/details?kind=…[&from=…&to=…] (quản trị trường chỉ thấy trường mình).
+ * 27/12/2026 (lần 10): trang tổng quan "Thống kê lớp" của giáo viên dùng cùng hộp với `classScope` – danh sách chỉ gồm học sinh của các lớp đang xem
+ * (GET /api/analytics/classes/details?kind=…[&class_id=…]), bấm một em để xem hồ sơ.
  */
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { apiRequest } from '@/api/client';
 import { Cell, DataTable, ErrorNote, NameCell, StatusChip, useLoad } from '@/components/admin/kit';
@@ -26,6 +29,11 @@ export interface DetailRow {
 }
 export const dashboardDetails = (token: string, kind: DetailKind, p?: { from: string; to: string }) =>
   apiRequest<DetailRow[]>(`/api/analytics/details?kind=${kind}${p ? `&from=${p.from}&to=${p.to}` : ''}`, { token });
+/** Danh sách học sinh sau số liệu của trang "Thống kê lớp" (giáo viên): chỉ các lớp đang phụ trách, hoặc một lớp */
+export type ClassDetailKind = 'students' | 'active_today' | 'active_7' | 'idle_students' | 'low_score';
+export const classDetails = (token: string, kind: ClassDetailKind, p?: { from: string; to: string }, classId?: number | null) =>
+  apiRequest<DetailRow[]>(`/api/analytics/classes/details?kind=${kind}${p ? `&from=${p.from}&to=${p.to}` : ''}${classId ? `&class_id=${classId}` : ''}`, { token });
+const CLASS_KINDS: DetailKind[] = ['students', 'active_today', 'active_7', 'idle_students', 'low_score'];
 /** 2026-12-26 → 26/12/2026 */
 const dmy = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`;
 /** Khoảng ngày ghi gọn: cùng năm thì "27/11 – 26/12/2026", khác năm thì ghi đủ hai năm */
@@ -40,6 +48,10 @@ export const DETAIL_TITLE: Record<DetailKind, string> = {
   active_today: 'Người hoạt động hôm nay', active_7: 'Người hoạt động 7 ngày qua', active_30: 'Người hoạt động 30 ngày qua',
   idle_students: 'Học sinh chưa học', low_score: 'Học sinh điểm quiz tổng dưới 5', idle_schools: 'Trường chưa có học sinh học',
 };
+/** Tên hộp trên trang "Thống kê lớp": chỉ có học sinh */
+const CLASS_TITLE: Partial<Record<DetailKind, string>> = { active_today: 'Học sinh học hôm nay', active_7: 'Học sinh học 7 ngày qua' };
+/** Phạm vi của trang "Thống kê lớp": một lớp (classId) hoặc mọi lớp đang phụ trách (null); label ghi lên hộp, vd. "Lớp 7A1" */
+export interface ClassScope { classId: number | null; label: string }
 
 const when = (iso: string | null | undefined) => (iso ? dateText(iso) : 'Chưa có');
 
@@ -75,29 +87,40 @@ export function ClassesTable({ rows, root = false }: { rows: DetailRow[]; root?:
     ]} />;
 }
 
-/** Hộp danh sách cụ thể sau một số liệu */
-export function DashboardDetailSheet({ session, kind, period, onClose }: { session: Session; kind: DetailKind; period?: { from: string; to: string }; onClose: () => void }) {
+/**
+ * Hộp danh sách cụ thể sau một số liệu. `classScope` (trang "Thống kê lớp" của giáo viên): chỉ học sinh của các lớp đang xem, cột Lớp cho mọi danh sách;
+ * `onPerson`: bấm một dòng để mở hồ sơ; `children`: hộp con (hồ sơ học sinh) mở chồng lên hộp này.
+ */
+export function DashboardDetailSheet({ session, kind, period, onClose, classScope, onPerson, children }: {
+  session: Session; kind: DetailKind; period?: { from: string; to: string }; onClose: () => void; classScope?: ClassScope; onPerson?: (id: number) => void; children?: ReactNode;
+}) {
   const { c } = useTheme();
   // danh sách của mục "Cần chú ý" lấy đúng khoảng ngày của khung Chỉ số tổng quan
   const p = RANGED.includes(kind) ? period : undefined;
-  const list = useLoad(() => dashboardDetails(session.token, kind, p), [session.token, kind, p?.from, p?.to], session.expired);
+  const scoped = !!classScope && CLASS_KINDS.includes(kind);
+  const classId = classScope?.classId ?? null;
+  const list = useLoad(() => (scoped ? classDetails(session.token, kind as ClassDetailKind, p, classId) : dashboardDetails(session.token, kind, p)),
+    [session.token, kind, p?.from, p?.to, scoped, classId], session.expired);
   const rows = list.data ?? [];
-  const root = session.user.role === 'root_admin';
-  const pupils = kind === 'idle_students' || kind === 'low_score';
+  const root = session.user.role === 'root_admin' && !scoped;
+  const pupils = scoped || kind === 'idle_students' || kind === 'low_score';
   const people = kind === 'students' || kind === 'teachers' || kind.startsWith('active') || pupils;
   const unit = kind === 'schools' || kind === 'idle_schools' ? 'trường' : kind === 'classes' ? 'lớp' : pupils ? 'học sinh' : 'người';
-  const subtitle = list.data ? `${fmt(rows.length)} ${unit}${p ? ` · ${spanText(p.from, p.to)}` : ''}${rows.length >= 1000 ? ' (hiện 1.000 dòng đầu)' : ''}` : undefined;
+  const where = scoped && classScope ? ` · ${classScope.label}` : '';
+  const subtitle = list.data ? `${fmt(rows.length)} ${unit}${where}${p ? ` · ${spanText(p.from, p.to)}` : ''}${rows.length >= 1000 ? ' (hiện 1.000 dòng đầu)' : ''}` : undefined;
   const empty = kind === 'idle_students' ? 'Học sinh nào cũng có học trong khoảng này.' : kind === 'low_score' ? 'Không em nào điểm quiz tổng dưới 5 trong khoảng này.'
-    : kind.startsWith('active') ? 'Chưa có ai hoạt động trong khoảng này.' : 'Chưa có ai.';
-  return <Sheet open onClose={onClose} wide title={DETAIL_TITLE[kind]} subtitle={subtitle}>
+    : scoped && kind === 'active_today' ? 'Hôm nay chưa có em nào học.' : scoped && kind === 'active_7' ? 'Chưa có em nào học trong 7 ngày qua.'
+    : scoped ? 'Chưa có học sinh.' : kind.startsWith('active') ? 'Chưa có ai hoạt động trong khoảng này.' : 'Chưa có ai.';
+  const title = (scoped ? CLASS_TITLE[kind] : undefined) ?? DETAIL_TITLE[kind];
+  return <Sheet open onClose={onClose} wide title={title} subtitle={subtitle}>
     <ErrorNote message={list.error} />
     {list.loading && !list.data ? <Spinner label="Đang tải danh sách…" /> : null}
     {list.data ? (kind === 'schools' || kind === 'idle_schools' ? <SchoolsTable rows={rows} empty={kind === 'idle_schools' ? 'Trường nào cũng có học sinh học trong khoảng này.' : undefined} />
       : kind === 'classes' ? <ClassesTable rows={rows} root={root} />
-      : people ? <DataTable rows={rows} rowKey={(r) => r.id} empty={empty}
+      : people ? <DataTable rows={rows} rowKey={(r) => r.id} empty={empty} onRowPress={onPerson ? (r) => onPerson(r.id) : undefined}
         columns={[
           { key: 'name', label: 'Họ và tên', flex: 1.6, render: (r) => <NameCell main={r.full_name ?? ''} sub={r.user_code ?? undefined} /> },
-          ...(kind.startsWith('active') ? [{ key: 'role', label: 'Vai trò', render: (r: DetailRow) => <Txt size={13}>{r.role ? ROLE_TEXT[r.role] : '—'}</Txt> }] : []),
+          ...(kind.startsWith('active') && !scoped ? [{ key: 'role', label: 'Vai trò', render: (r: DetailRow) => <Txt size={13}>{r.role ? ROLE_TEXT[r.role] : '—'}</Txt> }] : []),
           ...(root ? [{ key: 'school', label: 'Trường', flex: 1.4, render: (r: DetailRow) => <Txt size={14}>{r.school_name ?? '—'}</Txt> }] : []),
           ...(kind === 'students' || kind === 'teachers' || pupils ? [{ key: 'classes', label: 'Lớp', render: (r: DetailRow) => <Txt size={13} color={r.classes ? c.muc : c.muc3}>{r.classes || 'Chưa vào lớp'}</Txt> }] : []),
           ...(kind === 'low_score' ? [
@@ -108,6 +131,8 @@ export function DashboardDetailSheet({ session, kind, period, onClose }: { sessi
           { key: 'last', label: 'Hoạt động gần nhất', render: (r) => <Cell main={when(r.last_activity)} sub={r.last_login_at ? `Đăng nhập: ${dateText(r.last_login_at)}` : undefined} /> },
         ]} />
       : null) : null}
+    {list.data && onPerson && rows.length ? <Txt size={11} color={c.muc3}>Bấm tên một em để xem hồ sơ học tập.</Txt> : null}
+    {children}
   </Sheet>;
 }
 

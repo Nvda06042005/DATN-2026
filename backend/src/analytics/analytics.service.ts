@@ -63,6 +63,18 @@ const rangeOr30 = (period: Period) => dayRange(period) ?? dayRange({ from: addDa
 const pupilsSql = (school: string | null): string =>
   `SELECT u.id, u.school_id FROM app_users u WHERE u.role = 'student' AND u.deleted_at IS NULL AND u.is_active = 1${school ? ` AND u.school_id = ${school}` : ''}`;
 /**
+ * Học sinh đang có tài khoản của các lớp `param` (tham số mảng mã lớp, vd. '$3'), cùng cột với pupilsSql; một em ở hai lớp chỉ tính một lần
+ * (27/12/2026, lần 10: trang tổng quan "Thống kê lớp" của giáo viên).
+ */
+const classPupilsSql = (param: string): string =>
+  `SELECT DISTINCT u.id, u.school_id FROM app_class_members m JOIN app_users u ON u.id = m.user_id AND u.role = 'student' AND u.deleted_at IS NULL AND u.is_active = 1 WHERE m.class_id = ANY(${param}::int[])`;
+/** Khoảng dài hơn số ngày này thì biểu đồ gom theo tuần bắt đầu thứ Hai (như DAILY_MAX_DAYS của lib/dashboard-trend.ts phía giao diện) */
+const DAILY_MAX_DAYS = 92;
+/** Danh sách mở từ trang tổng quan "Thống kê lớp": bấm một số liệu, hoặc "Xem tên" ở mục Cần chú ý (27/12/2026, lần 10) */
+export const CLASS_DETAIL_KINDS = ['students', 'active_today', 'active_7', 'idle_students', 'low_score'] as const;
+/** Một mốc của biểu đồ trang tổng quan "Thống kê lớp": ngày, hoặc tuần (ngày thứ Hai) khi khoảng dài */
+export interface ClassTrendPoint { bucket: string; users: number; lessons: number; quizzes: number; battles: number; rooms: number; questions: number }
+/**
  * Mốc xếp mức điểm quiz tổng (27/12/2026): mốc điểm 8,0 / 6,5 / 5,0 của mức Tốt / Khá / Đạt ở Điều 9 Thông tư 22/2021/TT-BGDĐT.
  * Thông tư xếp mức theo điểm trung bình nhiều môn; ở đây chỉ mượn mốc điểm để xếp một điểm quiz tổng.
  */
@@ -787,12 +799,20 @@ export class AnalyticsService {
   async summary(user: UserRow, period: Period = {}) {
     if (!['school_admin', 'root_admin'].includes(user.role)) throw new ForbiddenException('Chỉ quản trị xem được thống kê');
     if (user.role === 'school_admin' && !user.school_id) throw new ForbiddenException('Không xác định được trường');
-    const range = rangeOr30(period);
     const school = user.role === 'school_admin' ? user.school_id : null;
-    // $1 đầu khoảng, $2 ngay sau ngày cuối (lọc nửa mở [$1, $2)), $3 trường của quản trị trường
-    const params: unknown[] = [range.start, range.end, ...(school ? [school] : [])];
+    // $3 trường của quản trị trường; quản trị tổng thêm số trường và số trường chưa có học sinh học
+    return this.periodSummary(rangeOr30(period), pupilsSql(school ? '$3' : null), school ? [school] : [], !school);
+  }
+
+  /**
+   * Phần tính của khung "Chỉ số tổng quan" cho một nhóm học sinh (CTE `pupils`, cột id và school_id), dùng chung cho Thống kê hệ thống, Thống kê trường (summary)
+   * và trang tổng quan "Thống kê lớp" của giáo viên (classesSummary, 27/12/2026, lần 10). $1 đầu khoảng, $2 ngay sau ngày cuối (lọc nửa mở [$1, $2)),
+   * `extra` là tham số từ $3 của câu `pupils`; `withSchools`: thêm số trường đang hoạt động và trường chưa có học sinh học (chỉ quản trị tổng).
+   */
+  private async periodSummary(range: { from: string; to: string; days: number; start: string; end: string }, pupils: string, extra: unknown[], withSchools: boolean) {
+    const params: unknown[] = [range.start, range.end, ...extra];
     const [r] = await this.db.query<SummaryRow>(
-      `WITH pupils AS (${pupilsSql(school ? '$3' : null)}),
+      `WITH pupils AS (${pupils}),
        stages AS (SELECT id, campaign_no FROM hk_saga_stages WHERE status = 'published'),
        done AS (
          SELECT p.user_id, st.campaign_no, count(*) FILTER (WHERE p.completed_at < $2::timestamptz)::int AS by_end,
@@ -820,18 +840,18 @@ export class AnalyticsService {
               (SELECT count(*)::int FROM quiz WHERE score >= ${QUIZ_LEVELS.kha} AND score < ${QUIZ_LEVELS.tot}) AS kha,
               (SELECT count(*)::int FROM quiz WHERE score >= ${QUIZ_LEVELS.dat} AND score < ${QUIZ_LEVELS.kha}) AS dat,
               (SELECT count(*)::int FROM quiz WHERE score < ${QUIZ_LEVELS.dat}) AS chua_dat,
-              ai.questions, ai.answers, ai.refused${school ? '' : `,
+              ai.questions, ai.answers, ai.refused${withSchools ? `,
               (SELECT count(*)::int FROM app_schools WHERE is_active) AS schools,
-              (SELECT count(*)::int FROM app_schools s WHERE s.is_active AND NOT EXISTS (SELECT 1 FROM act a JOIN pupils pu ON pu.id = a.user_id WHERE pu.school_id = s.id)) AS idle_schools`}
+              (SELECT count(*)::int FROM app_schools s WHERE s.is_active AND NOT EXISTS (SELECT 1 FROM act a JOIN pupils pu ON pu.id = a.user_id WHERE pu.school_id = s.id)) AS idle_schools` : ''}
        FROM ai`, params);
     // số chặng trung bình mỗi học sinh, một chữ số thập phân; trường chưa có học sinh thì không có trung bình
     const perStudent = (n: number): number | null => (r.students ? Math.round((n / r.students) * 10) / 10 : null);
     return {
       from: range.from, to: range.to, days: range.days,
-      students: r.students, learners: r.learners, schools: school ? null : r.schools ?? 0, stages: r.stages,
+      students: r.students, learners: r.learners, schools: withSchools ? r.schools ?? 0 : null, stages: r.stages,
       progress: { avg: perStudent(r.done_end), gained: perStudent(r.done_end - r.done_start), finished_all: r.finished_all, parts: r.parts },
       quiz: { students: r.quiz_students, avg: r.quiz_avg, levels: { tot: r.tot, kha: r.kha, dat: r.dat, chua_dat: r.chua_dat } },
-      attention: { idle_students: r.students - r.learners, low_score: r.chua_dat, idle_schools: school ? null : r.idle_schools ?? 0 },
+      attention: { idle_students: r.students - r.learners, low_score: r.chua_dat, idle_schools: withSchools ? r.idle_schools ?? 0 : null },
       ai: { questions: r.questions, answers: r.answers, refused: r.refused },
     };
   }
@@ -910,6 +930,102 @@ export class AnalyticsService {
       class: { id: info.id, name: info.name, grade: info.grade, school_name: info.school_name, year_label: info.year_label, teachers: info.teachers },
       students: r.students,
     };
+  }
+
+  // ---------------------------------------------------------------------- trang tổng quan "Thống kê lớp" của giáo viên (27/12/2026, lần 10)
+  /** Lớp đang hoạt động trong phạm vi người xem (giáo viên: lớp đang phụ trách); có `classId` thì chỉ lớp đó, lớp ngoài phạm vi hoặc đã kết thúc báo không tìm thấy */
+  private async scopeOf(user: UserRow, classId?: number): Promise<ClassInfo[]> {
+    const list = (await this.classes(user)).filter((c) => c.is_active);
+    if (classId === undefined) return list;
+    const one = list.find((c) => c.id === classId);
+    if (!one) throw notFound('lớp');
+    return [one];
+  }
+
+  /**
+   * Người dùng: "thống kê lớp bên trang giáo viên cần làm chi tiết và rõ hơn nè như cái tổng quan á" (trước đây trang chỉ có bảng theo từng lớp).
+   * Cùng bố cục với trang Tổng quan của Thống kê trường, tính trên học sinh đang có tài khoản của các lớp đang phụ trách, hoặc một lớp `classId`:
+   * - now: số liệu hiện tại như hàng chỉ số của Thống kê trường – số học sinh, số em có hoạt động hôm nay (giờ Việt Nam) và số lượt học hôm nay, số em có hoạt động 7 ngày qua;
+   * - trend: theo ngày trong khoảng đã chọn (dài hơn 92 ngày thì theo tuần) – số em có hoạt động, bài học, quiz, trận đánh và mini-game (cả trận thẻ tướng),
+   *   phòng Thi cùng lớp của các lớp đó, câu hỏi các em gửi Trợ lý học tập; chỉ trả mốc có số liệu, giao diện tự thêm mốc trống;
+   * - summary: khung "Chỉ số tổng quan" (periodSummary), cùng cách tính với Thống kê trường.
+   * Hai truy vấn chạy cùng lúc.
+   */
+  async classesSummary(user: UserRow, period: Period = {}, classId?: number) {
+    const range = rangeOr30(period);
+    const scope = await this.scopeOf(user, classId);
+    const ids = scope.map((c) => c.id);
+    const granularity: 'day' | 'week' = range.days > DAILY_MAX_DAYS ? 'week' : 'day';
+    const bucket = (col: string): string => `to_char(date_trunc('${granularity}', ${col} AT TIME ZONE ${VN}), 'YYYY-MM-DD')`;
+    const inRange = (col: string): string => `${col} >= $1::timestamptz AND ${col} < $2::timestamptz`;
+    const today = (col: string): string => `(${col} AT TIME ZONE ${VN})::date = (now() AT TIME ZONE ${VN})::date`;
+    const pupils = classPupilsSql('$3');
+    const [summary, [t]] = await Promise.all([
+      this.periodSummary(range, pupils, [ids], false),
+      this.db.query<{ students: number; active_today: number; activities_today: number; active_week: number; trend: ClassTrendPoint[] }>(
+        `WITH pupils AS (${pupils}),
+         ev AS (
+           SELECT ${bucket('e.created_at')} AS b, count(*) FILTER (WHERE e.event = 'lesson_complete')::int AS lessons, count(*) FILTER (WHERE e.event = 'attempt_finish')::int AS quizzes,
+                  count(*) FILTER (WHERE e.event IN ('battle_finish', 'minigame_finish'))::int AS battles, count(DISTINCT e.user_id)::int AS users
+           FROM hk_events e JOIN pupils pu ON pu.id = e.user_id WHERE ${inRange('e.created_at')} GROUP BY 1
+         ),
+         war AS (
+           SELECT ${bucket('w.last_action_at')} AS b, count(*)::int AS n FROM hk_war_battles w JOIN pupils pu ON pu.id = w.user_id
+           WHERE w.status IN ('won', 'lost') AND w.mode = 'play' AND ${inRange('w.last_action_at')} GROUP BY 1
+         ),
+         rooms AS (SELECT ${bucket('r.created_at')} AS b, count(*)::int AS n FROM hk_live_rooms r WHERE r.class_id = ANY($3::int[]) AND ${inRange('r.created_at')} GROUP BY 1),
+         ai AS (
+           SELECT ${bucket('m.created_at')} AS b, count(*)::int AS n FROM hk_ai_messages m JOIN hk_ai_conversations c ON c.id = m.conversation_id JOIN pupils pu ON pu.id = c.user_id
+           WHERE m.role = 'user' AND ${inRange('m.created_at')} GROUP BY 1
+         ),
+         keys AS (SELECT b FROM ev UNION SELECT b FROM war UNION SELECT b FROM rooms UNION SELECT b FROM ai)
+         SELECT (SELECT count(*)::int FROM pupils) AS students,
+                (SELECT count(DISTINCT e.user_id)::int FROM hk_events e JOIN pupils pu ON pu.id = e.user_id WHERE ${today('e.created_at')}) AS active_today,
+                (SELECT count(*)::int FROM hk_events e JOIN pupils pu ON pu.id = e.user_id WHERE e.event = ANY($4::text[]) AND ${today('e.created_at')}) AS activities_today,
+                (SELECT count(DISTINCT e.user_id)::int FROM hk_events e JOIN pupils pu ON pu.id = e.user_id WHERE e.created_at >= now() - interval '7 days') AS active_week,
+                COALESCE((SELECT json_agg(json_build_object('bucket', k.b, 'users', COALESCE(ev.users, 0), 'lessons', COALESCE(ev.lessons, 0), 'quizzes', COALESCE(ev.quizzes, 0),
+                            'battles', COALESCE(ev.battles, 0) + COALESCE(war.n, 0), 'rooms', COALESCE(rooms.n, 0), 'questions', COALESCE(ai.n, 0)) ORDER BY k.b)
+                          FROM keys k LEFT JOIN ev ON ev.b = k.b LEFT JOIN war ON war.b = k.b LEFT JOIN rooms ON rooms.b = k.b LEFT JOIN ai ON ai.b = k.b), '[]'::json) AS trend`,
+        [range.start, range.end, ids, ACTIVITY]),
+    ]);
+    const one = classId === undefined ? null : scope[0];
+    return {
+      from: range.from, to: range.to, days: range.days, granularity, classes: scope.length,
+      class: one ? { id: one.id, name: one.name, grade: one.grade, school_name: one.school_name, year_label: one.year_label, teachers: one.teachers } : null,
+      now: { students: t.students, active_today: t.active_today, activities_today: t.activities_today, active_week: t.active_week },
+      trend: t.trend, summary,
+    };
+  }
+
+  /**
+   * Danh sách học sinh sau một số liệu của trang tổng quan "Thống kê lớp" (27/12/2026, lần 10), chỉ học sinh của các lớp đang phụ trách (hoặc một lớp `classId`):
+   * students – mọi em; active_today / active_7 – em có hoạt động hôm nay / trong 7 ngày qua, kèm số lượt; idle_students – em không có hoạt động học nào
+   * trong khoảng ngày đã chọn; low_score – em có điểm quiz tổng dưới 5 trong khoảng (cùng cách tính với details() của quản trị). Cột Lớp chỉ ghi lớp trong phạm vi.
+   */
+  async classDetails(user: UserRow, kind: string, period: Period = {}, classId?: number) {
+    if (!(CLASS_DETAIL_KINDS as readonly string[]).includes(kind)) throw new BadRequestException('Danh sách không hợp lệ');
+    const ranged = kind === 'idle_students' || kind === 'low_score';
+    const range = ranged ? rangeOr30(period) : null;
+    const ids = (await this.scopeOf(user, classId)).map((c) => c.id);
+    // danh sách theo khoảng: $1 đầu khoảng, $2 ngay sau ngày cuối (như QUIZ_CTE), $3 các lớp; danh sách hiện tại: $1 các lớp
+    const p = ranged ? '$3' : '$1';
+    const person = `u.id, u.full_name, u.user_code, u.role, u.last_login_at, (SELECT max(e.created_at) FROM hk_events e WHERE e.user_id = u.id) AS last_activity,
+        COALESCE((SELECT string_agg(DISTINCT c.name, ', ') FROM app_class_members m JOIN app_classes c ON c.id = m.class_id WHERE m.user_id = u.id AND m.class_id = ANY(${p}::int[])), '') AS classes`;
+    const pupils = `pupils AS (${classPupilsSql(p)})`;
+    if (kind === 'students') return this.db.query(`WITH ${pupils} SELECT ${person} FROM pupils pu JOIN app_users u ON u.id = pu.id ORDER BY u.full_name, u.id LIMIT 1000`, [ids]);
+    if (!range) {
+      const window = kind === 'active_today' ? `(e.created_at AT TIME ZONE ${VN})::date = (now() AT TIME ZONE ${VN})::date` : "e.created_at >= now() - interval '7 days'";
+      return this.db.query(`WITH ${pupils}, act AS (SELECT e.user_id, count(*)::int AS events, max(e.created_at) AS at FROM hk_events e JOIN pupils pu ON pu.id = e.user_id WHERE ${window} GROUP BY e.user_id)
+        SELECT ${person}, a.events FROM act a JOIN app_users u ON u.id = a.user_id ORDER BY a.at DESC, u.full_name, u.id LIMIT 1000`, [ids]);
+    }
+    const params: unknown[] = [range.start, range.end, ids];
+    if (kind === 'idle_students') {
+      return this.db.query(`WITH ${pupils} SELECT ${person} FROM pupils pu JOIN app_users u ON u.id = pu.id
+        WHERE NOT EXISTS (SELECT 1 FROM hk_events e WHERE e.user_id = u.id AND e.created_at >= $1::timestamptz AND e.created_at < $2::timestamptz) ORDER BY u.full_name, u.id LIMIT 1000`, params);
+    }
+    return this.db.query(`WITH ${pupils}, ${QUIZ_CTE}
+      SELECT ${person}, q.score::float8 AS score, q.quizzes FROM quiz q JOIN app_users u ON u.id = q.user_id
+      WHERE q.score < ${QUIZ_LEVELS.dat} ORDER BY q.score, u.full_name, u.id LIMIT 1000`, params);
   }
 
   // ---------------------------------------------------------------------- "Sử dụng và Trợ lý học tập" của Thống kê trường (27/12/2026, lần 4)

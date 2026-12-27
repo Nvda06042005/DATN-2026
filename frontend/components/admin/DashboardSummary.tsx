@@ -90,7 +90,11 @@ function Note({ testID, note, size, touch, onDetail }: { testID: string; note: N
  *   câu hỏi gửi Trợ lý học tập chưa trả lời được. Không có ai cần nhắc thì dòng ghi điều đó, nên luôn đủ ba dòng và khung không đổi chiều cao theo số liệu.
  * Cửa sổ thấp (1366×657, 1280×680): đo chỗ trước lần vẽ đầu, dùng cỡ gọn, chữ không tràn ra ngoài khung. Đang tải lại thì giữ số cũ, mờ đi.
  */
-export function DashboardSummary({ id, data, loading, wide, onDetail }: { id: string; data: PeriodSummary | null; loading: boolean; wide: boolean; onDetail?: (kind: DetailKind) => void }) {
+export function DashboardSummary({ id, data, loading, wide, onDetail, noStudents = 'Trường chưa có học sinh' }: {
+  id: string; data: PeriodSummary | null; loading: boolean; wide: boolean; onDetail?: (kind: DetailKind) => void;
+  /** Dòng đầu của "Cần chú ý" khi không có học sinh (trang "Thống kê lớp": "Lớp chưa có học sinh") */
+  noStudents?: string;
+}) {
   const { c } = useTheme();
   const { width, height } = useWindowDimensions();
   const box = useRef<ComponentRef<typeof View> | null>(null);
@@ -135,7 +139,7 @@ export function DashboardSummary({ id, data, loading, wide, onDetail }: { id: st
         : (s.attention.idle_schools ?? 0) > 0 ? { key: 'first', tone: 'warn', text: <>{strong(`${fmt(s.attention.idle_schools ?? 0)}/${fmt(s.schools ?? 0)}`)} trường chưa có học sinh học</>,
           label: `${fmt(s.attention.idle_schools ?? 0)} trên ${fmt(s.schools ?? 0)} trường chưa có học sinh học, ${range}`, action: 'Xem trường', kind: 'idle_schools' }
         : { key: 'first', tone: 'ok', text: 'Trường nào cũng có học sinh học', label: '' })
-      : (s.students === 0 ? { key: 'first', tone: 'none', text: 'Trường chưa có học sinh', label: '' }
+      : (s.students === 0 ? { key: 'first', tone: 'none', text: noStudents, label: '' }
         : s.attention.idle_students > 0 ? { key: 'first', tone: 'warn', text: <>{strong(`${fmt(s.attention.idle_students)}/${fmt(s.students)}`)} học sinh chưa học</>,
           label: `${fmt(s.attention.idle_students)} trên ${fmt(s.students)} học sinh chưa học, ${range}`, action: 'Xem tên', kind: 'idle_students' }
         : { key: 'first', tone: 'ok', text: 'Học sinh nào cũng có học', label: '' }),

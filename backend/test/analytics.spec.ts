@@ -766,6 +766,76 @@ const download = async (who: { token: string }, path: string) => {
       expect((await as(f.A)('GET', `/api/analytics/classes/${f.class7a.id}/students`)).status).toBe(200);
       expect((await as(f.S1)('GET', `/api/analytics/classes/${f.class7a.id}/students`)).status).toBe(403);
 
+      // 27/12/2026 (lần 10): trang tổng quan "Thống kê lớp" của giáo viên – số liệu hiện tại, biểu đồ, khung Chỉ số tổng quan của các lớp phụ trách hoặc một lớp
+      const now = async (ids: number[]) => (await db.query<{ today: number; acts: number; week: number }>(
+        `SELECT count(DISTINCT user_id) FILTER (WHERE (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)::int AS today,
+                count(*) FILTER (WHERE event IN ('node_complete', 'lesson_complete', 'attempt_finish', 'battle_finish', 'minigame_finish')
+                                 AND (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)::int AS acts,
+                count(DISTINCT user_id) FILTER (WHERE created_at >= now() - interval '7 days')::int AS week
+         FROM hk_events WHERE user_id = ANY($1::int[])`, [ids]))[0];
+      const t1 = await as(f.T1)('GET', `/api/analytics/classes/summary?${V}`);
+      expect(t1.status).toBe(200);
+      const n7a = await now([f.S1.id, f.S2.id]);
+      expect(t1.body).toMatchObject({
+        from: d.v0, to: d.v1, days: 10, granularity: 'day', classes: 1, class: null,
+        now: { students: 2, active_today: n7a.today, activities_today: n7a.acts, active_week: n7a.week },
+        // 7A1: S1 (8,0 – Tốt) và S2 (3,0 – Chưa đạt) đều học trong V; S1 xong chặng 3 trước V, S2 xong chặng 2 trong V; 3 câu hỏi của học sinh, 2 câu chưa trả lời được
+        summary: {
+          from: d.v0, to: d.v1, days: 10, students: 2, learners: 2, schools: null, stages: stages.length, progress: { avg: 1, gained: 0.5, finished_all: 0 },
+          quiz: { students: 2, avg: 5.5, levels: { tot: 1, kha: 0, dat: 0, chua_dat: 1 } }, attention: { idle_students: 0, low_score: 1, idle_schools: null },
+          ai: { questions: 3, answers: 3, refused: 2 },
+        },
+      });
+      // biểu đồ theo ngày, chỉ mốc có số liệu: S2 ngày đầu (Thách đấu), S1 giữa V (quiz tổng, Thách đấu, hai trận đánh, 2 câu hỏi), S2 ngày cuối (Thách đấu, quiz tổng, 1 câu hỏi);
+      // giáo viên và S3 (ngoài lớp, ngoài khoảng) không tính; phòng thi tạo hôm nay nên ngoài V
+      expect(t1.body.trend).toEqual([
+        { bucket: d.v0, users: 1, lessons: 0, quizzes: 1, battles: 0, rooms: 0, questions: 0 },
+        { bucket: d.mid, users: 1, lessons: 0, quizzes: 2, battles: 2, rooms: 0, questions: 2 },
+        { bucket: d.v1, users: 1, lessons: 0, quizzes: 2, battles: 0, rooms: 0, questions: 1 },
+      ]);
+      // một lớp: cùng số liệu, có tên lớp; lớp không phụ trách thì không tìm thấy; mã lớp sai bị từ chối
+      expect((await as(f.T1)('GET', `/api/analytics/classes/summary?${V}&class_id=${f.class7a.id}`)).body).toMatchObject({
+        classes: 1, class: { id: f.class7a.id, name: '7A1', grade: 7, teachers: 'Nguyễn Văn Sử' }, now: { students: 2 }, summary: { students: 2, quiz: { avg: 5.5 } } });
+      expect((await as(f.T1)('GET', `/api/analytics/classes/summary?class_id=${f.class7b.id}`)).status).toBe(404);
+      for (const bad of ['abc', '0', '-3', '1.5']) expect((await as(f.T1)('GET', `/api/analytics/classes/summary?class_id=${bad}`)).status).toBe(400);
+      // T2 (7A2): S3 chưa học trong V; quản trị trường: cả hai lớp; giáo viên trường B chưa có lớp; học sinh không xem được
+      expect((await as(f.T2)('GET', `/api/analytics/classes/summary?${V}`)).body).toMatchObject({
+        classes: 1, now: { students: 1 }, trend: [], summary: { students: 1, learners: 0, quiz: { students: 0, avg: null }, attention: { idle_students: 1, low_score: 0 } } });
+      expect((await as(f.A)('GET', `/api/analytics/classes/summary?${V}`)).body).toMatchObject({ classes: 2, now: { students: 3 }, summary: { students: 3, learners: 2, quiz: { avg: 5.5 } } });
+      expect((await as(f.A)('GET', `/api/analytics/classes/summary?${V}&class_id=${f.class7b.id}`)).body).toMatchObject({ class: { name: '7A2' }, now: { students: 1 } });
+      expect((await as(f.TB)('GET', `/api/analytics/classes/summary?${V}`)).body).toMatchObject({
+        classes: 0, now: { students: 0, active_today: 0, activities_today: 0, active_week: 0 }, trend: [], summary: { students: 0, progress: { avg: null } } });
+      expect((await as(f.S1)('GET', '/api/analytics/classes/summary')).status).toBe(403);
+      expect((await as(f.T1)('GET', '/api/analytics/classes/summary')).body).toMatchObject({ from: d.month, to: d.today, days: 30, granularity: 'day' });
+      // khoảng dài hơn 92 ngày: gom theo tuần, mốc là ngày thứ Hai
+      const longRange = (await as(f.T1)('GET', `/api/analytics/classes/summary?from=${d.long}&to=${d.today}`)).body;
+      expect(longRange).toMatchObject({ days: 200, granularity: 'week' });
+      expect(longRange.trend.length).toBeGreaterThan(0);
+      expect(longRange.trend.every((x: any) => new Date(`${x.bucket}T00:00:00Z`).getUTCDay() === 1)).toBe(true);
+      // danh sách sau số liệu và "Xem tên": chỉ học sinh của lớp phụ trách, cột Lớp chỉ ghi lớp trong phạm vi
+      const list = async (who: { token: string }, q: string) => {
+        const res = await as(who)('GET', `/api/analytics/classes/details?${q}`);
+        expect(res.status).toBe(200);
+        return res.body as Array<Record<string, any>>;
+      };
+      expect((await list(f.T1, 'kind=students')).map((x) => [x.id, x.classes, x.role])).toEqual([[f.S2.id, '7A1', 'student'], [f.S1.id, '7A1', 'student']]);
+      expect(await list(f.T1, `kind=idle_students&${V}`)).toEqual([]);
+      expect((await list(f.T2, `kind=idle_students&${V}`)).map((x) => [x.id, x.classes])).toEqual([[f.S3.id, '7A2']]);
+      expect((await list(f.T1, `kind=low_score&${V}`)).map((x) => [x.id, x.score, x.quizzes])).toEqual([[f.S2.id, 3, 1]]);
+      const week = await db.query<{ user_id: number }>("SELECT DISTINCT user_id FROM hk_events WHERE user_id = ANY($1::int[]) AND created_at >= now() - interval '7 days'", [[f.S1.id, f.S2.id]]);
+      const active7 = await list(f.T1, 'kind=active_7');
+      expect(active7.map((x) => x.id).sort((a, b) => a - b)).toEqual(week.map((r) => r.user_id).sort((a, b) => a - b));
+      expect(active7.every((x) => x.events > 0 && x.classes === '7A1')).toBe(true);
+      expect((await list(f.T1, 'kind=active_today')).length).toBe(n7a.today);
+      expect((await list(f.A, 'kind=students')).map((x) => x.id).sort((a, b) => a - b)).toEqual([f.S1.id, f.S2.id, f.S3.id].sort((a, b) => a - b));
+      expect((await list(f.A, `kind=students&class_id=${f.class7b.id}`)).map((x) => x.id)).toEqual([f.S3.id]);
+      expect(await list(f.TB, 'kind=students')).toEqual([]);
+      expect((await as(f.T1)('GET', `/api/analytics/classes/details?kind=students&class_id=${f.class7b.id}`)).status).toBe(404);
+      for (const bad of ['kind=teachers', 'kind=schools', 'kind=', `kind=idle_students&from=${d.v1}&to=${d.v0}`]) {
+        expect((await as(f.T1)('GET', `/api/analytics/classes/details?${bad}`)).status).toBe(400);
+      }
+      expect((await as(f.S1)('GET', '/api/analytics/classes/details?kind=students')).status).toBe(403);
+
       // Sử dụng và Trợ lý học tập: học sinh của trường A (3 em); S2 ngày đầu và ngày cuối, S1 giữa V
       const weekdays = [0, 0, 0, 0, 0, 0, 0];
       const monday = (day: string) => { const t = new Date(`${day}T00:00:00Z`); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); };
@@ -816,6 +886,9 @@ const download = async (who: { token: string }, path: string) => {
       await wb.xlsx.load(cx.buf as any);
       expect(wb.worksheets.map((w) => w.name)).toEqual(['Tổng hợp', 'Theo từng lớp']);
       expect(texts(wb.worksheets[1])).toEqual(expect.arrayContaining(['BÁO CÁO THỐNG KÊ LỚP VÀ HỌC SINH', '7A1', '2 / 2', `1,0 / ${stages.length}`, '5,5', '7A2', '0 / 1']));
+      // phần Tổng hợp như khung Chỉ số tổng quan (27/12/2026, lần 10): 3 em của hai lớp, 2 chặng xong tới hết V → 0,7 chặng mỗi em
+      expect(texts(wb.worksheets[0])).toEqual(expect.arrayContaining(['Học sinh có học trong khoảng', '2 / 3', 'Tiến độ Hành trình Đông A trung bình', `0,7 / ${stages.length} chặng`,
+        'Điểm quiz tổng trung bình', '5,5', '2 em làm · Tốt 1 · Khá 0 · Đạt 0 · Chưa đạt 1', 'Câu hỏi gửi Trợ lý học tập', '3 câu', '2 câu chưa trả lời được']));
       expect((await download(f.A, `/api/analytics/classes/overview/export?format=pdf&${V}`)).head).toBe('%PDF');
       const tx = await download(f.T1, `/api/analytics/classes/overview/export?format=pdf&${V}`);
       expect(tx).toMatchObject({ status: 200, head: '%PDF' });

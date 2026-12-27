@@ -239,13 +239,42 @@ test('Thống kê trường (14/11/2026, làm lại 27/12/2026): Lớp và học
   // tải lâu (máy chủ khởi động) thì báo rõ và có nút Thử lại, không chỉ "Đang tải…"
   assert.match(kit, /Máy chủ đang khởi động hoặc đang bận/);
   for (const src of [teacher, reports]) assert.match(src, /<SlowNote loading=/);
-  // giáo viên dùng cùng dashboard lớp (chỉ lớp mình phụ trách), không cần năm học
-  assert.match(teacher, /export const TeacherAnalytics: React\.FC<\{ session: Session \}> = \(\{ session \}\) => <ClassOverview session=\{session\} title="Thống kê lớp" \/>;/);
+  // giáo viên: trang tổng quan "Thống kê lớp" riêng (27/12/2026, lần 10), dùng chung bảng các lớp và bảng học sinh của lớp
+  assert.doesNotMatch(teacher, /TeacherAnalytics/);
   // tên trợ lý theo trang học sinh ("Trợ lý học tập") ở mọi trang thống kê của quản trị tổng, quản trị trường và giáo viên (27/12/2026)
-  for (const f of ['AnalyticsAdmin.tsx', 'AnalyticsTeacher.tsx', 'SystemDashboard.tsx', 'SchoolDashboard.tsx', 'DashboardSummary.tsx', 'DashboardDetail.tsx', 'DashboardPanels.tsx', 'AiTeacher.tsx']) {
+  for (const f of ['AnalyticsAdmin.tsx', 'AnalyticsTeacher.tsx', 'TeacherDashboard.tsx', 'SystemDashboard.tsx', 'SchoolDashboard.tsx', 'DashboardSummary.tsx', 'DashboardDetail.tsx', 'DashboardPanels.tsx', 'AiTeacher.tsx']) {
     assert.ok(!read('components', 'admin', f).includes('Tiểu Tướng'), `${f} gọi là Trợ lý học tập`);
   }
   assert.ok(read('components', 'admin', 'SystemDashboard.tsx').includes("{ value: 'ai', label: 'Trợ lý học tập' }"));
+});
+
+test('Thống kê lớp của giáo viên (27/12/2026, lần 10, "cần làm chi tiết và rõ hơn nè như cái tổng quan á"): bố cục trang Tổng quan, chọn một lớp, bấm số liệu xem tên học sinh', () => {
+  const app = read('components', 'portal', 'TeacherApp.tsx');
+  const page = read('components', 'admin', 'TeacherDashboard.tsx');
+  const detail = read('components', 'admin', 'DashboardDetail.tsx');
+  const analyticsApi = read('api', 'analyticsApi.ts');
+  assert.match(app, /import \{ TeacherDashboard \} from '@\/components\/admin\/TeacherDashboard';/);
+  assert.match(app, /tab === 'analytics' \? <TeacherDashboard session=\{session\} \/>/);
+  // như Thống kê trường: tiêu đề hai nửa, khoảng ngày trên lịch, hàng chỉ số hiện tại, biểu đồ chuyển tab kèm khung Chỉ số tổng quan, bảng cuối trang
+  assert.match(page, /splitTitle\('Thống kê lớp'\)/);
+  assert.match(page, /const \{ range, bar \} = useDashboardRange\('teacher'\);/);
+  for (const id of ['teacher-dashboard', 'teacher-classes', 'teacher-class-all', 'teacher-class-${r.id}', 'teacher-metrics', 'metric-classes', 'metric-class', 'metric-students', 'metric-active-today',
+    'metric-active-7', 'teacher-chart', 'teacher-tab-${t.value}', 'teacher-users-trend', 'teacher-learning-trend', 'teacher-ai-trend', 'teacher-class-table', 'teacher-class-students',
+    'teacher-class-back', 'teacher-class-students-summary', 'teacher-refresh']) assert.ok(page.includes(id), id);
+  for (const label of ["label: 'Học sinh'", "label: 'Học tập'", "label: 'Trợ lý học tập'", '"Lớp phụ trách"', '"Lớp đang xem"', '"Học hôm nay"', '"Học 7 ngày qua"', 'Tất cả lớp']) assert.ok(page.includes(label), label);
+  assert.match(page, /<DashboardSummary id="teacher-summary" data=\{d\?\.summary \?\? null\} loading=\{stale\} wide=\{wide\} onDetail=\{setDetail\}/);
+  assert.match(read('components', 'admin', 'DashboardSummary.tsx'), /noStudents = 'Trường chưa có học sinh'/);
+  // dùng chung bảng các lớp và bảng học sinh với "Lớp và học sinh" của quản trị trường
+  assert.match(page, /<ClassOverviewTable rows=\{rows\} stages=\{stages\} teacher onOpen=\{\(r\) => pick\(r\.id\)\} \/>/);
+  assert.match(page, /<ClassStudentsTable list=\{list\}/);
+  // số liệu của các lớp đang phụ trách hoặc một lớp; danh sách tên chỉ có học sinh của phạm vi đó, bấm tên mở hồ sơ
+  assert.match(analyticsApi, /`\$\{base\}\/classes\/summary\$\{qs\(\{ \.\.\.p, class_id: classId \?\? undefined \}\)\}`/);
+  assert.ok(detail.includes('/api/analytics/classes/details?kind='));
+  assert.match(page, /classScope=\{\{ classId, label: scopeLabel \}\} onPerson=\{setProfile\}/);
+  // xuất PDF: một lớp là báo cáo của lớp, tất cả lớp là bảng theo từng lớp; không có Excel, không có đồng hồ nửa vòng
+  assert.match(page, /api\.exportClass\(token, one\.id, 'pdf', \{ from, to \}\)/);
+  assert.match(page, /api\.exportClassesOverview\(token, 'pdf', \{ from, to \}\)/);
+  assert.doesNotMatch(page, /'xlsx'|Xuất Excel|<DashboardGauge /);
 });
 
 test('quản trị trường (14/11/2026): không còn nút xuất Excel nào, chỉ xuất PDF; Nhập từ Excel và file mẫu để nhập vẫn giữ', () => {

@@ -7,6 +7,7 @@
  * và cột Hành trình (chặng), Sao, Thẻ trong danh sách học sinh.
  * 27/12/2026: "Lớp và học sinh" / "Thống kê lớp" chỉ còn bảng theo từng lớp (người dùng: "quá chi tiết rồi và cũng không hiểu gì luôn"); chi tiết một lớp nằm trong PDF của lớp.
  * 27/12/2026 (lần 5, người dùng: "làm lại tab kết quả đi"): "Kết quả" bỏ ba đồng hồ, điểm phần trăm và thẻ Nổi bật; thay bằng ba câu hỏi với bảng và câu chữ dễ hiểu.
+ * 27/12/2026 (lần 10): "Thống kê lớp" của giáo viên thành trang tổng quan riêng (TeacherDashboard.tsx); bảng các lớp và bảng học sinh của lớp dùng chung từ đây.
  */
 import React, { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
@@ -25,7 +26,7 @@ import { fmt } from '@/lib/format';
 import type { ClassOverviewRow, ClassStudentRow, ResultLevels, ResultRow, ResultsOverview } from '@/types/analytics';
 import type { YearItem } from '@/types/api';
 
-const fileName = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+export const fileName = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
 
 // ---------------------------------------------------------------------- số và mức điểm dùng chung (Kết quả, bảng theo từng lớp)
 /** Số có một chữ số thập phân, dấu phẩy như điểm ở trường: 6.8 → "6,8", 3 → "3,0" */
@@ -175,7 +176,7 @@ function ResultItems({ d, style }: { d: ResultsOverview; style?: object }) {
 }
 
 // ---------------------------------------------------------------------- gửi nhận xét (HK.GV.072)
-const FeedbackSheet: React.FC<{ session: Session; studentId: number; onClose: () => void }> = ({ session, studentId, onClose }) => {
+export const FeedbackSheet: React.FC<{ session: Session; studentId: number; onClose: () => void }> = ({ session, studentId, onClose }) => {
   const { c } = useTheme();
   const { token } = session;
   const draft = useLoad(() => api.feedbackDraft(token, studentId), [token, studentId], session.expired);
@@ -308,6 +309,35 @@ function ClassAttention({ r }: { r: ClassOverviewRow }) {
 }
 
 /**
+ * Bảng theo từng lớp (dùng chung: "Lớp và học sinh" của quản trị trường, trang tổng quan "Thống kê lớp" của giáo viên): sĩ số, số em đang học, tiến độ Hành trình Đông A,
+ * điểm quiz tổng, cần chú ý. Bấm một dòng hoặc nút Xem để mở lớp. Giáo viên thấy năm học dưới tên lớp, quản trị trường thấy giáo viên phụ trách.
+ */
+export function ClassOverviewTable({ rows, stages, teacher, onOpen }: { rows: ClassOverviewRow[]; stages: number; teacher: boolean; onOpen: (r: ClassOverviewRow) => void }) {
+  const { c } = useTheme();
+  // tên trường chỉ ghi thêm khi danh sách có lớp của nhiều trường
+  const multiSchool = new Set(rows.map((r) => r.school_name)).size > 1;
+  return <DataTable<ClassOverviewRow> rows={rows} rowKey={(r) => r.id} empty="Chưa có lớp." onRowPress={onOpen} actionsWidth={96}
+    actions={(r) => <Btn title="Xem" tone="giay" size="sm" onPress={() => onOpen(r)} testID={`class-open-${r.id}`} label={`Xem học sinh lớp ${r.name}`} />}
+    columns={[
+      { key: 'name', label: 'Lớp', width: 190, grow: 2, render: (r) => <Cell main={multiSchool ? `${r.name} – ${r.school_name}` : r.name}
+        sub={teacher ? (r.year_label ? `Năm học ${r.year_label}` : null) : r.teachers || 'Chưa phân công giáo viên'} /> },
+      { key: 'students', label: 'Sĩ số', width: 70, render: (r) => <Txt size={14}>{fmt(r.students)}</Txt> },
+      { key: 'learners', label: 'Đang học', width: 96, render: (r) => <Txt size={14}>{fmt(r.learners)}/{fmt(r.students)}</Txt> },
+      { key: 'progress', label: 'Tiến độ Hành trình', width: 170, grow: 1, render: (r) => <View style={{ gap: 4 }}>
+        <Txt size={13}>{r.progress == null ? 'Chưa có học sinh' : `${dec(r.progress)} / ${stages} chặng`}</Txt>
+        <Bar value={r.progress ?? 0} max={Math.max(1, stages)} fill={c.thuy} height={6} label={`Lớp ${r.name}: trung bình ${dec(r.progress ?? 0)} trên ${stages} chặng`} />
+      </View> },
+      { key: 'quiz', label: 'Điểm quiz tổng', width: 140, render: (r) => (r.quiz_avg == null ? <Txt size={13} color={c.muc3}>Chưa có bài</Txt>
+        : <Cell main={`${dec(r.quiz_avg)} · ${levelOf(r.quiz_avg)}`} sub={`${fmt(r.quiz_students)} em đã làm`} />) },
+      { key: 'attention', label: 'Cần chú ý', width: 200, grow: 1, render: (r) => <ClassAttention r={r} /> },
+    ]} />;
+}
+
+/** Chú thích cách tính dưới bảng theo từng lớp */
+export const CLASS_TABLE_NOTE = 'Đang học: số em có hoạt động học trong khoảng ngày đã chọn. Tiến độ: số chặng Hành trình Đông A trung bình mỗi em đã hoàn thành, tính tới hết '
+  + `ngày cuối. Điểm quiz tổng thang 10 của các em có làm; mức Tốt / Khá / Đạt theo mốc 8,0 / 6,5 / 5,0 của ${TT22}.`;
+
+/**
  * "Lớp và học sinh" (Thống kê trường) và "Thống kê lớp" (giáo viên), làm lại 27/12/2026. Người dùng: "cần làm tổng quan thui này quá chi tiết rồi và cũng không hiểu gì luôn"
  * (trang một lớp có sáu đồng hồ và tám thẻ); chọn "Bảng theo từng lớp", giáo viên "Gọn như quản trị trường".
  * Một bảng mọi lớp đang hoạt động trong khoảng ngày đã chọn: sĩ số, số em đang học, tiến độ Hành trình Đông A, điểm quiz tổng, cần chú ý (cùng cách tính với khung
@@ -326,8 +356,6 @@ export const ClassOverview: React.FC<{ session: Session; years?: YearItem[] | nu
   const d = data.data;
   const rows = d?.classes ?? [];
   const stages = d?.stages ?? 0;
-  // tên trường chỉ ghi thêm khi danh sách có lớp của nhiều trường
-  const multiSchool = new Set(rows.map((r) => r.school_name)).size > 1;
   const reload = () => setRefresh((n) => n + 1);
   const span = spanText(from, to);
   return (
@@ -345,24 +373,9 @@ export const ClassOverview: React.FC<{ session: Session; years?: YearItem[] | nu
         <Panel title="Theo từng lớp" note={`${fmt(rows.length)} lớp · ${span}`} testID="class-overview">
           <Txt size={12} color={c.muc2}>Bấm một lớp để xem từng học sinh: tiến độ, điểm quiz tổng, lần học gần nhất.</Txt>
           <View style={{ opacity: data.loading ? 0.55 : 1 }}>
-            <DataTable<ClassOverviewRow> rows={rows} rowKey={(r) => r.id} empty="Chưa có lớp." onRowPress={(r) => setOpen(r)} actionsWidth={96}
-              actions={(r) => <Btn title="Xem" tone="giay" size="sm" onPress={() => setOpen(r)} testID={`class-open-${r.id}`} label={`Xem học sinh lớp ${r.name}`} />}
-              columns={[
-                { key: 'name', label: 'Lớp', width: 190, grow: 2, render: (r) => <Cell main={multiSchool ? `${r.name} – ${r.school_name}` : r.name}
-                  sub={teacher ? (r.year_label ? `Năm học ${r.year_label}` : null) : r.teachers || 'Chưa phân công giáo viên'} /> },
-                { key: 'students', label: 'Sĩ số', width: 70, render: (r) => <Txt size={14}>{fmt(r.students)}</Txt> },
-                { key: 'learners', label: 'Đang học', width: 96, render: (r) => <Txt size={14}>{fmt(r.learners)}/{fmt(r.students)}</Txt> },
-                { key: 'progress', label: 'Tiến độ Hành trình', width: 170, grow: 1, render: (r) => <View style={{ gap: 4 }}>
-                  <Txt size={13}>{r.progress == null ? 'Chưa có học sinh' : `${dec(r.progress)} / ${stages} chặng`}</Txt>
-                  <Bar value={r.progress ?? 0} max={Math.max(1, stages)} fill={c.thuy} height={6} label={`Lớp ${r.name}: trung bình ${dec(r.progress ?? 0)} trên ${stages} chặng`} />
-                </View> },
-                { key: 'quiz', label: 'Điểm quiz tổng', width: 140, render: (r) => (r.quiz_avg == null ? <Txt size={13} color={c.muc3}>Chưa có bài</Txt>
-                  : <Cell main={`${dec(r.quiz_avg)} · ${levelOf(r.quiz_avg)}`} sub={`${fmt(r.quiz_students)} em đã làm`} />) },
-                { key: 'attention', label: 'Cần chú ý', width: 200, grow: 1, render: (r) => <ClassAttention r={r} /> },
-              ]} />
+            <ClassOverviewTable rows={rows} stages={stages} teacher={teacher} onOpen={setOpen} />
           </View>
-          <Txt size={11} color={c.muc3}>Đang học: số em có hoạt động học trong khoảng ngày đã chọn. Tiến độ: số chặng Hành trình Đông A trung bình mỗi em đã hoàn thành, tính tới hết
-            ngày cuối. Điểm quiz tổng thang 10 của các em có làm; mức Tốt / Khá / Đạt theo mốc 8,0 / 6,5 / 5,0 của {TT22}.</Txt>
+          <Txt size={11} color={c.muc3}>{CLASS_TABLE_NOTE}</Txt>
         </Panel>
       ) : null}
       {open ? <ClassStudentsSheet session={session} row={open} range={range} onClose={() => setOpen(null)} /> : null}
@@ -381,6 +394,37 @@ function StudentNotes({ s }: { s: ClassStudentRow }) {
   </View>;
 }
 
+/** Một dòng tóm tắt học sinh của lớp: số em, số em có học, chưa học, điểm quiz tổng dưới 5 */
+export function classStudentsLine(list: ClassStudentRow[]) {
+  const idle = list.filter((s) => !s.learned).length;
+  const low = list.filter((s) => s.quiz_score != null && s.quiz_score < LOW_SCORE).length;
+  return `${fmt(list.length)} học sinh · ${fmt(list.length - idle)} em có học trong khoảng này${idle ? ` · ${fmt(idle)} em chưa học` : ''}${low ? ` · ${fmt(low)} em điểm quiz tổng dưới 5` : ''}`;
+}
+
+/** Chú thích cách tính dưới bảng học sinh của lớp */
+export const CLASS_STUDENTS_NOTE = 'Chưa học: không có hoạt động học nào trong khoảng ngày đã chọn. Điểm quiz tổng thang 10: trung bình điểm cao nhất của từng bài quiz tổng em làm trong khoảng.';
+
+/**
+ * Bảng học sinh của một lớp (dùng chung: hộp học sinh của lớp, trang tổng quan "Thống kê lớp" khi chọn một lớp): tiến độ Hành trình, điểm quiz tổng, lần học gần nhất,
+ * ghi chú Chưa học / Dưới 5 điểm. Bấm một dòng để xem hồ sơ, nút Gửi nhận xét để soạn thư.
+ */
+export function ClassStudentsTable({ list, stages, onProfile, onMail }: { list: ClassStudentRow[]; stages: number; onProfile: (id: number) => void; onMail: (id: number) => void }) {
+  const { c } = useTheme();
+  return <DataTable<ClassStudentRow> rows={list} rowKey={(s) => s.id} empty="Lớp chưa có học sinh." onRowPress={(s) => onProfile(s.id)} actionsWidth={150}
+    actions={(s) => <Btn icon={Mail} title="Gửi nhận xét" tone="giay" size="sm" onPress={() => onMail(s.id)} label={`Gửi nhận xét cho ${s.full_name}`} testID={`class-student-mail-${s.id}`} />}
+    columns={[
+      { key: 'name', label: 'Học sinh', width: 210, grow: 2, render: (s) => <Cell main={s.full_name} sub={s.user_code} /> },
+      { key: 'progress', label: 'Tiến độ Hành trình', width: 160, grow: 1, render: (s) => <View style={{ gap: 4 }}>
+        <Txt size={13}>{s.stages_done}/{stages} chặng</Txt>
+        <Bar value={s.stages_done} max={Math.max(1, stages)} fill={c.thuy} height={6} label={`${s.full_name}: ${s.stages_done} trên ${stages} chặng`} />
+      </View> },
+      { key: 'quiz', label: 'Điểm quiz tổng', width: 130, render: (s) => (s.quiz_score == null ? <Txt size={13} color={c.muc3}>Chưa làm</Txt>
+        : <Cell main={`${dec(s.quiz_score)} · ${levelOf(s.quiz_score)}`} sub={`${fmt(s.quizzes)} bài quiz tổng`} />) },
+      { key: 'last', label: 'Học gần nhất', width: 120, render: (s) => <Txt size={13} color={s.last_activity ? undefined : c.sonChu}>{ago(s.last_activity)}</Txt> },
+      { key: 'note', label: 'Ghi chú', width: 140, render: (s) => <StudentNotes s={s} /> },
+    ]} />;
+}
+
 /**
  * Học sinh của một lớp trong khoảng ngày đang xem (27/12/2026): tiến độ Hành trình, điểm quiz tổng, lần học gần nhất, ghi chú Chưa học / Dưới 5 điểm.
  * Bấm tên mở hồ sơ học sinh, nút Gửi nhận xét như trước; báo cáo PDF của lớp (chủ đề cần ôn, tiến độ từng chặng, học sinh cần hỗ trợ) tải ở chân hộp.
@@ -395,10 +439,8 @@ const ClassStudentsSheet: React.FC<{ session: Session; row: ClassOverviewRow; ra
   const d = data.data;
   const list = d?.students ?? [];
   const stages = d?.stages ?? 0;
-  const idle = list.filter((s) => !s.learned).length;
-  const low = list.filter((s) => s.quiz_score != null && s.quiz_score < LOW_SCORE).length;
   const teachers = d ? d.class.teachers : row.teachers;
-  const summary = `${fmt(list.length)} học sinh · ${fmt(list.length - idle)} em có học trong khoảng này${idle ? ` · ${fmt(idle)} em chưa học` : ''}${low ? ` · ${fmt(low)} em điểm quiz tổng dưới 5` : ''}`;
+  const summary = classStudentsLine(list);
   return (
     <Sheet open onClose={onClose} wide title={`Lớp ${row.name}`} subtitle={`${teachers || 'Chưa phân công giáo viên'} · ${spanText(from, to)}`}
       footer={<View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 }}>
@@ -410,21 +452,8 @@ const ClassStudentsSheet: React.FC<{ session: Session; row: ClassOverviewRow; ra
         {data.loading && !d ? <Spinner label="Đang tải học sinh của lớp…" /> : null}
         {d ? <>
           <Txt size={13} color={c.muc2} testID="class-students-summary">{summary}</Txt>
-          <DataTable<ClassStudentRow> rows={list} rowKey={(s) => s.id} empty="Lớp chưa có học sinh." onRowPress={(s) => setProfile(s.id)} actionsWidth={150}
-            actions={(s) => <Btn icon={Mail} title="Gửi nhận xét" tone="giay" size="sm" onPress={() => setMail(s.id)} label={`Gửi nhận xét cho ${s.full_name}`} testID={`class-student-mail-${s.id}`} />}
-            columns={[
-              { key: 'name', label: 'Học sinh', width: 210, grow: 2, render: (s) => <Cell main={s.full_name} sub={s.user_code} /> },
-              { key: 'progress', label: 'Tiến độ Hành trình', width: 160, grow: 1, render: (s) => <View style={{ gap: 4 }}>
-                <Txt size={13}>{s.stages_done}/{stages} chặng</Txt>
-                <Bar value={s.stages_done} max={Math.max(1, stages)} fill={c.thuy} height={6} label={`${s.full_name}: ${s.stages_done} trên ${stages} chặng`} />
-              </View> },
-              { key: 'quiz', label: 'Điểm quiz tổng', width: 130, render: (s) => (s.quiz_score == null ? <Txt size={13} color={c.muc3}>Chưa làm</Txt>
-                : <Cell main={`${dec(s.quiz_score)} · ${levelOf(s.quiz_score)}`} sub={`${fmt(s.quizzes)} bài quiz tổng`} />) },
-              { key: 'last', label: 'Học gần nhất', width: 120, render: (s) => <Txt size={13} color={s.last_activity ? undefined : c.sonChu}>{ago(s.last_activity)}</Txt> },
-              { key: 'note', label: 'Ghi chú', width: 140, render: (s) => <StudentNotes s={s} /> },
-            ]} />
-          <Txt size={11} color={c.muc3}>Chưa học: không có hoạt động học nào trong khoảng ngày đã chọn. Điểm quiz tổng thang 10: trung bình điểm cao nhất của từng bài quiz tổng em làm
-            trong khoảng. Bấm tên để xem hồ sơ học tập; chủ đề cần ôn và tiến độ từng chặng có trong báo cáo PDF của lớp.</Txt>
+          <ClassStudentsTable list={list} stages={stages} onProfile={setProfile} onMail={setMail} />
+          <Txt size={11} color={c.muc3}>{CLASS_STUDENTS_NOTE} Bấm tên để xem hồ sơ học tập; chủ đề cần ôn và tiến độ từng chặng có trong báo cáo PDF của lớp.</Txt>
         </> : null}
       </View>
       {profile !== null ? <StudentProfileSheet session={session} studentId={profile} onClose={() => setProfile(null)} /> : null}
@@ -433,5 +462,3 @@ const ClassStudentsSheet: React.FC<{ session: Session; row: ClassOverviewRow; ra
   );
 };
 
-/** Trang "Thống kê lớp" của giáo viên: cùng bảng theo từng lớp với tab "Lớp và học sinh" của quản trị trường, chỉ các lớp thầy cô phụ trách */
-export const TeacherAnalytics: React.FC<{ session: Session }> = ({ session }) => <ClassOverview session={session} title="Thống kê lớp" />;

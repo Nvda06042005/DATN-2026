@@ -1,7 +1,7 @@
 /** API gợi ý học tập, thống kê và báo cáo (/api/analytics, Sprint 10). */
 import { apiBlob, apiRequest } from '@/api/client';
 import type {
-  AiUsage, ClassDashboard, ClassesOverview, ClassInfo, ClassStudents, ClassTopics, ContentStats, ExamPlans, FeedbackDraft, FeedbackLog, PeriodSummary, ResultsOverview, SchoolOverview, Strengths, StudentAiProfile,
+  AiUsage, ClassDashboard, ClassesOverview, ClassesSummary, ClassInfo, ClassStudents, ClassTopics, ContentStats, ExamPlans, FeedbackDraft, FeedbackLog, PeriodSummary, ResultsOverview, SchoolOverview, Strengths, StudentAiProfile,
   StudentProfile, SupportList, SystemOverview, Usage, UsageOverview,
 } from '@/types/analytics';
 import type { AttemptState } from '@/types/learning';
@@ -24,6 +24,9 @@ export const classes = (token: string) => apiRequest<ClassInfo[]>(`${base}/class
 /** Bảng theo từng lớp trong khoảng ngày đã chọn ("Lớp và học sinh", "Thống kê lớp"; 27/12/2026) và báo cáo PDF của bảng */
 export const classesOverview = (token: string, p: Period = {}) => apiRequest<ClassesOverview>(`${base}/classes/overview${qs({ ...p })}`, { token });
 export const exportClassesOverview = (token: string, format: 'xlsx' | 'pdf', p: Period = {}) => apiBlob(`${base}/classes/overview/export${qs({ format, ...p })}`, token);
+/** Trang tổng quan "Thống kê lớp" của giáo viên (27/12/2026, lần 10): mọi lớp đang phụ trách, hoặc một lớp `classId` */
+export const classesSummary = (token: string, p: Period = {}, classId?: number | null) =>
+  apiRequest<ClassesSummary>(`${base}/classes/summary${qs({ ...p, class_id: classId ?? undefined })}`, { token });
 /** Học sinh của một lớp, mở từ bảng theo từng lớp (27/12/2026) */
 export const classStudents = (token: string, id: number, p: Period = {}) => apiRequest<ClassStudents>(`${base}/classes/${id}/students${qs({ ...p })}`, { token });
 export const dashboard = (token: string, id: number, p: Period & { days?: number } = {}) => apiRequest<ClassDashboard>(`${base}/classes/${id}/dashboard${qs({ ...p })}`, { token });

@@ -21,11 +21,20 @@ const fileFormat = (q: Json): 'xlsx' | 'pdf' => {
 const dmy = (d: string): string => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 const rangeText = (p: Period): string => (p.from || p.to ? `${p.from ? dmy(p.from) : '…'} – ${p.to ? dmy(p.to) : 'nay'}` : 'Toàn bộ thời gian');
 const pctText = (v: number | null | undefined): string => (v === null || v === undefined ? '–' : `${v}%`);
+/** Mã lớp tùy chọn của trang tổng quan "Thống kê lớp" (?class_id=…, 27/12/2026, lần 10); không có là mọi lớp đang phụ trách */
+const classParam = (q: Json): number | undefined => {
+  if (q.class_id === undefined || q.class_id === '') return undefined;
+  const id = Number(q.class_id);
+  if (!Number.isInteger(id) || id < 1) throw new BadRequestException('Mã lớp không hợp lệ');
+  return id;
+};
 const SUMMARY_COLS: ReportCol[] = [{ header: 'Chỉ số', key: 'k', width: 38 }, { header: 'Giá trị', key: 'v', width: 16, center: true }, { header: 'Ghi chú', key: 'n', width: 46 }];
 /** Số có một chữ số thập phân viết kiểu Việt Nam (1,3); không có thì "–" */
 const dec = (v: number | null | undefined): string => (v === null || v === undefined ? '–' : String(v).replace('.', ','));
 /** Điểm, số chặng: luôn một chữ số thập phân như trên màn hình (6 → "6,0", 0.7 → "0,7") */
 const one = (v: number | null | undefined): string => (v === null || v === undefined ? '–' : v.toFixed(1).replace('.', ','));
+/** Số em theo mức điểm quiz tổng: "Tốt 1 · Khá 0 · Đạt 0 · Chưa đạt 1" */
+const levelsLine = (l: ResultLevels): string => `Tốt ${l.tot} · Khá ${l.kha} · Đạt ${l.dat} · Chưa đạt ${l.chua_dat}`;
 const WEEKDAY = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
 /** Lý do Trợ lý học tập chưa trả lời được, theo cách nói của trang học sinh */
 const REFUSAL_TEXT: Record<string, string> = { out_of_scope: 'ngoài bài học', unsafe: 'không phù hợp', quota: 'hết lượt hỏi trong ngày của trường', not_configured: 'trợ lý chưa sẵn sàng' };
@@ -53,10 +62,13 @@ export class AnalyticsController {
   @Get('classes/overview/export') @Roles(...STAFF)
   async exportClassesOverview(@CurrentUser() user: UserRow, @Query() q: Json) {
     const format = fileFormat(q);
-    const o = await this.analytics.classesOverview(user, period(q));
+    const [o, sum] = await Promise.all([this.analytics.classesOverview(user, period(q)), this.analytics.classesSummary(user, period(q))]);
     const school = user.role === 'teacher' || user.role === 'school_admin' ? await this.analytics.reportSchool(user.school_id) : null;
     const now = new Date();
-    const students = o.classes.reduce((n, c) => n + c.students, 0), learners = o.classes.reduce((n, c) => n + c.learners, 0);
+    // 27/12/2026 (lần 10): như khung "Chỉ số tổng quan" của trang – một em ở hai lớp chỉ tính một lần
+    const s = sum.summary;
+    const students = s.students, learners = s.learners;
+    const part1 = s.progress.parts.find((x) => x.part === 1)?.students ?? 0;
     const title = user.role === 'teacher' ? 'Báo cáo thống kê các lớp phụ trách' : 'Báo cáo thống kê lớp và học sinh';
     const head: ReportHead = {
       identity: `${title}${school ? ` · ${school.name}${school.code ? ` · Mã trường ${school.code}` : ''}` : ' · Toàn hệ thống'}`, school, now, title,
@@ -67,7 +79,10 @@ export class AnalyticsController {
       { title: 'Tổng hợp', cols: SUMMARY_COLS, rows: [
         { k: 'Số lớp đang hoạt động', v: String(o.classes.length), n: '' },
         { k: 'Học sinh có học trong khoảng', v: `${learners} / ${students}`, n: `${students - learners} em chưa học` },
-        { k: 'Học sinh điểm quiz tổng dưới 5', v: String(o.classes.reduce((n, c) => n + c.low_score, 0)), n: 'Điểm quiz tổng thang 10, mỗi chặng lấy lượt cao nhất' },
+        { k: 'Tiến độ Hành trình Đông A trung bình', v: `${one(s.progress.avg)} / ${s.stages} chặng`, n: `${part1} em xong Phần 1 · ${s.progress.finished_all} em xong cả ${s.stages} chặng` },
+        { k: 'Điểm quiz tổng trung bình', v: one(s.quiz.avg), n: s.quiz.students ? `${s.quiz.students} em làm · ${levelsLine(s.quiz.levels)}` : 'Chưa có bài quiz tổng trong khoảng' },
+        { k: 'Học sinh điểm quiz tổng dưới 5', v: String(s.attention.low_score), n: 'Điểm quiz tổng thang 10, mỗi chặng lấy lượt cao nhất' },
+        { k: 'Câu hỏi gửi Trợ lý học tập', v: `${s.ai.questions} câu`, n: s.ai.questions ? `${s.ai.refused} câu chưa trả lời được` : '' },
       ] },
       { title: 'Theo từng lớp', note: `Tiến độ là số chặng Hành trình Đông A (trên ${o.stages} chặng) trung bình mỗi em hoàn thành tới hết ngày ${dmy(o.to)}; điểm quiz tổng tính trong khoảng thời gian.`, cols: [
         { header: 'Lớp', key: 'name', width: 12, center: true }, { header: 'Giáo viên phụ trách', key: 'teachers', width: 26 }, { header: 'Sĩ số', key: 'students', width: 8, center: true },
@@ -78,6 +93,9 @@ export class AnalyticsController {
     ];
     return this.send(format, user.role === 'teacher' ? 'bao-cao-cac-lop-phu-trach' : 'bao-cao-lop-va-hoc-sinh', head, sections);
   }
+  // 27/12/2026 (lần 10): trang tổng quan "Thống kê lớp" của giáo viên – hàng số liệu, biểu đồ, khung Chỉ số tổng quan của các lớp đang phụ trách hoặc một lớp; danh sách đi kèm
+  @Get('classes/summary') @Roles(...STAFF) classesSummary(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.classesSummary(user, period(q), classParam(q)); }
+  @Get('classes/details') @Roles(...STAFF) classDetails(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.classDetails(user, String(q.kind ?? ''), period(q), classParam(q)); }
   @Get('classes/:id/students') @Roles(...STAFF) classStudents(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Query() q: Json) { return this.analytics.classStudents(user, id, period(q)); }
   @Get('classes/:id/dashboard') @Roles(...STAFF) dashboard(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Query() q: Json) { return this.analytics.dashboard(user, id, { ...period(q), days: q.days ? Number(q.days) : undefined }); }
   @Get('classes/:id/topics') @Roles(...STAFF) topics(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Query() q: Json) { return this.analytics.classTopics(user, id, period(q)); }

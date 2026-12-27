@@ -2050,3 +2050,19 @@ Người dùng (kèm ảnh trang đăng nhập "Bạn đã đăng xuất khỏi 
 - **Kiểm thử:**
   - Giao diện: `npm test` 284/284 (thêm bốn ca trong `stay-signed-in.test.cjs`, chạy thật `lib/storage.ts` với nhiều tab giả), `typecheck`, `check:browsers`.
   - Trên trình duyệt: `wt9_tmp/v65/s240_tab_dang_xuat.cjs` 51/51: tab nhân đôi và tab mở thêm vẫn đăng nhập sau khi một tab đăng xuất (cả khi hiện lại, tải lại), phiên chưa bị thu hồi, tab mới mở phải đăng nhập, tab cuối đăng xuất thì thu hồi; một tab đăng xuất như cũ; tab đang ở form đăng nhập vào theo; tab học sinh không bị đổi tài khoản khi tab khác đăng nhập học sinh khác; phiên riêng bị thu hồi thì dùng phiên còn nhớ; tab vừa bấm Đăng xuất không tự vào tài khoản học sinh khác (hiện lại, tải lại) và đăng nhập lại bằng form được; không lỗi console.
+
+## "Thống kê lớp" của giáo viên thành trang tổng quan (27/12/2026, lần 10)
+
+Người dùng (kèm ảnh trang chỉ có bảng ba lớp và nhiều chỗ trống): "thống kê lớp bên trang giáo viên cần làm chi tiết và rõ hơn nè như cái tổng quan á".
+
+- **Trang mới** `components/admin/TeacherDashboard.tsx` (thay `TeacherAnalytics`), cùng bố cục với Tổng quan của Thống kê trường:
+  - hàng **Xem**: "Tất cả lớp (n)" hoặc một lớp; mọi số liệu bên dưới chỉ tính phạm vi đã chọn (lớp trùng tên ghi thêm năm học);
+  - hàng chỉ số hiện tại: Lớp phụ trách / Lớp đang xem, Học sinh / Sĩ số, Học hôm nay (số em, số lượt), Học 7 ngày qua – bấm để xem tên học sinh, bấm tên mở hồ sơ chồng lên hộp;
+  - biểu đồ chuyển tab Học sinh / Học tập / Trợ lý học tập theo khoảng ngày (khoảng dài hơn 92 ngày gom theo tuần) và khung **Chỉ số tổng quan** (`DashboardSummary`, thêm `noStudents`) với nút Xem tên;
+  - cuối trang: bảng **Theo từng lớp** (bấm một lớp để chọn lớp đó, về đầu trang), hoặc **Học sinh lớp …** khi đang xem một lớp (hồ sơ, Gửi nhận xét); Xuất PDF là báo cáo của lớp đang xem hoặc bảng các lớp.
+- **Dùng chung với "Lớp và học sinh" của quản trị trường** (`AnalyticsTeacher.tsx`): `ClassOverviewTable`, `ClassStudentsTable`, `classStudentsLine`, `FeedbackSheet`; hộp danh sách `DashboardDetailSheet` có `classScope` (chỉ học sinh của các lớp đang xem), `onPerson`, hộp con. `DashboardMetric` thêm `basis` (bốn ô xếp 2 × 2 khi hẹp) và ô không bấm được cũng mang testID.
+- **Máy chủ** (không có migration): `GET /api/analytics/classes/summary[?from&to&class_id]` (số liệu hiện tại, biểu đồ, Chỉ số tổng quan của các lớp đang phụ trách hoặc một lớp; lớp không phụ trách 404) và `GET /api/analytics/classes/details?kind=students|active_today|active_7|idle_students|low_score[&class_id]`; `summary()` tách `periodSummary()` dùng chung. PDF "các lớp phụ trách" / "Lớp và học sinh" thêm Tiến độ Hành trình, Điểm quiz tổng, Câu hỏi gửi Trợ lý học tập.
+- **Kiểm thử:**
+  - Máy chủ: `test/analytics.spec.ts` 16/16 (số liệu, biểu đồ theo ngày / tuần, lọc theo lớp, 404 / 400 / 403, danh sách tên, PDF).
+  - Giao diện: `npm test` 285/285 (ca mới trong `admin-shell.test.cjs`), `typecheck`, `check:browsers`.
+  - Trên trình duyệt: `wt9_tmp/v65/s241_thong_ke_lop_gv.cjs` 116/116 – số trên trang khớp API ở 30 ngày, 7 ngày, lịch, 200 ngày (theo tuần), tất cả lớp và từng lớp; hộp tên, hồ sơ chồng lên hộp, Gửi nhận xét, PDF; bảy cỡ màn hình từ 1920×940 tới 390×844 không tràn, không cắt chữ, không lọt khỏi khung; CLS 0; "Lớp và học sinh" của quản trị trường vẫn như cũ.

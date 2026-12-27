@@ -143,6 +143,21 @@ export interface PeriodSummary {
   ai: { questions: number; answers: number; refused: number };
 }
 /**
+ * Một mốc biểu đồ của trang tổng quan "Thống kê lớp" (27/12/2026, lần 10), chỉ học sinh của các lớp đang xem: users số em có hoạt động, lessons / quizzes / battles số lượt
+ * hoàn thành bài học / bài quiz / trận đánh và mini-game, rooms số phòng thi đấu trực tiếp mở cho các lớp, questions số câu hỏi gửi Trợ lý học tập. Máy chủ chỉ trả mốc có số liệu.
+ */
+export interface ClassTrendPoint { bucket: string; users: number; lessons: number; quizzes: number; battles: number; rooms: number; questions: number }
+/**
+ * Trang tổng quan "Thống kê lớp" của giáo viên (27/12/2026, lần 10): mọi lớp đang phụ trách, hoặc một lớp (`class`); `now` là số liệu hiện tại (sĩ số, hôm nay, 7 ngày qua),
+ * `trend` và `summary` (khung Chỉ số tổng quan, schools = null) theo khoảng ngày đã chọn; khoảng dài hơn 92 ngày thì biểu đồ theo tuần.
+ */
+export interface ClassesSummary {
+  from: string; to: string; days: number; granularity: 'day' | 'week'; classes: number;
+  class: { id: number; name: string; grade: number | null; school_name: string; year_label: string | null; teachers: string | null } | null;
+  now: { students: number; active_today: number; activities_today: number; active_week: number };
+  trend: ClassTrendPoint[]; summary: PeriodSummary;
+}
+/**
  * "Sử dụng và Trợ lý học tập" của Thống kê trường (27/12/2026, "Ba câu hỏi rõ ràng"), trong khoảng ngày đã chọn, chỉ học sinh đang có tài khoản:
  * attendance – học sinh có vào học đều không (per_day: số em vào học trung bình mỗi ngày; weekdays: cộng số em học theo thứ, Thứ Hai = 0; daily / weekly theo giờ Việt Nam);
  * activity – học sinh đã làm gì theo các bước của chặng; assistant – Trợ lý học tập, chỉ đếm, không có nội dung câu hỏi.

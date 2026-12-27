@@ -10,7 +10,7 @@ import { View } from 'react-native';
 import * as authApi from '@/api/authApi';
 import { AdminWorkspace } from '@/components/admin/AdminWorkspace';
 import { AiTeacher } from '@/components/admin/AiTeacher';
-import { TeacherAnalytics } from '@/components/admin/AnalyticsTeacher';
+import { TeacherDashboard } from '@/components/admin/TeacherDashboard';
 import { ClassManager } from '@/components/admin/ClassManager';
 import { JourneyManager } from '@/components/admin/JourneyManager';
 import { LiveManager } from '@/components/admin/LiveManager';
@@ -52,7 +52,7 @@ export const TeacherApp: React.FC<{ session: Session }> = ({ session }) => {
     <AdminUiContext.Provider value>
       <AdminWorkspace session={session} nav={VISIBLE_NAV} active={tab} onSelect={setTab} schoolName={profile.data?.school?.name} extra={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><NoticeBell session={session} onGo={(n) => setTab(n.kind === 'support' ? 'help' : 'classes')} /></View>}>
         {tab === 'classes' ? <ClassManager session={session} />
-          : tab === 'analytics' ? <TeacherAnalytics session={session} />
+          : tab === 'analytics' ? <TeacherDashboard session={session} />
           : tab === 'library' ? <TeacherLibraryView session={session} onStartLiveQuiz={(quizId) => { setLiveQuiz(quizId); setTab('live', { quiz: String(quizId) }); }} />
           : tab === 'journeys' ? <JourneyManager session={session} />
           : tab === 'questions' ? <QuestionBank session={session} />
