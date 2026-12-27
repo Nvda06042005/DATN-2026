@@ -23,7 +23,7 @@ const todayVn = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0
 /**
  * Trang "Thống kê trường": tổng quan của một trường trong một màn hình, không cuộn trên cửa sổ máy tính thông thường, cùng bố cục với "Thống kê hệ thống" của quản trị tổng.
  * Hàng chỉ số hiện tại (bấm để xem danh sách), biểu đồ cột chuyển tab (người học, học tập, Tiểu Tướng) kèm khung "Chỉ số tổng quan" theo khoảng ngày đã chọn
- * (26/12/2026: chọn trên lịch hoặc theo học kỳ / năm học của trường, bốn chỉ số có so sánh thay sáu đồng hồ nửa vòng), rồi bảng "Theo từng lớp"
+ * (26/12/2026: chọn trên lịch hoặc theo học kỳ / năm học của trường; 27/12/2026: tiến độ Hành trình, điểm quiz tổng và mục "Cần chú ý"), rồi bảng "Theo từng lớp"
  * (18/11/2026 thay bốn thẻ cơ cấu người dùng, kết quả theo khối, sử dụng và trợ lý AI – chi tiết các phần đó vẫn ở các tab Lớp và học sinh, Kết quả, Sử dụng và AI).
  * Máy chủ chỉ trả số liệu của đúng trường của quản trị viên. Cửa sổ nhỏ thì các hàng xếp chồng và trang cuộn.
  * `years`: năm học của trường cho các mốc Học kỳ 1 / Học kỳ 2 / Cả năm học (`undefined` đang tải, `null` không có).
@@ -46,7 +46,7 @@ export function SchoolDashboard({ session, schoolName, years }: { session: Sessi
   const summary = useLoad(() => api.summary(token, { from, to }), [token, from, to, refreshKey], expired);
   const classes = useLoad(() => dashboardDetails(token, 'classes'), [token, refreshKey], expired);
   const o = overview.data;
-  // như Thống kê hệ thống (11/12/2026): chờ có bảng "Theo từng lớp", số liệu của biểu đồ và bốn chỉ số rồi mới vẽ, không để phần về sau đẩy hàng biểu đồ
+  // như Thống kê hệ thống (11/12/2026): chờ có bảng "Theo từng lớp", số liệu của biểu đồ và khung Chỉ số tổng quan rồi mới vẽ, không để phần về sau đẩy hàng biểu đồ
   const settled = (x: { data: unknown; loading: boolean }) => x.data != null || !x.loading;
   const ready = !!o && settled(classes) && settled(usage) && settled(summary);
   // đo vùng biểu đồ trước lần vẽ đầu (11/12/2026): onLayout báo sau khi trang đã vẽ, nên trước đây biểu đồ vẽ cao 220 rồi mới co / giãn
@@ -89,8 +89,9 @@ export function SchoolDashboard({ session, schoolName, years }: { session: Sessi
         <Metric compact label="Người học 7 ngày" value={o.active_week} hint="người" icon={CalendarDays} color={c.son} background={c.sonNhat} onPress={() => setDetail('active_7')} testID="metric-active-7" />
       </View>
 
-      <View style={{ flexDirection: wide ? 'row' : 'column', gap: rowGap, ...(wide ? { flexGrow: 1, flexShrink: 0, flexBasis: 236, maxHeight: 560 } : null) }}>
-        <Card flat pad={12} style={{ flex: wide ? 2.2 : undefined, minWidth: 0, borderRadius: 12, gap: 8 }}>
+      {/* 27/12/2026: cao tối thiểu 256 (trước 236) và khung Chỉ số tổng quan rộng hơn (2 : 1,5, trước 2,2 : 1,3) cho hai ô, ba dòng "Cần chú ý" vừa cửa sổ 1280×680 */}
+      <View style={{ flexDirection: wide ? 'row' : 'column', gap: rowGap, ...(wide ? { flexGrow: 1, flexShrink: 0, flexBasis: 256, maxHeight: 560 } : null) }}>
+        <Card flat pad={12} style={{ flex: wide ? 2 : undefined, minWidth: 0, borderRadius: 12, gap: 8 }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 32 }}>
             <View style={{ flexShrink: 1 }}><Txt f="bold" size={14} accessibilityRole="header">{chartTitle}</Txt><Txt size={11} color={c.muc3}>{`${dateText(from)} – ${dateText(to)}`}</Txt></View>
             <View accessibilityRole="tablist" accessibilityLabel="Loại biểu đồ" style={{ flexDirection: 'row', gap: 6 }}>
@@ -107,12 +108,12 @@ export function SchoolDashboard({ session, schoolName, years }: { session: Sessi
               series={[{ key: 'questions', label: 'Câu hỏi Tiểu Tướng', color: PURPLE }]} /> : <Spinner label="Đang tải thống kê AI…" />) : null}
           </View>
         </Card>
-        <DashboardSummary id="school-summary" data={summary.data} loading={summary.loading} wide={wide} />
+        <DashboardSummary id="school-summary" data={summary.data} loading={summary.loading} wide={wide} onDetail={setDetail} />
       </View>
 
       {/* bảng theo từng lớp thay bốn thẻ tóm tắt (quá rối), như bảng theo từng trường của Thống kê hệ thống (18/11/2026) */}
       <ClassesCard list={classes} />
     </> : null}
-    {detail ? <DashboardDetailSheet session={session} kind={detail} onClose={() => setDetail(null)} /> : null}
+    {detail ? <DashboardDetailSheet session={session} kind={detail} period={{ from, to }} onClose={() => setDetail(null)} /> : null}
   </ScrollView>;
 }

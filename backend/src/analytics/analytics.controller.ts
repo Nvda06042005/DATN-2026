@@ -220,7 +220,10 @@ export class AnalyticsController {
   @Get('ai') @Roles('school_admin', 'root_admin') ai(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.aiUsage(user, q.days ? Number(q.days) : undefined, period(q)); }
   @Get('summary') @Roles('school_admin', 'root_admin') summary(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.summary(user, period(q)); }
   @Get('system/overview') @Roles('root_admin') systemOverview() { return this.analytics.systemOverview(); }
-  /** Danh sách cụ thể sau số liệu của trang thống kê: kind = schools | students | teachers | school_admins | classes | active_today | active_7 | active_30 */
-  @Get('details') @Roles('school_admin', 'root_admin') details(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.details(user, String(q.kind ?? '')); }
+  /**
+   * Danh sách cụ thể sau số liệu của trang thống kê: kind = schools | students | teachers | school_admins | classes | active_today | active_7 | active_30,
+   * và theo khoảng ngày from / to (27/12/2026, mục "Cần chú ý"): idle_students | low_score | idle_schools
+   */
+  @Get('details') @Roles('school_admin', 'root_admin') details(@CurrentUser() user: UserRow, @Query() q: Json) { return this.analytics.details(user, String(q.kind ?? ''), period(q)); }
   @Get('system/content') @Roles('root_admin') content() { return this.analytics.contentStats(); }
 }

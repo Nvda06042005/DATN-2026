@@ -170,7 +170,7 @@ export function aiTrendOf(a: AiUsage | null): TrendPoint[] {
 /**
  * Trang "Thống kê hệ thống": tổng quan toàn hệ thống trong một màn hình, không cuộn trên cửa sổ máy tính thông thường.
  * Hàng chỉ số hiện tại (bấm để xem danh sách), rồi biểu đồ chuyển tab (người dùng, học tập, Tiểu Tướng) kèm khung "Chỉ số tổng quan" theo khoảng ngày đã chọn
- * (26/12/2026: chọn trên lịch, bốn chỉ số có so sánh thay ba đồng hồ nửa vòng), rồi bảng theo từng trường.
+ * (26/12/2026: chọn trên lịch; 27/12/2026: tiến độ Hành trình, điểm quiz tổng và mục "Cần chú ý" thay bốn chỉ số có so sánh), rồi bảng theo từng trường.
  * Cửa sổ quá nhỏ thì các hàng xếp chồng và trang cuộn như thường. Số thực từ API, biểu đồ ngày theo lịch giờ Việt Nam.
  */
 export function SystemDashboard({ session }: { session: Session }) {
@@ -191,7 +191,7 @@ export function SystemDashboard({ session }: { session: Session }) {
   const summary = useLoad(() => api.summary(token, { from, to }), [token, from, to, refreshKey], expired);
   const schools = useLoad(() => dashboardDetails(token, 'schools'), [token, refreshKey], expired);
   const d = overview.data;
-  // bảng "Theo từng trường", biểu đồ và bốn chỉ số tải cùng lúc với số liệu tổng quan; trang chờ đủ rồi mới vẽ để các hàng không co / giãn khi phần về sau tới (11/12/2026)
+  // bảng "Theo từng trường", biểu đồ và khung Chỉ số tổng quan tải cùng lúc với số liệu tổng quan; trang chờ đủ rồi mới vẽ để các hàng không co / giãn khi phần về sau tới (11/12/2026)
   const settled = (x: { data: unknown; loading: boolean }) => x.data != null || !x.loading;
   const ready = !!d && settled(schools) && settled(usage) && settled(summary);
   // đo vùng biểu đồ trước lần vẽ đầu (11/12/2026): onLayout báo sau khi trang đã vẽ, nên trước đây biểu đồ vẽ cao 220 rồi mới co / giãn
@@ -235,8 +235,9 @@ export function SystemDashboard({ session }: { session: Session }) {
         <Metric compact label="Hoạt động 30 ngày" value={d.mau} hint="người" icon={TrendingUp} color={c.son} background={c.sonNhat} onPress={() => setDetail('active_30')} testID="metric-active-30" />
       </View>
 
-      <View style={{ flexDirection: wide ? 'row' : 'column', gap: rowGap, ...(wide ? { flexGrow: 1, flexShrink: 0, flexBasis: 236, maxHeight: 560 } : null) }}>
-        <Card flat pad={12} style={{ flex: wide ? 2.2 : undefined, minWidth: 0, borderRadius: 12, gap: 8 }}>
+      {/* 27/12/2026: cao tối thiểu 256 (trước 236) và khung Chỉ số tổng quan rộng hơn (2 : 1,5, trước 2,2 : 1,3) cho hai ô, ba dòng "Cần chú ý" vừa cửa sổ 1280×680 */}
+      <View style={{ flexDirection: wide ? 'row' : 'column', gap: rowGap, ...(wide ? { flexGrow: 1, flexShrink: 0, flexBasis: 256, maxHeight: 560 } : null) }}>
+        <Card flat pad={12} style={{ flex: wide ? 2 : undefined, minWidth: 0, borderRadius: 12, gap: 8 }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 32 }}>
             <View style={{ flexShrink: 1 }}><Txt f="bold" size={14} accessibilityRole="header">{chartTitle}</Txt><Txt size={11} color={c.muc3}>{`${dateText(from)} – ${dateText(to)}`}</Txt></View>
             <View accessibilityRole="tablist" accessibilityLabel="Loại biểu đồ" style={{ flexDirection: 'row', gap: 6 }}>
@@ -253,12 +254,12 @@ export function SystemDashboard({ session }: { session: Session }) {
               series={[{ key: 'questions', label: 'Câu hỏi Tiểu Tướng', color: PURPLE }]} /> : <Spinner label="Đang tải thống kê AI…" />) : null}
           </View>
         </Card>
-        <DashboardSummary id="dashboard-summary" data={summary.data} loading={summary.loading} wide={wide} />
+        <DashboardSummary id="dashboard-summary" data={summary.data} loading={summary.loading} wide={wide} onDetail={setDetail} />
       </View>
 
       {/* thay bốn thẻ tóm tắt cũ (quá rối) bằng một bảng theo từng trường (18/11/2026) */}
       <SchoolsCard list={schools} />
     </> : null}
-    {detail ? <DashboardDetailSheet session={session} kind={detail} onClose={() => setDetail(null)} /> : null}
+    {detail ? <DashboardDetailSheet session={session} kind={detail} period={{ from, to }} onClose={() => setDetail(null)} /> : null}
   </ScrollView>;
 }

@@ -1,6 +1,7 @@
-import { useRef, useState, type ComponentRef } from 'react';
-import { View, useWindowDimensions } from 'react-native';
-import { ArrowDownRight, ArrowUpRight, CircleCheck, Flag, GraduationCap, MessageCircleQuestion, Minus } from 'lucide-react-native';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Pressable, View, useWindowDimensions } from 'react-native';
+import { CircleCheck, ClipboardCheck, Info, Minus, Route, TriangleAlert } from 'lucide-react-native';
+import { spanText, type DetailKind } from '@/components/admin/DashboardDetail';
 import { useSizeBeforePaint } from '@/components/admin/kit';
 import { Card, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -8,113 +9,164 @@ import { fmt } from '@/lib/format';
 import type { PeriodSummary } from '@/types/analytics';
 import type { IconType } from '@/types/game';
 
-/** 2026-12-26 → 26/12/2026 */
-const dmy = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`;
-/** Khoảng ngày ghi gọn: cùng năm thì "27/11 – 26/12/2026", khác năm thì ghi đủ hai năm */
-const span = (from: string, to: string) => (from.slice(0, 4) === to.slice(0, 4) ? `${dmy(from).slice(0, 5)} – ${dmy(to)}` : `${dmy(from)} – ${dmy(to)}`);
-const pct = (part: number, whole: number): number | null => (whole > 0 ? Math.round((part / whole) * 100) : null);
+/** Số có một chữ số thập phân, dấu phẩy như điểm ở trường: 2.4 → "2,4", 8 → "8,0" */
+const dec = (n: number) => n.toFixed(1).replace('.', ',');
+/** Mốc điểm của mức Tốt / Khá / Đạt (như máy chủ: Điều 9 Thông tư 22/2021/TT-BGDĐT), chỉ để ghi lên khung */
+const LEVEL_MARKS = '8,0 / 6,5 / 5,0';
+/** "Thông tư 22" không bị ngắt giữa chừng khi chú thích xuống dòng (dấu cách không ngắt) */
+const TT22 = 'Thông\u00a0tư\u00a022';
+
 /**
- * Cỡ ô theo chỗ cao (px) của hai hàng ô: gọn (nhãn, số, mức tăng / giảm), thêm dòng giải thích (từ ROOMY_AREA), chữ lớn (từ BIG_AREA, màn hình lớn).
- * Chiều cao nội dung một ô: gọn 76, thêm giải thích 110, chữ lớn 158 (dòng giải thích tối đa hai dòng), hai hàng cộng khoảng cách 8.
+ * Cỡ chữ và khoảng cách theo chỗ cao (px) của phần dưới tiêu đề khung, đo trước lần vẽ đầu. Mọi dòng một hàng, nên chiều cao biết trước:
+ * gọn – hai ô (105 px) và ba dòng "Cần chú ý" không có tiêu đề (70 px), cần 183 px; vừa – thêm tiêu đề "Cần chú ý", chữ to hơn, cần 234 px;
+ * lớn – chữ lớn, mỗi ô thêm một câu giải thích tối đa hai dòng, cần 334 px.
  */
-const ROOMY_AREA = 228;
-const BIG_AREA = 326;
+const ROOMY_AREA = 238;
+const BIG_AREA = 340;
 type Size = 'compact' | 'roomy' | 'big';
-const SIZE: Record<Size, { pad: number; gap: number; icon: number; glyph: number; label: number; value: number; note: number }> = {
-  compact: { pad: 6, gap: 2, icon: 18, glyph: 12, label: 12, value: 20, note: 11 },
-  roomy: { pad: 6, gap: 2, icon: 18, glyph: 12, label: 12, value: 20, note: 11 },
-  big: { pad: 12, gap: 5, icon: 26, glyph: 15, label: 14, value: 32, note: 12 },
+const SIZE: Record<Size, {
+  pad: number; padX: number; gap: number; icon: number; glyph: number; label: number; value: number; bar: number; line: number; note: number;
+  row: number; rowText: number; rowIcon: number; rowGap: number; title: number;
+}> = {
+  compact: { pad: 6, padX: 10, gap: 3, icon: 18, glyph: 12, label: 12, value: 20, bar: 6, line: 11, note: 11, row: 22, rowText: 12, rowIcon: 14, rowGap: 2, title: 0 },
+  roomy: { pad: 8, padX: 10, gap: 4, icon: 20, glyph: 12, label: 13, value: 22, bar: 6, line: 12, note: 11, row: 26, rowText: 12, rowIcon: 15, rowGap: 4, title: 12 },
+  big: { pad: 12, padX: 14, gap: 6, icon: 26, glyph: 15, label: 14, value: 32, bar: 8, line: 13, note: 12, row: 30, rowText: 14, rowIcon: 17, rowGap: 6, title: 14 },
 };
 
-/** Mức tăng / giảm so với khoảng liền trước (khoảng đó ghi ở dòng phụ của khung): mũi tên và chữ "Tăng" / "Giảm" đi cùng màu, không chỉ dựa vào màu */
-function Change({ diff, points = false, size = 11 }: { diff: number | null; points?: boolean; size?: number }) {
-  const { c } = useTheme();
-  const [Icon, color, text] = diff == null ? [Minus, c.muc3, 'Trước đó chưa có số liệu']
-    : diff === 0 ? [Minus, c.muc3, 'Không đổi']
-    : [diff > 0 ? ArrowUpRight : ArrowDownRight, diff > 0 ? c.mocChu : c.sonChu, `${diff > 0 ? 'Tăng' : 'Giảm'} ${fmt(Math.abs(diff))}${points ? ' điểm %' : ''}`];
-  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-    <Icon size={size + 2} color={color} />
-    <Txt size={size} f="semibold" color={color} numberOfLines={1} style={{ flexShrink: 1 }}>{text}</Txt>
-  </View>;
-}
-
-/** Câu đọc cho trình đọc màn hình của phần so sánh, ghi rõ khoảng liền trước */
-const changeText = (diff: number | null, before: string, points = false) => (diff == null ? `Khoảng ${before} chưa có số liệu để so sánh` : diff === 0 ? `Không đổi so với ${before}`
-  : `${diff > 0 ? 'Tăng' : 'Giảm'} ${fmt(Math.abs(diff))}${points ? ' điểm phần trăm' : ''} so với ${before}`);
-
-/** Một ô: nhãn, số chính (kèm đơn vị), dòng giải thích khi còn chỗ, mức tăng / giảm. Mỗi dòng một hàng, không xuống dòng, nên ô gọn luôn cao bằng nhau */
-function Tile({ testID, icon: Icon, color, background, label, value, unit, note, diff, before, points, size }: {
-  testID: string; icon: IconType; color: string; background: string; label: string; value: string; unit?: string; note: string; diff: number | null; before: string; points?: boolean; size: Size;
+/**
+ * Một ô: nhãn, số chính (kèm đơn vị), thanh tỉ lệ của số chính trên mức tối đa, hai dòng chia nhóm học sinh, câu giải thích khi còn chỗ.
+ * Thanh chỉ để nhìn nhanh (số đã ghi bằng chữ), chữ luôn màu chữ, không dùng màu của thanh.
+ */
+function Tile({ testID, icon: Icon, color, background, label, value, unit, ratio, lines, caption, size }: {
+  testID: string; icon: IconType; color: string; background: string; label: string; value: string; unit: string; ratio: number | null;
+  lines: [ReactNode, ReactNode]; caption: string | null; size: Size;
 }) {
   const { c } = useTheme();
   const z = SIZE[size];
-  return <View testID={testID} accessible accessibilityLabel={`${label}: ${value}${unit ? ` ${unit}` : ''}. ${note}. ${changeText(diff, before, points)}.`}
-    style={{ flex: 1, minWidth: 0, borderWidth: 1, borderColor: c.adminLine, borderRadius: 10, paddingVertical: z.pad, paddingHorizontal: size === 'big' ? 14 : 10, gap: z.gap, justifyContent: 'center' }}>
+  const share = ratio == null || !Number.isFinite(ratio) ? 0 : Math.min(1, Math.max(0, ratio));
+  return <View testID={testID} style={{ flex: 1, minWidth: 0, borderWidth: 1, borderColor: c.adminLine, borderRadius: 10, paddingVertical: z.pad, paddingHorizontal: z.padX, gap: z.gap, justifyContent: 'center' }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
       <View style={{ width: z.icon, height: z.icon, borderRadius: z.icon / 3.5, backgroundColor: background, alignItems: 'center', justifyContent: 'center' }}><Icon size={z.glyph} color={color} /></View>
       <Txt size={z.label} f="semibold" color={c.muc2} numberOfLines={1} style={{ flexShrink: 1 }}>{label}</Txt>
     </View>
     <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}>
       {/* dòng cao 1,3 lần cỡ chữ: chữ số đậm cỡ 32 cần 41 px, dòng mặc định 39 px cắt mất mép chữ */}
-      <Txt size={z.value} f="displayHeavy" color={c.muc} numberOfLines={1} style={{ flexShrink: 0, lineHeight: Math.round(z.value * 1.3) }}>{value}</Txt>
-      {unit ? <Txt size={z.label} color={c.muc3} numberOfLines={1} style={{ flexShrink: 1 }}>{unit}</Txt> : null}
+      <Txt testID={`${testID}-value`} size={z.value} f="displayHeavy" color={c.muc} numberOfLines={1} style={{ flexShrink: 0, lineHeight: Math.round(z.value * 1.3) }}>{value}</Txt>
+      <Txt size={z.label} color={c.muc3} numberOfLines={1} style={{ flexShrink: 1 }}>{unit}</Txt>
     </View>
-    {size !== 'compact' ? <Txt size={z.note} color={c.muc3} numberOfLines={2}>{note}</Txt> : null}
-    <Change diff={diff} points={points} size={z.note} />
+    <View testID={`${testID}-bar`} aria-hidden style={{ height: z.bar, borderRadius: z.bar / 2, backgroundColor: background, overflow: 'hidden' }}>
+      <View style={{ width: `${Math.round(share * 1000) / 10}%`, height: '100%', borderRadius: z.bar / 2, backgroundColor: color }} />
+    </View>
+    <View>{lines.map((line, i) => <Txt key={i} testID={`${testID}-line${i + 1}`} size={z.line} color={c.muc2} numberOfLines={1}>{line}</Txt>)}</View>
+    {caption ? <Txt testID={`${testID}-caption`} size={z.note} color={c.muc3} numberOfLines={2}>{caption}</Txt> : null}
+  </View>;
+}
+
+type Tone = 'warn' | 'ok' | 'info' | 'none';
+interface NoteData { key: string; tone: Tone; text: ReactNode; label: string; action?: string; kind?: DetailKind }
+
+/** Một dòng "Cần chú ý": biểu tượng và chữ đi cùng (không chỉ dựa vào màu), nút mở danh sách tên khi có người cần nhắc */
+function Note({ testID, note, size, touch, onDetail }: { testID: string; note: NoteData; size: Size; touch: boolean; onDetail?: (kind: DetailKind) => void }) {
+  const { c } = useTheme();
+  const z = SIZE[size];
+  const [Icon, color] = note.tone === 'warn' ? [TriangleAlert, c.vangChu] : note.tone === 'ok' ? [CircleCheck, c.mocChu] : note.tone === 'info' ? [Info, c.thongChu] : [Minus, c.muc3];
+  const open = note.action && note.kind && onDetail ? () => onDetail(note.kind!) : null;
+  return <View testID={testID} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: touch ? 44 : z.row }}>
+    <Icon size={z.rowIcon} color={color} />
+    <Txt testID={`${testID}-text`} size={z.rowText} color={c.muc} numberOfLines={touch ? undefined : 1} style={{ flex: 1, minWidth: 0 }}>{note.text}</Txt>
+    {open ? <Pressable testID={`${testID}-open`} accessibilityRole="button" accessibilityLabel={`${note.action}: ${note.label}`} onPress={open}
+      style={({ pressed }) => ({ height: touch ? 44 : z.row, paddingHorizontal: touch ? 12 : 8, borderRadius: 6, borderWidth: 1, borderColor: pressed ? c.son : c.adminLine, backgroundColor: pressed ? c.sonNhat : 'transparent', alignItems: 'center', justifyContent: 'center' })}>
+      <Txt size={z.rowText - 1} f="semibold" color={c.son} numberOfLines={1}>{note.action}</Txt>
+    </Pressable> : null}
   </View>;
 }
 
 /**
- * Khung "Chỉ số tổng quan" của Thống kê hệ thống và Thống kê trường (26/12/2026 thay ba đồng hồ nửa vòng – người dùng: "Này vô nghĩa cần làm lại").
- * Bốn ô trong khoảng ngày đã chọn: học sinh vào học (trên số học sinh có tài khoản), chặng Hành trình Đông A hoàn thành, tỉ lệ trả lời đúng, câu hỏi gửi Tiểu Tướng.
- * Mỗi ô có số chính và mức tăng / giảm so với khoảng liền trước dài bằng nó (khoảng đó ghi ở dòng phụ); còn chỗ thì thêm một dòng nói số đó đếm gì.
- * Không còn ngưỡng tự đặt và nhãn đánh giá ("Cần thúc đẩy", "Ổn định") hay tỉ lệ nội dung đã xuất bản (nội dung học sinh học nay nằm trong migration, không qua duyệt xuất bản).
- * Cửa sổ thấp (1366×657, 1280×680) hàng biểu đồ chỉ cao 236 px: đo chỗ trước lần vẽ đầu và dùng ô gọn, chữ không tràn ra ngoài ô.
- * Đang tải lại thì giữ số cũ, mờ đi (không nhảy bố cục).
+ * Khung "Chỉ số tổng quan" của Thống kê hệ thống và Thống kê trường. 27/12/2026 làm lại lần hai: bốn ô có so sánh của 26/12 người dùng thấy "vẫn chưa có ý nghĩa",
+ * người dùng chọn "Học tốt không, ai cần nhắc". Trong khoảng ngày đã chọn:
+ * - ô "Tiến độ Hành trình": số chặng trung bình mỗi học sinh đã hoàn thành trên số chặng đã công bố (tính tới ngày cuối của khoảng), số em xong Phần 1, số em xong mọi chặng;
+ * - ô "Điểm quiz tổng": điểm trung bình thang 10 của các em có làm, số em ở mức Tốt / Khá / Đạt / Chưa đạt theo mốc điểm 8,0 / 6,5 / 5,0 của Thông tư 22;
+ * - "Cần chú ý": học sinh chưa học trong khoảng (quản trị tổng: trường chưa có học sinh học), học sinh điểm quiz tổng dưới 5 – có nút mở danh sách tên;
+ *   câu hỏi gửi Tiểu Tướng chưa trả lời được. Không có ai cần nhắc thì dòng ghi điều đó, nên luôn đủ ba dòng và khung không đổi chiều cao theo số liệu.
+ * Cửa sổ thấp (1366×657, 1280×680): đo chỗ trước lần vẽ đầu, dùng cỡ gọn, chữ không tràn ra ngoài khung. Đang tải lại thì giữ số cũ, mờ đi.
  */
-export function DashboardSummary({ id, data, loading, wide }: { id: string; data: PeriodSummary | null; loading: boolean; wide: boolean }) {
+export function DashboardSummary({ id, data, loading, wide, onDetail }: { id: string; data: PeriodSummary | null; loading: boolean; wide: boolean; onDetail?: (kind: DetailKind) => void }) {
   const { c } = useTheme();
   const { width, height } = useWindowDimensions();
   const box = useRef<ComponentRef<typeof View> | null>(null);
   const [area, setArea] = useState(0);
   useSizeBeforePaint(box, (_w, h) => setArea(h), [wide, width, height, data != null]);
-  // xếp chồng (điện thoại, cửa sổ hẹp) thì ô cao theo nội dung, luôn đủ chỗ cho dòng giải thích
+  // xếp chồng (điện thoại, cửa sổ hẹp): khung cao theo nội dung, luôn có câu giải thích; nút cao 44 px cho ngón tay
   const size: Size = !wide ? 'roomy' : area >= BIG_AREA ? 'big' : area >= ROOMY_AREA ? 'roomy' : 'compact';
+  const captions = size === 'big' || !wide;
+  const touch = !wide;
+  const stackTiles = !wide && width < 560;
+  const z = SIZE[size];
   const s = data;
-  const wait = '…';
-  const before = s ? span(s.prev.from, s.prev.to) : '';
-  const learners = s ? pct(s.learners.now, s.students) : null;
-  const accuracy = s ? pct(s.answers.now.correct, s.answers.now.total) : null;
-  const accuracyBefore = s ? pct(s.answers.prev.correct, s.answers.prev.total) : null;
-  const answered = s ? s.ai.now.answers - s.ai.now.refused : 0;
-  const tiles = [
-    <Tile key="learners" testID={`${id}-learners`} icon={GraduationCap} color={c.thuyChu} background={c.thuyNhat} label="Học sinh vào học" size={size} before={before}
-      value={s ? fmt(s.learners.now) : wait} unit={s ? `/ ${fmt(s.students)}` : undefined}
-      note={!s ? 'Đang tải…' : s.students === 0 ? 'Chưa có học sinh nào' : `${learners}% học sinh có ít nhất một hoạt động học`}
-      diff={s ? s.learners.now - s.learners.prev : null} />,
-    <Tile key="stages" testID={`${id}-stages`} icon={Flag} color={c.vangChu} background={c.vangNhat} label="Chặng hoàn thành" size={size} before={before}
-      value={s ? fmt(s.stages.now) : wait} unit={s ? 'lượt' : undefined}
-      note={!s ? 'Đang tải…' : s.stages.now === 0 ? 'Chưa có chặng nào hoàn thành lần đầu' : `${fmt(s.stages.students)} học sinh hoàn thành · Hành trình Đông A`}
-      diff={s ? s.stages.now - s.stages.prev : null} />,
-    <Tile key="accuracy" testID={`${id}-accuracy`} icon={CircleCheck} color={c.mocChu} background={c.mocNhat} label="Trả lời đúng" size={size} before={before}
-      value={!s ? wait : accuracy == null ? '–' : `${accuracy}%`} unit={s && s.answers.now.total > 0 ? `${fmt(s.answers.now.correct)}/${fmt(s.answers.now.total)} câu` : undefined}
-      note={!s ? 'Đang tải…' : s.answers.now.total === 0 ? 'Chưa có câu trả lời nào' : 'Câu trả lời của học sinh ở quiz, ôn tập, thách đấu'}
-      diff={accuracy == null || accuracyBefore == null ? null : accuracy - accuracyBefore} points />,
-    <Tile key="ai" testID={`${id}-ai`} icon={MessageCircleQuestion} color={c.thongChu} background={c.thongNhat} label="Câu hỏi Tiểu Tướng" size={size} before={before}
-      value={s ? fmt(s.ai.now.questions) : wait} unit={s ? 'câu' : undefined}
-      note={!s ? 'Đang tải…' : s.ai.now.answers === 0 ? 'Chưa có câu hỏi nào' : `Trả lời được ${fmt(answered)} / ${fmt(s.ai.now.answers)} câu (${pct(answered, s.ai.now.answers)}%)`}
-      diff={s ? s.ai.now.questions - s.ai.prev.questions : null} />,
+  const bold = (text: string) => <Txt size={z.line} f="bold" color={c.muc}>{text}</Txt>;
+  const strong = (text: string) => <Txt size={z.rowText} f="bold" color={c.muc}>{text}</Txt>;
+  const root = !!s && s.schools !== null;
+  const range = s ? spanText(s.from, s.to) : '';
+
+  // ---- ô tiến độ
+  const part1 = s?.progress.parts.find((p) => p.part === 1) ?? null;
+  const progressValue = !s ? '…' : s.progress.avg == null ? '–' : dec(s.progress.avg);
+  const progressShare = s && s.progress.avg != null && s.stages ? s.progress.avg / s.stages : null;
+  const progressUnit = !s ? '' : `/ ${fmt(s.stages)} chặng${progressShare != null ? ` · ${Math.round(progressShare * 100)}%` : ''}`;
+  const progressLines: [ReactNode, ReactNode] = !s ? ['Đang tải…', '\u00a0']
+    : s.students === 0 ? ['Chưa có học sinh', `${fmt(s.stages)} chặng đã công bố`]
+    : [<>{bold(fmt(part1?.students ?? 0))} em xong Phần 1</>, <>{bold(fmt(s.progress.finished_all))} em xong cả {fmt(s.stages)} chặng</>];
+  const progressCaption = !captions || !s || s.progress.gained == null ? null
+    : s.progress.gained > 0 ? `Trung bình mỗi em học thêm ${dec(s.progress.gained)} chặng trong khoảng này` : 'Chưa có chặng nào được hoàn thành thêm trong khoảng này';
+
+  // ---- ô điểm quiz tổng
+  const q = s?.quiz;
+  const quizValue = !q ? '…' : q.avg == null ? '–' : dec(q.avg);
+  const quizLines: [ReactNode, ReactNode] = !q ? ['Đang tải…', '\u00a0']
+    : q.students === 0 ? ['Chưa có bài quiz tổng', 'trong khoảng này']
+    : [<>Tốt {bold(fmt(q.levels.tot))} · Khá {bold(fmt(q.levels.kha))}</>, <>Đạt {bold(fmt(q.levels.dat))} · Chưa đạt {bold(fmt(q.levels.chua_dat))}</>];
+  const quizCaption = !captions || !q ? null
+    : q.students === 0 ? `Mốc Tốt / Khá / Đạt: ${LEVEL_MARKS} (${TT22})` : `${fmt(q.students)} em làm quiz tổng · mốc ${LEVEL_MARKS} theo ${TT22}`;
+
+  // ---- ba dòng "Cần chú ý" (luôn đủ ba dòng)
+  const notes: NoteData[] = !s ? ['first', 'quiz', 'ai'].map((key) => ({ key, tone: 'none' as Tone, text: loading ? 'Đang tải…' : 'Chưa có số liệu', label: '' })) : [
+    root
+      ? (s.schools === 0 ? { key: 'first', tone: 'none', text: 'Chưa có trường nào đang hoạt động', label: '' }
+        : (s.attention.idle_schools ?? 0) > 0 ? { key: 'first', tone: 'warn', text: <>{strong(`${fmt(s.attention.idle_schools ?? 0)}/${fmt(s.schools ?? 0)}`)} trường chưa có học sinh học</>,
+          label: `${fmt(s.attention.idle_schools ?? 0)} trên ${fmt(s.schools ?? 0)} trường chưa có học sinh học, ${range}`, action: 'Xem trường', kind: 'idle_schools' }
+        : { key: 'first', tone: 'ok', text: 'Trường nào cũng có học sinh học', label: '' })
+      : (s.students === 0 ? { key: 'first', tone: 'none', text: 'Trường chưa có học sinh', label: '' }
+        : s.attention.idle_students > 0 ? { key: 'first', tone: 'warn', text: <>{strong(`${fmt(s.attention.idle_students)}/${fmt(s.students)}`)} học sinh chưa học</>,
+          label: `${fmt(s.attention.idle_students)} trên ${fmt(s.students)} học sinh chưa học, ${range}`, action: 'Xem tên', kind: 'idle_students' }
+        : { key: 'first', tone: 'ok', text: 'Học sinh nào cũng có học', label: '' }),
+    s.quiz.students === 0 ? { key: 'quiz', tone: 'none', text: 'Chưa có bài quiz tổng nào', label: '' }
+      : s.attention.low_score > 0 ? { key: 'quiz', tone: 'warn', text: <>{strong(fmt(s.attention.low_score))} học sinh điểm quiz tổng dưới 5</>,
+        label: `${fmt(s.attention.low_score)} học sinh điểm quiz tổng dưới 5, ${range}`, action: 'Xem tên', kind: 'low_score' }
+      : { key: 'quiz', tone: 'ok', text: 'Không em nào điểm quiz tổng dưới 5', label: '' },
+    s.ai.questions === 0 ? { key: 'ai', tone: 'none', text: 'Chưa có câu hỏi gửi Tiểu Tướng', label: '' }
+      : s.ai.refused > 0 ? { key: 'ai', tone: 'info', text: <>{strong(`${fmt(s.ai.refused)}/${fmt(s.ai.questions)}`)} câu hỏi Tiểu Tướng chưa trả lời được</>, label: '' }
+      : { key: 'ai', tone: 'ok', text: `Tiểu Tướng trả lời được cả ${fmt(s.ai.questions)} câu hỏi`, label: '' },
   ];
-  return <Card flat pad={12} style={{ flex: wide ? 1.3 : undefined, minWidth: 0, borderRadius: 12, gap: 8 }} testID={id}>
+  const subtitle = !s ? 'Đang tải số liệu…' : `${range} · ${fmt(s.students)} học sinh${root ? ` · ${fmt(s.schools ?? 0)} trường` : ''}`;
+
+  return <Card flat pad={12} style={{ flex: wide ? 1.5 : undefined, minWidth: 0, borderRadius: 12, gap: 8 }} testID={id}>
     <View>
       <Txt f="bold" size={14} accessibilityRole="header">Chỉ số tổng quan</Txt>
       {/* cùng một dòng lúc chờ và lúc có số liệu: không đổi chiều cao khi số liệu về */}
-      <Txt size={11} color={c.muc3} numberOfLines={1}>{s ? `${span(s.from, s.to)} · so với ${before}` : 'Đang tải số liệu…'}</Txt>
+      <Txt testID={`${id}-range`} size={11} color={c.muc3} numberOfLines={1}>{subtitle}</Txt>
     </View>
     <View ref={box} onLayout={(event) => setArea(event.nativeEvent.layout.height)}
       style={{ flex: wide ? 1 : undefined, minHeight: 0, gap: 8, opacity: loading && s ? 0.55 : 1 }} accessibilityState={{ busy: loading }}>
-      <View style={{ flex: wide ? 1 : undefined, flexDirection: 'row', gap: 8 }}>{tiles.slice(0, 2)}</View>
-      <View style={{ flex: wide ? 1 : undefined, flexDirection: 'row', gap: 8 }}>{tiles.slice(2)}</View>
+      <View style={{ flex: wide ? 1 : undefined, flexDirection: stackTiles ? 'column' : 'row', gap: 8 }}>
+        <Tile testID={`${id}-progress`} icon={Route} color={c.vangChu} background={c.vangNhat} label="Tiến độ Hành trình" size={size}
+          value={progressValue} unit={progressUnit} ratio={progressShare} lines={progressLines} caption={progressCaption} />
+        <Tile testID={`${id}-quiz`} icon={ClipboardCheck} color={c.mocChu} background={c.mocNhat} label="Điểm quiz tổng" size={size}
+          value={quizValue} unit="/ 10" ratio={q?.avg != null ? q.avg / 10 : null} lines={quizLines} caption={quizCaption} />
+      </View>
+      <View testID={`${id}-attention`} style={{ gap: z.rowGap }}>
+        {z.title || !wide ? <Txt f="semibold" size={z.title || 12} color={c.muc2} accessibilityRole="header">Cần chú ý</Txt> : null}
+        {notes.map((note) => <Note key={note.key} testID={`${id}-note-${note.key}`} note={note} size={size} touch={touch} onDetail={onDetail} />)}
+      </View>
     </View>
   </Card>;
 }

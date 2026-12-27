@@ -98,16 +98,19 @@ export interface AiUsage {
   quota?: { limit: number; used_today: number; remaining: number };
 }
 /**
- * Khung "Chỉ số tổng quan" của Thống kê hệ thống / Thống kê trường (26/12/2026): số liệu trong khoảng ngày đã chọn (`now`) và trong khoảng liền trước dài bằng nó (`prev`).
- * students: học sinh đang có tài khoản; learners: học sinh có hoạt động học; stages: chặng hoàn thành lần đầu; answers: câu trả lời; ai: câu hỏi gửi Tiểu Tướng.
+ * Khung "Chỉ số tổng quan" của Thống kê hệ thống / Thống kê trường (27/12/2026, "Học tốt không, ai cần nhắc"), trong khoảng ngày đã chọn:
+ * students: học sinh đang có tài khoản; learners: học sinh có hoạt động học trong khoảng; stages: số chặng Hành trình Đông A đã công bố;
+ * progress: tiến độ tính tới ngày cuối của khoảng (chặng trung bình mỗi học sinh, số chặng trung bình mỗi em thêm trong khoảng, số em xong từng phần / mọi chặng);
+ * quiz: điểm quiz tổng thang 10 và số em ở từng mức theo mốc 8,0 / 6,5 / 5,0 của Thông tư 22; attention: mục "Cần chú ý"; ai: câu hỏi gửi Tiểu Tướng.
+ * schools, attention.idle_schools: chỉ quản trị tổng (quản trị trường nhận null).
  */
 export interface PeriodSummary {
-  from: string; to: string; days: number; prev: { from: string; to: string };
-  students: number;
-  learners: { now: number; prev: number };
-  stages: { now: number; prev: number; students: number };
-  answers: { now: { total: number; correct: number }; prev: { total: number; correct: number } };
-  ai: { now: { questions: number; answers: number; refused: number; users: number }; prev: { questions: number; answers: number; refused: number } };
+  from: string; to: string; days: number;
+  students: number; learners: number; schools: number | null; stages: number;
+  progress: { avg: number | null; gained: number | null; finished_all: number; parts: Array<{ part: number; stages: number; students: number }> };
+  quiz: { students: number; avg: number | null; levels: { tot: number; kha: number; dat: number; chua_dat: number } };
+  attention: { idle_students: number; low_score: number; idle_schools: number | null };
+  ai: { questions: number; answers: number; refused: number };
 }
 export interface SystemOverview {
   as_of: string; schools: number; schools_total: number; users_by_role: Record<string, number>; dau: number; wau: number; mau: number; new_users_30d: number; series: Array<{ day: string; users: number }>;
