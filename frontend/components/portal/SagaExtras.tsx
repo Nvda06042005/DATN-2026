@@ -1,8 +1,9 @@
 /**
  * Hành trình Đông A – hai mục ngoài bản đồ:
  *   - "Thách đấu" (04/12/2026, thay Câu hỏi ôn tập, Tư liệu và Kỳ thi): hai bạn cùng lớp trả lời cùng một bộ câu, ai nhiều điểm hơn thì thắng; không có bạn nào rảnh thì
- *     đấu với Rồng Con. Bài kiểm tra thầy cô tổ chức nằm cuối trang này. Máy chủ chọn câu, giữ giờ, chấm điểm và trao thưởng.
- *     Đầu trang có ô "Thi cùng lớp" (05/12/2026): nhập mã PIN thầy cô chiếu để vào phòng thi đấu trực tiếp (SagaLive.tsx).
+ *     đấu với Rồng Con. Máy chủ chọn câu, giữ giờ, chấm điểm và trao thưởng.
+ *     Đầu trang có ô "Thi cùng lớp" (05/12/2026): nhập mã PIN thầy cô chiếu để vào phòng thi đấu trực tiếp (SagaLive.tsx). 27/12/2026: thầy cô kiểm tra
+ *     lớp bằng phòng thi này, nên phần "Bài kiểm tra của lớp" (đề giữa kỳ / cuối kỳ có mật khẩu) ở cuối trang đã bỏ.
  *   - "Bộ thẻ": thẻ nhân vật đã mở (bảng xếp hạng tuần đã chuyển sang Nhiệm vụ; huy chương bỏ khỏi trang này ngày 13/12/2026).
  */
 import React, { useEffect, useRef, useState } from 'react';
@@ -10,7 +11,6 @@ import { Image, Pressable, View } from 'react-native';
 import { Coins, Lock, Map as MapIcon, Play, Sparkles, Swords } from 'lucide-react-native';
 import * as saga from '@/lib/saga-api';
 import { WRAP_BALANCE } from '@/components/admin/kit';
-import { StudentExams } from '@/components/admin/LibraryExams';
 import type { Session } from '@/components/auth';
 import { Board, LoadState, PLATE, Portrait, RARITY, SagaHeader, SagaPage, SourceLine, StarRow, num, useLoad, type SagaNav } from '@/components/portal/SagaKit';
 import { TimedQuestion, useShowFeedback, useTimedRun } from '@/components/portal/SagaLearn';
@@ -86,7 +86,6 @@ export const DuelScreen: React.FC<{ session: Session; nav: SagaNav; pin?: string
   const { c } = useTheme();
   const [round, setRound] = useState(0);
   const [fight, setFight] = useState<DuelStart | null>(null);
-  const [exam, setExam] = useState(false);
   const [all, setAll] = useState(false);
   // "Thi cùng lớp": phòng thi đấu thầy cô tổ chức (vào bằng mã PIN) hoặc xem lại một trận đã thi
   const [live, setLive] = useState<{ room: number } | { review: number } | null>(null);
@@ -110,49 +109,44 @@ export const DuelScreen: React.FC<{ session: Session; nav: SagaNav; pin?: string
   );
   return (
     <SagaPage testID="saga-duels">
-      {exam ? null : (
+      <SagaHeader title="Thách đấu" subtitle={`Trả lời ${d?.size ?? 5} câu, ai nhiều điểm hơn thì thắng.`}
+        actions={d?.learned ? <Chip text={d.rewards_left ? `Hôm nay còn ${d.rewards_left} ván có thưởng` : 'Hôm nay em nhận đủ thưởng rồi'} icon={Sparkles} bg="#fff4d3" fg="#6b4a07" /> : undefined} />
+      <LiveJoin session={session} pin={pin} onPinUsed={onPinUsed} onEnter={(id) => setLive({ room: id })} onReview={(id) => setLive({ review: id })} />
+      {!d ? <LoadState loading={data.loading} error={data.error} onRetry={data.reload} /> : !d.learned ? (
+        <EmptyState title="Học chặng đầu tiên rồi hãy thách đấu nhé!" action={<GameButton title="Vào học" icon={Play} onPress={() => nav.go('chien-dich')} testID="duel-learn" />} />
+      ) : (
         <>
-          <SagaHeader title="Thách đấu" subtitle={`Trả lời ${d?.size ?? 5} câu, ai nhiều điểm hơn thì thắng.`}
-            actions={d?.learned ? <Chip text={d.rewards_left ? `Hôm nay còn ${d.rewards_left} ván có thưởng` : 'Hôm nay em nhận đủ thưởng rồi'} icon={Sparkles} bg="#fff4d3" fg="#6b4a07" /> : undefined} />
-          <LiveJoin session={session} pin={pin} onPinUsed={onPinUsed} onEnter={(id) => setLive({ room: id })} onReview={(id) => setLive({ review: id })} />
-          {!d ? <LoadState loading={data.loading} error={data.error} onRetry={data.reload} /> : !d.learned ? (
-            <EmptyState title="Học chặng đầu tiên rồi hãy thách đấu nhé!" action={<GameButton title="Vào học" icon={Play} onPress={() => nav.go('chien-dich')} testID="duel-learn" />} />
-          ) : (
-            <>
-              {d.active || d.invites.length ? (
-                <View style={{ gap: 10 }} testID="duel-invites">
-                  {[...(d.active ? [{ ...d.active, now: true }] : []), ...d.invites.map((v) => ({ ...v, now: false }))].map((v) => (
-                    <BlockCard key={v.id} pad={14} color={S.red} bg="#fff6ee" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                      <Swords size={26} color={S.red} />
-                      <Txt f="heavy" size={16} style={{ flex: 1 }}>{v.now ? `Em đang đấu dở với ${v.name}` : `${v.name} thách đấu em!`}</Txt>
-                      <GameButton title={v.now ? 'Đấu tiếp' : 'Nhận lời'} size="sm" onPress={() => { play('tap'); setFight(v.now ? {} : { duel: v.id }); }} testID={`duel-accept-${v.id}`} />
-                    </BlockCard>
-                  ))}
-                </View>
-              ) : null}
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }} testID="duel-rivals">
-                {rival('rong-con', dragon(62), 'Rồng Con', 'Lúc nào cũng rảnh', false, {})}
-                {(all ? ready : ready.slice(0, ROOM)).map((m) => rival(String(m.id), <FramedAvatar name={m.name} uri={m.avatar_url} preset={m.avatar} size={54} />, m.name, `Cấp ${m.level}`, m.waiting, { opponent: m.id }))}
-              </View>
-              {!all && ready.length > ROOM ? <Btn title={`Xem thêm ${ready.length - ROOM} bạn`} tone="giay" onPress={() => setAll(true)} style={{ alignSelf: 'center' }} testID="duel-more" /> : null}
-              {later ? <Txt size={14} color={c.muc2} style={[PLATE, { alignSelf: 'flex-start' }]}>{later} bạn chưa học chung chặng nào với em nên chưa đấu được.</Txt> : null}
-              {d.history.length ? (
-                <BlockCard pad={14} testID="duel-history">
-                  <Txt f="heavy" size={16} accessibilityRole="header">Ván gần đây</Txt>
-                  {d.history.slice(0, 5).map((h, i) => (
-                    <View key={h.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, borderTopWidth: i ? 1 : 0, borderTopColor: S.line }}>
-                      <Txt f="bold" size={15} style={{ flex: 1 }} numberOfLines={1}>{h.name}</Txt>
-                      <Txt f="semibold" size={14} color={S.muted}>{num(h.mine)} – {h.theirs === null ? '?' : num(h.theirs)}</Txt>
-                      <Chip text={RESULT[h.result].text} bg={RESULT[h.result].bg} fg={RESULT[h.result].fg} />
-                    </View>
-                  ))}
+          {d.active || d.invites.length ? (
+            <View style={{ gap: 10 }} testID="duel-invites">
+              {[...(d.active ? [{ ...d.active, now: true }] : []), ...d.invites.map((v) => ({ ...v, now: false }))].map((v) => (
+                <BlockCard key={v.id} pad={14} color={S.red} bg="#fff6ee" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <Swords size={26} color={S.red} />
+                  <Txt f="heavy" size={16} style={{ flex: 1 }}>{v.now ? `Em đang đấu dở với ${v.name}` : `${v.name} thách đấu em!`}</Txt>
+                  <GameButton title={v.now ? 'Đấu tiếp' : 'Nhận lời'} size="sm" onPress={() => { play('tap'); setFight(v.now ? {} : { duel: v.id }); }} testID={`duel-accept-${v.id}`} />
                 </BlockCard>
-              ) : null}
-            </>
-          )}
+              ))}
+            </View>
+          ) : null}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }} testID="duel-rivals">
+            {rival('rong-con', dragon(62), 'Rồng Con', 'Lúc nào cũng rảnh', false, {})}
+            {(all ? ready : ready.slice(0, ROOM)).map((m) => rival(String(m.id), <FramedAvatar name={m.name} uri={m.avatar_url} preset={m.avatar} size={54} />, m.name, `Cấp ${m.level}`, m.waiting, { opponent: m.id }))}
+          </View>
+          {!all && ready.length > ROOM ? <Btn title={`Xem thêm ${ready.length - ROOM} bạn`} tone="giay" onPress={() => setAll(true)} style={{ alignSelf: 'center' }} testID="duel-more" /> : null}
+          {later ? <Txt size={14} color={c.muc2} style={[PLATE, { alignSelf: 'flex-start' }]}>{later} bạn chưa học chung chặng nào với em nên chưa đấu được.</Txt> : null}
+          {d.history.length ? (
+            <BlockCard pad={14} testID="duel-history">
+              <Txt f="heavy" size={16} accessibilityRole="header">Ván gần đây</Txt>
+              {d.history.slice(0, 5).map((h, i) => (
+                <View key={h.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, borderTopWidth: i ? 1 : 0, borderTopColor: S.line }}>
+                  <Txt f="bold" size={15} style={{ flex: 1 }} numberOfLines={1}>{h.name}</Txt>
+                  <Txt f="semibold" size={14} color={S.muted}>{num(h.mine)} – {h.theirs === null ? '?' : num(h.theirs)}</Txt>
+                  <Chip text={RESULT[h.result].text} bg={RESULT[h.result].bg} fg={RESULT[h.result].fg} />
+                </View>
+              ))}
+            </BlockCard>
+          ) : null}
         </>
       )}
-      <StudentExams session={session} onPlaying={setExam} />
     </SagaPage>
   );
 };

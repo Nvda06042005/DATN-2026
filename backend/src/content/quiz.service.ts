@@ -85,16 +85,15 @@ export class QuizService {
   async get(user: UserRow, id: number) {
     return this.db.tx(async (q) => {
       const row = await this.load(q, user, id);
-      const [items, [owner], shares, lock] = await Promise.all([
+      const [items, [owner], lock] = await Promise.all([
         q(
           `SELECT qq.question_id, qq.position, qq.points, qq.seconds, qq.score_mode, t.qtype, t.prompt, t.difficulty, t.cognitive_level, t.scope, t.campaign_id, c.title AS campaign_title
            FROM hk_quiz_questions qq JOIN hk_questions t ON t.id = qq.question_id LEFT JOIN hist_campaigns c ON c.id = t.campaign_id WHERE qq.quiz_id = $1 ORDER BY qq.position`, [id]),
         row.owner_id ? q<{ full_name: string }>('SELECT full_name FROM app_users WHERE id = $1', [row.owner_id]) : [],
-        q<{ target: string; status: string; review_note: string | null }>("SELECT target, status, review_note FROM hk_shares WHERE entity = 'quiz' AND entity_id = $1", [id]),
         this.lockReason(q, id),
       ]);
       return {
-        ...row, owner_name: owner?.full_name ?? null, can_edit: canEdit(user, row), locked: Boolean(lock), lock_reason: lock, shares,
+        ...row, owner_name: owner?.full_name ?? null, can_edit: canEdit(user, row), locked: Boolean(lock), lock_reason: lock,
         items: (items as Array<Record<string, unknown> & { qtype: QType; cognitive_level: number }>).map((i) => ({ ...i, qtype_label: QTYPE_LABEL[i.qtype], level_label: LEVEL_LABEL[i.cognitive_level] })),
       };
     });
@@ -330,31 +329,6 @@ export class QuizService {
       return newId;
     });
     return this.get(user, copy);
-  }
-
-  /**
-   * Sao bộ đề sang kho khác khi duyệt chia sẻ: câu hỏi chưa thuộc kho hệ thống/kho đích được sao theo (mỗi câu một bản mới),
-   * để học sinh và giáo viên khác dùng bộ đề mà không phụ thuộc vào kho riêng của người gửi.
-   */
-  async cloneInto(q: Q, id: number, target: { scope: Scope; school_id: number | null; owner_id: number | null }, by: number | null, copied = new Map<number, number>()): Promise<number> {
-    const src = (await q<QuizRow>(`SELECT ${COLUMNS} FROM hk_quizzes WHERE id = $1`, [id]))[0];
-    if (!src) throw notFound('bộ đề');
-    const newId = (await q<{ id: number }>(
-      `INSERT INTO hk_quizzes (scope, school_id, owner_id, title, description, campaign_id, seconds_per_question, shuffle_questions, shuffle_options, pass_percent, search_text, cover_url, theme)
-       SELECT $2, $3, $4, title, description, campaign_id, seconds_per_question, shuffle_questions, shuffle_options, pass_percent, search_text, cover_url, theme FROM hk_quizzes WHERE id = $1 RETURNING id`,
-      [id, target.scope, target.school_id, target.owner_id]))[0].id;
-    const items = await q<{ question_id: number; position: number; points: number; seconds: number | null; score_mode: ScoreMode | null; scope: Scope; school_id: number | null }>(
-      'SELECT qq.question_id, qq.position, qq.points, qq.seconds, qq.score_mode, t.scope, t.school_id FROM hk_quiz_questions qq JOIN hk_questions t ON t.id = qq.question_id WHERE qq.quiz_id = $1 ORDER BY qq.position', [id]);
-    for (const item of items) {
-      let questionId = item.question_id;
-      const reusable = item.scope === 'system' || (item.scope === target.scope && item.school_id === target.school_id);
-      if (!reusable) {
-        if (!copied.has(item.question_id)) copied.set(item.question_id, await this.questions.cloneInto(q, item.question_id, target, by));
-        questionId = copied.get(item.question_id)!;
-      }
-      await q('INSERT INTO hk_quiz_questions (quiz_id, question_id, position, points, seconds, score_mode) VALUES ($1, $2, $3, $4, $5, $6)', [newId, questionId, item.position, item.points, item.seconds, item.score_mode]);
-    }
-    return newId;
   }
 
   /**

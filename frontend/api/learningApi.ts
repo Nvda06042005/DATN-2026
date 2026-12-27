@@ -3,7 +3,7 @@ import { apiBlob, apiRequest, apiUpload, type PickedFile } from '@/api/client';
 import type {
   AnswerResult, AttemptHistoryItem, AttemptReview, AttemptState, CampaignMap, Detail, FigureItem, GateGuide, GateInput, HistoryOption, JourneyDetail, JourneyItem, JourneyPreview, LearningPath, LessonCheckResult, LessonCompletion, LessonDetail, LessonInput,
   LessonItem, LessonView, Listing, ListenView, MapPlace, MenuDots, NodeDetail, NodeInput, NodeResult, NoteItem, QuestionDetail, QuestionImportResult, QuestionInput, QuestionItem, QuestionVersion, Quests,
-  MatrixInput, MatrixStock, QuizDetail, QuizInput, QuizItem, QuizStats, SearchHit, ShareDetail, ShareItem, SentMessage, MessageDetail, Recipient, SourceItem, StudentHome, TeacherClass, TermItem, TimelineEntry,
+  MatrixInput, MatrixStock, QuizDetail, QuizInput, QuizItem, QuizStats, SearchHit, SentMessage, MessageDetail, Recipient, SourceItem, StudentHome, TeacherClass, TermItem, TimelineEntry,
 } from '@/types/learning';
 import type { MediaLibrary } from '@/types/media';
 
@@ -73,23 +73,16 @@ export const myClasses = (token: string) => apiRequest<TeacherClass[]>('/api/con
 export const assignJourney = (token: string, journeyId: number, classIds: number[]) => apiRequest<JourneyDetail>(`/api/content/journeys/${journeyId}/classes`, { token, body: { class_ids: classIds } });
 export const unassignJourney = (token: string, journeyId: number, classId: number) => apiRequest<JourneyDetail>(`/api/content/journeys/${journeyId}/classes/${classId}`, { token, method: 'DELETE' });
 
-// ---------------------------------------------------------------------- chia sẻ và duyệt (HK.GV.029, 039, HK.QT.041)
-export const listShares = (token: string, query: Query = {}) => apiRequest<ShareItem[]>(`/api/content/shares${qs(query)}`, { token });
-export const getShare = (token: string, id: number) => apiRequest<ShareDetail>(`/api/content/shares/${id}`, { token });
-/** Giáo viên gửi nội dung vào kho chung của trường (27/12/2026: bỏ đề xuất lên kho hệ thống). `mail`: tiêu đề và lời nhắn của thư gửi duyệt (16/11/2026, tùy chọn) */
-export const requestShare = (token: string, entity: 'question' | 'quiz' | 'journey', entityId: number, mail?: { subject?: string; message?: string }) =>
-  apiRequest<ShareItem>('/api/content/shares', { token, body: { entity, entity_id: entityId, target: 'school', ...mail } });
-export const reviewShare = (token: string, id: number, approve: boolean, note?: string) => apiRequest<ShareDetail>(`/api/content/shares/${id}/review`, { token, body: { approve, note } });
-// thư của giáo viên (16/11/2026, migration 070): người nhận cùng trường, gửi, thư đã gửi
+// ---------------------------------------------------------------------- thư của giáo viên (16/11/2026, migration 070): người nhận cùng trường, gửi, thư đã gửi
+// 27/12/2026: bỏ chia sẻ nội dung vào kho trường và trang "Duyệt nội dung" (HK.GV.029, 039, HK.QT.041); tin nhắn không còn đính kèm nội dung
 export const sentMessages = (token: string) => apiRequest<SentMessage[]>('/api/content/messages', { token });
 export const messageRecipients = (token: string, query: { role?: string; q?: string }) => apiRequest<Recipient[]>(`/api/content/messages/recipients${qs(query)}`, { token });
-export const sendMessage = (token: string, body: { recipient_ids: number[]; subject: string; body?: string; entity?: 'question' | 'quiz' | 'journey'; entity_id?: number; class_id?: number }) =>
+export const sendMessage = (token: string, body: { recipient_ids: number[]; subject: string; body?: string; class_id?: number }) =>
   apiRequest<MessageDetail>('/api/content/messages', { token, body });
 export const getMessage = (token: string, id: number) => apiRequest<MessageDetail>(`/api/content/messages/${id}`, { token });
 /** Hộp thư đến (học sinh, giáo viên, quản trị trường) và đánh dấu đã đọc */
 export const messageInbox = (token: string) => apiRequest<import('@/types/learning').InboxMessage[]>('/api/content/messages/inbox', { token });
 export const readMessage = (token: string, id: number) => apiRequest<{ ok: boolean }>(`/api/content/messages/${id}/read`, { token, body: {} });
-export const withdrawShare = (token: string, id: number) => apiRequest<void>(`/api/content/shares/${id}`, { token, method: 'DELETE' });
 
 // ---------------------------------------------------------------------- kho lịch sử cho học sinh và giáo viên (HK.HS.025–042)
 export const learnCampaigns = (token: string) => apiRequest<Detail[]>('/api/learn/campaigns', { token });

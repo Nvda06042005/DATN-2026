@@ -1,12 +1,13 @@
 /**
  * Hành trình học – bản đồ nhiệm vụ (HK.GV.018–021, HK.QT.042, HK.AD.043): thư viện hành trình mẫu của hệ thống / trường / giáo viên, tạo trống hoặc từ mẫu,
  * thêm – sửa – xóa nút (bài học, câu hỏi, trận đánh, tư liệu, Quyết chiến), tư liệu mở khóa theo nút, thứ tự nút, phát hành, đặt mặc định,
- * giao cho lớp (giáo viên), gửi duyệt. Sprint 7 (HK.GV.022–027): bản đồ rẽ nhánh kéo thả, điều kiện mở khóa và phần thưởng riêng của nút, xem trước như học sinh,
+ * giao cho lớp (giáo viên). Sprint 7 (HK.GV.022–027): bản đồ rẽ nhánh kéo thả, điều kiện mở khóa và phần thưởng riêng của nút, xem trước như học sinh,
  * giao cho lớp theo lịch (nhiều hành trình), nhân bản sang lớp khác hoặc năm học mới.
+ * 27/12/2026: bỏ nút gửi nội dung vào kho trường cùng trang "Duyệt nội dung" của quản trị trường.
  */
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { ArrowDown, ArrowLeft, ArrowUp, CalendarClock, Copy, CopyPlus, Pencil, Plus, Rocket, Send, Star, Trash2, Users } from 'lucide-react-native';
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarClock, Copy, CopyPlus, Pencil, Plus, Rocket, Star, Trash2, Users } from 'lucide-react-native';
 import * as api from '@/api/learningApi';
 import { ScopeChip, useCampaignOptions } from '@/components/admin/ContentKit';
 import { JourneyDesigner } from '@/components/admin/JourneyDesigner';
@@ -136,8 +137,6 @@ const JourneyEditor: React.FC<{ session: Session; id: number; onBack: () => void
     const next = await run(() => api.reorderNodes(token, j.id, ids));
     if (next) apply(next);
   };
-  const shareTarget = role === 'teacher' && j?.scope === 'teacher' ? 'school' : null; // 27/12/2026: bỏ đề xuất lên kho hệ thống
-  const shared = j?.shares.find((x) => x.target === shareTarget);
   const nodeWarn = (n: JourneyNode) => [
     n.kind === 'lesson' && n.lesson_status !== 'published' ? 'bài học chưa công bố' : '', n.kind === 'source' && n.source_status !== 'published' ? 'tư liệu chưa công bố' : '',
     n.kind === 'battle' && n.battle_status !== 'published' ? 'trận đánh chưa công bố' : '', n.quiz_id && !n.quiz_questions ? 'bộ câu hỏi rỗng' : '',
@@ -159,10 +158,8 @@ const JourneyEditor: React.FC<{ session: Session; id: number; onBack: () => void
             <ScopeChip scope={j.scope} />
             <StatusChip kind={j.status === 'published' ? 'on' : 'muted'} text={j.status === 'published' ? 'Đã phát hành' : 'Bản nháp'} />
             {j.is_default ? <StatusChip kind="info" text="Hành trình mặc định" /> : null}
-            {j.shares.map((x) => <StatusChip key={x.target} kind={x.status === 'approved' ? 'on' : x.status === 'pending' ? 'warn' : 'off'} text={`${x.target === 'school' ? 'Gửi trường' : 'Gửi hệ thống'}: ${x.status === 'approved' ? 'đã duyệt' : x.status === 'pending' ? 'chờ duyệt' : 'bị từ chối'}`} />)}
           </View>
           {j.description ? <Txt size={14} color={c.muc2}>{j.description}</Txt> : null}
-          {shared?.review_note ? <Inset style={{ backgroundColor: c.sonNhat }}><Txt size={13} color={c.sonChu}>Lý do từ chối: {shared.review_note}</Txt></Inset> : null}
           {j.problems.length && j.can_edit ? (
             <Inset style={{ backgroundColor: c.vangNhat, gap: 4 }}>
               <Txt f="bold" size={14} color={c.vangChu}>Chưa đủ điều kiện để phát hành / giao cho lớp:</Txt>
@@ -178,8 +175,6 @@ const JourneyEditor: React.FC<{ session: Session; id: number; onBack: () => void
               onPress={async () => { const next = await run(() => api.setJourneyDefault(token, j.id, !j.is_default), j.is_default ? 'Đã bỏ mặc định' : 'Đã đặt làm hành trình mặc định'); if (next) apply(next); }} testID="journey-default" /> : null}
             {role === 'teacher' && j.can_edit ? <Btn icon={Users} title="Giao cho lớp" tone="ngoc" size="sm" onPress={() => setAssign(true)} testID="journey-assign" /> : null}
             {role === 'teacher' && j.can_edit ? <Btn icon={CopyPlus} title="Nhân bản sang lớp / năm học mới" tone="giay" size="sm" onPress={() => setCopying(true)} testID="journey-copy" /> : null}
-            {shareTarget ? <Btn icon={Send} title="Gửi vào kho của trường" tone="giay" size="sm" loading={busy} disabled={shared?.status === 'pending'}
-              onPress={async () => { if (await run(() => api.requestShare(token, 'journey', j.id), 'Đã gửi đi duyệt')) detail.reload(); }} /> : null}
             {j.can_edit ? <Btn icon={Trash2} title="Xóa hành trình" tone="giay" size="sm" onPress={() => setDeleting(true)} /> : null}
           </View>
 
@@ -299,14 +294,14 @@ export const JourneyManager: React.FC<{ session: Session }> = ({ session }) => {
   const list = useLoad(() => api.listJourneys(session.token, { store, q: term, campaign_id: campaign }), [session.token, store, term, campaign], session.expired);
   const templates = useMemo(() => (list.data ?? []).filter((x) => x.node_count > 0), [list.data]);
   if (open !== null) return <JourneyEditor session={session} id={open} onBack={() => setOpen(null)} onChanged={list.reload} />;
-  const storeOptions = role === 'root_admin' ? [{ value: 'all', label: 'Hệ thống và đề xuất' }, { value: 'system', label: 'Kho hệ thống' }, { value: 'school', label: 'Kho của các trường' }]
+  const storeOptions = role === 'root_admin' ? [{ value: 'all', label: 'Tất cả kho' }, { value: 'system', label: 'Kho hệ thống' }, { value: 'school', label: 'Kho của các trường' }]
     : [{ value: 'all', label: 'Tất cả' }, { value: 'mine', label: role === 'teacher' ? 'Của tôi' : 'Soạn bởi tôi' }, { value: 'school', label: 'Kho của trường' }, { value: 'system', label: 'Kho hệ thống' }];
   const f_store: SearchFilter = { key: 'store', label: 'Kho', value: store === 'all' ? '' : store, options: [{ value: '', label: storeOptions[0].label }, ...storeOptions.slice(1)], onChange: (v) => setStore(v || 'all') };
   const f_campaign: SearchFilter = { key: 'campaign', label: 'Cuộc kháng chiến', value: campaign, options: [{ value: '', label: 'Tất cả' }, ...campaigns.slice(1)], onChange: setCampaign };
   const title = role === 'teacher' ? 'Hành trình học' : role === 'school_admin' ? 'Hành trình mẫu của trường' : 'Hành trình mẫu của hệ thống';
   return (
     <Page>
-      <PageHeader title={title} subtitle={role === 'teacher' ? 'Xem hành trình mẫu của hệ thống và của trường, tạo hành trình riêng cho lớp (từ mẫu hoặc trống), rồi giao cho lớp.' : role === 'school_admin' ? 'Xem, sửa, xóa hành trình mẫu dùng chung trong trường; duyệt hành trình giáo viên chia sẻ ở mục Duyệt nội dung.' : 'Hành trình mẫu cho ba cuộc kháng chiến. Học sinh chưa được giáo viên giao hành trình sẽ học theo hành trình mặc định đã phát hành.'}
+      <PageHeader title={title} subtitle={role === 'teacher' ? 'Xem hành trình mẫu của hệ thống và của trường, tạo hành trình riêng cho lớp (từ mẫu hoặc trống), rồi giao cho lớp.' : role === 'school_admin' ? 'Xem, sửa, xóa hành trình mẫu dùng chung trong trường.' : 'Hành trình mẫu cho ba cuộc kháng chiến. Học sinh chưa được giáo viên giao hành trình sẽ học theo hành trình mặc định đã phát hành.'}
         actions={<Btn icon={Plus} title="Tạo hành trình" tone="son" size="sm" onPress={() => setCreating(true)} testID="journey-create" />} />
       <SearchFilterBar placeholder="Tìm hành trình" value={q} onChange={setQ} searchId="journey-search" filters={[f_store, f_campaign]} />
       <ErrorNote message={list.error} />

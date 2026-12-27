@@ -115,8 +115,7 @@ export class AssignmentService {
     return rows.map((r) => ({ ...r, kind_label: KIND_LABEL[r.kind as Kind], overdue: r.status === 'active' && new Date(r.due_at).getTime() < now, rate: r.audience_size ? Math.round((r.submitted / r.audience_size) * 100) : 0 }));
   }
 
-  /** `notice`: tiêu đề và nội dung thông báo riêng (bài thi giữa kỳ / cuối kỳ), mặc định "Bài tập mới: …" */
-  async create(user: UserRow, classId: number, body: AssignmentInput, notice?: { title: string; body: string }) {
+  async create(user: UserRow, classId: number, body: AssignmentInput) {
     const cls = await this.rooms.mine(this.read, user, classId, true);
     const title = String(body.title ?? '').trim();
     if (title.length < 2 || title.length > 160) throw new BadRequestException('Tên bài tập từ 2 đến 160 ký tự');
@@ -146,8 +145,7 @@ export class AssignmentService {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
         [classId, user.id, title, String(body.description ?? '').trim().slice(0, 1000) || null, kind, ...ref, scope.audience, scope.team_ids, scope.student_ids, due, attempts, bonus]))[0].id;
       const a = (await q<AssignmentRow>(`SELECT ${COLUMNS} FROM hk_assignments WHERE id = $1`, [id]))[0];
-      if (notice) await notify(q, await this.audienceIds(q, a), { kind: 'exam', title: notice.title, body: notice.body, class_id: classId, by: user.id, ref: { assignment_id: id } });
-      else await notify(q, await this.audienceIds(q, a), { kind: 'assignment', title: `Bài tập mới: ${title}`, body: `${KIND_LABEL[kind]} · hạn nộp ${dateText(due)} · làm tối đa ${attempts} lần${bonus ? ` · thưởng ${bonus} điểm nếu nộp đúng hạn` : ''}`, class_id: classId, ref: { assignment_id: id }, by: user.id, school_id: cls.school_id });
+      await notify(q, await this.audienceIds(q, a), { kind: 'assignment', title: `Bài tập mới: ${title}`, body: `${KIND_LABEL[kind]} · hạn nộp ${dateText(due)} · làm tối đa ${attempts} lần${bonus ? ` · thưởng ${bonus} điểm nếu nộp đúng hạn` : ''}`, class_id: classId, ref: { assignment_id: id }, by: user.id, school_id: cls.school_id });
       return this.detailIn(q, a);
     });
   }
@@ -288,7 +286,7 @@ export class AssignmentService {
   async start(user: UserRow, id: number, password?: unknown) {
     const a = (await this.mine(user)).find((x) => x.id === id);
     if (!a) throw notFound('bài tập');
-    // bài thi giữa kỳ / cuối kỳ (migration 068): chỉ trong khung giờ và khi nhập đúng mật khẩu giáo viên cung cấp; một lượt làm
+    // bài thi giữa kỳ / cuối kỳ cũ (migration 068; 27/12/2026 bỏ tổ chức thi mới): vẫn chỉ trong khung giờ và khi nhập đúng mật khẩu; một lượt làm
     if (a.exam_kind) {
       if (a.exam_starts_at && new Date(a.exam_starts_at).getTime() > this.now().getTime()) throw new ConflictException(`Bài thi chưa mở; mở lúc ${dateText(a.exam_starts_at)}`);
       const text = typeof password === 'string' ? password : '';

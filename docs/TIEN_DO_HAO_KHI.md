@@ -183,7 +183,7 @@ chỉ 2 địa điểm (Thăng Long, Vân Đồn) có tọa độ vì vị trí 
 | HK.GV.034 | Xong | Chỉ xóa câu do mình soạn trong kho riêng, chưa nằm trong bộ đề, bài học và chưa có học sinh trả lời |
 | HK.GV.035/036 | Xong | Nhập Excel theo mẫu (một đáp án, nhiều đáp án, đúng/sai, điền khuyết, sắp xếp) có xem trước báo lỗi từng dòng, lưu các dòng hợp lệ; xuất danh sách đã lọc. Dạng kéo thả bản đồ chỉ tạo trên giao diện |
 | HK.GV.037 | Xong | Gắn câu hỏi với cuộc kháng chiến, nhân vật, sự kiện, địa điểm, trận đánh, tư liệu; lọc theo liên kết. Thống kê điểm yếu theo chủ đề sẽ dùng nhật ký sự kiện ở sprint báo cáo |
-| HK.GV.039, HK.QT.041 | Xong | Giáo viên gửi câu hỏi/bộ đề/hành trình vào kho trường; quản trị viên trường xem nội dung, duyệt (nội dung được **sao** sang kho trường, bản của giáo viên giữ nguyên) hoặc từ chối kèm lý do bắt buộc; gửi lại sau khi bị từ chối; rút lại khi còn chờ. Bộ đề/hành trình được sao kèm các câu hỏi riêng của giáo viên |
+| HK.GV.039, HK.QT.041 | Đã bỏ 27/12/2026 (người dùng yêu cầu, xem mục "Bỏ trang Duyệt nội dung" cuối tài liệu) | Trước đây: giáo viên gửi câu hỏi/bộ đề/hành trình vào kho trường; quản trị viên trường xem nội dung, duyệt (nội dung được **sao** sang kho trường, bản của giáo viên giữ nguyên) hoặc từ chối kèm lý do bắt buộc; gửi lại sau khi bị từ chối; rút lại khi còn chờ. Bộ đề/hành trình được sao kèm các câu hỏi riêng của giáo viên |
 | HK.GV.040–044 | Xong | Danh sách bộ đề (số câu, thời gian, số hành trình đang dùng, số lượt làm); tạo (chọn câu, thứ tự, điểm 10–1000, giây riêng, xáo trộn câu/đáp án, điểm đạt); **khóa chỉnh sửa khi đang nằm trong hành trình đã phát hành hoặc đã có học sinh làm** (nhân bản để sửa); xóa bộ đề chưa dùng; nhân bản; làm thử như học sinh (không ghi tiến độ, điểm, câu sai) |
 | HK.QT.042 | Xong | Quản trị viên trường tạo, xem, sửa, xóa hành trình mẫu của trường; duyệt hành trình giáo viên chia sẻ |
 | HK.AD.045 | Xong | Quản trị tổng soạn kho câu hỏi và bộ đề hệ thống, nhập/xuất Excel, duyệt nội dung các trường đề xuất (quản trị viên trường đề xuất từ kho trường lên hệ thống) |
@@ -263,7 +263,7 @@ Giáo viên có mục **Lớp học** để quản lý trọn một lớp (học
 | HK.GV.026 | Xong | Giao hành trình cho lớp có **lịch bắt đầu và kết thúc** (bỏ trống là chạy ngay, không hết hạn); một lớp có thể được giao nhiều hành trình, học sinh học bản mới giao nhất đang chạy; hết hạn thì học sinh quay về hành trình trước hoặc mặc định |
 | HK.GV.027 | Xong | Nhân bản hành trình sang lớp khác hoặc năm học mới: sao nút, đường nối, vị trí, điều kiện, thưởng (ngày giờ mở không sao chép), có thể giao ngay |
 | HK.GV.028 | Xong | Tiến độ lớp trên bản đồ: số học sinh đã xong và đang ở từng nút; danh sách học sinh kèm lý do học chậm (chậm so với lịch, 7 ngày không học, hoặc thấp hơn trung bình lớp) |
-| HK.GV.029 | Xong từ Sprint 4 | Gửi hành trình vào kho của trường (đã làm cùng HK.GV.039) |
+| HK.GV.029 | Đã bỏ 27/12/2026 | Gửi hành trình vào kho của trường (đã làm cùng HK.GV.039; bỏ cùng trang "Duyệt nội dung") |
 | HK.GV.045/046 | Xong | Giao **bộ đề, mini-game hoặc bài học** cho cả lớp, một số đội hoặc một số học sinh với hạn nộp (tối đa một năm), số lần làm (1–10) và điểm thưởng đúng hạn (0–500); học sinh thuộc phạm vi được thông báo; danh sách bài tập có tỷ lệ nộp |
 | HK.GV.047/048 | Xong | Gia hạn, đổi phạm vi, số lần làm, điểm thưởng (không đổi nội dung đã giao; không bỏ học sinh đã nộp khỏi phạm vi; không giảm số lần dưới số lần đã làm); thu hồi chỉ khi chưa ai nộp. Tình trạng nộp từng học sinh: chưa nộp / đã nộp / nộp muộn / đã chấm |
 | HK.GV.049 | Xong | Chấm điểm 0–100 kèm nhận xét cho học sinh đã nộp; **điểm của giáo viên là điểm cuối**; xếp loại Giỏi (≥80), Khá (≥65), Trung bình (≥50), Yếu; học sinh được thông báo |
@@ -1967,3 +1967,40 @@ Người dùng: "1) làm lại tab kết quả đi 2) hình ảnh này kiểm tr
     - nút Xuất PDF; 6 cỡ màn hình; CLS 0;
     - giáo viên gửi câu hỏi, quản trị trường duyệt, câu hỏi vào kho của trường;
     - gửi 'system' bị từ chối.
+
+## Bỏ trang "Duyệt nội dung"; giáo viên tự tổ chức thi bằng mã PIN (27/12/2026, lần 6)
+
+Người dùng hỏi giáo viên và học sinh còn cần trang "Duyệt nội dung" không, được giải thích hai hướng (A: bỏ bước duyệt, giữ tính năng; B: bỏ hẳn), rồi chọn: "bỏ hết đi giáo viên tự tổ chức rồi đưa mã pin luôn đi" (hướng B).
+
+- **Đã bỏ:**
+  - Quản trị trường: mục "Duyệt nội dung" (`tab=review` cũ mở Thống kê trường).
+  - Giáo viên:
+    - nút "Gửi vào kho của trường" ở chi tiết câu hỏi / bộ đề / hành trình, cùng trạng thái chia sẻ và lý do từ chối;
+    - đính kèm câu hỏi / bộ đề / hành trình khi soạn Tin nhắn. Tin nhắn còn hai thư mục Hộp thư đến / Đã gửi và vẫn gửi kèm mã tham gia lớp được;
+    - Thư viện học liệu: mục "Giáo viên khác" và "Đề kiểm tra" (gửi đề giữa kỳ / cuối kỳ cho quản trị trường duyệt, tổ chức thi có mật khẩu).
+  - Học sinh: phần "Bài kiểm tra của lớp" ở cuối trang Thách đấu.
+- **Thay bằng:** giáo viên mở phòng ở "Thi đấu trực tiếp", hoặc bấm "Tổ chức thi" ở Thư viện học liệu, rồi đưa mã PIN 6 số. Học sinh nhập mã ở ô "Thi cùng lớp" trong mục Thách đấu. Ô này cũng báo khi lớp của em đang có phòng thi.
+- **Máy chủ:**
+  - Xóa `ShareService` (`/api/content/shares…`) và `ExamService` (`/api/classroom/exams…`); các đường dẫn cũ trả 404.
+  - `POST /api/content/messages` từ chối thư có đính kèm (400). Thư cũ có đính kèm vẫn đọc được, chỉ không hiện phần đính kèm.
+  - Chi tiết câu hỏi / bộ đề / hành trình không còn trả `shares`. Bỏ `quiz.cloneInto`, `journey.cloneInto` vì chỉ chia sẻ dùng.
+  - Bài tập của đề kiểm tra cũ (`hk_exams` đã lên lịch) vẫn đòi đúng mật khẩu và giờ mở khi học sinh bắt đầu.
+- **Giữ nguyên dữ liệu:**
+  - `hk_shares`, `hk_exams`, thư cũ có đính kèm và nội dung đã có trong kho trường không bị xóa.
+  - Nội dung trong kho trường: giáo viên vẫn xem và chép về kho của mình được.
+- **Migration 114** (`114_bo_duyet_noi_dung.sql`) chỉ đổi chữ:
+  - ẩn câu Hướng dẫn "Duyệt nội dung của giáo viên gửi lên?" của quản trị trường;
+  - đổi câu Hướng dẫn "Bài kiểm tra của lớp ở đâu?" của học sinh thành "Thầy cô cho thi trên lớp thì vào đâu?" (cách vào phòng bằng mã PIN);
+  - sửa ghi chú `question_bank` của `hk_permission_features`;
+  - câu quản trị đã tự sửa giữ nguyên.
+- **Tài liệu:** `README.md` (mô tả cổng giáo viên / quản trị trường / quản trị tổng), `database/migrations/README.md`, lịch sử migration trong AGENTS.md (số tiếp theo 115).
+- **Kiểm thử:**
+  - Máy chủ:
+    - `migrations.spec.ts` 51/51, thêm ca 114: câu quản trị đã sửa giữ nguyên, không xóa dòng, chạy lại không đổi;
+    - `sprint4.spec.ts` + `assignments.spec.ts` 23/23: đường dẫn cũ 404, thư có đính kèm bị từ chối, kho trường cũ vẫn dùng được, bài thi cũ vẫn đòi mật khẩu.
+  - Giao diện: `npm test` 279/279, `typecheck`, `check:browsers`.
+  - Trên trình duyệt: `wt9_tmp/v65/s238_bo_duyet_noi_dung.cjs` đạt 43/43, gồm:
+    - menu và `tab=review` của quản trị trường, Trợ giúp của quản trị trường;
+    - Tin nhắn của giáo viên (mã lớp, không đính kèm, 390 px), chi tiết câu hỏi, Thư viện học liệu, "Tổ chức thi";
+    - học sinh nhập mã PIN ở 1366 px và 390 px, liên kết `?pin=`, Hướng dẫn của học sinh.
+  - Bộ đề và Hành trình học đang ẩn khỏi menu giáo viên (`TEMP_HIDDEN_TEACHER_TABS` của nhóm) nên không kiểm tra chi tiết hai trang này trên trình duyệt.

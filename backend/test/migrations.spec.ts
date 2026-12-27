@@ -1095,4 +1095,42 @@ describe('file migration', () => {
     await sql(url, readFileSync(join(dir, changes[1]), 'utf8'));
     expect(await count('SELECT count(*) AS n FROM hk_saga_answers WHERE user_id = 91130')).toBe(4);
   });
+
+  test('114 bỏ "Duyệt nội dung": ẩn câu Hướng dẫn của quản trị trường, câu của học sinh chỉ cách vào phòng bằng mã PIN; câu quản trị đã sửa và dữ liệu chia sẻ / đề kiểm tra giữ nguyên', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('114_'))!;
+    const text = readFileSync(join(dir, change), 'utf8');
+    expect(text).not.toMatch(/\b(DELETE|DROP|TRUNCATE|ALTER)\b/i);
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 114)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    const review = 'Duyệt nội dung của giáo viên gửi lên?';
+    const exam = 'Bài kiểm tra của lớp ở đâu?';
+    const faq = (audience: string, question: string) =>
+      sql<{ answer: string; is_published: boolean; edited: boolean }>(url, 'SELECT answer, is_published, updated_by IS NOT NULL AS edited FROM hk_faq WHERE audience = $1 AND question = $2 ORDER BY id', [audience, question]);
+    // trước 114: câu mẫu của hệ thống còn hiện; thêm hai câu cùng tên do quản trị tự sửa
+    expect(await faq('school_admin', review)).toEqual([expect.objectContaining({ is_published: true, edited: false })]);
+    expect(await faq('student', exam)).toEqual([{ answer: 'Khi thầy cô mở bài, bài hiện trong mục "Thách đấu".', is_published: true, edited: false }]);
+    await sql(url, `INSERT INTO app_users(id,username,full_name,role,password_hash,is_active,created_at) VALUES (91140,'faq.editor','Quản trị sửa hướng dẫn','root_admin','fixture-hash',1,'2026-01-01');
+      INSERT INTO hk_faq(audience, category, question, answer, position, is_published, updated_by) VALUES
+        ('school_admin', 'Nội dung', '${review}', 'Câu quản trị tự viết.', 90, true, 91140),
+        ('student', 'Lớp học', '${exam}', 'Câu quản trị tự sửa.', 90, true, 91140)`);
+    const rows = await count('SELECT count(*) AS n FROM hk_faq');
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    expect(await faq('school_admin', review)).toEqual([
+      expect.objectContaining({ is_published: false, edited: false }), { answer: 'Câu quản trị tự viết.', is_published: true, edited: true },
+    ]);
+    expect(await faq('student', exam)).toEqual([{ answer: 'Câu quản trị tự sửa.', is_published: true, edited: true }]);
+    expect(await faq('student', 'Thầy cô cho thi trên lớp thì vào đâu?')).toEqual([
+      { answer: 'Thầy cô mở phòng thi và cho em mã PIN 6 số. Em mở "Thách đấu", nhập mã ở ô "Thi cùng lớp" rồi bấm "Vào".', is_published: true, edited: false },
+    ]);
+    expect(await sql(url, "SELECT note FROM hk_permission_features WHERE key = 'question_bank'")).toEqual([{ note: 'Giáo viên: của mình; QTV trường: kho trường; QTV tổng: kho hệ thống' }]);
+    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows);
+    expect(await count("SELECT count(*) AS n FROM hk_faq WHERE answer LIKE '%Duyệt nội dung%' AND is_published AND updated_by IS NULL")).toBe(0);
+    // bảng chia sẻ và đề kiểm tra cũ vẫn còn
+    expect((await sql(url, "SELECT to_regclass('public.hk_shares') IS NOT NULL AS a, to_regclass('public.hk_exams') IS NOT NULL AS b"))[0]).toEqual({ a: true, b: true });
+    // chạy lại không đổi gì thêm
+    await sql(url, text);
+    expect(await count("SELECT count(*) AS n FROM hk_faq WHERE question = 'Thầy cô cho thi trên lớp thì vào đâu?'")).toBe(1);
+    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows);
+  });
 });

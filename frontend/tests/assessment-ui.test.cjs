@@ -60,25 +60,26 @@ test('ngân hàng câu hỏi (16/11/2026): cột nào cũng có bộ lọc, xu�
   assert.match(bank, /Chỉ nhận file mẫu của trường mình/);
 });
 
-test('nội dung đã gửi (16/11/2026): giáo viên dùng hộp thư như Gmail; người duyệt thấy tiêu đề và lời nhắn', () => {
+test('tin nhắn của giáo viên (16/11/2026): hộp thư như Gmail; 27/12/2026 bỏ "Duyệt nội dung", chia sẻ vào kho trường và đính kèm nội dung', () => {
   const box = read('components', 'admin', 'ShareInbox.tsx');
-  assert.match(box, /export const ShareInbox: React\.FC<\{ session: Session \}> = \(\{ session \}\) => \(session\.user\.role === 'teacher' \? <SentMailbox session=\{session\} \/> : session\.user\.role === 'school_admin' \? <SchoolReview session=\{session\} \/> : null\);/);
-  // 27/12/2026: bỏ đề xuất lên kho hệ thống – Duyệt nội dung chỉ còn nội dung giáo viên gửi vào kho trường, không còn cột Gửi tới; giáo viên chỉ có nút Gửi vào kho của trường
-  for (const gone of ["'Gửi tới'", 'Lên kho hệ thống', 'kho hệ thống.', "role === 'root_admin'"]) assert.ok(!box.includes(gone), `đã bỏ ${gone}`);
-  assert.match(read('api', 'learningApi.ts'), /body: \{ entity, entity_id: entityId, target: 'school', \.\.\.mail \}/);
-  for (const [file, call] of [['QuestionBank.tsx', "api.requestShare(session.token, 'question', d.id)"], ['QuizManager.tsx', "api.requestShare(session.token, 'quiz', d.id)"], ['JourneyManager.tsx', "api.requestShare(token, 'journey', j.id)"]]) {
+  assert.match(box, /export const ShareInbox: React\.FC<\{ session: Session \}> = \(\{ session \}\) => \(session\.user\.role === 'teacher' \? <SentMailbox session=\{session\} \/> : null\);/);
+  for (const gone of ['SchoolReview', 'ReviewInbox', 'ReviewSheet', 'AttachmentBlock', 'ShareView', 'listShares', 'getShare', 'reviewShare', 'withdrawShare', 'compose-attach-toggle', 'compose-attachment', 'QuestionPicker', 'ExamReview', 'Chờ duyệt', 'Đã duyệt', 'Bị từ chối', 'entity_id']) assert.ok(!box.includes(gone), `đã bỏ ${gone}`);
+  const learning = read('api', 'learningApi.ts');
+  for (const gone of ['requestShare', 'listShares', 'getShare', 'reviewShare', 'withdrawShare', '/api/content/shares']) assert.ok(!learning.includes(gone), `learningApi: ${gone}`);
+  assert.match(learning, /export const sendMessage = \(token: string, body: \{ recipient_ids: number\[\]; subject: string; body\?: string; class_id\?: number \}\) =>/);
+  for (const file of ['QuestionBank.tsx', 'QuizManager.tsx', 'JourneyManager.tsx']) {
     const src = read('components', 'admin', file);
-    assert.ok(src.includes(call), file);
-    assert.ok(src.includes('title="Gửi vào kho của trường"') && !src.includes('Đề xuất lên kho hệ thống'), file);
+    for (const gone of ['requestShare', 'Gửi vào kho của trường', 'shareTarget', '.shares.', 'Lý do từ chối']) assert.ok(!src.includes(gone), `${file}: ${gone}`);
   }
-  for (const id of ['mail-list', 'mail-view', 'mail-reply', 'mail-withdraw', 'mail-resend', 'share-compose', 'compose-sheet', 'compose-to', 'compose-pick-recipients', 'recipient-picker', 'recipients-done', 'compose-subject', 'compose-message', 'compose-send', 'compose-discard', 'mail-recipients']) assert.ok(box.includes(`testID="${id}"`), id);
-  for (const label of ['Hộp thư đến', 'Đã gửi', 'Chờ duyệt', 'Đã duyệt', 'Bị từ chối']) assert.ok(box.includes(`label: '${label}'`), label);
-  // đợt 2: chọn người nhận cùng trường (quản trị trường, giáo viên, học sinh), không còn mô tả / chữ gợi ý trong hộp soạn thư
+  assert.doesNotMatch(read('types', 'learning.ts'), /ShareItem|ShareDetail|ShareState|share_status|shares:/);
+  for (const id of ['mail-list', 'mail-view', 'share-compose', 'compose-sheet', 'compose-to', 'compose-pick-recipients', 'recipient-picker', 'recipients-done', 'compose-subject', 'compose-message', 'compose-class', 'compose-send', 'compose-discard', 'mail-recipients']) assert.ok(box.includes(`testID="${id}"`), id);
+  assert.deepEqual([...box.matchAll(/\{ id: '(\w+)', label: '([^']+)', icon: \w+ \}/g)].map((m) => m[2]), ['Hộp thư đến', 'Đã gửi']);
+  // chọn người nhận cùng trường (quản trị trường, giáo viên, học sinh), không còn mô tả / chữ gợi ý trong hộp soạn thư
   assert.match(box, /const ROLE_TABS: Array<\{ value: RoleKey; label: string \}> = \[\{ value: 'school_admin', label: 'Quản trị trường' \}, \{ value: 'teacher', label: 'Giáo viên' \}, \{ value: 'student', label: 'Học sinh' \}\];/);
-  assert.match(box, /api\.sendMessage\(session\.token, \{ recipient_ids: to\.map\(\(r\) => r\.id\), subject: subject\.trim\(\)/);
-  assert.doesNotMatch(box, /Gửi nội dung trong kho riêng tới Ban Giám hiệu|Kính gửi Ban Giám hiệu,\n\nTôi gửi/);
-  assert.match(box, /\{d\.subject \? <Txt f="bold" size=\{16\}>\{d\.subject\}<\/Txt> : null\}/);
-  assert.match(read('api', 'learningApi.ts'), /mail\?: \{ subject\?: string; message\?: string \}\) =>\r?\n {2}apiRequest<ShareItem>\('\/api\/content\/shares', \{ token, body: \{ entity, entity_id: entityId, target: 'school', \.\.\.mail \} \}\);/);
+  assert.match(box, /api\.sendMessage\(session\.token, \{ recipient_ids: to\.map\(\(r\) => r\.id\), subject: subject\.trim\(\), body: message\.trim\(\) \|\| undefined, \.\.\.\(classId \? \{ class_id: Number\(classId\) \} : \{\}\) \}\)/);
+  assert.doesNotMatch(box, /Gửi nội dung trong kho riêng tới Ban Giám hiệu|Kính gửi Ban Giám hiệu/);
+  // thư đã gửi kèm mã lớp hiện mã trong khung đọc thư như hộp thư đến
+  assert.match(box, /\{d\.class_id && d\.join_code \? <Card flat pad=\{12\}/);
 });
 
 test('thống kê lớp (16/11/2026, gọn lại 27/12/2026): tiến độ theo Hành trình Đông A trên bảng theo từng lớp; Tiến độ từng chặng, Chủ đề cần ôn, Học sinh cần hỗ trợ nằm trong PDF của lớp', () => {
@@ -93,19 +94,19 @@ test('thống kê lớp (16/11/2026, gọn lại 27/12/2026): tiến độ theo 
   assert.match(read('types', 'analytics.ts'), /saga: SagaClassStats;/);
 });
 
-test('thư viện học liệu (16/11/2026): Giáo viên khác cùng trường, Đề kiểm tra gửi duyệt và tổ chức thi có mật khẩu; quản trị trường duyệt; học sinh thấy bài trong Thách đấu', () => {
+test('thư viện học liệu: 27/12/2026 bỏ "Giáo viên khác", "Đề kiểm tra" (gửi duyệt, tổ chức thi có mật khẩu) và "Bài kiểm tra của lớp" của học sinh; giáo viên tự tổ chức phòng thi có mã PIN', () => {
   const lib = read('components', 'admin', 'TeacherLibraryView.tsx');
-  assert.match(lib, /\{ id: 'others' as const, label: 'Giáo viên khác', icon: Users, badge: otherCount \}/);
-  assert.match(lib, /\{ id: 'exams' as const, label: 'Đề kiểm tra', icon: ClipboardCheck, badge: examCount \}/);
-  assert.match(lib, /section === 'others' \? <OtherTeachersLibrary session=\{session\} onStartLiveQuiz=\{onStartLiveQuiz\} \/>/);
-  const ex = read('components', 'admin', 'LibraryExams.tsx');
-  assert.ok(ex.includes('bài thi nằm ở mục Thách đấu của học sinh, phần Bài kiểm tra của lớp') && !ex.includes('mục Kỳ thi của học sinh'));
-  for (const id of ['library-others', 'library-exams', 'exam-request-sheet', 'exam-organize-sheet', 'exam-password-shown', 'exam-review-sheet', 'exam-approve', 'student-exams', 'student-exam-start', 'student-exam-password']) assert.ok(ex.includes(`testID="${id}"`), id);
-  assert.match(ex, /classroom\.organizeExam\(session\.token, exam\.id, \{ password, starts_at: starts, ends_at: ends \}\)/);
-  assert.match(ex, /classroom\.startAssignment\(session\.token, entering\.id, password\.trim\(\)\)/);
-  assert.match(read('components', 'admin', 'ShareInbox.tsx'), /options=\{\[\{ value: 'shares', label: 'Nội dung chia sẻ' \}, \{ value: 'exams', label: 'Đề kiểm tra' \}\]\}/);
-  const student = read('components', 'portal', 'StudentApp.tsx');
-  assert.match(student, /n\.kind === 'exam' \|\| n\.kind === 'duel' \? 'thach-dau'/);
-  assert.match(read('components', 'portal', 'SagaExtras.tsx'), /<StudentExams session=\{session\} onPlaying=\{setExam\} \/>/);
-  assert.match(read('api', 'classroomApi.ts'), /export const organizeExam = /);
+  for (const gone of ["id: 'others'", "id: 'exams'", 'OtherTeachersLibrary', 'ExamRequests', 'LibraryExams', 'listExams', 'otherCount', 'examCount']) assert.ok(!lib.includes(gone), gone);
+  assert.match(lib, /type LibrarySection = 'folders' \| 'created_by_me' \| 'recently_used' \| 'assigned' \| 'collection';/);
+  assert.ok(lib.includes('onStartLiveQuiz'), '"Tổ chức thi" vẫn mở phòng thi đấu trực tiếp có mã PIN');
+  assert.ok(!fs.existsSync(path.join(__dirname, '..', 'components', 'admin', 'LibraryExams.tsx')), 'đã xóa LibraryExams.tsx');
+  const duels = read('components', 'portal', 'SagaExtras.tsx');
+  assert.doesNotMatch(duels, /StudentExams|setExam|Bài kiểm tra thầy cô tổ chức nằm cuối trang/);
+  assert.match(duels, /<SagaPage testID="saga-duels">\r?\n\s*<SagaHeader title="Thách đấu"/);
+  assert.match(duels, /<LiveJoin session=\{session\} pin=\{pin\} onPinUsed=\{onPinUsed\} onEnter=\{\(id\) => setLive\(\{ room: id \}\)\}/);
+  const room = read('api', 'classroomApi.ts');
+  for (const gone of ['listExams', 'requestExam', 'cancelExam', 'reviewExam', 'organizeExam', 'ExamItem']) assert.ok(!room.includes(gone), `classroomApi: ${gone}`);
+  assert.match(room, /export const startAssignment = \(token: string, id: number\) =>/);
+  // thông báo bài kiểm tra cũ (loại 'exam') vẫn mở mục Thách đấu
+  assert.match(read('components', 'portal', 'StudentApp.tsx'), /n\.kind === 'exam' \|\| n\.kind === 'duel' \? 'thach-dau'/);
 });

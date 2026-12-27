@@ -1,8 +1,9 @@
 /**
  * Quy tắc dùng chung cho nội dung soạn thảo (câu hỏi, bộ đề, hành trình): ba kho – của giáo viên, của trường, của hệ thống.
  *  - Giáo viên thấy nội dung của mình, kho trường mình và kho hệ thống; chỉ sửa/xóa nội dung do mình soạn trong kho riêng.
- *  - Quản trị viên trường thấy kho trường mình và kho hệ thống, duyệt nội dung giáo viên chia sẻ, đề xuất nội dung lên hệ thống.
- *  - Quản trị tổng soạn và sửa kho hệ thống, xem nội dung kho trường để duyệt.
+ *  - Quản trị viên trường thấy kho trường mình và kho hệ thống.
+ *  - Quản trị tổng soạn và sửa kho hệ thống, xem được nội dung kho trường.
+ *  - 27/12/2026: bỏ chia sẻ nội dung vào kho trường và trang "Duyệt nội dung"; nội dung đã có trong kho trường vẫn dùng được.
  */
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Q, UserRow } from '../database/database.service';
@@ -46,7 +47,7 @@ export function canSee(user: UserRow, row: Owned): boolean {
   return user.role === 'teacher' && row.owner_id === user.id;
 }
 
-/** Giáo viên sửa nội dung riêng của mình; quản trị tổng sửa kho hệ thống; kho trường chỉ đổi qua duyệt và sao chép */
+/** Giáo viên sửa nội dung riêng của mình; quản trị viên trường sửa kho trường mình; quản trị tổng sửa kho hệ thống */
 export function canEdit(user: UserRow, row: Owned): boolean {
   if (user.role === 'root_admin') return row.scope === 'system';
   if (user.role === 'school_admin') return row.scope === 'school' && row.school_id === user.school_id;
@@ -62,7 +63,7 @@ export function authoringScope(user: UserRow): { scope: Scope; school_id: number
     if (!user.school_id) throw new ForbiddenException('Tài khoản giáo viên chưa được gán trường');
     return { scope: 'teacher', school_id: user.school_id, owner_id: user.id };
   }
-  throw new ForbiddenException('Quản trị viên trường duyệt và đề xuất nội dung; giáo viên hoặc quản trị tổng soạn nội dung');
+  throw new ForbiddenException('Giáo viên hoặc quản trị tổng soạn nội dung');
 }
 
 export const notFound = (what: string): NotFoundException => new NotFoundException(`Không tìm thấy ${what}`);

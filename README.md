@@ -11,9 +11,9 @@ Nền tảng học lịch sử game hóa về ba lần kháng chiến chống Ng
 - `/`, `/dieu-khoan-su-dung`, `/cau-hoi-thuong-gap`: trang công khai (trang chủ, điều khoản kèm ghi công hình ảnh, câu hỏi thường gặp).
 - `/portal`: đăng nhập chung của giáo viên và học sinh.
 - `/hoc-sinh`: **Hành trình Đông A** (xây dựng lại 15–16/11/2026): chọn cuộc kháng chiến → chọn chặng trên bản đồ gốc của Wikipedia → học thẻ kiến thức có nguồn → năm mẫu minigame luyện tập → nhập vai khám phá → trận đánh theo lượt (riêng Bạch Đằng 1288 có ba giai đoạn theo con nước) → tổng kết và nhận thưởng; ôn tập tính giờ, bộ thẻ nhân vật, bảng xếp hạng lớp, kho tư liệu, trợ lý Tiểu Tướng. Máy chủ quyết định mọi điểm, phần thưởng và việc mở khóa. Xem [tài liệu Hành trình Đông A](docs/HANH_TRINH_DONG_A.md).
-- `/giao-vien`: lớp phụ trách, hành trình học (mẫu, tạo, giao cho lớp), ngân hàng câu hỏi, bộ đề (làm thử), nội dung đã gửi duyệt, cơ chế tim theo lớp và trao huy hiệu của trường.
-- `/school-manager-admin`: quản trị viên trường học – trường và năm học, khối lớp, giáo viên, học sinh, lớp, nhập/xuất Excel, nhân bản lớp sang năm mới, duyệt nội dung giáo viên chia sẻ, hành trình mẫu của trường, ngân hàng câu hỏi và bộ đề của trường.
-- `/admin`: quản trị tổng – trường học, người dùng toàn hệ thống, **kho dữ liệu lịch sử** (cuộc kháng chiến, nhân vật, sự kiện, địa điểm trên bản đồ, trận đánh, dòng thời gian, tư liệu gốc, thuật ngữ; kiểm chứng và công bố; lịch sử chỉnh sửa; nhập/xuất), **hành trình mẫu, bài học, ngân hàng câu hỏi, bộ đề, duyệt đề xuất của các trường**.
+- `/giao-vien`: lớp phụ trách, hành trình học (mẫu, tạo, giao cho lớp), ngân hàng câu hỏi, bộ đề (làm thử), thi đấu trực tiếp (học sinh vào bằng mã PIN), tin nhắn, cơ chế tim theo lớp và trao huy hiệu của trường.
+- `/school-manager-admin`: quản trị viên trường học – thống kê trường, trường và năm học, giáo viên, học sinh, lớp học (nhập từ Excel, danh sách và báo cáo xuất PDF), phân công giáo viên, mật khẩu tài khoản, thông báo, nhật ký, trợ giúp.
+- `/admin`: quản trị tổng – trường học, người dùng toàn hệ thống, **kho dữ liệu lịch sử** (cuộc kháng chiến, nhân vật, sự kiện, địa điểm trên bản đồ, trận đánh, dòng thời gian, tư liệu gốc, thuật ngữ; kiểm chứng và công bố; lịch sử chỉnh sửa; nhập/xuất), **hành trình mẫu, bài học, ngân hàng câu hỏi, bộ đề**.
 - Hai cổng quản trị không có liên kết từ trang chủ.
 
 ## Cấu trúc

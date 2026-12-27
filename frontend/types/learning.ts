@@ -33,10 +33,9 @@ export interface QuestionStats {
 export interface QuestionDetail {
   id: number; scope: Scope; owner_id: number | null; owner_name: string | null; qtype: QType; prompt: string; image_url: string | null; explanation: string | null; difficulty: number;
   campaign_id: number | null; data: QData; version_no: number; can_edit: boolean; links: HistoryLink[];
-  used_in: Array<{ id: number; title: string }>; used_in_lessons: number; answered: number; shares: ShareState[];
+  used_in: Array<{ id: number; title: string }>; used_in_lessons: number; answered: number;
   cognitive_level: number; level_label: string; stats: QuestionStats;
 }
-export interface ShareState { target: 'school' | 'system'; status: 'pending' | 'approved' | 'rejected'; review_note: string | null }
 export interface QuestionVersion { version_no: number; snapshot: Record<string, unknown>; created_at: string; changed_by_name: string | null }
 export interface QuestionInput {
   qtype: QType; prompt: string; image_url?: string | null; explanation?: string | null; difficulty?: number; cognitive_level?: number; campaign_id?: number | null; data: QData; links?: HistoryLink[];
@@ -52,7 +51,7 @@ export interface QuizItem {
 }
 export interface QuizDetail {
   id: number; scope: Scope; owner_name: string | null; title: string; description: string | null; campaign_id: number | null; seconds_per_question: number; shuffle_questions: boolean;
-  shuffle_options: boolean; pass_percent: number; can_edit: boolean; locked: boolean; lock_reason: string | null; shares: ShareState[]; cover_url: string | null; theme: { bg?: string; music?: string };
+  shuffle_options: boolean; pass_percent: number; can_edit: boolean; locked: boolean; lock_reason: string | null; cover_url: string | null; theme: { bg?: string; music?: string };
   items: Array<{ question_id: number; position: number; points: number; seconds: number | null; score_mode: 'standard' | 'double' | 'none' | null; qtype: QType; qtype_label: string; prompt: string; difficulty: number; scope: Scope;
     cognitive_level: number; level_label: string; campaign_id: number | null; campaign_title: string | null }>;
 }
@@ -105,7 +104,7 @@ export interface JourneyNode {
 export interface Gate { id: number; position: number; title: string; summary: string | null; guide_note: string | null }
 export interface JourneyDetail {
   id: number; scope: Scope; owner_name: string | null; title: string; description: string | null; campaign_id: number; campaign_title: string; background_url: string | null; is_default: boolean;
-  status: 'draft' | 'published'; copied_from: number | null; can_edit: boolean; nodes: JourneyNode[]; gates: Gate[]; problems: string[]; shares: ShareState[];
+  status: 'draft' | 'published'; copied_from: number | null; can_edit: boolean; nodes: JourneyNode[]; gates: Gate[]; problems: string[];
   classes: Array<{ id: number; name: string; grade: number | null; school_year: string; students: number; assigned_at: string; starts_at: string | null; ends_at: string | null }>;
   edges: Array<{ from_node: number; to_node: number }>;
 }
@@ -124,18 +123,10 @@ export interface JourneyPreview {
 }
 export interface TeacherClass { id: number; name: string; grade: number | null; school_year: string; students: number; journeys: Array<{ id: number; title: string }> }
 
-export interface ShareItem {
-  id: number; entity: 'question' | 'quiz' | 'journey'; entity_label: string; entity_id: number; target: 'school' | 'system'; status: 'pending' | 'approved' | 'rejected'; title: string;
-  requester: string | null; requested_by: number | null; school_name: string | null; review_note: string | null; result_id: number | null; created_at: string; reviewed_at: string | null; can_review: boolean;
-  /** Thư gửi duyệt (16/11/2026): tiêu đề, lời nhắn của người gửi và tên người duyệt */
-  subject: string | null; message: string | null; reviewer?: string | null;
-}
-export interface ShareDetail extends ShareItem { content: Record<string, unknown> | null }
-/** Thư của giáo viên (16/11/2026, migration 070) */
+/** Thư của giáo viên (16/11/2026, migration 070); 27/12/2026: bỏ đính kèm nội dung và trạng thái duyệt */
 export interface Recipient { id: number; full_name: string; role: 'school_admin' | 'teacher' | 'student'; role_label: string; user_code: string | null; classes?: string | null }
 export interface SentMessage {
-  id: number; subject: string; body: string | null; entity: 'question' | 'quiz' | 'journey' | null; entity_id: number | null; share_id: number | null; created_at: string;
-  share_status: ShareItem['status'] | null; review_note: string | null; reviewed_at: string | null; reviewer: string | null; recipients: number; read: number; names: string | null;
+  id: number; subject: string; body: string | null; class_id: number | null; created_at: string; recipients: number; read: number; names: string | null;
 }
 /** Lớp trong danh mục của trường (trang Lớp học của học sinh) */
 export interface CatalogClass {
@@ -148,8 +139,8 @@ export interface InboxMessage {
   sender: string | null; sender_role: string | null; read_at: string | null;
 }
 export interface MessageDetail {
-  id: number; subject: string; body: string | null; entity: 'question' | 'quiz' | 'journey' | null; entity_id: number | null; share_id: number | null; created_at: string;
-  recipients: Array<Recipient & { read_at: string | null }>; share: ShareDetail | null;
+  id: number; subject: string; body: string | null; created_at: string; class_id: number | null; class_name: string | null; join_code: string | null;
+  recipients: Array<Recipient & { read_at: string | null }>;
 }
 export interface HistoryOption { id: number; label: string; status: string }
 

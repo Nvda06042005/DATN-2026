@@ -1,6 +1,6 @@
 /**
  * Ngân hàng câu hỏi (HK.GV.030–037, 039, HK.AD.045): xem theo kho (của tôi / trường / hệ thống) và theo chủ đề, tìm kiếm, tạo nhiều dạng,
- * sửa có lưu lịch sử, xóa khi chưa dùng, nhập Excel (file mẫu của trường) / xuất PDF, gắn dữ liệu lịch sử, sao chép về kho riêng. Việc gửi duyệt nằm ở ShareService.
+ * sửa có lưu lịch sử, xóa khi chưa dùng, nhập Excel (file mẫu của trường) / xuất PDF, gắn dữ liệu lịch sử, sao chép về kho riêng (27/12/2026: bỏ gửi duyệt vào kho trường).
  */
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { buildQuestionSheet, cellText, checkQuestionFile, checkUpload, Column, readSheet, UploadedXlsx } from '../admin/excel';
@@ -113,16 +113,15 @@ export class QuestionService {
   }
 
   private async view(q: Q, user: UserRow, row: QuestionRow) {
-    const [links, usage, shares, [owner], stats] = await Promise.all([
+    const [links, usage, [owner], stats] = await Promise.all([
       q<LinkInput>('SELECT ref_type, ref_id FROM hk_question_links WHERE question_id = $1 ORDER BY ref_type, ref_id', [row.id]).then((list) => linkLabels(q, list)),
       this.usage(q, row.id),
-      q<{ target: string; status: string; review_note: string | null }>("SELECT target, status, review_note FROM hk_shares WHERE entity = 'question' AND entity_id = $1", [row.id]),
       row.owner_id ? q<{ full_name: string }>('SELECT full_name FROM app_users WHERE id = $1', [row.owner_id]) : [],
       this.stats(q, row),
     ]);
     return {
       ...row, qtype_label: QTYPE_LABEL[row.qtype], level_label: LEVEL_LABEL[row.cognitive_level], owner_name: owner?.full_name ?? null, can_edit: canEdit(user, row),
-      links, used_in: usage.quizzes, used_in_lessons: usage.lessons, answered: usage.answers, shares, stats,
+      links, used_in: usage.quizzes, used_in_lessons: usage.lessons, answered: usage.answers, stats,
     };
   }
 
@@ -245,7 +244,7 @@ export class QuestionService {
     });
   }
 
-  /** Sao một câu hỏi sang kho khác (dùng khi duyệt chia sẻ và khi giáo viên chép câu dùng chung về kho riêng) */
+  /** Sao một câu hỏi sang kho khác (giáo viên chép câu dùng chung về kho riêng) */
   async cloneInto(q: Q, id: number, target: { scope: Scope; school_id: number | null; owner_id: number | null }, by: number | null): Promise<number> {
     const src = (await q<QuestionRow>(`SELECT ${COLUMNS} FROM hk_questions WHERE id = $1`, [id]))[0];
     if (!src) throw notFound('câu hỏi');

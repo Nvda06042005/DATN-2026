@@ -1,6 +1,6 @@
 /**
  * Trang giáo viên (/giao-vien): lớp học được quản trị trường phân công (học sinh, đội, luật lớp, thưởng/phạt, bài tập, tiến độ), thống kê lớp, thư viện học liệu,
- * ngân hàng câu hỏi, thi đấu trực tiếp, trợ lý AI, nội dung đã gửi duyệt, thông báo, trợ giúp. Dùng cùng khung và giao diện phẳng với các cổng quản trị.
+ * ngân hàng câu hỏi, thi đấu trực tiếp, trợ lý AI, tin nhắn, thông báo, trợ giúp. Dùng cùng khung và giao diện phẳng với các cổng quản trị.
  * 16/11/2026 (yêu cầu của người dùng): xóa hẳn mục Khảo sát, trình soạn "Quiz (Kahoot-style)" và hộp "Soạn đề bằng AI"; hộp "+ Tạo" chỉ còn Câu hỏi và Phòng thi đấu.
  */
 import React, { useState } from 'react';

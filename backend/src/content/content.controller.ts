@@ -9,7 +9,6 @@ import { LessonService } from './lesson.service';
 import { JourneyService, NodeInput } from './journey.service';
 import { QuestionService, QuestionInput } from './question.service';
 import { MatrixInput, QuizService, QuizInput } from './quiz.service';
-import { ShareEntity, ShareService } from './share.service';
 import { MessageService } from './message.service';
 import { QTYPE_LABEL, QTYPES } from './questions';
 import { LINK_TYPES } from './access';
@@ -196,26 +195,6 @@ class DefaultDto {
   @IsBoolean() value: boolean;
 }
 
-class ShareDto {
-  @IsIn(['question', 'quiz', 'journey']) entity: ShareEntity;
-  @num() @IsInt() @Min(1) entity_id: number;
-  /** Chỉ còn gửi vào kho chung của trường (27/12/2026: bỏ đề xuất lên kho hệ thống) */
-  @IsOptional() @IsIn(['school'], { message: 'Chỉ còn gửi nội dung vào kho chung của trường' }) target?: 'school';
-  /** Tiêu đề và lời nhắn của thư gửi duyệt (16/11/2026) */
-  @IsOptional() @IsString() @MaxLength(150) subject?: string;
-  @IsOptional() @IsString() @MaxLength(2000) message?: string;
-}
-
-class ShareListQuery {
-  @IsOptional() @IsIn(['pending', 'approved', 'rejected']) status?: string;
-  @IsOptional() @IsIn(['question', 'quiz', 'journey']) entity?: string;
-}
-
-class ReviewDto {
-  @IsBoolean() approve: boolean;
-  @IsOptional() @IsString() @MaxLength(300) note?: string | null;
-}
-
 class OptionsQuery {
   @IsIn(['campaign', 'figure', 'event', 'place', 'battle', 'source', 'term']) type: string;
   @IsOptional() @IsString() @MaxLength(80) q?: string;
@@ -223,8 +202,9 @@ class OptionsQuery {
 }
 
 /**
- * /api/content – soạn nội dung học tập: ngân hàng câu hỏi, bộ đề, bài học, hành trình học và chia sẻ/duyệt.
- * Giáo viên soạn trong kho riêng; quản trị viên trường duyệt và quản lý kho trường; quản trị tổng soạn kho hệ thống. Quyền chi tiết do từng dịch vụ kiểm tra.
+ * /api/content – soạn nội dung học tập: ngân hàng câu hỏi, bộ đề, bài học, hành trình học và tin nhắn của giáo viên.
+ * Giáo viên soạn trong kho riêng; quản trị tổng soạn kho hệ thống; nội dung đã có trong kho trường vẫn dùng được. Quyền chi tiết do từng dịch vụ kiểm tra.
+ * 27/12/2026: bỏ chia sẻ vào kho trường và trang "Duyệt nội dung" (giáo viên tự kiểm tra lớp bằng phòng thi đấu trực tiếp có mã PIN); dữ liệu cũ giữ nguyên.
  * Đường dẫn tĩnh khai báo trước đường dẫn có :id.
  */
 @Controller('content')
@@ -237,7 +217,6 @@ export class ContentController {
     private readonly quizzes: QuizService,
     private readonly lessons: LessonService,
     private readonly journeys: JourneyService,
-    private readonly shares: ShareService,
     private readonly messages: MessageService,
   ) {}
 
@@ -431,7 +410,6 @@ export class ContentController {
   @Delete('nodes/:nodeId')
   removeNode(@CurrentUser() user: UserRow, @Param('nodeId', ParseIntPipe) nodeId: number) { return this.journeys.removeNode(user, nodeId); }
 
-  // ------------------------------------------------------------------ chia sẻ và duyệt
   // ------------------------------------------------------------------ thư của giáo viên (16/11/2026, migration 070)
   @Get('messages') @Roles('teacher') sentMessages(@CurrentUser() user: UserRow) { return this.messages.sent(user); }
   @Get('messages/recipients') @Roles('teacher') messageRecipients(@CurrentUser() user: UserRow, @Query('role') role?: string, @Query('q') q?: string) { return this.messages.recipients(user, { role, q: typeof q === 'string' ? q.slice(0, 80) : undefined }); }
@@ -439,23 +417,4 @@ export class ContentController {
   @Get('messages/inbox') @Roles('student', 'teacher', 'school_admin') messageInbox(@CurrentUser() user: UserRow) { return this.messages.inbox(user); }
   @Post('messages/:id/read') @Roles('student', 'teacher', 'school_admin') @HttpCode(200) readMessage(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.messages.read(user, id); }
   @Get('messages/:id') @Roles('teacher') getMessage(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.messages.detail(user, id); }
-
-  @Get('shares')
-  listShares(@CurrentUser() user: UserRow, @Query() query: ShareListQuery) { return this.shares.list(user, query); }
-
-  @Post('shares')
-  requestShare(@CurrentUser() user: UserRow, @Body() body: ShareDto) { return this.shares.request(user, body.entity, body.entity_id, { subject: body.subject, message: body.message }); }
-
-  @Get('shares/:id')
-  getShare(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.shares.detail(user, id); }
-
-  @Post('shares/:id/review')
-  @Roles('school_admin')
-  @HttpCode(200)
-  review(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Body() body: ReviewDto) { return this.shares.review(user, id, body.approve, body.note); }
-
-  @Delete('shares/:id')
-  @Roles('teacher')
-  @HttpCode(204)
-  async withdraw(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { await this.shares.withdraw(user, id); }
 }

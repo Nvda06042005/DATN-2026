@@ -10,7 +10,6 @@ import { DatabaseService, Q, searchText, UserRow } from '../database/database.se
 import { gatePoolSize } from '../student/gates';
 import { computeStates } from '../student/progress';
 import { notFound, Scope } from './access';
-import { QuizService } from './quiz.service';
 
 export const NODE_KINDS = ['lesson', 'quiz', 'battle', 'source', 'final', 'practice', 'listen', 'chest', 'gate_test'] as const;
 export type NodeKind = (typeof NODE_KINDS)[number];
@@ -73,7 +72,7 @@ const target = (user: UserRow): { scope: Scope; school_id: number | null; owner_
 
 @Injectable()
 export class JourneyService {
-  constructor(private readonly db: DatabaseService, private readonly quizzes: QuizService) {}
+  constructor(private readonly db: DatabaseService) {}
 
   // ------------------------------------------------------------------ đọc
   async library(user: UserRow, f: JourneyFilter) {
@@ -117,9 +116,8 @@ export class JourneyService {
         `SELECT c.id, c.name, c.grade, c.school_year, cj.assigned_at, cj.starts_at, cj.ends_at, (SELECT count(*)::int FROM app_class_members m WHERE m.class_id = c.id) AS students
          FROM hk_class_journeys cj JOIN app_classes c ON c.id = cj.class_id WHERE cj.journey_id = $1 ORDER BY c.name`, [id]);
       const edges = await q<{ from_node: number; to_node: number }>('SELECT from_node, to_node FROM hk_node_edges WHERE journey_id = $1', [id]);
-      const shares = await q<{ target: string; status: string; review_note: string | null }>("SELECT target, status, review_note FROM hk_shares WHERE entity = 'journey' AND entity_id = $1", [id]);
       const gates = await q('SELECT id, position, title, summary, guide_note FROM hk_gates WHERE journey_id = $1 ORDER BY position, id', [id]);
-      return { ...row, campaign_title: campaign, owner_name: owner, can_edit: edits(user, row), nodes, gates, edges, classes, shares, problems: await this.problems(q, id, row) };
+      return { ...row, campaign_title: campaign, owner_name: owner, can_edit: edits(user, row), nodes, gates, edges, classes, problems: await this.problems(q, id, row) };
     });
   }
 
@@ -261,27 +259,6 @@ export class JourneyService {
       return newId;
     });
     return this.get(user, copy);
-  }
-
-  /** Sao sâu sang kho khác khi duyệt chia sẻ; bộ đề riêng của giáo viên được sao theo để hành trình dùng độc lập */
-  async cloneInto(q: Q, id: number, to: { scope: Scope; school_id: number | null; owner_id: number | null }, by: number | null): Promise<number> {
-    const src = (await q<JourneyRow>(`SELECT ${COLUMNS} FROM hk_journeys WHERE id = $1`, [id]))[0];
-    if (!src) throw notFound('hành trình');
-    const newId = (await q<{ id: number }>(
-      `INSERT INTO hk_journeys (scope, school_id, owner_id, title, description, campaign_id, background_url, status, copied_from, search_text)
-       SELECT $2, $3, $4, title, description, campaign_id, background_url, 'published', id, search_text FROM hk_journeys WHERE id = $1 RETURNING id`,
-      [id, to.scope, to.school_id, to.owner_id]))[0].id;
-    await this.copyNodes(q, id, newId);
-    const copied = new Map<number, number>();
-    const quizCopies = new Map<number, number>();
-    for (const n of await q<{ id: number; quiz_id: number | null; scope: Scope; school_id: number | null }>(
-      'SELECT n.id, n.quiz_id, z.scope, z.school_id FROM hk_nodes n JOIN hk_quizzes z ON z.id = n.quiz_id WHERE n.journey_id = $1', [newId])) {
-      const reusable = n.scope === 'system' || (n.scope === to.scope && n.school_id === to.school_id);
-      if (reusable || !n.quiz_id) continue;
-      if (!quizCopies.has(n.quiz_id)) quizCopies.set(n.quiz_id, await this.quizzes.cloneInto(q, n.quiz_id, to, by, copied));
-      await q('UPDATE hk_nodes SET quiz_id = $2 WHERE id = $1', [n.id, quizCopies.get(n.quiz_id)]);
-    }
-    return newId;
   }
 
   async setStatus(user: UserRow, id: number, status: 'draft' | 'published') {

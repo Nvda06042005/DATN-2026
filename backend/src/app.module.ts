@@ -54,7 +54,6 @@ import { FaqService, SupportService } from './platform/support.service';
 import { SystemService } from './platform/system.service';
 import { TwoFactorService } from './platform/twofa.service';
 import { AssignmentService } from './classroom/assignment.service';
-import { ExamService } from './classroom/exam.service';
 import { ClassroomController } from './classroom/classroom.controller';
 import { ClassroomService } from './classroom/classroom.service';
 import { SkillService } from './classroom/skill.service';
@@ -71,7 +70,6 @@ import { JourneyService } from './content/journey.service';
 import { LessonService } from './content/lesson.service';
 import { QuestionService } from './content/question.service';
 import { QuizService } from './content/quiz.service';
-import { ShareService } from './content/share.service';
 import { MessageService } from './content/message.service';
 import { MediaController, MediaFileController } from './content/studio.controller';
 import { MediaService } from './content/studio.service';
@@ -94,7 +92,7 @@ import { SagaService } from './saga/saga.service';
     JwtModule.register({ secret: config.authSecret, signOptions: { algorithm: 'HS256', expiresIn: config.tokenTtlHours * 3600 }, verifyOptions: { algorithms: ['HS256'] } }),
   ],
   controllers: [AppController, AuthController, AdminController, HistoryController, ContentController, StudentController, LearnController, PlayController, GameController, BattleController, ClassroomController, LiveController, WarController, AiController, AnalyticsController, PlatformController, PlatformAdminController, ResearchController, MediaController, MediaFileController, SchoolLogoController, SagaController],
-  providers: [KeepAlive, SagaService, WarClassService, MediaService, ResearchService, SystemService, RbacService, LogsService, PrefsService, NoticeService, SupportService, FaqService, TwoFactorService, BackupService, PlatformJob, { provide: APP_INTERCEPTOR, useClass: PolicyInterceptor }, { provide: APP_INTERCEPTOR, useClass: WorkspaceInterceptor }, AnalyticsService, RecoService, FeedbackService, AnalyticsJob, LlmClient, AiSettingsService, AiRetrievalService, AiIndexService, AiTutorService, AiToolsService, AiAdminService, SecurityService, { provide: APP_INTERCEPTOR, useClass: AuditInterceptor }, DatabaseService, AuthService, AuthGuard, MailService, SchoolService, AccountService, ClassService, HistoryService, QuestionService, QuizService, LessonService, JourneyService, ShareService, MessageService, LearnService, PlayService, GameClock, SettingsService, GameService, BoardService, CatalogService, GameJob, BattleService, WarGate, WarCardsService, WarMarchService, WarService, ClassroomService, AssignmentService, ExamService, SkillService, LiveService, LiveGateway, { provide: APP_INTERCEPTOR, useClass: DeletionArchiveInterceptor }],
+  providers: [KeepAlive, SagaService, WarClassService, MediaService, ResearchService, SystemService, RbacService, LogsService, PrefsService, NoticeService, SupportService, FaqService, TwoFactorService, BackupService, PlatformJob, { provide: APP_INTERCEPTOR, useClass: PolicyInterceptor }, { provide: APP_INTERCEPTOR, useClass: WorkspaceInterceptor }, AnalyticsService, RecoService, FeedbackService, AnalyticsJob, LlmClient, AiSettingsService, AiRetrievalService, AiIndexService, AiTutorService, AiToolsService, AiAdminService, SecurityService, { provide: APP_INTERCEPTOR, useClass: AuditInterceptor }, DatabaseService, AuthService, AuthGuard, MailService, SchoolService, AccountService, ClassService, HistoryService, QuestionService, QuizService, LessonService, JourneyService, MessageService, LearnService, PlayService, GameClock, SettingsService, GameService, BoardService, CatalogService, GameJob, BattleService, WarGate, WarCardsService, WarMarchService, WarService, ClassroomService, AssignmentService, SkillService, LiveService, LiveGateway, { provide: APP_INTERCEPTOR, useClass: DeletionArchiveInterceptor }],
 })
 export class AppModule {}
 

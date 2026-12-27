@@ -167,7 +167,9 @@ test('quản trị trường học: Thống kê trường đứng đầu menu, g
   const school = read('components', 'admin', 'SchoolAdmin.tsx');
   const ids = [...school.slice(school.indexOf('const NAV'), school.indexOf('type Tab')).matchAll(/id: '(\w+)'/g)].map((m) => m[1]);
   // 19/11/2026: thêm "Phân công giáo viên" (assign) ngay dưới Lớp học
-  assert.deepEqual(ids, ['stats', 'school', 'teachers', 'students', 'classes', 'assign', 'passwords', 'review', 'notices', 'logs', 'help']);
+  assert.deepEqual(ids, ['stats', 'school', 'teachers', 'students', 'classes', 'assign', 'passwords', 'notices', 'logs', 'help']);
+  // 27/12/2026: bỏ "Duyệt nội dung" (giáo viên chia sẻ vào kho trường, đề kiểm tra giữa kỳ / cuối kỳ); giáo viên tự tổ chức phòng thi có mã PIN
+  assert.doesNotMatch(school, /ShareInbox|tab === 'review'|label: 'Duyệt nội dung'/);
   // 14/11/2026: xóa hẳn Kho lịch sử, Bài học, Ngân hàng câu hỏi, Bộ đề khỏi quản trị trường (dữ liệu giữ; giáo viên vẫn dùng Ngân hàng câu hỏi)
   for (const gone of ['HistoryManager', 'LessonManager', 'QuestionBank', 'QuizManager']) assert.doesNotMatch(school, new RegExp(gone), gone);
   for (const file of ['HistoryManager.tsx', 'LessonManager.tsx']) assert.ok(!require('node:fs').existsSync(require('node:path').join(__dirname, '..', 'components', 'admin', file)), file);
@@ -178,7 +180,7 @@ test('quản trị trường học: Thống kê trường đứng đầu menu, g
   assert.doesNotMatch(read('components', 'admin', 'PlatformComms.tsx'), /SurveyManager/);
   assert.match(school, /usePortalTab<Tab>\('stats', navLeaves<Tab>\(NAV\)\.map/);
   // nhóm "Quản lý" (14/11/2026): bấm Quản lý thì hiện Giáo viên, Học sinh, Lớp học, Mật khẩu tài khoản; giữ vị trí cũ sau Trường và năm học
-  assert.match(school, /\{ id: 'school'[^\n]*\n[^\n]*\n\s*\{ group: 'manage', label: 'Quản lý', icon: FolderCog, items: \[\s*\{ id: 'teachers'[^\n]*\n\s*\{ id: 'students'[^\n]*\n\s*\{ id: 'classes'[^\n]*\n[^\n]*\n\s*\{ id: 'assign'[^\n]*\n\s*\{ id: 'passwords'[^\n]*\n\s*\] \},\s*\{ id: 'review'/);
+  assert.match(school, /\{ id: 'school'[^\n]*\n[^\n]*\n\s*\{ group: 'manage', label: 'Quản lý', icon: FolderCog, items: \[\s*\{ id: 'teachers'[^\n]*\n\s*\{ id: 'students'[^\n]*\n\s*\{ id: 'classes'[^\n]*\n[^\n]*\n\s*\{ id: 'assign'[^\n]*\n\s*\{ id: 'passwords'[^\n]*\n\s*\] \},\s*\{ id: 'notices'/);
   const shell = read('components', 'admin', 'AdminWorkspace.tsx');
   assert.match(shell, /testID=\{`admin-nav-group-\$\{entry\.group\}`\} accessibilityRole="button"/);
   assert.match(shell, /accessibilityState=\{\{ expanded: isOpen \}\}/);
@@ -252,7 +254,7 @@ test('quản trị trường (14/11/2026): không còn nút xuất Excel nào, c
   assert.match(people, /<DownloadButton title="Xuất PDF" fetchBlob=\{\(\) => api\.downloadFile\(token, `\/api\/admin\/\$\{kind\}\/export\?/);
   assert.match(people, /filename=\{`danh_sach_\$\{teacher \? 'giao-vien' : 'hoc-sinh'\}_\$\{year\?\.label \?\? 'moi-nam-hoc'\}_hoc-ky-\$\{year \? semester : 'ca-nam'\}\.pdf`\}/);
   // mọi trang của cổng quản trị trường: không có nút tải file .xlsx nào ngoài file mẫu để nhập
-  const pages = ['SchoolAdmin.tsx', 'SchoolPeople.tsx', 'SchoolClasses.tsx', 'PasswordList.tsx', 'ShareInbox.tsx', 'SchoolYears.tsx', 'PlatformComms.tsx', 'PlatformOps.tsx', 'SchoolDashboard.tsx', 'AnalyticsAdmin.tsx', 'AnalyticsTeacher.tsx', 'ReportKit.tsx'];
+  const pages = ['SchoolAdmin.tsx', 'SchoolPeople.tsx', 'SchoolClasses.tsx', 'PasswordList.tsx', 'SchoolYears.tsx', 'PlatformComms.tsx', 'PlatformOps.tsx', 'SchoolDashboard.tsx', 'AnalyticsAdmin.tsx', 'AnalyticsTeacher.tsx', 'ReportKit.tsx'];
   for (const file of pages) {
     const src = read('components', 'admin', file);
     assert.doesNotMatch(src, /Xuất Excel/, file);
@@ -295,7 +297,6 @@ test('quản trị trường học theo quản trị tổng: bộ lọc kiểu E
     'QuestionBank.tsx': ["key: 'qtype', filter: f_qtype", "key: 'campaign', filter: f_campaign", "key: 'scope', filter: f_store", "key: 'diff', filter: f_difficulty"],
     'QuizManager.tsx': ["key: 'scope', filter: f_store"],
     'JourneyManager.tsx': ["key: 'campaign', filter: f_campaign", "key: 'scope', filter: f_store"],
-    'ShareInbox.tsx': ["key: 'entity', filter: f_entity", "key: 'status', filter: f_status"],
   };
   for (const [file, parts] of Object.entries(want)) {
     const src = read2(file);

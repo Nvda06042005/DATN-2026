@@ -1,13 +1,14 @@
 /**
  * Ngân hàng câu hỏi (HK.GV.030–039, HK.QT.041, HK.AD.045): xem theo kho (của tôi / của trường / hệ thống) và theo chủ đề, tìm kiếm và lọc,
- * tạo – sửa sáu dạng câu hỏi, lịch sử chỉnh sửa, xóa khi chưa dùng, nhập Excel / xuất PDF, gắn dữ liệu lịch sử, sao chép về kho riêng, gửi duyệt.
+ * tạo – sửa sáu dạng câu hỏi, lịch sử chỉnh sửa, xóa khi chưa dùng, nhập Excel / xuất PDF, gắn dữ liệu lịch sử, sao chép về kho riêng.
+ * 27/12/2026: bỏ nút gửi nội dung vào kho trường cùng trang "Duyệt nội dung" của quản trị trường.
  * 16/11/2026: mẫu nhập theo bố cục file danh sách lớp (chỉ nhận file của trường mình), xuất PDF thay cho Excel, cột nào cũng có bộ lọc.
  * 14/11/2026 (học từ Moodle, Wayground, ma trận đề theo Công văn 7991): mức độ nhận thức Biết / Hiểu / Vận dụng, tỉ lệ trả lời đúng thực tế
  * của học sinh ở danh sách, và thống kê từng phương án trong chi tiết câu hỏi (phương án nhiễu nào hay bị chọn).
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { ArrowDown, ArrowUp, Copy, FileUp, History, Pencil, Plus, Send, Trash2 } from 'lucide-react-native';
+import { ArrowDown, ArrowUp, Copy, FileUp, History, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import * as api from '@/api/learningApi';
 import { AdminSelect } from '@/components/admin/AdminSelect';
 import { MapPicker } from '@/components/admin/MapPicker';
@@ -223,8 +224,6 @@ const QuestionDetailSheet: React.FC<{ session: Session; id: number; onClose: () 
   const [removing, setRemoving] = useState(false);
   const [versions, setVersions] = useState<QuestionVersion[] | null>(null);
   const d = detail.data;
-  const shareTarget = role === 'teacher' && d?.scope === 'teacher' ? 'school' : null; // 27/12/2026: bỏ đề xuất lên kho hệ thống
-  const shared = d?.shares.find((x) => x.target === shareTarget);
   return (
     <Sheet open onClose={onClose} title="Câu hỏi" subtitle={d ? `${QTYPE_TEXT[d.qtype]} · phiên bản ${d.version_no}` : undefined} wide>
       <ErrorNote message={detail.error} />
@@ -236,7 +235,6 @@ const QuestionDetailSheet: React.FC<{ session: Session; id: number; onClose: () 
             <StatusChip kind="muted" text={DIFFICULTY_TEXT[d.difficulty]} />
             <StatusChip kind="info" text={`Mức độ: ${d.level_label ?? LEVEL_TEXT[d.cognitive_level] ?? '—'}`} />
             {d.owner_name ? <StatusChip kind="muted" text={`Soạn bởi ${d.owner_name}`} /> : null}
-            {d.shares.map((x) => <StatusChip key={x.target} kind={x.status === 'approved' ? 'on' : x.status === 'pending' ? 'warn' : 'off'} text={`${x.target === 'school' ? 'Gửi trường' : 'Gửi hệ thống'}: ${x.status === 'approved' ? 'đã duyệt' : x.status === 'pending' ? 'chờ duyệt' : 'bị từ chối'}`} />)}
           </View>
           <Txt f="semibold" size={17}>{d.prompt}</Txt>
           <Card flat pad={12} style={{ gap: 4 }}><Txt f="bold" size={13} color={c.muc2}>Đáp án</Txt>{keyLines(d.qtype, d.data).map((l, i) => <Txt key={i} size={14}>{l}</Txt>)}</Card>
@@ -244,12 +242,9 @@ const QuestionDetailSheet: React.FC<{ session: Session; id: number; onClose: () 
           {d.stats ? <QuestionStatsCard stats={d.stats} /> : null}
           {d.links.length ? <Txt size={13} color={c.muc2}>Gắn với: {d.links.map((l) => l.label ?? l.ref_id).join(', ')}</Txt> : null}
           <Txt size={13} color={c.muc3}>Đang dùng trong {d.used_in.length} bộ đề{d.used_in.length ? `: ${d.used_in.map((z) => z.title).join(', ')}` : ''}{d.answered ? ` · ${d.answered} lượt trả lời của học sinh` : ''}</Txt>
-          {shared?.review_note ? <Inset style={{ backgroundColor: c.sonNhat }}><Txt size={13} color={c.sonChu}>Lý do từ chối: {shared.review_note}</Txt></Inset> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {d.can_edit ? <Btn icon={Pencil} title="Sửa" tone="son" size="sm" onPress={() => setEditing(true)} testID="question-edit" /> : null}
             {!d.can_edit && role === 'teacher' ? <Btn icon={Copy} title="Sao chép về kho của tôi" tone="giay" size="sm" loading={busy} onPress={async () => { if (await run(() => api.copyQuestion(session.token, d.id), 'Đã sao chép về kho của bạn')) { onChanged(); onClose(); } }} /> : null}
-            {shareTarget ? <Btn icon={Send} title="Gửi vào kho của trường" tone="giay" size="sm" loading={busy} disabled={shared?.status === 'pending'}
-              onPress={async () => { if (await run(() => api.requestShare(session.token, 'question', d.id), 'Đã gửi đi duyệt')) detail.reload(); }} /> : null}
             <Btn icon={History} title="Lịch sử chỉnh sửa" tone="giay" size="sm" onPress={async () => setVersions(await api.questionVersions(session.token, d.id).catch(() => []))} />
             {d.can_edit ? <Btn icon={Trash2} title="Xóa" tone="giay" size="sm" onPress={() => setRemoving(true)} /> : null}
           </View>
@@ -291,7 +286,7 @@ export const QuestionBank: React.FC<{ session: Session }> = ({ session }) => {
   const list = useLoad(() => api.listQuestions(session.token, { ...filters, page, limit: size }), [session.token, filters, page, size], session.expired);
   const canWrite = role === 'teacher' || role === 'school_admin' || role === 'root_admin';
   const storeOptions = role === 'root_admin'
-    ? [{ value: 'all', label: 'Kho hệ thống và đề xuất' }, { value: 'system', label: 'Kho hệ thống' }, { value: 'school', label: 'Kho của các trường' }]
+    ? [{ value: 'all', label: 'Tất cả kho' }, { value: 'system', label: 'Kho hệ thống' }, { value: 'school', label: 'Kho của các trường' }]
     : [{ value: 'all', label: 'Tất cả kho' }, ...(role === 'teacher' ? [{ value: 'mine', label: 'Của tôi' }] : []), { value: 'school', label: 'Kho của trường' }, { value: 'system', label: 'Kho hệ thống' }];
   // mỗi bộ lọc khai báo một lần: nút mũi tên ở tiêu đề cột (màn rộng) và nút "Bộ lọc" của thanh tìm kiếm (màn hẹp) dùng chung
   const f_store: SearchFilter = { key: 'store', label: 'Kho', value: store === 'all' ? '' : store, options: [{ value: '', label: storeOptions[0].label }, ...storeOptions.slice(1)], onChange: (v) => { setStore(v || 'all'); setPage(1); } };
@@ -308,7 +303,7 @@ export const QuestionBank: React.FC<{ session: Session }> = ({ session }) => {
   const f_owner: SearchFilter = { key: 'owner', label: 'Người soạn', value: owner, options: [{ value: '', label: 'Mọi người soạn' }, ...ownerOptions, ...(owner && !ownerOptions.some((o) => o.value === owner) ? [{ value: owner, label: 'Người soạn đã chọn' }] : [])], onChange: (v) => { setOwner(v); setPage(1); } };
   return (
     <Page>
-      <PageHeader title="Ngân hàng câu hỏi" subtitle={role === 'root_admin' ? 'Kho câu hỏi của hệ thống dùng chung cho mọi trường.' : role === 'school_admin' ? 'Kho câu hỏi chung của trường và kho hệ thống. Duyệt câu giáo viên gửi ở mục Duyệt nội dung.' : 'Câu hỏi của bạn, kho của trường và kho hệ thống.'}
+      <PageHeader title="Ngân hàng câu hỏi" subtitle={role === 'root_admin' ? 'Kho câu hỏi của hệ thống dùng chung cho mọi trường.' : role === 'school_admin' ? 'Kho câu hỏi chung của trường và kho hệ thống.' : 'Câu hỏi của bạn, kho của trường và kho hệ thống.'}
         actions={<>
           {canWrite ? <Btn icon={Plus} title="Tạo câu hỏi" tone="son" size="sm" onPress={() => setCreating(true)} testID="question-create" /> : null}
           {canWrite ? <Btn icon={FileUp} title="Nhập từ Excel" tone="giay" size="sm" onPress={() => setImporting(true)} /> : null}

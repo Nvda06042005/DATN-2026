@@ -1,21 +1,20 @@
 /**
- * Thư của giáo viên (16/11/2026, migration 070) – mục "Nội dung đã gửi": giáo viên chọn người nhận trong danh sách cùng trường (quản trị viên trường,
- * giáo viên, học sinh; trường nào chỉ thấy người của trường đó), soạn tiêu đề và nội dung, có thể đính kèm câu hỏi / bộ đề / hành trình trong kho riêng.
- * Đính kèm thì cần có quản trị viên trường trong người nhận: hệ thống tạo yêu cầu duyệt vào kho chung của trường (ShareService). Mọi người nhận được
- * thông báo ở chuông / mục Thông báo. 16/11/2026: mục đổi tên "Tin nhắn"; hộp thư đến cho mọi vai trò; gửi kèm mã tham gia lớp (migration 071).
+ * Thư của giáo viên (16/11/2026, migration 070) – mục "Tin nhắn": giáo viên chọn người nhận trong danh sách cùng trường (quản trị viên trường,
+ * giáo viên, học sinh; trường nào chỉ thấy người của trường đó), soạn tiêu đề và nội dung, có thể gửi kèm mã tham gia lớp (migration 071).
+ * Mọi người nhận được thông báo ở chuông / mục Thông báo; hộp thư đến cho mọi vai trò trong trường.
+ * 27/12/2026: bỏ đính kèm câu hỏi / bộ đề / hành trình cùng trang "Duyệt nội dung"; thư cũ có đính kèm vẫn giữ trong cơ sở dữ liệu, chỉ không hiện phần đính kèm.
  */
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { notify } from '../classroom/notify';
 import { DatabaseService, UserRow } from '../database/database.service';
 import { notFound } from './access';
-import { ShareEntity, ShareService } from './share.service';
 
 const ROLE_LABEL: Record<string, string> = { school_admin: 'Quản trị trường', teacher: 'Giáo viên', student: 'Học sinh' };
-export interface MessageInput { recipient_ids?: unknown; subject?: unknown; body?: unknown; entity?: unknown; entity_id?: unknown; class_id?: unknown }
+export interface MessageInput { recipient_ids?: unknown; subject?: unknown; body?: unknown; entity?: unknown; class_id?: unknown }
 
 @Injectable()
 export class MessageService {
-  constructor(private readonly db: DatabaseService, private readonly shares: ShareService) {}
+  constructor(private readonly db: DatabaseService) {}
 
   private school(user: UserRow): number {
     if (user.role !== 'teacher') throw new ForbiddenException('Chức năng dành cho giáo viên');
@@ -39,9 +38,11 @@ export class MessageService {
     return rows.map((r) => ({ ...r, role_label: ROLE_LABEL[r.role] }));
   }
 
-  /** Gửi thư: kiểm tra người nhận cùng trường, lưu thư, tạo yêu cầu duyệt nếu có đính kèm, báo từng người nhận */
+  /** Gửi thư: kiểm tra người nhận cùng trường, lưu thư, báo từng người nhận */
   async send(user: UserRow, input: MessageInput) {
     const school = this.school(user);
+    // tab cũ (trước 27/12/2026) còn gửi kèm nội dung: báo rõ thay vì lặng lẽ bỏ phần đính kèm
+    if (input.entity !== undefined && input.entity !== null && input.entity !== '') throw new BadRequestException('Tin nhắn không còn gửi kèm câu hỏi, bộ đề hay hành trình; hãy tải lại trang');
     const ids = [...new Set((Array.isArray(input.recipient_ids) ? input.recipient_ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
     if (!ids.length) throw new BadRequestException('Hãy chọn ít nhất một người nhận');
     if (ids.length > 500) throw new BadRequestException('Mỗi thư gửi tối đa 500 người');
@@ -49,26 +50,20 @@ export class MessageService {
     if (!subject || subject.length > 150) throw new BadRequestException('Tiêu đề từ 1 đến 150 ký tự');
     const body = String(input.body ?? '').replace(/\r\n/g, '\n').trim() || null;
     if (body && body.length > 2000) throw new BadRequestException('Nội dung tối đa 2000 ký tự');
-    const entity = input.entity ? String(input.entity) as ShareEntity : null;
-    if (entity && !['question', 'quiz', 'journey'].includes(entity)) throw new BadRequestException('Loại nội dung đính kèm không hợp lệ');
-    const entityId = entity ? Number(input.entity_id) : null;
-    if (entity && !(Number.isInteger(entityId) && entityId! > 0)) throw new BadRequestException('Nội dung đính kèm không hợp lệ');
-    const people = await this.db.query<{ id: number; role: string }>(
-      "SELECT id, role FROM app_users WHERE id = ANY($1) AND school_id = $2 AND role IN ('school_admin', 'teacher', 'student') AND is_active = 1 AND deleted_at IS NULL AND id <> $3", [ids, school, user.id]);
+    const people = await this.db.query<{ id: number }>(
+      "SELECT id FROM app_users WHERE id = ANY($1) AND school_id = $2 AND role IN ('school_admin', 'teacher', 'student') AND is_active = 1 AND deleted_at IS NULL AND id <> $3", [ids, school, user.id]);
     if (people.length !== ids.length) throw new BadRequestException('Có người nhận không thuộc trường của bạn hoặc tài khoản đã khóa');
-    if (entity && !people.some((p) => p.role === 'school_admin')) throw new BadRequestException('Nội dung đính kèm được gửi quản trị trường duyệt; hãy chọn ít nhất một quản trị viên trường trong người nhận');
     // gửi kèm mã tham gia lớp (migration 071): chỉ lớp giáo viên đang phụ trách
     const classId = input.class_id ? Number(input.class_id) : null;
     if (classId !== null && (!Number.isInteger(classId) || classId < 1)) throw new BadRequestException('Lớp gửi kèm mã không hợp lệ');
     if (classId !== null && !(await this.db.query('SELECT 1 FROM app_current_class_teachers t JOIN app_classes c ON c.id = t.class_id AND c.is_active WHERE t.class_id = $1 AND t.teacher_id = $2', [classId, user.id])).length) {
       throw new BadRequestException('Chỉ gửi được mã của lớp bạn đang phụ trách');
     }
-    const share = entity ? await this.shares.request(user, entity, entityId!, { subject, message: body }) : null;
     const id = await this.db.tx(async (q) => {
-      const mid = (await q<{ id: number }>('INSERT INTO hk_messages (school_id, sender_id, subject, body, entity, entity_id, share_id, class_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id',
-        [school, user.id, subject, body, entity, entityId, share?.id ?? null, classId]))[0].id;
+      const mid = (await q<{ id: number }>('INSERT INTO hk_messages (school_id, sender_id, subject, body, class_id) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+        [school, user.id, subject, body, classId]))[0].id;
       await q('INSERT INTO hk_message_recipients (message_id, user_id, school_id) SELECT $1, unnest($2::int[]), $3', [mid, ids, school]);
-      await notify(q, ids, { kind: 'message', title: `Thư mới: ${subject}`, body: `${user.full_name}: ${body ?? (entity ? 'gửi kèm nội dung đề nghị duyệt.' : '(không có nội dung)')}`, by: user.id, school_id: school, ref: { message_id: mid } });
+      await notify(q, ids, { kind: 'message', title: `Thư mới: ${subject}`, body: `${user.full_name}: ${body ?? '(không có nội dung)'}`, by: user.id, school_id: school, ref: { message_id: mid } });
       return mid;
     });
     return this.detail(user, id);
@@ -91,27 +86,28 @@ export class MessageService {
     return { ok: true };
   }
 
-  /** Thư đã gửi của giáo viên, mới nhất trước, kèm số người nhận / đã đọc và trạng thái duyệt của nội dung đính kèm */
+  /** Thư đã gửi của giáo viên, mới nhất trước, kèm số người nhận / đã đọc */
   async sent(user: UserRow) {
     this.school(user);
     return this.db.query(
-      `SELECT m.id, m.subject, m.body, m.entity, m.entity_id, m.share_id, m.created_at, s.status AS share_status, s.review_note, s.reviewed_at, rv.full_name AS reviewer,
+      `SELECT m.id, m.subject, m.body, m.class_id, m.created_at,
               (SELECT count(*)::int FROM hk_message_recipients r WHERE r.message_id = m.id) AS recipients,
               (SELECT count(*)::int FROM hk_message_recipients r WHERE r.message_id = m.id AND r.read_at IS NOT NULL) AS read,
               (SELECT string_agg(u.full_name, ', ' ORDER BY CASE u.role WHEN 'school_admin' THEN 0 WHEN 'teacher' THEN 1 ELSE 2 END, u.full_name) FROM (SELECT u.full_name, u.role FROM hk_message_recipients r JOIN app_users u ON u.id = r.user_id WHERE r.message_id = m.id ORDER BY u.full_name LIMIT 4) u) AS names
-       FROM hk_messages m LEFT JOIN hk_shares s ON s.id = m.share_id LEFT JOIN app_users rv ON rv.id = s.reviewed_by
+       FROM hk_messages m
        WHERE m.sender_id = $1 ORDER BY m.created_at DESC, m.id DESC LIMIT 300`, [user.id]);
   }
 
-  /** Một thư đã gửi: người nhận (tên, vai trò, lớp, đã đọc), nội dung đính kèm và yêu cầu duyệt */
+  /** Một thư đã gửi: người nhận (tên, vai trò, mã, đã đọc) và lớp gửi kèm mã (nếu có) */
   async detail(user: UserRow, id: number) {
     this.school(user);
-    const m = (await this.db.query<Record<string, any>>('SELECT * FROM hk_messages WHERE id = $1 AND sender_id = $2', [id, user.id]))[0];
+    const m = (await this.db.query<Record<string, any>>(
+      `SELECT m.id, m.school_id, m.sender_id, m.subject, m.body, m.class_id, c.name AS class_name, c.join_code, m.created_at
+       FROM hk_messages m LEFT JOIN app_classes c ON c.id = m.class_id AND c.is_active WHERE m.id = $1 AND m.sender_id = $2`, [id, user.id]))[0];
     if (!m) throw notFound('thư');
     const recipients = (await this.db.query<{ id: number; full_name: string; role: string; user_code: string | null; read_at: string | null }>(
       `SELECT u.id, u.full_name, u.role, u.user_code, r.read_at FROM hk_message_recipients r JOIN app_users u ON u.id = r.user_id WHERE r.message_id = $1
        ORDER BY CASE u.role WHEN 'school_admin' THEN 0 WHEN 'teacher' THEN 1 ELSE 2 END, u.full_name`, [id])).map((r) => ({ ...r, role_label: ROLE_LABEL[r.role] }));
-    const share = m.share_id ? await this.shares.detail(user, m.share_id).catch(() => null) : null;
-    return { ...m, recipients, share };
+    return { ...m, recipients };
   }
 }

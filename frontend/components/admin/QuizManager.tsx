@@ -1,12 +1,13 @@
 /**
  * Quản lý bộ đề (HK.GV.040–044, HK.AD.045): danh sách bộ đề của tôi / trường / hệ thống, tạo (chọn câu hỏi, thứ tự, thời gian mỗi câu, điểm, xáo trộn),
- * sửa (khóa khi đang được giao hoặc đã có học sinh làm), nhân bản, xóa, làm thử như học sinh, gửi duyệt.
+ * sửa (khóa khi đang được giao hoặc đã có học sinh làm), nhân bản, xóa, làm thử như học sinh.
+ * 27/12/2026: bỏ nút gửi nội dung vào kho trường cùng trang "Duyệt nội dung" của quản trị trường.
  * 14/11/2026: tạo đề theo ma trận chủ đề × mức độ (như MobiEdu, McMix, Công văn 7991), bảng ma trận của bộ đề và thống kê kết quả
  * (điểm trung bình, tỉ lệ đạt, phân bố điểm, câu nhiều học sinh sai) như báo cáo của Wayground, Moodle.
  */
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { ArrowDown, ArrowUp, ChartNoAxesColumn, Copy, FileUp, Pencil, Play, Plus, Send, Shuffle, Table2, Trash2 } from 'lucide-react-native';
+import { ArrowDown, ArrowUp, ChartNoAxesColumn, Copy, FileUp, Pencil, Play, Plus, Shuffle, Table2, Trash2 } from 'lucide-react-native';
 import * as api from '@/api/learningApi';
 import { AdminSelect } from '@/components/admin/AdminSelect';
 import { QuestionPicker, ScopeChip, useCampaignOptions } from '@/components/admin/ContentKit';
@@ -267,8 +268,6 @@ const QuizDetailSheet: React.FC<{ session: Session; id: number; onClose: () => v
   const [removing, setRemoving] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const d = detail.data;
-  const shareTarget = role === 'teacher' && d?.scope === 'teacher' ? 'school' : null; // 27/12/2026: bỏ đề xuất lên kho hệ thống
-  const shared = d?.shares.find((x) => x.target === shareTarget);
   const total = d ? d.items.reduce((n, i) => n + (i.seconds ?? d.seconds_per_question), 0) : 0;
   return (
     <Sheet open onClose={onClose} title={d?.title ?? 'Bộ đề'} subtitle={d ? `${d.items.length} câu · ${Math.ceil(total / 60)} phút · đạt từ ${d.pass_percent}%` : undefined} wide>
@@ -281,11 +280,9 @@ const QuizDetailSheet: React.FC<{ session: Session; id: number; onClose: () => v
             {d.locked ? <StatusChip kind="warn" text="Đang khóa chỉnh sửa" /> : null}
             {d.shuffle_questions ? <StatusChip kind="muted" text="Xáo trộn câu hỏi" /> : null}
             {d.shuffle_options ? <StatusChip kind="muted" text="Xáo trộn đáp án" /> : null}
-            {d.shares.map((x) => <StatusChip key={x.target} kind={x.status === 'approved' ? 'on' : x.status === 'pending' ? 'warn' : 'off'} text={`${x.target === 'school' ? 'Gửi trường' : 'Gửi hệ thống'}: ${x.status === 'approved' ? 'đã duyệt' : x.status === 'pending' ? 'chờ duyệt' : 'bị từ chối'}`} />)}
           </View>
           {d.description ? <Txt size={14}>{d.description}</Txt> : null}
           {d.lock_reason ? <Inset style={{ backgroundColor: c.vangNhat }}><Txt size={13} color={c.vangChu}>{d.lock_reason}</Txt></Inset> : null}
-          {shared?.review_note ? <Inset style={{ backgroundColor: c.sonNhat }}><Txt size={13} color={c.sonChu}>Lý do từ chối: {shared.review_note}</Txt></Inset> : null}
           <View style={{ gap: 6 }}>
             {d.items.map((i) => <Txt key={i.question_id} size={14}>{i.position}. {i.prompt} <Txt size={12} color={c.muc3}>({QTYPE_TEXT[i.qtype]}, {i.level_label ?? LEVEL_TEXT[i.cognitive_level]}, {i.points} điểm, {i.seconds ?? d.seconds_per_question}s)</Txt></Txt>)}
           </View>
@@ -295,8 +292,6 @@ const QuizDetailSheet: React.FC<{ session: Session; id: number; onClose: () => v
             <Btn icon={ChartNoAxesColumn} title={showStats ? 'Ẩn thống kê' : 'Thống kê kết quả'} tone="giay" size="sm" onPress={() => setShowStats((x) => !x)} testID="quiz-stats-toggle" />
             {d.can_edit ? <Btn icon={Pencil} title="Sửa" tone="son" size="sm" disabled={d.locked} onPress={() => setEditing(true)} testID="quiz-edit" /> : null}
             {role === 'teacher' || role === 'school_admin' || role === 'root_admin' ? <Btn icon={Copy} title="Nhân bản" tone="giay" size="sm" loading={busy} onPress={async () => { if (await run(() => api.duplicateQuiz(session.token, d.id), 'Đã nhân bản bộ đề')) { onChanged(); onClose(); } }} /> : null}
-            {shareTarget ? <Btn icon={Send} title="Gửi vào kho của trường" tone="giay" size="sm" loading={busy} disabled={shared?.status === 'pending'}
-              onPress={async () => { if (await run(() => api.requestShare(session.token, 'quiz', d.id), 'Đã gửi đi duyệt')) detail.reload(); }} /> : null}
             {d.can_edit ? <Btn icon={Trash2} title="Xóa" tone="giay" size="sm" onPress={() => setRemoving(true)} /> : null}
           </View>
           {showStats ? <QuizStatsPanel session={session} id={d.id} /> : null}
@@ -323,7 +318,7 @@ export const QuizManager: React.FC<{ session: Session }> = ({ session }) => {
   const term = useDebounced(q.trim(), 300);
   const list = useLoad(() => api.listQuizzes(session.token, { store, q: term, page, limit: size }), [session.token, store, term, page, size], session.expired);
   const canWrite = role === 'teacher' || role === 'school_admin' || role === 'root_admin';
-  const storeOptions = role === 'root_admin' ? [{ value: 'all', label: 'Kho hệ thống và đề xuất' }, { value: 'system', label: 'Kho hệ thống' }, { value: 'school', label: 'Kho của các trường' }]
+  const storeOptions = role === 'root_admin' ? [{ value: 'all', label: 'Tất cả kho' }, { value: 'system', label: 'Kho hệ thống' }, { value: 'school', label: 'Kho của các trường' }]
     : [{ value: 'all', label: 'Tất cả kho' }, ...(role === 'teacher' ? [{ value: 'mine', label: 'Của tôi' }] : []), { value: 'school', label: 'Kho của trường' }, { value: 'system', label: 'Kho hệ thống' }];
   const f_store: SearchFilter = { key: 'store', label: 'Kho', value: store === 'all' ? '' : store, options: [{ value: '', label: storeOptions[0].label }, ...storeOptions.slice(1)], onChange: (v) => { setStore(v || 'all'); setPage(1); } };
   if (smartMode !== null) {

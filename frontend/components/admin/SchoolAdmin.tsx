@@ -5,7 +5,7 @@
  */
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { Bell, ChartColumn, FolderCog, History, KeyRound, LifeBuoy, GraduationCap, Inbox, School, UserCheck, UserRound, Users } from 'lucide-react-native';
+import { Bell, ChartColumn, FolderCog, History, KeyRound, LifeBuoy, GraduationCap, School, UserCheck, UserRound, Users } from 'lucide-react-native';
 import * as api from '@/api/adminApi';
 import { AdminWorkspace, navLeaves } from '@/components/admin/AdminWorkspace';
 import { SchoolReports } from '@/components/admin/AnalyticsAdmin';
@@ -22,7 +22,6 @@ import { placeFields, saveStagedLogo, SchoolLogoField } from '@/components/admin
 import { addressText, isNewUnit, isOldDistrict, streetPart } from '@/lib/admin-units';
 import { SchoolClasses } from '@/components/admin/SchoolClasses';
 import { PasswordList } from '@/components/admin/PasswordList';
-import { ShareInbox } from '@/components/admin/ShareInbox';
 import { SchoolPeople } from '@/components/admin/SchoolPeople';
 import type { Session } from '@/components/auth';
 import { AdminUiContext, Btn, Card, Inset, Spinner, Txt } from '@/components/ui';
@@ -34,6 +33,7 @@ import type { YearItem } from '@/types/api';
 // Khảo sát, Hành trình mẫu, AI Tutor khỏi cổng quản trị trường (học sinh, giáo viên vẫn dùng như cũ; dữ liệu giữ nguyên trong cơ sở dữ liệu).
 // 14/11/2026: xóa hẳn Kho lịch sử, Bài học, Ngân hàng câu hỏi, Bộ đề khỏi cổng quản trị trường (không chuyển sang mục khác).
 // Dữ liệu giữ nguyên: học sinh vẫn học bài, giáo viên vẫn dùng ngân hàng câu hỏi và bộ đề của mình.
+// 27/12/2026: bỏ "Duyệt nội dung" (giáo viên chia sẻ vào kho trường, đề kiểm tra giữa kỳ / cuối kỳ); giáo viên tự tổ chức phòng thi đấu trực tiếp có mã PIN.
 const NAV = [
   { id: 'stats' as const, label: 'Thống kê trường', icon: ChartColumn },
   { id: 'school' as const, label: 'Trường và năm học', icon: School },
@@ -46,7 +46,6 @@ const NAV = [
     { id: 'assign' as const, label: 'Phân công giáo viên', icon: UserCheck },
     { id: 'passwords' as const, label: 'Mật khẩu tài khoản', icon: KeyRound },
   ] },
-  { id: 'review' as const, label: 'Duyệt nội dung', icon: Inbox },
   { id: 'notices' as const, label: 'Thông báo', icon: Bell },
   { id: 'logs' as const, label: 'Nhật ký', icon: History },
   { id: 'help' as const, label: 'Trợ giúp', icon: LifeBuoy },
@@ -70,7 +69,6 @@ export const SchoolAdmin: React.FC<{ session: Session }> = ({ session }) => {
           : tab === 'classes' ? <SchoolClasses session={session} years={years ?? []} yearsLoading={yearsLoading} onYearsChanged={reloadYears} />
           : tab === 'assign' ? <SchoolClasses key="assign" mode="assign" session={session} years={years ?? []} yearsLoading={yearsLoading} onYearsChanged={reloadYears} />
           : tab === 'passwords' ? <PasswordList session={session} />
-          : tab === 'review' ? <ShareInbox session={session} />
           : tab === 'notices' ? <BroadcastManager session={session} /> : tab === 'logs' ? <LogsPanel session={session} />
           : <HelpPage session={session} />}
       </AdminWorkspace>
