@@ -1,5 +1,5 @@
 /**
- * Chặng 2 CI/CD – Kiểm thử giao diện End-to-End (Playwright Chromium) cho hệ thống Hào Khí Đông A.
+ * Chặng 2 CI/CD – Kiểm thử giao diện End-to-End đa trình duyệt (Playwright Chromium & Firefox) cho hệ thống Hào Khí Đông A.
  * Kiểm chứng thực tế cả 4 vai trò (Quản trị tổng, Quản trị trường, Giáo viên, Học sinh), trang công khai,
  * Trợ lý học tập AI 4 bước và luồng học sinh nhập mã PIN 6 số vào phòng Thi đấu trực tiếp.
  */
@@ -32,7 +32,7 @@ async function loginPortal(page, role, username, password) {
 }
 
 test.describe('Chặng 2 – Kiểm thử giao diện người dùng (UI E2E) Hào Khí Đông A', () => {
-  test('UI-01: Trang chủ công khai hiển thị đúng thương hiệu và không có lỗi JavaScript', async ({ page }) => {
+  test('UI-01: Trang chủ công khai hiển thị đúng thương hiệu và không có lỗi JavaScript', async ({ page }, testInfo) => {
     const pageErrors = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
@@ -46,7 +46,7 @@ test.describe('Chặng 2 – Kiểm thử giao diện người dùng (UI E2E) H�
     await expect(page).toHaveTitle(/Đông A/i);
     await expect(page.getByText(/Hào Khí Đông A|Đông A/i).first()).toBeVisible();
 
-    await page.screenshot({ path: path.join(SHOTS_DIR, 'UI-01-trang-chu.png'), fullPage: false });
+    await page.screenshot({ path: path.join(SHOTS_DIR, `${testInfo.project.name}-UI-01-trang-chu.png`), fullPage: false });
     expect(pageErrors, `Phát hiện lỗi JS trên trang chủ: ${pageErrors.join('; ')}`).toEqual([]);
   });
 
@@ -58,7 +58,7 @@ test.describe('Chặng 2 – Kiểm thử giao diện người dùng (UI E2E) H�
     await expect(page.getByText(/Điều khoản sử dụng/i).first()).toBeVisible();
   });
 
-  test('UI-03: Quản trị tổng đăng nhập tại /admin và xem danh sách Trường học', async ({ page }) => {
+  test('UI-03: Quản trị tổng đăng nhập tại /admin và xem danh sách Trường học', async ({ page }, testInfo) => {
     await page.goto('/admin', { waitUntil: 'domcontentloaded' });
     await page.locator('#admin-username').waitFor({ state: 'visible', timeout: 20_000 });
     await page.locator('#admin-username').fill(seed.rootAdmin.username);
@@ -72,29 +72,29 @@ test.describe('Chặng 2 – Kiểm thử giao diện người dùng (UI E2E) H�
     // chỉ xét chữ đang hiện, nếu không .first() có thể trúng ô ẩn đó và kịch bản đạt hay hỏng tùy trang nào tải xong trước (27/12/2026)
     await expect(page.getByText(seed.school.name).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
 
-    await page.screenshot({ path: path.join(SHOTS_DIR, 'UI-03-quan-tri-tong.png') });
+    await page.screenshot({ path: path.join(SHOTS_DIR, `${testInfo.project.name}-UI-03-quan-tri-tong.png`) });
   });
 
-  test('UI-04: Quản trị trường đăng nhập tại /portal và mở không gian THCS Kiểm Thử Đông A', async ({ page }) => {
+  test('UI-04: Quản trị trường đăng nhập tại /portal và mở không gian THCS Kiểm Thử Đông A', async ({ page }, testInfo) => {
     await loginPortal(page, 'school_admin', seed.schoolAdmin.username, seed.schoolAdmin.password);
 
     await expect(page.getByText('Thống kê trường').first()).toBeVisible({ timeout: 25_000 });
     await expect(page.getByText('Trường và năm học').first()).toBeVisible();
     await expect(page.getByText(seed.school.name).first()).toBeVisible();
 
-    await page.screenshot({ path: path.join(SHOTS_DIR, 'UI-04-quan-tri-truong.png') });
+    await page.screenshot({ path: path.join(SHOTS_DIR, `${testInfo.project.name}-UI-04-quan-tri-truong.png`) });
   });
 
-  test('UI-05: Giáo viên đăng nhập tại /portal và hiển thị lớp 7A1 được phân công', async ({ page }) => {
+  test('UI-05: Giáo viên đăng nhập tại /portal và hiển thị lớp 7A1 được phân công', async ({ page }, testInfo) => {
     await loginPortal(page, 'teacher', seed.teacher.username, seed.teacher.password);
 
     await expect(page.getByText('Lớp học').first()).toBeVisible({ timeout: 25_000 });
     await expect(page.getByText('7A1').first()).toBeVisible({ timeout: 20_000 });
 
-    await page.screenshot({ path: path.join(SHOTS_DIR, 'UI-05-giao-vien-lop-hoc.png') });
+    await page.screenshot({ path: path.join(SHOTS_DIR, `${testInfo.project.name}-UI-05-giao-vien-lop-hoc.png`) });
   });
 
-  test('UI-06: Cổng Giáo viên ẩn mục Trợ lý AI và mở quản lý Thi đấu trực tiếp', async ({ page }) => {
+  test('UI-06: Cổng Giáo viên ẩn mục Trợ lý AI và mở quản lý Thi đấu trực tiếp', async ({ page }, testInfo) => {
     await loginPortal(page, 'teacher', seed.teacher.username, seed.teacher.password);
 
     await expect(page.getByText('Thi đấu trực tiếp').first()).toBeVisible({ timeout: 25_000 });
@@ -103,10 +103,10 @@ test.describe('Chặng 2 – Kiểm thử giao diện người dùng (UI E2E) H�
     await page.getByText('Thi đấu trực tiếp').first().click();
     await expect(page.getByText(seed.liveRoom.title).first()).toBeVisible({ timeout: 20_000 });
 
-    await page.screenshot({ path: path.join(SHOTS_DIR, 'UI-06-giao-vien-thi-dau.png') });
+    await page.screenshot({ path: path.join(SHOTS_DIR, `${testInfo.project.name}-UI-06-giao-vien-thi-dau.png`) });
   });
 
-  test('UI-07: Học sinh đăng nhập tại /portal và hiển thị đủ 8 mục điều hướng chính', async ({ page }) => {
+  test('UI-07: Học sinh đăng nhập tại /portal và hiển thị đủ 8 mục điều hướng chính', async ({ page }, testInfo) => {
     const st = seed.students[0];
     await loginPortal(page, 'student', st.username, st.password);
 
@@ -125,10 +125,10 @@ test.describe('Chặng 2 – Kiểm thử giao diện người dùng (UI E2E) H�
       await expect(page.getByText(label).first()).toBeVisible();
     }
 
-    await page.screenshot({ path: path.join(SHOTS_DIR, 'UI-07-hoc-sinh-dashboard.png') });
+    await page.screenshot({ path: path.join(SHOTS_DIR, `${testInfo.project.name}-UI-07-hoc-sinh-dashboard.png`) });
   });
 
-  test('UI-08: Học sinh truy cập Khóa học hiển thị lớp 7A1 và không gian học tập', async ({ page }) => {
+  test('UI-08: Học sinh truy cập Khóa học hiển thị lớp 7A1 và không gian học tập', async ({ page }, testInfo) => {
     const st = seed.students[0];
     await loginPortal(page, 'student', st.username, st.password);
 
@@ -136,10 +136,10 @@ test.describe('Chặng 2 – Kiểm thử giao diện người dùng (UI E2E) H�
     await page.getByText('Khóa học').first().click();
 
     await expect(page.getByText(/7A1|Học|Nhiệm vụ/i).first()).toBeVisible({ timeout: 20_000 });
-    await page.screenshot({ path: path.join(SHOTS_DIR, 'UI-08-hoc-sinh-khoa-hoc.png') });
+    await page.screenshot({ path: path.join(SHOTS_DIR, `${testInfo.project.name}-UI-08-hoc-sinh-khoa-hoc.png`) });
   });
 
-  test('UI-09: Học sinh mở Trợ lý học tập hiển thị 2 chế độ Đánh giá năng lực và Tiểu Tướng', async ({ page }) => {
+  test('UI-09: Học sinh mở Trợ lý học tập hiển thị 2 chế độ Đánh giá năng lực và Tiểu Tướng', async ({ page }, testInfo) => {
     const st = seed.students[0];
     await loginPortal(page, 'student', st.username, st.password);
 
@@ -150,14 +150,14 @@ test.describe('Chặng 2 – Kiểm thử giao diện người dùng (UI E2E) H�
     await expect(page.getByText('Năng lực & Lộ trình ôn tập').first()).toBeVisible();
     await expect(page.getByText('Hỏi đáp & Lịch sử chat').first()).toBeVisible();
 
-    await page.screenshot({ path: path.join(SHOTS_DIR, 'UI-09-tro-ly-hoc-tap.png') });
+    await page.screenshot({ path: path.join(SHOTS_DIR, `${testInfo.project.name}-UI-09-tro-ly-hoc-tap.png`) });
 
     // Chuyển sang tab Hỏi đáp cùng Tiểu Tướng
     await page.getByText('Hỏi đáp & Lịch sử chat').first().click();
     await expect(page.getByText('Trần Hưng Đạo là ai?').first()).toBeVisible({ timeout: 15_000 });
   });
 
-  test('UI-10: Học sinh nhập mã PIN 6 số vào phòng chờ Thi đấu trực tiếp thời gian thực', async ({ page }) => {
+  test('UI-10: Học sinh nhập mã PIN 6 số vào phòng chờ Thi đấu trực tiếp thời gian thực', async ({ page }, testInfo) => {
     const st = seed.students[0];
     await loginPortal(page, 'student', st.username, st.password);
 
@@ -174,6 +174,6 @@ test.describe('Chặng 2 – Kiểm thử giao diện người dùng (UI E2E) H�
     await page.getByTestId('live-join-btn').click();
 
     await expect(page.getByTestId('live-lobby')).toBeVisible({ timeout: 20_000 });
-    await page.screenshot({ path: path.join(SHOTS_DIR, 'UI-10-vao-phong-thi-dau.png') });
+    await page.screenshot({ path: path.join(SHOTS_DIR, `${testInfo.project.name}-UI-10-vao-phong-thi-dau.png`) });
   });
 });

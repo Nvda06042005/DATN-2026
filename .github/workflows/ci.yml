@@ -53,7 +53,7 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Biên dịch backend NestJS
         run: npm run build
-      - name: Kiểm tra toàn vẹn 113 tệp migration PostgreSQL
+      - name: Kiểm tra toàn vẹn 117 tệp migration PostgreSQL
         run: npm run migrate -- check
       - name: Chạy 64 bộ kiểm thử Jest API + đo độ bao phủ mã nguồn (--coverage)
         run: |
@@ -160,10 +160,10 @@ jobs:
         run: node --test scripts/auto-sync.test.mjs
 
   # ============================================================================
-  # CHẶNG 2: KIỂM THỬ FRONTEND & GIAO DIỆN END-TO-END (PLAYWRIGHT CHROMIUM)
+  # CHẶNG 2: KIỂM THỬ FRONTEND & GIAO DIỆN END-TO-END (PLAYWRIGHT CHROMIUM & FIREFOX)
   # ============================================================================
   stage-2-ui-playwright:
-    name: 'Chặng 2: Kiểm thử Giao diện UI (Playwright)'
+    name: 'Chặng 2: Kiểm thử Giao diện UI (Chromium & Firefox)'
     needs: [stage-1-api-coverage, stage-1-ai-python]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -257,12 +257,12 @@ jobs:
           PUBLISH_SEED="1" \
           OUT_FILE="$PWD/ci-seed.json" \
           node scripts/ci/seed-ci-data.mjs
-      - name: Cài đặt Playwright và trình duyệt Chromium
+      - name: Cài đặt Playwright và trình duyệt Chromium & Firefox
         working-directory: e2e
         run: |
           npm install --no-audit --no-fund
-          npx playwright install --with-deps chromium
-      - name: Chạy 10 kịch bản kiểm thử giao diện End-to-End (Playwright)
+          npx playwright install --with-deps chromium firefox
+      - name: Chạy 20 kịch bản kiểm thử giao diện đa trình duyệt (Chromium & Firefox)
         working-directory: e2e
         run: npx playwright test
         env:

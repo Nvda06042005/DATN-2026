@@ -15,12 +15,21 @@ if (!fs.existsSync(resultsPath)) {
 const report = JSON.parse(fs.readFileSync(resultsPath, 'utf8'));
 const rows = [];
 
+function formatBrowserName(projectName) {
+  const raw = String(projectName || 'chromium').toLowerCase();
+  if (raw === 'chromium') return 'Chromium';
+  if (raw === 'firefox') return 'Firefox';
+  if (raw === 'webkit') return 'WebKit';
+  return projectName || 'Chromium';
+}
+
 function walk(suite) {
   for (const spec of suite.specs || []) {
     for (const t of spec.tests || []) {
       const last = t.results?.[t.results.length - 1];
       const status = t.status === 'expected' || last?.status === 'passed' ? 'PASS' : 'FAIL';
       rows.push({
+        browser: formatBrowserName(t.projectName),
         title: spec.title,
         status,
         durationMs: last?.duration ?? 0,
@@ -36,16 +45,25 @@ const total = rows.length;
 const totalSec = (rows.reduce((sum, r) => sum + r.durationMs, 0) / 1000).toFixed(2);
 const rate = total ? ((passed / total) * 100).toFixed(2) : '0.00';
 
+const browsers = [...new Set(rows.map((r) => r.browser))];
+const browserSummary = browsers
+  .map((b) => {
+    const sub = rows.filter((r) => r.browser === b);
+    const subPass = sub.filter((r) => r.status === 'PASS').length;
+    return `${b}: ${subPass}/${sub.length}`;
+  })
+  .join(' | ');
+
 const lines = [
-  '## Chặng 2 – Báo cáo Kiểm thử Giao diện End-to-End (Playwright Chromium)',
+  '## Chặng 2 – Báo cáo Kiểm thử Giao diện End-to-End đa trình duyệt (Playwright Chromium & Firefox)',
   '',
-  `- **Tổng số ca kiểm thử UI**: ${passed}/${total} đạt (${rate}%)`,
+  `- **Tổng số ca kiểm thử UI**: ${passed}/${total} đạt (${rate}%) — ${browserSummary}`,
   `- **Tổng thời gian thực thi**: ${totalSec} giây`,
-  `- **Trình duyệt**: Chromium Desktop (1440×900, locale vi-VN)`,
+  `- **Trình duyệt**: ${browsers.join(' & ')} Desktop (1440×900, locale vi-VN)`,
   '',
-  '| STT | Ca kiểm thử giao diện | Kết quả | Thời gian |',
-  '|---:|---|:---:|---:|',
-  ...rows.map((r, i) => `| ${i + 1} | ${r.title} | ${r.status === 'PASS' ? '✅ PASS' : '❌ FAIL'} | ${(r.durationMs / 1000).toFixed(2)}s |`),
+  '| STT | Trình duyệt | Ca kiểm thử giao diện | Kết quả | Thời gian |',
+  '|---:|:---:|---|:---:|---:|',
+  ...rows.map((r, i) => `| ${i + 1} | ${r.browser} | ${r.title} | ${r.status === 'PASS' ? '✅ PASS' : '❌ FAIL'} | ${(r.durationMs / 1000).toFixed(2)}s |`),
   '',
 ];
 
@@ -57,5 +75,5 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md}\n`, 'utf8');
 }
 if (process.env.GITHUB_ACTIONS) {
-  console.log(`::notice title=Stage 2 Playwright UI::Passed=${passed}/${total} (${rate}%) | Duration=${totalSec}s`);
+  console.log(`::notice title=Stage 2 Playwright UI (Chromium & Firefox)::Passed=${passed}/${total} (${rate}%) | ${browserSummary} | Duration=${totalSec}s`);
 }
