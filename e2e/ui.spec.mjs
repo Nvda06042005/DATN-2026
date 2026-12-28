@@ -158,7 +158,8 @@ test.describe('Chặng 2 – Kiểm thử giao diện người dùng (UI E2E) H�
   });
 
   test('UI-10: Học sinh nhập mã PIN 6 số vào phòng chờ Thi đấu trực tiếp thời gian thực', async ({ page }, testInfo) => {
-    const st = seed.students[0];
+    // Mỗi trình duyệt dùng một tài khoản học sinh riêng trong cùng lớp để kiểm chứng trọn luồng nhập PIN -> xem thông tin phòng -> vào phòng chờ
+    const st = testInfo.project.name === 'firefox' && seed.students[1] ? seed.students[1] : seed.students[0];
     await loginPortal(page, 'student', st.username, st.password);
 
     await page.getByText('Thách đấu').first().waitFor({ state: 'visible', timeout: 25_000 });
