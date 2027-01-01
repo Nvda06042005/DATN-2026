@@ -37,9 +37,11 @@ export interface SagaHome {
   streak_chest?: StreakChestInfo;
 }
 
+/** Kiểu trận của bước 3: `tactics` / `bachdang` = trận theo lượt kiểu cũ (máy chủ còn giữ), `topdown` = chỉ có trận trên tranh (migration 118, 01/01/2027: chặng nào cũng có bước 3) */
+export type BattleMode = 'tactics' | 'bachdang' | 'topdown';
 export interface StageBrief {
   id: number; code: string; campaign_no: number; position: number; order: number; title: string; place: string; date_label: string; kind: 'battle' | 'council' | 'strategy' | 'prepare'; icon: string; summary: string;
-  map_x: number; map_y: number; anchor_x: number | null; anchor_y: number | null; has_battle: boolean; battle_mode: 'tactics' | 'bachdang' | null;
+  map_x: number; map_y: number; anchor_x: number | null; anchor_y: number | null; has_battle: boolean; battle_mode: BattleMode | null;
   state: StageState; lock_reason: string | null; stars: number; knowledge_percent: number; battle_stars: number;
   lore?: { have: number; total: number };
   /** 12/12/2026 – 4 bước: `order` = nghe kể chuyện (cuối video có Xếp diễn biến – `timeline`, không còn là bước riêng), `lesson` = học thẻ, `practice` = quiz tổng (cùng bước 2), `battle` = bước 3, `summary` = bước 4 (`ready`: đủ điều kiện, mở trang là hoàn thành) */
@@ -95,7 +97,7 @@ export interface CardBrief { code: string; name: string; title: string; rarity: 
 export interface StageDetail extends StageBrief {
   objectives: Array<{ id: string; text: string }>; cards_count: number; pass_percent: number;
   practice: { items: number; kinds: Array<{ kind: ItemKind; label: string; count: number }>; best: number; tries: number; passed: boolean };
-  battle: { title: string; mode: 'tactics' | 'bachdang'; best: number; stars: number; tries: number; won: boolean } | null;
+  battle: { title: string; mode: BattleMode; best: number; stars: number; tries: number; won: boolean } | null;
   /** `bonus_card`: thẻ tặng thêm ngoài thẻ chính (Ngô Quyền ở chặng Bạch Đằng) */
   rewards: { xp: number; gold: number; card: CardBrief | null; bonus_card?: CardBrief | null; has_badge: boolean };
   completed_at: string | null; unlocks_next: { id: number; title: string } | null;

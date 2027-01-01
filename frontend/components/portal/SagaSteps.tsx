@@ -32,7 +32,8 @@ export const STAGE_STEPS: ReadonlyArray<{ n: StageStepNo; title: string; short: 
 export const STEP_OF_VIEW: Record<SagaStep, StageStepNo> = { lenh: 1, hoc: 2, luyen: 2, 'dien-bien': 1, tran: 3, 'tong-ket': 4 };
 export type StepLook = StepState | 'optional';
 
-/** Trạng thái một bước theo máy chủ: bước 2 xong khi đã học hết thẻ và qua quiz tổng; chặng không có trận thì bước 3 là tự chọn */
+/** Trạng thái một bước theo máy chủ: bước 2 xong khi đã học hết thẻ và qua quiz tổng; chặng không có trận thì bước 3 là tự chọn
+ *  (từ migration 118, 01/01/2027, cả 13 chặng đều có trận – năm chặng trước là tự chọn nay có trận trên tranh, kiểu `topdown`) */
 export function stageStepState(d: StageDetail, n: StageStepNo): StepLook {
   const s = d.steps;
   if (d.state === 'locked') return 'locked';

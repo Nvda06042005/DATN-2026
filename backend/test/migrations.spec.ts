@@ -1280,4 +1280,45 @@ describe('file migration', () => {
     await sql(url, text);
     expect(await snapshot()).toEqual(before);
   });
+  test('118 bốn bước cho cả 13 chặng: năm chặng chưa có trận (Vườn không nhà trống, Bình Than, Diên Hồng, chuẩn bị 1287, Vạn Kiếp 1288) có trận trên tranh kiểu topdown; không ghi đè trận đã có, không xóa dòng', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('118_'))!;
+    const text = readFileSync(join(dir, change), 'utf8');
+    expect(text).not.toMatch(/\b(DELETE|DROP|TRUNCATE|ALTER|INSERT)\b/i);
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 118)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    const { normalizeStage } = await import('../src/saga/content');
+    const stages = () => sql<{ code: string; status: string; content: any }>(url, 'SELECT code, status, content FROM hk_saga_stages ORDER BY id');
+    const five = ['vuon-khong-nha-trong', 'binh-than', 'dien-hong', 'chuan-bi-1287', 'van-kiep-1288'];
+    // trước 118: 8 chặng đang học có trận theo lượt kiểu cũ, 5 chặng không có (bước 3 "không bắt buộc")
+    const before = await stages();
+    const published = (rows: typeof before) => rows.filter((r) => r.status === 'published');
+    expect(published(before)).toHaveLength(13);
+    expect(published(before).filter((r) => !r.content.battle).map((r) => r.code).sort()).toEqual([...five].sort());
+    const rows = await count('SELECT count(*) AS n FROM hk_saga_stages');
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    const after = await stages();
+    // cả 13 chặng có trận; năm chặng mới là trận trên tranh với đúng chương của game 2D
+    expect(published(after).every((r) => r.content.battle && typeof r.content.battle === 'object')).toBe(true);
+    expect(Object.fromEntries(published(after).filter((r) => five.includes(r.code)).map((r) => [r.code, r.content.battle]))).toEqual({
+      'vuon-khong-nha-trong': { mode: 'topdown', title: 'Phù Lỗ – Thăng Long', chapters: [2] },
+      'binh-than': { mode: 'topdown', title: 'Bình Than – Diên Hồng', chapters: [4] },
+      'dien-hong': { mode: 'topdown', title: 'Bình Than – Diên Hồng', chapters: [4] },
+      'chuan-bi-1287': { mode: 'topdown', title: 'Vân Đồn', chapters: [9] },
+      'van-kiep-1288': { mode: 'topdown', title: 'Vạn Kiếp – Nội Bàng', chapters: [10, 11] },
+    });
+    // nội dung còn lại của mọi chặng (kể cả 8 trận kiểu cũ và chặng nháp) giữ nguyên; nội dung mới vẫn đúng cấu trúc của máy chủ
+    for (const r of after) {
+      const old = before.find((x) => x.code === r.code)!;
+      if (five.includes(r.code)) { const { battle: _n, ...rest } = r.content; const { battle: _o, ...was } = old.content; expect(rest).toEqual(was); }
+      else expect(r.content).toEqual(old.content);
+      if (r.status === 'published') expect(normalizeStage(r.content).battle).not.toBeNull();
+    }
+    expect(await count('SELECT count(*) AS n FROM hk_saga_stages')).toBe(rows);
+    // chạy lại không ghi đè trận đã sửa sau đó
+    await sql(url, `UPDATE hk_saga_stages SET content = jsonb_set(content, '{battle,title}', '"Tên trận đã sửa"') WHERE code = 'binh-than'`);
+    const snapshot = await stages();
+    await sql(url, text);
+    expect(await stages()).toEqual(snapshot);
+  });
 });

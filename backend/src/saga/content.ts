@@ -21,7 +21,12 @@ export interface CardSeal { before: string; after: string; options: Array<{ id: 
 /** `pic`: mã tranh của website cho thẻ (cùng bộ mã với câu chuyện ở bước 1) */
 export interface StageCard { id: string; kind: CardKind; title: string; body: string; facts: Array<{ label: string; value: string }>; objective: string; source: string; art: string | null; pic?: string | null; seal?: CardSeal | null }
 export interface StageDebrief { title: string; paragraphs: string[]; sources: string[]; fiction: string }
-export type BattleScenario = TacticsScenario | BdScenario;
+/**
+ * Trận chỉ có trên tranh (migration 118, 01/01/2027, người dùng: "bốn bước theo ảnh này áp dụng hết cho toàn bộ 13 chặng"): chặng không có trận theo lượt /
+ * Bạch Đằng kiểu cũ vẫn có trận của game 2D ở bước 3 (frontend/lib/topdown-chapters.ts). `chapters`: các chương của game tính là trận của chặng.
+ */
+export interface TopdownBattle { mode: 'topdown'; title: string; chapters: number[] }
+export type BattleScenario = TacticsScenario | BdScenario | TopdownBattle;
 /**
  * Bước 1 · Nghe kể chuyện (30/11/2026): Rồng Con (01/12/2026 thay cậu bé Sửu Nhi) chào rồi kể "nguồn gốc" của chặng theo từng trang có tranh minh họa của website.
  * `art` là mã tranh phía giao diện (citadel, tran-thu-do, vua-tran…); `source` ghi tài liệu gốc, `fiction` ghi phần lời thoại sáng tạo.
@@ -62,6 +67,13 @@ const text = (v: unknown, label: string, max: number): string => {
 const list = (v: unknown, label: string, min: number, max: number): any[] => (Array.isArray(v) && v.length >= min && v.length <= max ? v : bad(`${label}: cần từ ${min} đến ${max} mục`));
 const unique = (keys: string[], label: string): void => { if (new Set(keys).size !== keys.length) bad(`${label}: mã bị trùng`); };
 
+/** Trận trên tranh: tên trận và 1 – 2 chương (1 – 12) của game 2D */
+export function normalizeTopdown(raw: Record<string, any>): TopdownBattle {
+  const chapters = list(raw.chapters, 'Trận trên tranh: chương', 1, 2).map((n, i) => (Number.isInteger(n) && n >= 1 && n <= 12 ? Number(n) : bad(`Trận trên tranh: chương ${i + 1} phải từ 1 đến 12`)));
+  unique(chapters.map(String), 'Trận trên tranh: chương');
+  return { mode: 'topdown', title: text(raw.title, 'Trận trên tranh: tên trận', 80), chapters };
+}
+
 function normalizeSeal(raw: unknown, label: string): CardSeal | null {
   if (raw === undefined || raw === null) return null;
   const s = isObj(raw) ? raw : bad(`${label}: câu điền không hợp lệ`);
@@ -94,7 +106,10 @@ export function normalizeStage(raw: unknown): StageContent {
   unique(cards.map((c) => c.id), 'Thẻ kiến thức');
   for (const o of objectives) if (!cards.some((c) => c.objective === o.id)) bad(`Mục tiêu "${o.text}" chưa có thẻ kiến thức nào`);
   let battle: BattleScenario | null = null;
-  if (raw.battle) battle = raw.battle.mode === 'bachdang' ? normalizeBachDang(raw.battle) : raw.battle.mode === 'tactics' ? normalizeTactics(raw.battle) : bad('Kiểu trận đánh không hợp lệ');
+  if (raw.battle) {
+    battle = raw.battle.mode === 'bachdang' ? normalizeBachDang(raw.battle) : raw.battle.mode === 'tactics' ? normalizeTactics(raw.battle)
+      : raw.battle.mode === 'topdown' ? normalizeTopdown(raw.battle) : bad('Kiểu trận đánh không hợp lệ');
+  }
   const d = isObj(raw.debrief) ? raw.debrief : bad('Thiếu phần tổng kết lịch sử');
   const debrief: StageDebrief = {
     title: text(d.title, 'Tổng kết: tiêu đề', 100), paragraphs: list(d.paragraphs, 'Tổng kết', 2, 6).map((p, i) => text(p, `Tổng kết: đoạn ${i + 1}`, 700)),

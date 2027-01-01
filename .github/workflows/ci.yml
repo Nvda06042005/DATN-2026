@@ -53,7 +53,7 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Biên dịch backend NestJS
         run: npm run build
-      - name: Kiểm tra toàn vẹn 117 tệp migration PostgreSQL
+      - name: Kiểm tra toàn vẹn 118 tệp migration PostgreSQL
         run: npm run migrate -- check
       - name: Chạy 64 bộ kiểm thử Jest API + đo độ bao phủ mã nguồn (--coverage)
         run: |

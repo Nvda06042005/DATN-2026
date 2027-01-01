@@ -881,14 +881,28 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     expect(hidden.intro).toBeUndefined(); // thẻ chưa mở không lộ phần giới thiệu
   });
 
-  it('chặng không có trận đánh hoàn thành ngay sau khi qua quiz tổng (Xếp diễn biến đã làm ở cuối video)', async () => {
-    const code = 'vuon-khong-nha-trong';
+  it('118: cả 13 chặng đủ bốn bước – chặng trước không có trận (Vườn không nhà trống) nay có trận trên tranh ở bước 3; qua quiz tổng rồi thắng đúng chương của game 2D mới hoàn thành chặng', async () => {
+    expect(await count("SELECT count(*) AS n FROM hk_saga_stages WHERE status = 'published' AND jsonb_typeof(content->'battle') = 'object'")).toBe(13);
+    const code = 'vuon-khong-nha-trong', id = stageId[code];
     await learn(code, f.S1.token);
     const pr = await practice(code, f.S1.token);
-    expect(pr.completion).toMatchObject({ first: true, battle: null });
-    expect(pr.completion.rewards).toMatchObject({ card: { code: 'tran-thu-do' }, bonus_card: null });
-    expect((await api('POST', `/api/saga/stages/${stageId[code]}/battle`, {})).body.detail).toMatch(/không có trận đánh/);
-    expect((await api('GET', `/api/saga/stages/${stageId[code]}/summary`)).body.result).toMatchObject({ battle: null, knowledge_percent: 100 });
+    expect(pr.completion).toBeNull(); // qua quiz tổng chưa xong chặng: còn bước 3
+    const detail = (await api('GET', `/api/saga/stages/${id}`)).body;
+    expect(detail).toMatchObject({ has_battle: true, battle_mode: 'topdown', battle: { title: 'Phù Lỗ – Thăng Long', mode: 'topdown', stars: 0, tries: 0, won: false } });
+    expect(detail.steps).toMatchObject({ practice: 'done', battle: 'ready', summary: 'locked' });
+    // trận trên tranh không có bản chơi theo lượt kiểu cũ
+    expect((await api('POST', `/api/saga/stages/${id}/battle`, {})).body.detail).toMatch(/đánh trên tranh/);
+    // thắng chương khác của game 2D không tính là trận của chặng
+    const other = (await api('POST', '/api/saga/topdown/complete', { chapter: 3, stars: 3, score: 900, tactic_ok: true, stage_id: id })).body;
+    expect(other).toMatchObject({ stage_synced: false, battle_xp: 0, completion: null });
+    const won = (await api('POST', '/api/saga/topdown/complete', { chapter: 2, stars: 2, score: 700, tactic_ok: true, stage_id: id })).body;
+    expect(won).toMatchObject({ stage_synced: true, battle_xp: 50 });
+    expect(won.completion).toMatchObject({ first: true, battle: { stars: 2, score: 700 } });
+    expect(won.completion.rewards).toMatchObject({ card: { code: 'tran-thu-do' }, bonus_card: null });
+    expect((await api('GET', `/api/saga/stages/${id}`)).body.steps).toMatchObject({ battle: 'done', summary: 'done' });
+    expect((await api('GET', `/api/saga/stages/${id}/summary`)).body.result).toMatchObject({ battle: { title: 'Phù Lỗ – Thăng Long', stars: 2, score: 700, tries: 1 }, knowledge_percent: 100 });
+    // trả tiến trình game 2D về như cũ cho ca "Chiến dịch 2D Top-Down 12 chương" ở dưới (ca đó bắt đầu khi em chưa qua chương nào)
+    await sql(s.url, "UPDATE hk_players SET appearance = appearance - 'saga_topdown' WHERE user_id = $1", [f.S1.id]);
   });
 
   it('Thách đấu: hai bạn cùng lớp trả lời cùng bộ câu, ai nhiều điểm hơn thì thắng; thưởng ba ván mỗi ngày; đấu được với Rồng Con', async () => {

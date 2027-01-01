@@ -1737,3 +1737,19 @@ test('01/01/2027: video "Rồng Con kể chuyện" có nút Toàn màn hình (ph
   assert.match(video, /if \(watched && !wasWatched\.current && fullRef\.current !== 'off'\) exitFull\(\);/);
   assert.match(video, /useEffect\(\(\) => \(\) => \{ if \(fullRef\.current === 'native'\) \{ fsExit\(\); unlockTurn\(\); \} \}, \[\]\);/);
 });
+
+test('01/01/2027: cả 13 chặng đủ bốn bước – năm chặng trước không có trận nay có trận trên tranh (kiểu topdown, migration 118), bước 3 là trận bắt buộc như các chặng khác', () => {
+  const types = read('types', 'saga.ts');
+  assert.match(types, /export type BattleMode = 'tactics' \| 'bachdang' \| 'topdown';/);
+  assert.match(types, /has_battle: boolean; battle_mode: BattleMode \| null;/);
+  assert.match(types, /battle: \{ title: string; mode: BattleMode; best: number; stars: number; tries: number; won: boolean \} \| null;/);
+  // bước 3 luôn mở game 2D trên tranh (không mở trận theo lượt kiểu cũ), nên chặng kiểu topdown không cần màn riêng
+  assert.match(read('components', 'portal', 'SagaPlay.tsx'), /const \[legacyMode\] = useState\(false\);/);
+  // thẻ bước 3: chặng có trận thì ghi tên trận (và số sao khi đã thắng), chỉ chặng không có trận mới ghi "không bắt buộc"
+  assert.ok(read('components', 'portal', 'SagaHome.tsx').includes("${d.battle?.won ? ` · ${d.battle.stars} sao` : d.battle ? '' : ' · không bắt buộc'}"));
+  assert.match(read('components', 'portal', 'SagaSteps.tsx'), /if \(n === 3\) return s\.battle === 'none' \? \(s\.practice === 'done' \? 'optional' : 'locked'\) : s\.battle;/);
+  // qua quiz tổng: chặng có trận (chưa hoàn thành) thì nút sang bước 3
+  const learn = read('components', 'portal', 'SagaLearn.tsx');
+  assert.match(learn, /const noBattle = detail\.data\?\.steps\.battle === 'none';/);
+  assert.match(learn, /title=\{completed \|\| noBattle \? 'Sang bước 4: Xem kết quả' : 'Sang bước 3: Vào trận đánh'\}/);
+});

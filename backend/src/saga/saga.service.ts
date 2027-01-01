@@ -1368,6 +1368,8 @@ export class SagaService {
         state = this.newTimeline(stage) satisfies TimelineState;
       } else {
         if (!stage.content.battle) throw new ConflictException('Chặng này không có trận đánh');
+        // migration 118: trận chỉ có trên tranh (game 2D của bước 3) thì không có bản chơi theo lượt
+        if (stage.content.battle.mode === 'topdown') throw new ConflictException('Trận của chặng này đánh trên tranh ở bước 3 · Vào trận đánh, không có bản chơi theo lượt.');
         if (!p.practice_passed_at) throw new ConflictException(`Em làm qua bài quiz tổng ở bước 2 (đúng từ ${QUIZ_PASS} câu) trước khi vào trận nhé.`);
         const made = stage.content.battle.mode === 'bachdang' ? createBachDang(stage.content.battle) : createTactics(stage.content.battle, p.practice_best);
         state = { v: 1, mode: stage.content.battle.mode, engine: made.state, knowledge: p.practice_best } satisfies BattleSessionState;
@@ -1772,7 +1774,7 @@ export class SagaService {
   // ------------------------------------------------------------------ trận đánh
   private async actBattle(q: Q, user: UserRow, row: SessionRow, stage: StageRow, p: ProgressRow, action: Record<string, any>) {
     const b = row.state as BattleSessionState;
-    const scn = stage.content.battle!;
+    const scn = stage.content.battle as TacticsScenario | BdScenario;
     const events = b.mode === 'bachdang' ? applyBachDang(scn as BdScenario, b.engine as BdState, action as any) : applyTactics(scn as TacticsScenario, b.engine as TState, action as any);
     if ((b.engine as { status: string }).status === 'active') return { outcome: { events }, finished: null };
     const r = b.mode === 'bachdang' ? bachDangResult(scn as BdScenario, b.engine as BdState) : tacticsResult(scn as TacticsScenario, b.engine as TState);
@@ -2339,7 +2341,9 @@ export class SagaService {
       let completion: Record<string, any> | null = null;
       if (body.stage_id) {
         const stRow = (await q<StageRow>(`SELECT ${STAGE_COLS}, s.content FROM hk_saga_stages s WHERE s.id = $1 AND s.status = 'published'`, [body.stage_id]))[0];
-        if (stRow && stRow.content.battle) {
+        const bt = stRow?.content.battle;
+        // trận chỉ có trên tranh (migration 118) chỉ tính đúng các chương của chặng; 8 chặng có trận theo lượt kiểu cũ tính theo chương giao diện gửi
+        if (stRow && bt && (bt.mode !== 'topdown' || bt.chapters.includes(ch))) {
           const all = await this.stages(q);
           const pMap = await this.progressMap(q, user.id);
           const lock = pMap.get(stRow.id)?.completed_at ? null : this.lockOf(stRow, all, pMap);
