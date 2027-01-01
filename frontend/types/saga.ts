@@ -63,7 +63,8 @@ export interface LookSlot extends LookItem { need: string; unlocked: boolean; pr
 export interface SagaLook { frame: LookItem | null; title: LookItem | null; /** ảnh đại diện có sẵn (Rồng Con, danh tướng); null = ảnh / chữ cái của em */ avatar?: string | null; /** cờ hiệu / logo nhỏ gắn góc ảnh đại diện */ flag?: LookItem | null }
 export interface Wardrobe { frames: LookSlot[]; flags?: LookSlot[]; titles: LookSlot[]; avatars: string[]; avatar_items?: LookSlot[]; opened: number; total: number; gold?: number; equipped: SagaLook }
 export interface CosmeticBuyResult { item: string; kind: 'frame' | 'flag' | 'title' | 'avatar'; code: string; gold: number; wardrobe: Wardrobe }
-export type StudyBoosterCode = 'luot-thu-lai' | 'dong-bang-gio' | 'nhan-doi-kn' | 'cuon-su-goi-mo';
+/** 01/01/2027: bỏ Khiên Cơ Hội Thứ Hai; thêm Nghe Lại Rồng Con, Ngọc Bội Loại Trừ, Mốc Neo Sử Liệu (thang trợ giúp 4 bậc) */
+export type StudyBoosterCode = 'cuon-su-goi-mo' | 'nghe-lai-rong-con' | 'ngoc-boi-loai-tru' | 'moc-neo-su-lieu' | 'dong-bang-gio' | 'nhan-doi-kn';
 export interface StudyBoosterItem {
   code: StudyBoosterCode;
   name: string;
@@ -73,6 +74,8 @@ export interface StudyBoosterItem {
   price: number;
   max_qty: number;
   color: string;
+  /** bậc trong thang trợ giúp: 1 gợi mở, 2 xem lại nguồn, 3 loại trừ, 4 đặt sẵn một phần; null = giờ làm bài, động lực */
+  tier: 1 | 2 | 3 | 4 | null;
   activatable?: boolean;
   qty: number;
 }
@@ -86,6 +89,10 @@ export interface StudyBoostersView {
 }
 export interface BoosterBuyResult { item: string; code: StudyBoosterCode; gold: number; boosters: StudyBoostersView }
 export interface StudyCue { stage_title: string | null; objective: string | null; source_title: string | null; hint_text: string }
+/** Nghe Lại Rồng Con: đoạn câu chuyện của chặng gần câu hỏi nhất (`page` tính từ 0) */
+export interface StudyReplay { page: number; title: string; text: string }
+/** Mốc Neo Sử Liệu: Xếp trình tự – sự kiện `id` ở đúng vị trí `pos` (từ 0); Ghép cặp – thẻ vế trái `left` nối sẵn với thẻ vế phải `right` */
+export type StudyAnchor = { id: string; pos: number } | { left: string; right: string };
 export interface ChestOpen {
   key: string; kind: 'stage' | 'part' | 'streak'; first: boolean; rarity?: ChestRarity; gold: number; xp: number; freeze?: number; freeze_as_gold?: number;
   unlocked?: Array<LookItem & { kind: 'frame' | 'title'; equipped: boolean }>; opened?: number; total?: number;
@@ -142,7 +149,7 @@ export interface StoryCheckResult {
 export type StoryDoneResult = StoryWatch & { first: boolean; xp: number };
 export interface StoryPage { title: string; text: string; art: string | null }
 export interface StageStory { greeting: string; pages: StoryPage[]; source: string; fiction: string; fallback: boolean }
-export type FishCode = 'goi-y-50-50' | 'luot-thu-lai' | 'cuon-su-goi-mo' | 'dong-bang-gio';
+export type FishCode = 'goi-y-50-50' | 'cuon-su-goi-mo' | 'dong-bang-gio' | 'ngoc-boi-loai-tru' | 'nghe-lai-rong-con' | 'moc-neo-su-lieu';
 export interface FishItem { code: FishCode; name: string; badge: string; description: string; color: string }
 export interface FishResult { cast: number; total: number; item: FishItem; caught: FishItem[]; bag: Partial<Record<FishCode, number>>; done: boolean }
 
@@ -156,7 +163,7 @@ export interface StageRef { id: number; title: string; place: string; date_label
 // ---------------------------------------------------------------------- câu hỏi có giờ: bước 3 của chặng và Thách đấu
 export type ItemKind = 'quiz' | 'pairs' | 'sequence' | 'locate' | 'tactic';
 interface ItemBase {
-  id: number; kind: ItemKind; kind_label: string; prompt: string; objective: string; done: boolean; score: number | null; eliminated?: string[]; second_chance?: boolean; cue?: StudyCue | null; points: number | null; timeout: boolean; generated: boolean;
+  id: number; kind: ItemKind; kind_label: string; prompt: string; objective: string; done: boolean; score: number | null; eliminated?: string[]; cue?: StudyCue | null; replay?: StudyReplay | null; anchor?: StudyAnchor | null; points: number | null; timeout: boolean; generated: boolean;
   /** thời gian đọc đề (chưa tính giờ) và thời gian trả lời, tính bằng giây */
   read_s: number; limit_s: number;
   /** 12/12/2026 (bài làm kiểu Moodle): `blank` = nộp bài khi câu còn để trống; `review` = em chọn gì, đáp án đúng, lời giải (câu đã chấm) */

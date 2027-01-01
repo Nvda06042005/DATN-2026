@@ -197,6 +197,7 @@ Người dùng gửi ảnh bản đồ chiến dịch, bảng "Năm bước củ
   - Sửu Nhi chào, rồi kể câu chuyện nguồn gốc từng trang kèm tranh của website (`content.story`, migration 091 cho chặng Bình Lệ Nguyên).
   - Em bấm nhận quân lệnh, chuyển ngay sang câu cá.
   - Câu cá gọi `POST /api/saga/stages/:id/fish` 3 lần; máy chủ chọn ngẫu nhiên 3 gợi ý khác nhau trong 4 loại: Gợi ý 50/50, Khiên Cơ Hội Thứ Hai, Cuộn Sử Gợi Mở, Đồng Hồ Cát +10 giây.
+  - 01/01/2027 (migration 119): Khiên Cơ Hội Thứ Hai đã bỏ; máy chủ chọn 3 gợi ý khác nhau trong 6 loại: Gợi ý 50/50, Cuộn Sử Gợi Mở, Đồng Hồ Cát Ngưng Đọng (+1 phút cho bài quiz tổng), Ngọc Bội Loại Trừ, Nghe Lại Rồng Con, Mốc Neo Sử Liệu. Túi gợi ý dùng trong bài quiz tổng của chặng đó (xem mục "Thang trợ giúp học tập" của docs/TIEN_DO_HAO_KHI.md).
   - Gợi ý vào túi riêng của chặng (`hk_players.appearance.saga_fish`). Túi chỉ dùng trong Hội đồng của chặng đó, dùng trước vật phẩm trong kho, xong lượt Hội đồng thì bỏ phần còn thừa.
   - Chặng chưa có tài liệu nguồn gốc thì Sửu Nhi kể tóm tắt chặng (`storyView`).
   - Câu cá đủ 3 lượt mới học được bước 2 (chặng đã học trước đó coi như đã nhận lệnh).

@@ -640,6 +640,7 @@ const ShopCore: React.FC<{ session: Session; nav: SagaNav; inventory?: boolean }
               <Txt f="heavy" size={15} color={S.ink} numberOfLines={2}>{item.name}</Txt>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <Chip text={SHOP_KIND_LABEL[item.kind]} bg={S.paper2} fg={S.muted} />
+                {item.kind === 'hint' ? <Chip text="Bậc 3" bg="#fde7ea" fg="#9f1239" /> : null}
                 {item.equipped ? <Chip text="Đang dùng" icon={Check} bg="#dcfce7" fg="#166534" /> : null}
                 {inventory && sourceBadge && !isStarter ? <Chip text={sourceBadge.label} bg={sourceBadge.bg} fg={sourceBadge.fg} /> : null}
               </View>
@@ -725,6 +726,7 @@ const ShopCore: React.FC<{ session: Session; nav: SagaNav; inventory?: boolean }
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
               <Txt f="heavy" size={15} color={S.ink} numberOfLines={2}>{b.name}</Txt>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                {b.tier ? <Chip text={`Bậc ${b.tier}`} bg="#fde7ea" fg="#9f1239" /> : null}
                 <Chip text={b.badge} bg={`${b.color}1a`} fg={b.color} />
                 {b.qty > 0 ? <Chip text={`Đang có ${b.qty}/${b.max_qty}`} bg="#e0f2fe" fg="#075985" /> : null}
               </View>
@@ -924,6 +926,14 @@ const ShopCore: React.FC<{ session: Session; nav: SagaNav; inventory?: boolean }
             </Card>
           ) : (
             <View style={{ gap: 18 }}>
+              {tab === 'support' ? (
+                <BlockCard pad={14} style={{ gap: 6 }} testID="shop-aid-ladder">
+                  <Txt f="heavy" size={15.5} color={S.ink} accessibilityRole="header">Thang trợ giúp khi làm bài quiz tổng</Txt>
+                  <Txt size={13.5} color={S.muted} style={{ lineHeight: 20 }}>
+                    Bậc 1 Cuộn Sử Gợi Mở → Bậc 2 Nghe Lại Rồng Con → Bậc 3 Ngọc Bội Loại Trừ hoặc Gợi ý 50/50 → Bậc 4 Mốc Neo Sử Liệu. Bậc càng cao giúp càng nhiều nên giá càng cao. Em tự nghĩ trước, bí thì dùng bậc nhẹ trước. Trợ giúp không làm giảm điểm của câu.
+                  </Txt>
+                </BlockCard>
+              ) : null}
               <EvenGrid min={ITEM_MIN} testID="shop-items-grid">{(cell) => [
                 ...filteredItems.map((item) => renderShopItemCard(item, cell)),
                 ...((tab === 'support' || tab === 'all') ? studyBoosters.map((b) => renderStudyBoosterCard(b, cell)) : []),

@@ -546,13 +546,16 @@ test('Bộ 183 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   const tdCanvas = read('components', 'portal', 'TopDownCanvas.web.tsx');
 
   const requires = [...media.matchAll(/require\('@\/assets\/(student-pack\/[^']+)'\)/g)].map((m) => m[1]);
-  assert.equal(requires.length, 183, `Cần đủ 183 tài nguyên hình ảnh, hiện có ${requires.length}`);
+  // 01/01/2027: bỏ hình Khiên Cơ Hội Thứ Hai, thêm 3 hình của thang trợ giúp (Ngọc Bội Loại Trừ, Nghe Lại Rồng Con, Mốc Neo Sử Liệu)
+  assert.equal(requires.length, 185, `Cần đủ 185 tài nguyên hình ảnh, hiện có ${requires.length}`);
+  assert.ok(!exists('assets', 'student-pack', 'shop', 'luot-thu-lai.png'), 'Đã xóa hình Khiên Cơ Hội Thứ Hai');
+  assert.doesNotMatch(media, /'luot-thu-lai'/);
   for (const rel of requires) {
     assert.ok(exists('assets', ...rel.split('/')), `Thiếu tệp ảnh: ${rel}`);
   }
   assert.ok(!exists('assets', 'student-pack', 'show'), 'Đã xóa thư mục show của Chơi cùng nhau');
   for (const code of [
-    'luot-thu-lai', 'dong-bang-gio', 'nhan-doi-kn', 'cuon-su-goi-mo', 'bao-ve-chuoi-cau',
+    'ngoc-boi-loai-tru', 'nghe-lai-rong-con', 'moc-neo-su-lieu', 'dong-bang-gio', 'nhan-doi-kn', 'cuon-su-goi-mo', 'bao-ve-chuoi-cau',
     'truong-thuong', 'dai-dao', 'song-chuy', 'hoa-tien', 'long-tuyen-kiem',
     'thong-thao-dia-danh', 'xau-chuoi-su-kien', 'tinh-thong-ba-cuoc-khang-chien',
     'su-gia-thang-long', 'bo-lao-dien-hong', 'hoa-tieu-van-don', 'tho-thuyen-bach-dang', 'nguoi-chep-su', 'dan-cong-tai-luong', 'nguoi-giu-trong',
@@ -838,7 +841,7 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026; 12/
   assert.match(app, /route\.v === 'luyen'\) \? <QuizScreen /);
   assert.ok(learn.includes('testID="quiz-clock"'));
   assert.match(learn, /void enqueue\(\(\) => doAct\(\{ type: 'timeout' \}\)\)/);
-  assert.match(learn, /<StudyAidBar item=\{x\} boosters=\{boosters\.data\} bag=\{run\.bag\} disabled=\{busy\} deferred/);
+  assert.match(learn, /<StudyAidBar item=\{x\} boosters=\{boosters\.data\} bag=\{run\.bag\} disabled=\{busy\} stageCode=\{detail\.data\?\.code \?\? null\}/);
   // 12/12/2026 (người dùng gửi ảnh bài kiểm tra Moodle): trang tổng quan (luật, các lượt đã làm, điểm cao nhất) → làm bài có bảng số câu → tóm tắt → nộp → xem lại;
   // đồng hồ chỉ chạy khi em bấm Bắt đầu; nộp bài hỏi lại trước; câu bỏ trống tính là sai
   for (const id of ['quiz-overview', 'quiz-rules', 'quiz-attempts', 'quiz-best', 'quiz-start', 'quiz-nav', 'quiz-attempt', 'quiz-summary', 'quiz-submit', 'quiz-submit-confirm', 'quiz-submit-ok', 'quiz-review', 'quiz-review-table', 'quiz-grade']) assert.ok(learn.includes(`testID="${id}"`), id);
@@ -929,9 +932,19 @@ test('12/12/2026 lần 3: bước 2 là bài quiz tổng kiểu Moodle – tối
   assert.match(learn, /doAct\(\{ type: 'save', item_id: itemId, answer \}\)/);
   assert.match(learn, /enqueue\(\(\) => doAct\(\{ type: 'submit' \}\)\)/);
   assert.doesNotMatch(learn.slice(learn.indexOf('export const QuizScreen')), /type: 'answer'/);
-  // ghép cặp chọn bằng ô chọn như Moodle; Khiên Cơ Hội Thứ Hai không dùng khi nộp bài mới chấm
+  // ghép cặp chọn bằng ô chọn như Moodle
   assert.match(learn, /const DraftPairs: React\.FC<DraftProps>/);
-  assert.match(learn, /\.\.\.\(deferred \? \[\] : \[\{ code: 'luot-thu-lai' as const/);
+  // 01/01/2027: bỏ Khiên Cơ Hội Thứ Hai (nộp bài mới chấm nên Khiên không dùng được); thang trợ giúp 4 bậc ở mỗi câu
+  assert.doesNotMatch(learn, /luot-thu-lai|shield_saved|Khiên/);
+  for (const code of ['cuon-su-goi-mo', 'nghe-lai-rong-con', 'ngoc-boi-loai-tru', 'goi-y-50-50', 'moc-neo-su-lieu', 'dong-bang-gio']) {
+    assert.match(learn, new RegExp(`code: '${code}'`), `thanh Trợ giúp thiếu ${code}`);
+  }
+  assert.match(learn, /testID="quiz-aid-tip"/);
+  assert.match(learn, /testID="study-replay-box"/);
+  // Mốc Neo: sự kiện / cặp được neo đứng yên, không đổi được
+  assert.match(learn, /const pin = item\.anchor && 'id' in item\.anchor \? item\.anchor : null;/);
+  assert.match(learn, /const pin = item\.anchor && 'left' in item\.anchor \? item\.anchor : null;/);
+  assert.match(learn, /if \(pin && \(l === pin\.left \|\| r === pin\.right\)\) return;/);
   // 13/12/2026 (ảnh 4 → ảnh 5): nộp xong về trang tổng quan (không còn khối "Xem lại câu sai" ngay dưới kết quả); "Xem lại" mở trang riêng – mục lịch sử
   // mới có số lượt (`?n=`), bấm quay lại của trình duyệt hay "Kết thúc xem lại" là về trang tổng quan
   assert.doesNotMatch(learn, /quiz-review-filter|setOnlyWrong|'Xem lại câu sai'/);

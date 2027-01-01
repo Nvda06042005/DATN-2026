@@ -412,7 +412,8 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     for (let i = 1; i <= 3; i += 1) {
       const r = await api('POST', `/api/saga/stages/${id}/fish`, { fresh: i === 1 });
       expect(r.body).toMatchObject({ cast: i, total: 3, done: i === 3 });
-      expect(['goi-y-50-50', 'luot-thu-lai', 'cuon-su-goi-mo', 'dong-bang-gio']).toContain(r.body.item.code);
+      // 01/01/2027: Khiên Cơ Hội Thứ Hai đã bỏ; câu được cả các bậc của thang trợ giúp
+      expect(['goi-y-50-50', 'cuon-su-goi-mo', 'dong-bang-gio', 'ngoc-boi-loai-tru', 'nghe-lai-rong-con', 'moc-neo-su-lieu']).toContain(r.body.item.code);
       expect(seen.has(r.body.item.code)).toBe(false); // ba gợi ý khác nhau
       seen.add(r.body.item.code);
       expect(Object.values(r.body.bag).reduce((n: number, x: any) => n + x, 0)).toBe(i);
@@ -1092,25 +1093,20 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     expect((await call(s.base, 'GET', '/api/saga/topdown', undefined, f.T1.token)).status).toBe(403);
   });
 
-  it('4 vật phẩm hỗ trợ học tập: mua bằng vàng vào Kho đồ, kích hoạt x2 KN 15 phút, dùng Khiên Cơ Hội Thứ Hai & Cuộn Sử Gợi Mở trong luyện tập', async () => {
+  it('thang trợ giúp học tập (01/01/2027): bỏ Khiên; Cuộn Sử Gợi Mở → Nghe Lại Rồng Con → Ngọc Bội Loại Trừ / Gợi ý 50/50 → Mốc Neo Sử Liệu trong quiz tổng; x2 KN 15 phút', async () => {
     const b0 = (await api('GET', '/api/saga/boosters')).body;
-    expect(b0.items.map((x: any) => x.code)).toEqual([
-      'luot-thu-lai', 'dong-bang-gio', 'nhan-doi-kn', 'cuon-su-goi-mo',
+    expect(b0.items.map((x: any) => [x.code, x.price, x.tier])).toEqual([
+      ['cuon-su-goi-mo', 15, 1], ['nghe-lai-rong-con', 20, 2], ['ngoc-boi-loai-tru', 25, 3], ['moc-neo-su-lieu', 35, 4], ['dong-bang-gio', 35, null], ['nhan-doi-kn', 60, null],
     ]);
     expect(JSON.stringify(b0)).not.toMatch(/quizizz|duolingo|classcraft|gimkit|kahoot/i); // 07/12/2026: không hiện tên ứng dụng khác cho học sinh
-    await sql(s.url, 'UPDATE hk_players SET gold = gold + 300 WHERE user_id = $1', [f.S1.id]);
-
-    const buyShield = await api('POST', '/api/saga/boosters/buy', { code: 'luot-thu-lai' });
-    expect(buyShield.status).toBe(200);
-    expect(buyShield.body.boosters.items.find((x: any) => x.code === 'luot-thu-lai').qty).toBe(1);
-
-    const buyCue = await api('POST', '/api/saga/boosters/buy', { code: 'cuon-su-goi-mo' });
-    expect(buyCue.status).toBe(200);
-    expect(buyCue.body.boosters.items.find((x: any) => x.code === 'cuon-su-goi-mo').qty).toBe(1);
-
-    const buyXp = await api('POST', '/api/saga/boosters/buy', { code: 'nhan-doi-kn' });
-    expect(buyXp.status).toBe(200);
-    expect(buyXp.body.boosters.items.find((x: any) => x.code === 'nhan-doi-kn').qty).toBe(1);
+    expect(JSON.stringify(b0)).not.toMatch(/luot-thu-lai|Khiên/);
+    expect((await api('POST', '/api/saga/boosters/buy', { code: 'luot-thu-lai' })).status).toBe(404); // Khiên không còn bán
+    await sql(s.url, 'UPDATE hk_players SET gold = gold + 400 WHERE user_id = $1', [f.S1.id]);
+    for (const code of ['cuon-su-goi-mo', 'nghe-lai-rong-con', 'ngoc-boi-loai-tru', 'ngoc-boi-loai-tru', 'moc-neo-su-lieu', 'moc-neo-su-lieu', 'nhan-doi-kn']) {
+      expect((await api('POST', '/api/saga/boosters/buy', { code })).status).toBe(200);
+    }
+    const qty = async (): Promise<Record<string, number>> => Object.fromEntries((await api('GET', '/api/saga/boosters')).body.items.map((x: any) => [x.code, x.qty]));
+    expect(await qty()).toMatchObject({ 'cuon-su-goi-mo': 1, 'nghe-lai-rong-con': 1, 'ngoc-boi-loai-tru': 2, 'moc-neo-su-lieu': 2, 'nhan-doi-kn': 1 });
 
     // Kích hoạt x2 KN 15 phút
     const actXp = await api('POST', '/api/saga/boosters/activate', { code: 'nhan-doi-kn' });
@@ -1118,47 +1114,95 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     expect(actXp.body.xp_boost_left_s).toBeGreaterThan(800);
     expect(actXp.body.items.find((x: any) => x.code === 'nhan-doi-kn').qty).toBe(0);
 
-    // Dùng trực tiếp Cuộn Sử Gợi Mở & Khiên Cơ Hội Thứ Hai khi trả lời câu hỏi
-    // chỉ nhận trợ giúp ở câu đang hiển thị: trả lời đúng các câu trước cho tới câu Trắc nghiệm đầu tiên trong kho
-    // đã dùng các lượt quiz tổng ở bài kiểm thử trước: coi như vừa học lại (3 lượt mới) để thử vật phẩm trong một lượt mới
+    // túi câu cá của chặng để trống (vật phẩm lấy từ Kho đồ), thêm 1 Gợi ý 50/50 trong kho; coi như vừa học lại để có lượt quiz tổng mới
+    const stage = stageId['binh-le-nguyen'];
+    await sql(s.url, `UPDATE hk_players SET appearance = jsonb_set(appearance, ARRAY['saga_fish', $2::text, 'bag'], '{}'::jsonb)
+      WHERE user_id = $1 AND appearance #> ARRAY['saga_fish', $2::text] IS NOT NULL`, [f.S1.id, String(stage)]);
+    await sql(s.url, `INSERT INTO hk_inventory (user_id, item_id, qty) SELECT $1, id, 1 FROM hk_shop_items WHERE code = 'goi-y-50-50'
+      ON CONFLICT (user_id, item_id) DO UPDATE SET qty = hk_inventory.qty + 1`, [f.S1.id]);
     await sql(s.url, `UPDATE hk_players SET appearance = jsonb_set(appearance, ARRAY['saga_story', $2::text, 'qw'], to_jsonb(to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')), true)
-      WHERE user_id = $1`, [f.S1.id, String(stageId['binh-le-nguyen'])]);
-    let sess = (await api('POST', `/api/saga/stages/${stageId['binh-le-nguyen']}/practice`, { restart: true })).body;
-    while (sess.items[sess.index].kind !== 'quiz' || sess.items[sess.index].id < 0) {
-      const cur = sess.items[sess.index];
-      const r = await act(sess.session_id, sess.seq, { type: 'answer', item_id: cur.id, answer: await councilAnswer(sess.session_id, cur, true) });
-      expect(r.status).toBe(200);
-      sess = r.body.view;
-    }
-    const quizItem = sess.items[sess.index];
-    expect(quizItem).toBeDefined();
+      WHERE user_id = $1`, [f.S1.id, String(stage)]);
+    const sess = (await api('POST', `/api/saga/stages/${stage}/practice`, { restart: true })).body;
+    let seq: number = sess.seq;
+    const send = async (action: Record<string, unknown>) => {
+      const r = await act(sess.session_id, seq, action);
+      if (r.status === 200) seq = r.body.seq;
+      return r;
+    };
+    const use = (item_id: number, booster: string) => send({ type: 'booster', item_id, booster });
+    const dataOf = async (id: number): Promise<any> => (await sql<{ data: any }>(s.url, 'SELECT data FROM hk_saga_items WHERE id = $1', [id]))[0].data;
+    const quizzes = sess.items.filter((x: any) => x.kind === 'quiz' && x.id > 0 && x.options.length === 4);
+    expect(quizzes.length).toBeGreaterThanOrEqual(2);
+    const [qa, qb] = quizzes;
 
-    const cueRes = await api('POST', `/api/saga/sessions/${sess.session_id}/actions`, {
-      action_id: 'boost_cue_01', seq: sess.seq, action: { type: 'booster', item_id: quizItem.id, booster: 'cuon-su-goi-mo' },
-    });
-    expect(cueRes.status).toBe(200);
-    expect(cueRes.body.outcome.cue.hint_text.length).toBeGreaterThan(10);
+    // bậc 1: Cuộn Sử Gợi Mở
+    const cue = await use(qa.id, 'cuon-su-goi-mo');
+    expect(cue.status).toBe(200);
+    expect(cue.body.outcome.cue.hint_text.length).toBeGreaterThan(10);
+    // bậc 2: Nghe Lại Rồng Con – một trang câu chuyện của chặng (mỗi câu một lần)
+    const replay = await use(qa.id, 'nghe-lai-rong-con');
+    expect(replay.status).toBe(200);
+    const pages = (await sql<{ pages: Array<{ text: string }> }>(s.url, "SELECT content->'story'->'pages' AS pages FROM hk_saga_stages WHERE id = $1", [stage]))[0].pages;
+    const rp = replay.body.outcome.replay;
+    expect(rp).toMatchObject({ page: expect.any(Number), title: expect.any(String) });
+    expect(rp.text).toBe(pages[rp.page].text.trim().slice(0, 1200));
+    expect((await use(qa.id, 'nghe-lai-rong-con')).status).toBe(409);
+    // bậc 3: Ngọc Bội gạch 1 phương án sai mỗi lần; còn 2 phương án (1 đúng, 1 sai) thì không gạch nữa
+    const da = await dataOf(qa.id);
+    const n1 = await use(qa.id, 'ngoc-boi-loai-tru');
+    expect(n1.status).toBe(200);
+    expect(n1.body.outcome).toMatchObject({ from_bag: false, left: 1 });
+    expect(n1.body.outcome.eliminated).toHaveLength(1);
+    const n2 = await use(qa.id, 'ngoc-boi-loai-tru');
+    expect(n2.body.outcome.eliminated).toHaveLength(2);
+    expect(n2.body.outcome.eliminated).not.toContain(da.correct);
+    const n3 = await use(qa.id, 'ngoc-boi-loai-tru');
+    expect([n3.status, n3.body.detail]).toEqual([409, expect.stringMatching(/chỉ còn 2 phương án/)]);
+    // Gợi ý 50/50: một lần là chỉ còn 2 phương án
+    const db = await dataOf(qb.id);
+    const half = await use(qb.id, 'goi-y-50-50');
+    expect(half.status).toBe(200);
+    expect(half.body.outcome.eliminated).toHaveLength(2);
+    expect(half.body.outcome.eliminated).not.toContain(db.correct);
+    expect((await use(qb.id, 'goi-y-50-50')).status).toBe(409);
 
-    const shieldRes = await api('POST', `/api/saga/sessions/${sess.session_id}/actions`, {
-      action_id: 'boost_shield_01', seq: cueRes.body.seq, action: { type: 'booster', item_id: quizItem.id, booster: 'luot-thu-lai' },
-    });
-    expect(shieldRes.status).toBe(200);
-    const dbItem = (await sql<{ data: { correct: string; options: Array<{ id: string }> } }>(s.url, 'SELECT data FROM hk_saga_items WHERE id = $1', [quizItem.id]))[0].data;
-    const wrongOpt = dbItem.options.find((o) => o.id !== dbItem.correct)!.id;
-    const savedAttempt = await api('POST', `/api/saga/sessions/${sess.session_id}/actions`, {
-      action_id: 'boost_try_wrong_01', seq: shieldRes.body.seq, action: { type: 'answer', item_id: quizItem.id, answer: { choice: wrongOpt } },
-    });
-    expect(savedAttempt.status).toBe(200);
-    expect(savedAttempt.body.outcome.done).toBe(false);
-    expect(savedAttempt.body.outcome.detail.shield_saved).toBe(true);
-    expect(savedAttempt.body.outcome.detail.eliminated).toContain(wrongOpt);
-
-    const rightAttempt = await api('POST', `/api/saga/sessions/${sess.session_id}/actions`, {
-      action_id: 'boost_try_right_01', seq: savedAttempt.body.seq, action: { type: 'answer', item_id: quizItem.id, answer: { choice: dbItem.correct } },
-    });
-    expect(rightAttempt.status).toBe(200);
-    expect(rightAttempt.body.outcome.done).toBe(true);
-    expect(rightAttempt.body.outcome.correct).toBe(true);
+    // bậc 4: Mốc Neo Sử Liệu chỉ cho câu Xếp trình tự / Ghép cặp; mốc đứng yên ở đúng vị trí dù gửi thứ tự khác
+    expect((await use(qa.id, 'moc-neo-su-lieu')).status).toBe(400);
+    const seqItem = sess.items.find((x: any) => x.kind === 'sequence');
+    const ds = await dataOf(seqItem.id);
+    const pinSeq = await use(seqItem.id, 'moc-neo-su-lieu');
+    expect(pinSeq.status).toBe(200);
+    const { id: pinId, pos } = pinSeq.body.outcome.anchor;
+    expect(ds.items[pos].id).toBe(pinId);
+    expect(pinSeq.body.outcome.draft.order[pos]).toBe(pinId);
+    const rest = seqItem.items.map((o: any) => o.id).filter((x: string) => x !== pinId);
+    const moved = pos === 0 ? [...rest, pinId] : [pinId, ...rest];
+    const saveSeq = await send({ type: 'save', item_id: seqItem.id, answer: { order: moved } });
+    expect(saveSeq.status).toBe(200);
+    expect(saveSeq.body.outcome.draft.order).toHaveLength(ds.items.length);
+    expect(saveSeq.body.outcome.draft.order[pos]).toBe(pinId);
+    expect((await use(seqItem.id, 'moc-neo-su-lieu')).status).toBe(409);
+    // ghép cặp: một cặp đúng được nối sẵn, không ghép vế phải đó cho dòng khác được
+    const pairsItem = sess.items.find((x: any) => x.kind === 'pairs');
+    const dp = await dataOf(pairsItem.id);
+    const pinPair = await use(pairsItem.id, 'moc-neo-su-lieu');
+    expect(pinPair.status).toBe(200);
+    const { left, right } = pinPair.body.outcome.anchor;
+    const text = (t: string): string => pairsItem.cards.find((c: any) => c.token === t).text;
+    expect(dp.pairs.some((x: any) => x.left === text(left) && x.right === text(right))).toBe(true);
+    const otherLeft = pairsItem.cards.find((c: any) => c.side === 'left' && c.token !== left).token;
+    const savePairs = await send({ type: 'save', item_id: pairsItem.id, answer: { map: { [otherLeft]: right } } });
+    expect(savePairs.body.outcome.draft.map).toEqual({ [left]: right });
+    expect(await qty()).toMatchObject({ 'cuon-su-goi-mo': 0, 'nghe-lai-rong-con': 0, 'ngoc-boi-loai-tru': 0, 'moc-neo-su-lieu': 0 });
+    // tải lại bài đang làm: trợ giúp đã mở vẫn còn ở đúng câu
+    const again = (await api('POST', `/api/saga/stages/${stage}/practice`, {})).body;
+    expect(again).toMatchObject({ session_id: sess.session_id, resumed: true });
+    const byId = (id: number): any => again.items.find((x: any) => x.id === id);
+    expect(byId(qa.id)).toMatchObject({ replay: { page: rp.page }, eliminated: n2.body.outcome.eliminated });
+    expect(byId(qa.id).cue.hint_text).toBe(cue.body.outcome.cue.hint_text);
+    expect(byId(qb.id).eliminated).toEqual(half.body.outcome.eliminated);
+    expect(byId(seqItem.id)).toMatchObject({ anchor: { id: pinId, pos }, draft: { order: saveSeq.body.outcome.draft.order } });
+    expect(byId(pairsItem.id)).toMatchObject({ anchor: { left, right }, draft: { map: { [left]: right } } });
   });
 
   it('Rương Năng Lượng Rồng Sử Nhi chuỗi 7 ngày: nạp từ 0/7 đến 7/7, chỉ mở được khi đủ 7 ngày, thưởng nguyên tử và sang chu kỳ tiếp theo ở ngày 8', async () => {

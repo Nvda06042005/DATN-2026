@@ -1321,4 +1321,61 @@ describe('file migration', () => {
     await sql(url, text);
     expect(await stages()).toEqual(snapshot);
   });
+
+  test('119 bỏ Khiên Cơ Hội Thứ Hai: hoàn 40 vàng mỗi Khiên còn trong Kho đồ (tối đa 5, một lần), Khiên trong túi câu cá đổi thành Ngọc Bội Loại Trừ, mô tả Gợi ý 50/50 mới, thêm câu Hướng dẫn thang trợ giúp; không xóa dòng', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('119_'))!;
+    const text = readFileSync(join(dir, change), 'utf8');
+    expect(text).not.toMatch(/\b(DELETE|DROP|TRUNCATE|ALTER)\b/i);
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 119)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    // học sinh 91190: 2 Khiên + 1 Cuộn Sử Gợi Mở trong Kho đồ, Khiên câu được ở chặng 7 (casts + túi), chặng 8 không có Khiên;
+    // 91191: 9 Khiên (chỉ hoàn tối đa 5 như số tối đa được giữ); 91192: không có Khiên
+    await sql(url, `INSERT INTO app_users(id, username, full_name, role, password_hash, created_at) VALUES
+        (91190, 'khien.a', 'Học sinh A', 'student', 'synthetic-hash', '2026-12-01'),
+        (91191, 'khien.b', 'Học sinh B', 'student', 'synthetic-hash', '2026-12-01'),
+        (91192, 'khien.c', 'Học sinh C', 'student', 'synthetic-hash', '2026-12-01');
+      INSERT INTO hk_players(user_id, gold, appearance) VALUES
+        (91190, 100, '{"outfit_id": 3, "saga_boosters": {"qty": {"luot-thu-lai": 2, "cuon-su-goi-mo": 1}, "xp_until": "2026-12-31T00:00:00.000Z"},
+          "saga_fish": {"7": {"casts": ["goi-y-50-50", "luot-thu-lai", "dong-bang-gio"], "bag": {"luot-thu-lai": 1, "dong-bang-gio": 1}, "at": "2026-12-30T00:00:00.000Z"},
+                        "8": {"casts": ["goi-y-50-50", "cuon-su-goi-mo", "dong-bang-gio"], "bag": {"cuon-su-goi-mo": 1}, "at": "2026-12-30T00:00:00.000Z"}}}'),
+        (91191, 10, '{"saga_boosters": {"qty": {"luot-thu-lai": 9}}}'),
+        (91192, 50, '{"saga_boosters": {"qty": {"dong-bang-gio": 2}}}')`);
+    const players = () => sql<{ user_id: number; gold: number; appearance: any }>(url, 'SELECT user_id, gold, appearance FROM hk_players WHERE user_id BETWEEN 91190 AND 91192 ORDER BY user_id');
+    const before = await players();
+    const shop = () => sql<{ code: string; description: string }>(url, "SELECT code, description FROM hk_shop_items WHERE code = 'goi-y-50-50' ORDER BY id");
+    expect((await shop()).length).toBeGreaterThan(0);
+    const rows = { faq: await count('SELECT count(*) AS n FROM hk_faq'), shop: await count('SELECT count(*) AS n FROM hk_shop_items'), players: await count('SELECT count(*) AS n FROM hk_players') };
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    const after = await players();
+    // 1) vàng hoàn đúng 40 / Khiên qua sổ cái, khóa Khiên bỏ khỏi Kho đồ, món khác giữ nguyên
+    expect(after.map((r) => r.gold)).toEqual([180, 210, 50]);
+    expect(await sql(url, "SELECT user_id, delta, reason, ref_key FROM hk_gold_ledger WHERE ref_key = 'refund:luot-thu-lai' ORDER BY user_id")).toEqual([
+      { user_id: 91190, delta: 80, reason: 'shop', ref_key: 'refund:luot-thu-lai' },
+      { user_id: 91191, delta: 200, reason: 'shop', ref_key: 'refund:luot-thu-lai' },
+    ]);
+    expect(after.map((r) => r.appearance.saga_boosters.qty)).toEqual([{ 'cuon-su-goi-mo': 1 }, {}, { 'dong-bang-gio': 2 }]);
+    expect(after[0].appearance.saga_boosters.xp_until).toBe('2026-12-31T00:00:00.000Z');
+    // 2) Khiên câu được ở chặng 7 thành Ngọc Bội Loại Trừ (vẫn đủ 3 lượt câu), chặng 8 không đổi
+    expect(after[0].appearance.saga_fish['7']).toEqual({ casts: ['goi-y-50-50', 'ngoc-boi-loai-tru', 'dong-bang-gio'], bag: { 'ngoc-boi-loai-tru': 1, 'dong-bang-gio': 1 }, at: '2026-12-30T00:00:00.000Z' });
+    expect(after[0].appearance.saga_fish['8']).toEqual(before[0].appearance.saga_fish['8']);
+    const { saga_boosters: _a, saga_fish: _b, ...restA } = after[0].appearance;
+    const { saga_boosters: _c, saga_fish: _d, ...wasA } = before[0].appearance;
+    expect(restA).toEqual(wasA);
+    expect(JSON.stringify(after)).not.toContain('luot-thu-lai');
+    // 3) mô tả Gợi ý 50/50 mới; 4) câu Hướng dẫn thang trợ giúp của học sinh
+    expect((await shop()).every((r) => r.description.startsWith('Chỉ để lại 2 phương án (1 đúng, 1 sai)'))).toBe(true);
+    expect(await sql(url, "SELECT category, position, is_published, answer FROM hk_faq WHERE audience = 'student' AND question = 'Trợ giúp khi làm quiz tổng dùng thế nào?'")).toEqual([
+      { category: 'Bắt đầu', position: 3, is_published: true, answer: expect.stringContaining('"Mốc Neo Sử Liệu"') },
+    ]);
+    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows.faq + 1);
+    expect(await count('SELECT count(*) AS n FROM hk_shop_items')).toBe(rows.shop);
+    expect(await count('SELECT count(*) AS n FROM hk_players')).toBe(rows.players);
+    // chạy lại không hoàn vàng lần hai, không thêm câu Hướng dẫn
+    const snapshot = await players();
+    await sql(url, text);
+    expect(await players()).toEqual(snapshot);
+    expect(await count("SELECT count(*) AS n FROM hk_gold_ledger WHERE ref_key = 'refund:luot-thu-lai'")).toBe(2);
+    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows.faq + 1);
+  });
 });

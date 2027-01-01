@@ -25,7 +25,8 @@ import { dayKey } from '../game/clock';
 import { logEvent } from '../student/events';
 import { applyBachDang, bachDangResult, BdScenario, BdState, createBachDang, publicBachDang } from './bachdang';
 import { answerLine, CARD_KIND_LABEL, CardQuiz, cardQuizzes, checksView, councilStars, lessonView, StageContent, StoryCheck, storyView, TimelineEvent } from './content';
-import { gradeItem, ItemKind, ItemRow, KIND_LABEL, LocateData, newSlot, publicItem, QuizData, readSeconds, SlotState, solutionOf, StudyCue, TacticData } from './practice';
+import { gradeItem, ItemKind, ItemRow, KIND_LABEL, LocateData, newSlot, publicItem, QuizData, readSeconds, SequenceData, SlotState, solutionOf, StudyCue, StudyReplay, TacticData } from './practice';
+import { seededShuffle } from '../content/questions';
 import { applyTactics, createTactics, publicTactics, TacticsScenario, tacticsResult, TState } from './tactics';
 
 export type SessionKind = 'practice' | 'battle' | 'duel' | 'timeline';
@@ -122,14 +123,20 @@ const DUEL_BOT = 'Rồng Con';
 const DUEL_COLS = 'd.id, d.user_id, d.opponent_id, d.user_points, d.opponent_points';
 const DUEL_OPEN = `d.created_at > now() - interval '${DUEL_DAYS} days'`;
 const FISH_CASTS = 3;
-/** Gợi ý câu được ở bước 1: các vật phẩm hỗ trợ học tập của Cửa hàng dùng được khi trả lời câu hỏi */
-export const FISH_POOL = ['goi-y-50-50', 'luot-thu-lai', 'cuon-su-goi-mo', 'dong-bang-gio'] as const;
+/**
+ * Gợi ý câu được ở bước 1: các vật phẩm hỗ trợ học tập của Cửa hàng dùng được khi làm quiz tổng.
+ * 01/01/2027 (người dùng: Khiên Cơ Hội Thứ Hai "không phải thì xóa đi"): bỏ Khiên – bài quiz tổng chấm khi nộp nên Khiên không dùng được ở đâu;
+ * thêm Ngọc Bội Loại Trừ, Nghe Lại Rồng Con, Mốc Neo Sử Liệu. Migration 119 đổi Khiên đã câu được trong túi thành Ngọc Bội Loại Trừ.
+ */
+export const FISH_POOL = ['goi-y-50-50', 'cuon-su-goi-mo', 'dong-bang-gio', 'ngoc-boi-loai-tru', 'nghe-lai-rong-con', 'moc-neo-su-lieu'] as const;
 export type FishCode = (typeof FISH_POOL)[number];
 const FISH_INFO: Record<FishCode, { name: string; badge: string; description: string; color: string }> = {
-  'goi-y-50-50': { name: 'Gợi ý 50/50', badge: 'Loại bớt phương án sai', description: 'Gạch bỏ một nửa số phương án sai của câu Trắc nghiệm, Chiến thuật hoặc Chọn địa điểm.', color: '#7c3aed' },
-  'luot-thu-lai': { name: 'Khiên Cơ Hội Thứ Hai', badge: 'Chọn lại khi nhầm', description: 'Đỡ 1 lần chọn nhầm: phương án sai vừa chọn bị gạch, em được chọn lại.', color: '#b91c1c' },
-  'cuon-su-goi-mo': { name: 'Cuộn Sử Gợi Mở', badge: 'Gợi ý sử liệu', description: 'Mở mục tiêu bài học và đoạn bối cảnh từ thẻ kiến thức liên quan (không lộ đáp án).', color: '#15803d' },
+  'goi-y-50-50': { name: 'Gợi ý 50/50', badge: 'Chỉ còn 2 phương án', description: 'Gạch các phương án sai, chỉ để lại 2 phương án (1 đúng, 1 sai) ở câu Trắc nghiệm, Chiến thuật hoặc Chọn địa điểm.', color: '#7c3aed' },
+  'cuon-su-goi-mo': { name: 'Cuộn Sử Gợi Mở', badge: 'Gợi mở, không lộ đáp án', description: 'Mở mục tiêu bài học và đoạn bối cảnh từ thẻ kiến thức liên quan để em tự suy luận.', color: '#15803d' },
   'dong-bang-gio': { name: 'Đồng Hồ Cát Ngưng Đọng', badge: '+1 phút', description: 'Cộng thêm 1 phút cho bài quiz tổng.', color: '#0284c7' },
+  'ngoc-boi-loai-tru': { name: 'Ngọc Bội Loại Trừ', badge: 'Gạch 1 phương án sai', description: 'Gạch 1 phương án sai ở câu Trắc nghiệm, Chiến thuật hoặc Chọn địa điểm.', color: '#0f766e' },
+  'nghe-lai-rong-con': { name: 'Nghe Lại Rồng Con', badge: 'Nghe lại đoạn kể chuyện', description: 'Mở lại đoạn câu chuyện có kiến thức của câu hỏi, kèm giọng Rồng Con, để em đọc lại rồi tự trả lời.', color: '#b45309' },
+  'moc-neo-su-lieu': { name: 'Mốc Neo Sử Liệu', badge: 'Đặt sẵn 1 mốc đúng', description: 'Câu Xếp trình tự: đặt sẵn đúng chỗ 1 sự kiện. Câu Ghép cặp: nối sẵn 1 cặp đúng.', color: '#9f1239' },
 };
 const fishInfo = (code: FishCode) => ({ code, ...FISH_INFO[code] });
 /** Hòm báu trên bản đồ (17/11/2026, migration 072): giữa hai chặng liền nhau (mở khi xong chặng trước) và cuối mỗi phần (mở khi xong cả phần) */
@@ -286,11 +293,19 @@ const EXTRA_TITLES: LookDef[] = [
   { code: 'tinh-anh-dong-a', name: 'Tinh anh Đông A', rarity: 'legendary', price: 340, need: { kind: 'shop' } },
 ];
 /**
- * 4 vật phẩm hỗ trợ học tập Đông A (tham khảo cơ chế học tập công bằng từ Quizizz, Duolingo, Gimkit & Classcraft):
- * lưu số lượng và thời hạn x2 KN trong hk_players.appearance.saga_boosters (không thêm bảng, trừ vàng qua sổ cái hk_gold_ledger).
- * Không bao giờ bán đáp án hay điểm số — chỉ hỗ trợ suy luận, quản lý thời gian, sửa sai an toàn và duy trì động lực học.
+ * Vật phẩm hỗ trợ học tập Đông A: lưu số lượng và thời hạn x2 KN trong hk_players.appearance.saga_boosters (không thêm bảng,
+ * trừ vàng qua sổ cái hk_gold_ledger). Không bao giờ bán điểm số: chỉ hỗ trợ suy luận, quản lý thời gian và duy trì động lực học.
+ *
+ * 01/01/2027 (người dùng: "hỗ trợ học tập hiện tại đang có 4 cái thì ít, tham khảo nhiều nguồn để nâng cấp"): xếp thành thang trợ giúp từ nhẹ
+ * tới mạnh (`tier` 1–4, giá tăng theo bậc) – học sinh tự nghĩ trước, cần thì dùng bậc nhẹ rồi mới tới bậc lộ nhiều hơn:
+ *   bậc 1 gợi mở (Cuộn Sử) → bậc 2 xem lại nguồn (Nghe Lại Rồng Con) → bậc 3 loại trừ (Ngọc Bội, Gợi ý 50/50 của Cửa hàng) → bậc 4 đặt sẵn một phần (Mốc Neo).
+ * Tham khảo: "thế lưỡng nan trợ giúp" và gợi ý theo bậc, gợi ý đáp án cuối cùng dễ bị lạm dụng (Koedinger & Aleven 2007; An và cộng sự, LAK 2026);
+ * các vật phẩm hỗ trợ của nền tảng quiz (50-50, tẩy 1 đáp án sai, đóng băng giờ) và của ứng dụng học ngôn ngữ (tăng giờ, nhân đôi điểm);
+ * gợi ý khi đang làm và lời giải sau khi làm (Khan Academy); hiệu ứng kiểm tra – tự nhớ lại hơn đọc lại (Roediger & Karpicke 2006),
+ * nên đọc lại nguồn (Nghe Lại Rồng Con) chỉ mở đúng một đoạn, không mở cả bài. Tên ứng dụng khác không gửi cho học sinh.
+ * Khiên Cơ Hội Thứ Hai đã bỏ (quiz tổng chấm khi nộp nên Khiên không dùng được): migration 119 hoàn lại 40 vàng cho mỗi Khiên còn trong Kho đồ.
  */
-export type StudyBoosterCode = 'luot-thu-lai' | 'dong-bang-gio' | 'nhan-doi-kn' | 'cuon-su-goi-mo' | 'bao-ve-chuoi-cau';
+export type StudyBoosterCode = 'cuon-su-goi-mo' | 'nghe-lai-rong-con' | 'ngoc-boi-loai-tru' | 'moc-neo-su-lieu' | 'dong-bang-gio' | 'nhan-doi-kn';
 interface StudyBoosterDef {
   code: StudyBoosterCode;
   name: string;
@@ -300,18 +315,54 @@ interface StudyBoosterDef {
   price: number;
   max_qty: number;
   color: string;
+  /** bậc trong thang trợ giúp (1 nhẹ nhất – 4 lộ nhiều nhất); null: giờ làm bài, động lực */
+  tier: 1 | 2 | 3 | 4 | null;
   activatable?: boolean;
 }
 export const STUDY_BOOSTERS: readonly StudyBoosterDef[] = [
   {
-    code: 'luot-thu-lai',
-    name: 'Khiên Cơ Hội Thứ Hai',
-    badge: 'Chọn lại khi nhầm',
-    description: 'Đỡ 1 lần chọn nhầm ở câu Trắc nghiệm, Chiến thuật hoặc Bản đồ: gạch bỏ phương án sai vừa chọn để em suy nghĩ chọn lại thêm 1 lần.',
-    where: 'Quiz tổng',
-    price: 40,
+    code: 'cuon-su-goi-mo',
+    name: 'Cuộn Sử Gợi Mở',
+    badge: 'Gợi mở, không lộ đáp án',
+    description: 'Mở mục tiêu bài học, nguồn sử liệu và đoạn bối cảnh từ thẻ kiến thức liên quan để em tự suy luận.',
+    where: 'Quiz tổng, mọi loại câu',
+    price: 15,
+    max_qty: 8,
+    color: '#15803d',
+    tier: 1,
+  },
+  {
+    code: 'nghe-lai-rong-con',
+    name: 'Nghe Lại Rồng Con',
+    badge: 'Nghe lại đoạn kể chuyện',
+    description: 'Mở lại đúng đoạn câu chuyện có kiến thức của câu hỏi, kèm giọng Rồng Con, để em đọc lại rồi tự trả lời.',
+    where: 'Quiz tổng, mọi loại câu',
+    price: 20,
+    max_qty: 8,
+    color: '#b45309',
+    tier: 2,
+  },
+  {
+    code: 'ngoc-boi-loai-tru',
+    name: 'Ngọc Bội Loại Trừ',
+    badge: 'Gạch 1 phương án sai',
+    description: 'Gạch 1 phương án sai để em cân nhắc các phương án còn lại. Câu chỉ còn 2 phương án thì không dùng được.',
+    where: 'Quiz tổng: Trắc nghiệm, Chiến thuật, Chọn địa điểm',
+    price: 25,
+    max_qty: 8,
+    color: '#0f766e',
+    tier: 3,
+  },
+  {
+    code: 'moc-neo-su-lieu',
+    name: 'Mốc Neo Sử Liệu',
+    badge: 'Đặt sẵn 1 mốc đúng',
+    description: 'Câu Xếp trình tự: đặt sẵn đúng chỗ 1 sự kiện. Câu Ghép cặp: nối sẵn 1 cặp đúng. Phần còn lại em tự làm.',
+    where: 'Quiz tổng: Xếp trình tự, Ghép cặp',
+    price: 35,
     max_qty: 5,
-    color: '#b91c1c',
+    color: '#9f1239',
+    tier: 4,
   },
   {
     code: 'dong-bang-gio',
@@ -322,6 +373,7 @@ export const STUDY_BOOSTERS: readonly StudyBoosterDef[] = [
     price: 35,
     max_qty: 5,
     color: '#0284c7',
+    tier: null,
   },
   {
     code: 'nhan-doi-kn',
@@ -332,17 +384,8 @@ export const STUDY_BOOSTERS: readonly StudyBoosterDef[] = [
     price: 60,
     max_qty: 3,
     color: '#d97706',
+    tier: null,
     activatable: true,
-  },
-  {
-    code: 'cuon-su-goi-mo',
-    name: 'Cuộn Sử Gợi Mở',
-    badge: 'Gợi ý sử liệu',
-    description: 'Mở mục tiêu bài học, nguồn sử liệu và đoạn bối cảnh từ thẻ kiến thức liên quan (không lộ đáp án) để em tự suy luận.',
-    where: 'Quiz tổng',
-    price: 30,
-    max_qty: 8,
-    color: '#15803d',
   },
 ];
 const XP_BOOST_MS = 15 * 60_000;
@@ -354,24 +397,55 @@ const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' &&
 const num0 = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 const DRAFT_ID = /^[a-z0-9_]{1,12}$/;
+/** Các phương án sai của câu Trắc nghiệm / Chiến thuật (chưa phải cách tốt nhất) / Chọn địa điểm – dùng cho Ngọc Bội Loại Trừ và Gợi ý 50/50 */
+function wrongOptions(item: ItemRow): string[] {
+  if (item.kind === 'quiz') { const d = item.data as QuizData; return d.options.filter((o) => o.id !== d.correct).map((o) => o.id); }
+  if (item.kind === 'tactic') return (item.data as TacticData).options.filter((o) => o.score < 2).map((o) => o.id);
+  if (item.kind === 'locate') { const d = item.data as LocateData; return d.spots.filter((x) => x.id !== d.correct).map((x) => x.id); }
+  return [];
+}
+
 /**
  * Câu trả lời nháp của một câu bài kiểm tra (12/12/2026 lần 3, mọi câu trên một trang): chỉ giữ đúng dạng của loại câu, dữ liệu lạ thì coi như chưa chọn.
  * Trắc nghiệm / chiến thuật / bản đồ: `choice`; xếp trình tự: `order`; ghép cặp: `map` (thẻ vế trái → thẻ vế phải, như câu ghép đôi bằng ô chọn của Moodle).
  */
 function draftOf(slot: SlotState, answer: unknown): Record<string, unknown> | null {
-  if (!isObj(answer)) return null;
+  if (!isObj(answer)) return anchorDraft(slot, null);
   if (slot.kind === 'quiz' || slot.kind === 'tactic' || slot.kind === 'locate') return typeof answer.choice === 'string' && DRAFT_ID.test(answer.choice) ? { choice: answer.choice } : null;
   if (slot.kind === 'sequence') {
     const order = Array.isArray(answer.order) ? answer.order.filter((x: unknown): x is string => typeof x === 'string' && DRAFT_ID.test(x)).slice(0, 12) : [];
-    return order.length && new Set(order).size === order.length ? { order } : null;
+    return anchorDraft(slot, order.length && new Set(order).size === order.length ? { order } : null);
   }
   const tokens = slot.tokens ?? {};
-  if (!isObj(answer.map)) return null;
+  if (!isObj(answer.map)) return anchorDraft(slot, null);
   const map: Record<string, string> = {};
   for (const [l, r] of Object.entries(answer.map)) {
     if (/^l\d{1,2}$/.test(l) && typeof r === 'string' && /^r\d{1,2}$/.test(r) && tokens[l] && tokens[r] && !Object.values(map).includes(r)) map[l] = r;
   }
-  return Object.keys(map).length ? { map } : null;
+  return anchorDraft(slot, Object.keys(map).length ? { map } : null);
+}
+
+/**
+ * Giữ Mốc Neo Sử Liệu trong câu trả lời nháp (01/01/2027): câu Xếp trình tự luôn có sự kiện được neo ở đúng vị trí đã mở, câu Ghép cặp luôn có
+ * cặp được nối sẵn – trình duyệt gửi thứ tự / cặp khác thì máy chủ đặt lại mốc, nên mốc không bị kéo lệch dù gửi yêu cầu sửa tay.
+ * `order` / `map` trống (em chưa chọn gì) mà câu đã có mốc thì nháp bắt đầu từ thứ tự / cặp có mốc đó.
+ */
+function anchorDraft(slot: SlotState, draft: Record<string, unknown> | null, base: string[] = []): Record<string, unknown> | null {
+  const a = slot.anchor;
+  if (!a) return draft;
+  if (slot.kind === 'sequence' && 'id' in a) {
+    const order = (Array.isArray(draft?.order) ? (draft!.order as string[]) : base).filter((x) => x !== a.id);
+    if (!order.length && !base.length) return draft;
+    order.splice(Math.min(a.pos, order.length), 0, a.id);
+    return { order };
+  }
+  if (slot.kind === 'pairs' && 'left' in a) {
+    const map: Record<string, string> = isObj(draft?.map) ? { ...(draft!.map as Record<string, string>) } : {};
+    for (const k of Object.keys(map)) if (k === a.left || map[k] === a.right) delete map[k];
+    map[a.left] = a.right;
+    return { map };
+  }
+  return draft;
 }
 
 /** Chấm câu ghép cặp làm bằng ô chọn: đúng hết được trọn điểm, sai một cặp (từ 3 cặp trở lên) được nửa điểm */
@@ -929,8 +1003,10 @@ export class SagaService {
   }
 
   private async consumeHint5050(q: Q, userId: number): Promise<number> {
+    // 01/01/2027: chỉ khóa dòng Kho đồ (`FOR UPDATE OF i`). Khóa cả dòng vật phẩm chung của hệ thống (school_id NULL) thì quyền theo trường
+    // (RLS, vai trò dong_a_workspace_scope) lọc mất dòng đó, nên Gợi ý 50/50 mua ở Cửa hàng luôn báo "đã hết" khi dùng trong bài.
     const inv = (await q<{ item_id: number; qty: number }>(
-      "SELECT i.item_id, i.qty FROM hk_inventory i JOIN hk_shop_items s ON s.id = i.item_id WHERE i.user_id = $1 AND s.kind = 'hint' AND i.qty > 0 ORDER BY i.item_id LIMIT 1 FOR UPDATE",
+      "SELECT i.item_id, i.qty FROM hk_inventory i JOIN hk_shop_items s ON s.id = i.item_id WHERE i.user_id = $1 AND s.kind = 'hint' AND i.qty > 0 ORDER BY i.item_id LIMIT 1 FOR UPDATE OF i",
       [userId],
     ))[0];
     if (!inv) throw new ConflictException('Em đã hết Gợi ý 50/50. Ghé Cửa hàng để đổi thêm nhé!');
@@ -951,7 +1027,7 @@ export class SagaService {
     return { stage_title: row?.title ?? null, objective: objText, source_title: srcTitle, hint_text: hintText };
   }
 
-  private async applySessionBooster(q: Q, user: UserRow, slot: SlotState, item: ItemRow & { stage_id: number }, booster: string, addTime: () => Record<string, unknown>): Promise<Record<string, unknown>> {
+  private async applySessionBooster(q: Q, user: UserRow, slot: QuizSlot, item: ItemRow & { stage_id: number }, booster: string, addTime: () => Record<string, unknown>): Promise<Record<string, unknown>> {
     if (slot.done) throw new ConflictException('Câu này đã hoàn thành rồi');
     // dùng gợi ý câu được ở bước 1 trước (miễn phí), hết túi mới trừ vật phẩm trong kho
     const pay = async (code: 'goi-y-50-50' | StudyBoosterCode): Promise<{ left: number | null; from_bag: boolean; bag_left?: number }> => {
@@ -959,33 +1035,20 @@ export class SagaService {
       if (bagLeft !== null) return { left: null, from_bag: true, bag_left: bagLeft };
       return { left: code === 'goi-y-50-50' ? await this.consumeHint5050(q, user.id) : await this.consumeStudyBooster(q, user, code), from_bag: false };
     };
-    if (booster === 'goi-y-50-50') {
-      if (!['quiz', 'tactic', 'locate'].includes(item.kind)) throw new BadRequestException('Gợi ý 50/50 dùng cho câu Trắc nghiệm, Chiến thuật hoặc Chọn địa điểm');
+    if (booster === 'goi-y-50-50' || booster === 'ngoc-boi-loai-tru') {
+      // Ngọc Bội Loại Trừ gạch 1 phương án sai; Gợi ý 50/50 (01/01/2027) gạch cho tới khi chỉ còn 2 phương án: 1 đúng, 1 sai.
+      // Câu còn đúng 2 phương án thì cả hai không dùng được (không bao giờ chỉ còn mỗi đáp án đúng). Phương án bị gạch chọn ngẫu nhiên theo câu, không theo thứ tự trong kho.
+      const label = booster === 'goi-y-50-50' ? 'Gợi ý 50/50' : 'Ngọc Bội Loại Trừ';
+      if (!['quiz', 'tactic', 'locate'].includes(item.kind)) throw new BadRequestException(`${label} dùng cho câu Trắc nghiệm, Chiến thuật hoặc Chọn địa điểm`);
       const curElim = new Set(slot.eliminated ?? []);
-      let wrongs: string[] = [];
-      if (item.kind === 'quiz') {
-        const d = item.data as QuizData;
-        wrongs = d.options.filter((o) => o.id !== d.correct && !curElim.has(o.id)).map((o) => o.id);
-      } else if (item.kind === 'tactic') {
-        const d = item.data as TacticData;
-        wrongs = d.options.filter((o) => o.score < 2 && !curElim.has(o.id)).map((o) => o.id);
-      } else {
-        const d = item.data as LocateData;
-        wrongs = d.spots.filter((s) => s.id !== d.correct && !curElim.has(s.id)).map((s) => s.id);
-      }
-      if (wrongs.length < 2) throw new ConflictException('Câu này đã rút gọn tối đa phương án rồi');
-      const paid = await pay('goi-y-50-50');
-      const dropCount = Math.max(1, Math.floor(wrongs.length / 2));
-      const dropped = wrongs.slice(0, dropCount);
+      const wrongs = seededShuffle(wrongOptions(item).filter((id) => !curElim.has(id)), slot.seed + 97);
+      if (wrongs.length < 2) throw new ConflictException('Câu này chỉ còn 2 phương án rồi, em tự chọn nhé');
+      const paid = await pay(booster);
+      const dropped = booster === 'goi-y-50-50' ? wrongs.slice(0, wrongs.length - 1) : wrongs.slice(0, 1);
       slot.eliminated = [...curElim, ...dropped];
+      // phương án em đang chọn vừa bị gạch: bỏ chọn để em chọn lại trong các phương án còn lại
+      if (slot.draft && typeof slot.draft.choice === 'string' && dropped.includes(slot.draft.choice)) slot.draft = null;
       return { booster, item_id: item.id, eliminated: slot.eliminated, ...paid };
-    }
-    if (booster === 'luot-thu-lai') {
-      if (!['quiz', 'tactic', 'locate'].includes(item.kind)) throw new BadRequestException('Khiên Cơ Hội Thứ Hai dùng cho câu Trắc nghiệm, Chiến thuật hoặc Chọn địa điểm');
-      if (slot.second_chance) throw new ConflictException('Khiên Cơ Hội Thứ Hai đã bật cho câu này rồi');
-      const paid = await pay('luot-thu-lai');
-      slot.second_chance = true;
-      return { booster, item_id: item.id, second_chance: true, ...paid };
     }
     if (booster === 'cuon-su-goi-mo') {
       if (slot.cue) throw new ConflictException('Em đã mở Cuộn Sử Gợi Mở cho câu này rồi');
@@ -993,11 +1056,69 @@ export class SagaService {
       slot.cue = await this.buildStudyCue(q, item);
       return { booster, item_id: item.id, cue: slot.cue, ...paid };
     }
+    if (booster === 'nghe-lai-rong-con') {
+      if (slot.replay) throw new ConflictException('Em đã mở Nghe Lại Rồng Con cho câu này rồi');
+      const replay = await this.buildStudyReplay(q, item);
+      if (!replay) throw new ConflictException('Chặng này chưa có câu chuyện để nghe lại');
+      const paid = await pay('nghe-lai-rong-con');
+      slot.replay = replay;
+      return { booster, item_id: item.id, replay, ...paid };
+    }
+    if (booster === 'moc-neo-su-lieu') {
+      if (item.kind !== 'sequence' && item.kind !== 'pairs') throw new BadRequestException('Mốc Neo Sử Liệu dùng cho câu Xếp trình tự hoặc Ghép cặp');
+      if (slot.anchor) throw new ConflictException('Câu này đã có Mốc Neo Sử Liệu rồi');
+      const paid = await pay('moc-neo-su-lieu');
+      if (item.kind === 'sequence') {
+        // sự kiện được neo chọn theo câu (cố định trong lượt), không theo câu trả lời em đang xếp – không lộ em xếp đúng hay sai
+        const order = (item.data as SequenceData).items.map((o) => o.id);
+        const pos = slot.seed % order.length;
+        slot.anchor = { id: order[pos], pos };
+        const shown = (publicItem(item, slot).items as Array<{ id: string }>).map((o) => o.id);
+        slot.draft = anchorDraft(slot, slot.draft ?? null, shown);
+      } else {
+        const tokens = slot.tokens ?? {};
+        const lefts = Object.keys(tokens).filter((t) => t.startsWith('l')).sort();
+        const left = lefts[slot.seed % lefts.length];
+        const right = Object.keys(tokens).find((t) => t.startsWith('r') && tokens[t] === tokens[left])!;
+        slot.anchor = { left, right };
+        slot.draft = anchorDraft(slot, slot.draft ?? null);
+      }
+      return { booster, item_id: item.id, anchor: slot.anchor, draft: slot.draft ?? null, ...paid };
+    }
     if (booster === 'dong-bang-gio') {
       const paid = await pay('dong-bang-gio');
       return { booster, item_id: item.id, ...addTime(), ...paid };
     }
     throw new BadRequestException('Vật phẩm hỗ trợ không hợp lệ');
+  }
+
+  /**
+   * Nghe Lại Rồng Con (01/01/2027): trang câu chuyện của chặng có nhiều từ trùng với đề và các phương án nhất (chọn trang, không chọn đáp án);
+   * bằng điểm thì ưu tiên trang có câu hỏi trong video cùng mục tiêu bài học. Chặng chưa có câu chuyện: null.
+   */
+  private async buildStudyReplay(q: Q, item: ItemRow & { stage_id: number }): Promise<StudyReplay | null> {
+    const row = (await q<{ content: StageContent }>('SELECT content FROM hk_saga_stages WHERE id = $1', [item.stage_id]))[0];
+    const pages = (isObj(row?.content?.story) && Array.isArray(row!.content.story.pages) ? row!.content.story.pages : [])
+      .filter((p: unknown): p is { title?: string; text: string } => isObj(p) && typeof p.text === 'string' && p.text.trim().length > 0);
+    if (!pages.length) return null;
+    const words = (s: string): string[] => s.toLowerCase().normalize('NFC').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2);
+    const d = item.data as Record<string, any>;
+    const parts = [item.prompt, d?.situation, ...(Array.isArray(d?.options) ? d.options.map((o: { text?: string }) => o?.text) : []),
+      ...(Array.isArray(d?.items) ? d.items.map((o: { text?: string }) => o?.text) : []),
+      ...(Array.isArray(d?.pairs) ? d.pairs.flatMap((p: { left?: string; right?: string }) => [p?.left, p?.right]) : []),
+      ...(Array.isArray(d?.spots) ? d.spots.map((s: { label?: string }) => s?.label) : [])];
+    const ask = new Set(words(parts.filter((x): x is string => typeof x === 'string').join(' ')));
+    const checks = Array.isArray(row?.content?.checks) ? row!.content.checks as Array<{ page?: number; objective?: string }> : [];
+    let best = 0, bestScore = -1;
+    pages.forEach((p, i) => {
+      const seen = new Set(words(`${p.title ?? ''} ${p.text}`));
+      let score = 0;
+      for (const w of ask) if (seen.has(w)) score += 1;
+      if (checks.some((c) => c?.objective === item.objective && Number(c?.page) === i + 1)) score += 0.5;
+      if (score > bestScore) { best = i; bestScore = score; }
+    });
+    const p = pages[best];
+    return { page: best, title: String(p.title ?? `Trang ${best + 1}`).slice(0, 120), text: p.text.trim().slice(0, 1200) };
   }
 
   /** Chặng mà học sinh đang được phép học; ném 404 khi không có, 409 khi còn khóa (sửa request không mở được chặng khóa) */
@@ -1603,15 +1724,6 @@ export class SagaService {
     }
     if (action.type !== 'answer') throw new BadRequestException('Bước này chỉ nhận câu trả lời');
     const graded = gradeItem(item, slot, action.answer);
-    // Khiên Cơ Hội Thứ Hai: đỡ 1 lần chọn nhầm, gạch phương án sai vừa chọn, em chọn lại
-    if (graded.done && graded.score < 1 && slot.second_chance) {
-      slot.done = false;
-      slot.score = 0;
-      slot.second_chance = false;
-      const chosen = typeof graded.detail.chosen === 'string' ? graded.detail.chosen : null;
-      if (chosen) slot.eliminated = [...new Set([...(slot.eliminated ?? []), chosen])];
-      return { outcome: { item_id: item.id, done: false, correct: false, score: 0, detail: { shield_saved: true, chosen, eliminated: slot.eliminated ?? [] } }, finished: null };
-    }
     // lật thẻ ghép cặp chưa xong: chỉ báo cặp vừa lật đúng hay sai
     if (!graded.done) return { outcome: { item_id: item.id, ...graded }, finished: null };
     const correct = graded.score >= 1;

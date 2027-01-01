@@ -82,17 +82,33 @@ export interface StudyCue {
   hint_text: string;
 }
 
+/** Đoạn câu chuyện của chặng mở lại bằng Nghe Lại Rồng Con (01/01/2027): trang có nội dung gần câu hỏi nhất */
+export interface StudyReplay {
+  /** chỉ số trang trong câu chuyện của chặng (0 = trang đầu) */
+  page: number;
+  title: string;
+  text: string;
+}
+
+/**
+ * Mốc Neo Sử Liệu (01/01/2027): câu Xếp trình tự được đặt sẵn đúng chỗ một sự kiện (`id` ở vị trí `pos`, tính từ 0);
+ * câu Ghép cặp được nối sẵn một cặp đúng (thẻ vế trái `left` với thẻ vế phải `right`)
+ */
+export type StudyAnchor = { id: string; pos: number } | { left: string; right: string };
+
 /** Trạng thái của một câu trong phiên luyện tập (lưu ở máy chủ) */
 export interface SlotState {
   item_id: number; kind: ItemKind; seed: number; done: boolean; score: number;
   /** Ghép cặp: mã thẻ -> mã cặp (chỉ máy chủ biết), các cặp đã ghép và số lần ghép sai */
   tokens?: Record<string, string>; matched?: string[]; misses?: number;
-  /** Các phương án sai đã loại bởi Gợi ý 50/50 hoặc Khiên Cơ Hội Thứ Hai */
+  /** Các phương án sai đã loại bởi Ngọc Bội Loại Trừ hoặc Gợi ý 50/50 */
   eliminated?: string[];
-  /** Khiên Cơ Hội Thứ Hai đang bật cho câu này */
-  second_chance?: boolean;
   /** Cuộn Sử Gợi Mở đã mở cho câu này */
   cue?: StudyCue | null;
+  /** Nghe Lại Rồng Con đã mở cho câu này */
+  replay?: StudyReplay | null;
+  /** Mốc Neo Sử Liệu đã đặt cho câu này */
+  anchor?: StudyAnchor | null;
 }
 
 export function newSlot(item: ItemRow, seed: number): SlotState {
@@ -114,8 +130,9 @@ export function publicItem(item: ItemRow, slot: SlotState): Record<string, unkno
   const base = {
     id: item.id, kind: item.kind, kind_label: KIND_LABEL[item.kind], prompt: item.prompt, objective: item.objective, done: slot.done,
     ...(slot.eliminated?.length ? { eliminated: slot.eliminated } : {}),
-    ...(slot.second_chance ? { second_chance: true } : {}),
     ...(slot.cue ? { cue: slot.cue } : {}),
+    ...(slot.replay ? { replay: slot.replay } : {}),
+    ...(slot.anchor ? { anchor: slot.anchor } : {}),
   };
   const d = item.data as Record<string, any>;
   if (item.kind === 'quiz') return { ...base, options: seededShuffle((d as QuizData).options, slot.seed).map((o) => ({ id: o.id, text: o.text })) };

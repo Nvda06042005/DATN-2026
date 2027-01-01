@@ -71,7 +71,7 @@ export class SagaController {
   @Get('cosmetics') @Roles('student') cosmetics(@CurrentUser() user: UserRow) { return this.saga.cosmetics(user); }
   @Post('cosmetics/equip') @Roles('student') @HttpCode(200) equip(@CurrentUser() user: UserRow, @Body() body: EquipDto) { return this.saga.equip(user, body); }
   @Post('cosmetics/buy') @Roles('student') @HttpCode(200) buyCosmetic(@CurrentUser() user: UserRow, @Body() body: BuyCosmeticDto) { return this.saga.buyCosmetic(user, body.kind, body.code); }
-  /** Sách lược hỗ trợ học tập (Khiên cơ hội thứ hai, Đồng hồ cát +1 phút ở quiz tổng, x2 KN 15 phút, Cuộn sử gợi mở) */
+  /** Thang trợ giúp học tập của quiz tổng (Cuộn Sử Gợi Mở, Nghe Lại Rồng Con, Ngọc Bội Loại Trừ, Mốc Neo Sử Liệu, Đồng hồ cát +1 phút) và x2 KN 15 phút */
   @Get('boosters') @Roles('student') boosters(@CurrentUser() user: UserRow) { return this.saga.boosters(user); }
   @Post('boosters/buy') @Roles('student') @HttpCode(200) buyBooster(@CurrentUser() user: UserRow, @Body() body: BoosterCodeDto) { return this.saga.buyBooster(user, body.code); }
   @Post('boosters/activate') @Roles('student') @HttpCode(200) activateBooster(@CurrentUser() user: UserRow, @Body() body: BoosterCodeDto) { return this.saga.activateBooster(user, body.code); }

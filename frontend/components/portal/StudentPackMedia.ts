@@ -113,10 +113,13 @@ export const SHOP_ITEM_ART: Record<string, ImageSourcePropType> = {
   'song-chuy': require('@/assets/student-pack/shop/song-chuy.png') as ImageSourcePropType,
   'hoa-tien': require('@/assets/student-pack/shop/hoa-tien.png') as ImageSourcePropType,
   'long-tuyen-kiem': require('@/assets/student-pack/shop/long-tuyen-kiem.png') as ImageSourcePropType,
-  'luot-thu-lai': require('@/assets/student-pack/shop/luot-thu-lai.png') as ImageSourcePropType,
   'dong-bang-gio': require('@/assets/student-pack/shop/dong-bang-gio.png') as ImageSourcePropType,
   'nhan-doi-kn': require('@/assets/student-pack/shop/nhan-doi-kn.png') as ImageSourcePropType,
   'cuon-su-goi-mo': require('@/assets/student-pack/shop/cuon-su-goi-mo.png') as ImageSourcePropType,
+  // 01/01/2027: thang trợ giúp – ghép từ tranh sẵn có (ngọc bội sen + dấu −1, Rồng Con học giả + loa, thẻ tre + đinh ghim mốc 1); Khiên Cơ Hội Thứ Hai đã bỏ
+  'ngoc-boi-loai-tru': require('@/assets/student-pack/shop/ngoc-boi-loai-tru.png') as ImageSourcePropType,
+  'nghe-lai-rong-con': require('@/assets/student-pack/shop/nghe-lai-rong-con.png') as ImageSourcePropType,
+  'moc-neo-su-lieu': require('@/assets/student-pack/shop/moc-neo-su-lieu.png') as ImageSourcePropType,
   'bao-ve-chuoi-cau': require('@/assets/student-pack/shop/bao-ve-chuoi-cau.png') as ImageSourcePropType,
   // 07/12/2026: bùa sen giữ chuỗi có dấu cộng – thêm lại một ngày em quên vào học
   'phuc-hoi-chuoi': require('@/assets/student-pack/shop/phuc-hoi-chuoi.png') as ImageSourcePropType,

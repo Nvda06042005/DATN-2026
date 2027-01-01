@@ -16,7 +16,7 @@ export const openChest = (token: string, key: string) => apiRequest<ChestOpen>(`
 export const wardrobe = (token: string) => apiRequest<Wardrobe>('/api/saga/cosmetics', { token });
 export const equipLook = (token: string, body: { frame?: string | null; title?: string | null; avatar?: string | null; flag?: string | null }) => apiRequest<Wardrobe>('/api/saga/cosmetics/equip', { token, body });
 export const buyCosmetic = (token: string, body: { kind: 'frame' | 'flag' | 'title' | 'avatar'; code: string }) => apiRequest<CosmeticBuyResult>('/api/saga/cosmetics/buy', { token, body });
-/** Sách lược hỗ trợ học tập (Khiên cơ hội thứ hai, Đồng hồ cát +10 giây, x2 KN 15 phút, Cuộn sử gợi mở) */
+/** Vật phẩm hỗ trợ học tập: thang trợ giúp 4 bậc (Cuộn Sử Gợi Mở, Nghe Lại Rồng Con, Ngọc Bội Loại Trừ, Mốc Neo Sử Liệu), Đồng Hồ Cát +1 phút, x2 KN 15 phút */
 export const boosters = (token: string) => apiRequest<StudyBoostersView>('/api/saga/boosters', { token });
 export const buyBooster = (token: string, code: StudyBoosterCode) => apiRequest<BoosterBuyResult>('/api/saga/boosters/buy', { token, body: { code } });
 export const activateBooster = (token: string, code: StudyBoosterCode) => apiRequest<StudyBoostersView>('/api/saga/boosters/activate', { token, body: { code } });

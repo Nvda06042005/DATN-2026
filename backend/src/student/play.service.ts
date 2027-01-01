@@ -810,7 +810,7 @@ export class PlayService {
       const data = item.snap.data as { options?: Array<{ id: string }>; correct?: string };
       if (item.snap.qtype !== 'single' || !data.options || data.options.length < 3) throw new ConflictException('Gợi ý 50/50 chỉ dùng cho câu một đáp án có từ 3 lựa chọn');
       if (item.removed?.length) throw new ConflictException('Em đã dùng gợi ý cho câu này rồi');
-      const held = opts.free ? { item_id: 0 } : (await q<{ item_id: number }>("SELECT i.item_id FROM hk_inventory i JOIN hk_shop_items s ON s.id = i.item_id WHERE i.user_id = $1 AND s.kind = 'hint' AND i.qty > 0 ORDER BY i.item_id LIMIT 1 FOR UPDATE", [user.id]))[0];
+      const held = opts.free ? { item_id: 0 } : (await q<{ item_id: number }>("SELECT i.item_id FROM hk_inventory i JOIN hk_shop_items s ON s.id = i.item_id WHERE i.user_id = $1 AND s.kind = 'hint' AND i.qty > 0 ORDER BY i.item_id LIMIT 1 FOR UPDATE OF i", [user.id]))[0]; // chỉ khóa dòng Kho đồ (RLS lọc dòng vật phẩm chung khi khóa cả hai bảng)
       if (!held) throw new ConflictException('Em không còn gợi ý 50/50; mua thêm ở cửa hàng nhé');
       const wrong = seededShuffle(data.options.filter((o) => o.id !== data.correct), item.seed);
       const removed = wrong.slice(0, wrong.length - 1).map((o) => o.id);
