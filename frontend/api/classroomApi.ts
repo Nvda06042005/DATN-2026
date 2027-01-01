@@ -4,7 +4,7 @@ export const teacherChangeOptions=(token:string,id:number)=>apiRequest<{semester
 export const requestTeacherChange=(token:string,id:number,teacher_id:number,note:string)=>apiRequest<import('@/types/api').TeacherChangeRequest>(`/api/classroom/classes/${id}/teacher-change`,{token,body:{teacher_id,note}});
 export const cancelTeacherChange=(token:string,id:number|string)=>apiRequest<{ok:boolean}>(`/api/classroom/teacher-change-requests/${id}/cancel`,{token,body:{}});
 import type {
-  AdjustInput, AdjustResult, AdjustRow, AnnouncementRow, AssignmentDetail, AssignmentInput, AssignmentRow, BadgeAwardResult, BoardView, ClassDetail, ClassRow, ClassRule, ClassSettings, ClassStudent,
+  AdjustInput, AdjustResult, AdjustRow, AssignmentDetail, AssignmentInput, AssignmentRow, BadgeAwardResult, BoardView, ClassDetail, ClassRow, ClassRule, ClassSettings, ClassStudent,
   GoalRow, LeaveRow, LessonSubmit, MyAssignment, MyClassDetail, MyClassRow, Notices, PoolStudent, ProgressView, RandomEvent, RandomEventResult, SkillRequestRow, SkillUseResult, SkillView,
   StartedAssignment, TeamBoard, TeamRow,
 } from '@/types/classroom';
@@ -39,8 +39,6 @@ export const autoTeams = (token: string, id: number, size: number) => apiRequest
 export const setTeams = (token: string, id: number, teams: Array<{ name: string; icon?: string; member_ids: number[] }>) => apiRequest<TeamRow[]>(`${base}/classes/${id}/teams`, { token, method: 'PUT', body: { teams } });
 export const leaveRequests = (token: string, id: number) => apiRequest<LeaveRow[]>(`${base}/classes/${id}/leave-requests`, { token });
 export const decideLeave = (token: string, requestId: number, approve: boolean) => apiRequest<{ id: number; status: string }>(`${base}/leave-requests/${requestId}/decide`, { token, body: { approve } });
-export const announce = (token: string, id: number, body: { title: string; body: string; team_id?: number | null }) => apiRequest<{ sent: number }>(`${base}/classes/${id}/announcements`, { token, body });
-export const announcements = (token: string, id: number) => apiRequest<AnnouncementRow[]>(`${base}/classes/${id}/announcements`, { token });
 
 // ---------------------------------------------------------------------- luật lớp, thưởng/phạt, sự kiện, hộp quà, huy hiệu, xếp hạng, tiến độ
 export const classRules = (token: string, id: number) => apiRequest<ClassSettings>(`${base}/classes/${id}/rules`, { token });

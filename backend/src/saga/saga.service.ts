@@ -2425,7 +2425,7 @@ export class SagaService {
    *  - Thưởng +25 KN cho lần đầu hoàn thành mỗi chương (khóa chống trùng hq:topdown:c<chapter>).
    *  - Nếu gắn với `stage_id` của một chặng đang học đã qua bài quiz tổng (bước 2) và có trận đánh, tự đồng bộ thắng bước 3 (battle_won_at, +50 KN lần đầu) và hoàn thành chặng.
    */
-  async completeTopDown(user: UserRow, body: { chapter: number; stars: number; score: number; tactic_ok: boolean; stage_id?: number }) {
+  async completeTopDown(user: UserRow, body: { chapter: number; stars: number; score: number; tactic_ok?: boolean; stage_id?: number }) {
     const ch = Math.max(1, Math.min(12, Math.trunc(body.chapter)));
     const stars = Math.max(1, Math.min(3, Math.trunc(body.stars)));
     const score = Math.max(0, Math.min(100000, Math.trunc(body.score)));
@@ -2471,7 +2471,7 @@ export class SagaService {
               );
               await this.game.bumpQuests(q, user, 'battles_completed', 1);
               if (firstWin && (await this.game.awardXp(q, user, XP.battle, 'battle', `hq:battle:${stRow.id}`))) battleXp = XP.battle;
-              await logEvent(null, user, 'battle_finish', 'saga_stage', stRow.id, null, { won: true, stars, score, mode: 'topdown', chapter: ch, tactic_ok: body.tactic_ok }, null, q);
+              await logEvent(null, user, 'battle_finish', 'saga_stage', stRow.id, null, { won: true, stars, score, mode: 'topdown', chapter: ch }, null, q);
               completion = await this.maybeComplete(q, user, stRow);
               stageSynced = true;
             }
@@ -2480,7 +2480,7 @@ export class SagaService {
       }
 
       if (!stageSynced) {
-        await logEvent(null, user, 'battle_finish', 'saga_topdown', ch, null, { won: true, stars, score, tactic_ok: body.tactic_ok }, null, q);
+        await logEvent(null, user, 'battle_finish', 'saga_topdown', ch, null, { won: true, stars, score }, null, q);
       }
 
       return {

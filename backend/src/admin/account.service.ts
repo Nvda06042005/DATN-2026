@@ -372,7 +372,7 @@ export class AccountService {
     }).then((r) => { this.mail.kick(); return r; });
   }
 
-  /** Thêm giáo viên (HK.QT.016) hoặc học sinh (HK.QT.026): sinh tên đăng nhập và mật khẩu tạm, bắt buộc đổi ở lần đăng nhập đầu */
+  /** Thêm giáo viên (HK.QT.016) hoặc học sinh (HK.QT.026): sinh tên đăng nhập và mật khẩu tạm, mời đổi ở lần đăng nhập đầu (bấm "Hủy" được, 01/01/2027) */
   async createMember(actor: UserRow, role: MemberRole, body: MemberInput & { school_id?: number | null }) {
     const schoolId = this.schools.target(actor, body.school_id);
     const input = this.checkMember(body, role);

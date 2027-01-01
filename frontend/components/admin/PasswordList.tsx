@@ -1,7 +1,7 @@
 /**
  * Mật khẩu tài khoản (yêu cầu 13/11/2026) cho quản trị trường (trường mình) và quản trị tổng (mọi trường, không gồm quản trị tổng).
  * Chỉ hiện mật khẩu tạm (ban đầu / do quản trị cấp lại) khi người dùng chưa đổi. Từ 08/12/2026 (migration 106, người dùng: "theo kiểu như bên Facebook")
- * không ai xem được mật khẩu người dùng tự đặt, kể cả quản trị tổng. "Cấp lại" luôn đặt lại theo quy ước (DongA…), gửi email, buộc đổi ở lần đăng nhập sau.
+ * không ai xem được mật khẩu người dùng tự đặt, kể cả quản trị tổng. "Cấp lại" luôn đặt lại theo quy ước (DongA…), gửi email, mời đổi ở lần đăng nhập sau (bấm "Hủy" được, 01/01/2027).
  * Cột Trạng thái là nút gạt khóa / mở tài khoản.
  */
 import React, { useState } from 'react';
@@ -54,7 +54,7 @@ export const PasswordList: React.FC<{ session: Session; schools?: Array<{ value:
     <Page>
       <PageHeader title="Mật khẩu tài khoản" subtitle={root ? 'Mật khẩu ban đầu của tài khoản các trường khi người dùng chưa tự đổi; cấp lại mật khẩu theo quy ước và gửi email.' : 'Mật khẩu ban đầu của giáo viên, học sinh trong trường khi người dùng chưa tự đổi; cấp lại mật khẩu theo quy ước và gửi email.'}
         actions={<Btn title={shown ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} icon={shown ? EyeOff : Eye} tone="giay" size="sm" onPress={() => setShown((x) => !x)} testID="password-toggle" />} />
-      <Inset><Txt size={13} color={c.muc2}>Chỉ xem được mật khẩu tạm do nhà trường cấp, khi người dùng chưa đổi ở lần đăng nhập đầu. Mật khẩu người dùng tự đặt không ai xem được, kể cả quản trị. Người dùng quên thì bấm “Quên mật khẩu?” ở trang đăng nhập để nhận mã qua email, hoặc bấm “Cấp lại” ở đây để cấp mật khẩu tạm mới (gửi vào email).</Txt></Inset>
+      <Inset><Txt size={13} color={c.muc2}>Chỉ xem được mật khẩu tạm do nhà trường cấp, khi người dùng chưa đổi sang mật khẩu riêng. Mật khẩu người dùng tự đặt không ai xem được, kể cả quản trị. Người dùng quên thì bấm “Quên mật khẩu?” ở trang đăng nhập để nhận mã qua email, hoặc bấm “Cấp lại” ở đây để cấp mật khẩu tạm mới (gửi vào email).</Txt></Inset>
       <SearchFilterBar placeholder="Tìm theo tên, tên đăng nhập, mã" value={q} onChange={(v) => { setQ(v); setPage(1); }} searchId="password-search" filters={root ? [f_stt, f_name, f_username, f_role, f_school, f_password, f_active] : [f_stt, f_name, f_username, f_role, f_password, f_active]} />
       <ErrorNote message={error} />
       {loading && !data ? <Spinner label="Đang tải danh sách…" /> : null}
@@ -85,7 +85,7 @@ export const PasswordList: React.FC<{ session: Session; schools?: Array<{ value:
       {lock.dialogs}
       <View>
         <ConfirmSheet open={!!confirm} title="Cấp lại mật khẩu theo quy ước" busy={busy} confirmLabel="Cấp lại và gửi email" onCancel={() => setConfirm(null)}
-          message={`Đặt lại mật khẩu của ${confirm?.full_name} theo quy ước (DongA…), gửi vào email và buộc đổi ở lần đăng nhập sau? Mọi phiên đăng nhập hiện tại của tài khoản bị thoát.`}
+          message={`Đặt lại mật khẩu của ${confirm?.full_name} theo quy ước (DongA…), gửi vào email và mời người dùng đặt mật khẩu riêng ở lần đăng nhập sau? Mọi phiên đăng nhập hiện tại của tài khoản bị thoát.`}
           onConfirm={async () => { if (!confirm) return; const res = await run(() => api.reissuePassword(token, confirm.id), 'Đã cấp lại mật khẩu'); if (res) { setConfirm(null); setIssued(res); } }} />
       </View>
     </Page>

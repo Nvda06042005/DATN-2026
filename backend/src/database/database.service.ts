@@ -22,6 +22,8 @@ export interface UserRow {
   password_hash: string;
   token_version: number;
   must_change_password: boolean;
+  /** Đã bấm "Hủy" ở cửa sổ đổi mật khẩu tạm (01/01/2027): không hỏi lại ở lần đăng nhập sau, dùng được mọi chức năng với mật khẩu tạm */
+  password_prompt_skipped_at: string | null;
   is_active: boolean;
   created_at: string;
   last_login_at: string | null;
@@ -77,7 +79,7 @@ export type Q = <T = Record<string, unknown>>(sql: string, params?: unknown[]) =
 export const USER_COLUMNS =
   'id, username, full_name, role, class_name, password_hash, must_change_password, is_active, created_at, last_login_at, ' +
   'school_id, user_code, school_code, region, city, birth_date, school_year, email, grade, deleted_at, purge_at, token_version, phone, avatar_url, bio, nickname, gender, recovery_email, ' +
-  'lock_reason, locked_at, admin_level, profile_confirmed_at, self_registered';
+  'lock_reason, locked_at, admin_level, profile_confirmed_at, self_registered, password_prompt_skipped_at';
 const PROFILE_FIELDS = [
   'school_id', 'user_code', 'school_code', 'region', 'city', 'birth_date', 'school_year', 'email', 'grade',
   'phone', 'gender', 'nickname', 'admin_level', 'self_registered', 'profile_confirmed_at',
@@ -98,6 +100,7 @@ export const toUser = (row: Record<string, unknown>): UserRow => ({
   deleted_at: iso(row.deleted_at),
   purge_at: iso(row.purge_at),
   locked_at: iso(row.locked_at),
+  password_prompt_skipped_at: iso(row.password_prompt_skipped_at),
   profile_confirmed_at: iso(row.profile_confirmed_at),
   admin_level: Number(row.admin_level ?? 1) === 2 ? 2 : 1,
   self_registered: Boolean(row.self_registered),
@@ -554,7 +557,8 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
    * tự đặt; mật khẩu tạm do quản trị cấp thì nơi cấp tự lưu bản mã hóa vào initial_password_enc (migration 060) cho tới khi người dùng đổi.
    */
   async setPassword(id: number, passwordHash: string, mustChange: boolean, q: Q = (sql, params) => this.query(sql, params)): Promise<void> {
-    await q('UPDATE app_users SET password_hash = $1, must_change_password = $2, token_version = token_version + 1 WHERE id = $3', [passwordHash, mustChange ? 1 : 0, id]);
+    // mật khẩu mới (quản trị cấp mật khẩu tạm mới, người dùng đặt lại): cửa sổ đổi mật khẩu tạm lại hiện một lần dù trước đó đã bấm "Hủy" (01/01/2027)
+    await q('UPDATE app_users SET password_hash = $1, must_change_password = $2, password_prompt_skipped_at = NULL, token_version = token_version + 1 WHERE id = $3', [passwordHash, mustChange ? 1 : 0, id]);
   }
 
   async touchLogin(id: number): Promise<void> {

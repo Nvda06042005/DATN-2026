@@ -459,30 +459,6 @@ export class ClassroomService {
     return { ok: true };
   }
 
-  /** Thông báo của lớp hoặc của một đội do giáo viên gửi */
-  async announce(user: UserRow, classId: number, body: { title: string; body: string; team_id?: number | null }) {
-    const cls = await this.mine(this.db.query.bind(this.db) as Q, user, classId, true);
-    const title = String(body.title ?? '').trim(), text = String(body.body ?? '').trim();
-    if (title.length < 2 || title.length > 120) throw new BadRequestException('Tiêu đề từ 2 đến 120 ký tự');
-    if (text.length < 1 || text.length > 1000) throw new BadRequestException('Nội dung từ 1 đến 1000 ký tự');
-    return this.db.tx(async (q) => {
-      let ids = await this.studentIds(q, classId);
-      if (body.team_id) {
-        if (!(await q('SELECT 1 FROM hk_teams WHERE id = $1 AND class_id = $2', [body.team_id, classId])).length) throw notFound('đội');
-        ids = (await q<{ user_id: number }>('SELECT user_id FROM hk_team_members WHERE team_id = $1', [body.team_id])).map((r) => r.user_id);
-      }
-      const sent = await notify(q, ids, { kind: 'announce', title, body: text, class_id: classId, by: user.id, school_id: cls.school_id });
-      return { sent };
-    });
-  }
-
-  async announcements(user: UserRow, classId: number) {
-    await this.mine(this.db.query.bind(this.db) as Q, user, classId);
-    return this.db.query(
-      `SELECT title, body, created_at, count(*)::int AS recipients, count(read_at)::int AS read FROM app_notifications WHERE class_id = $1 AND kind = 'announce' AND created_by = $2
-       GROUP BY title, body, created_at ORDER BY created_at DESC LIMIT 20`, [classId, user.id]);
-  }
-
   // ------------------------------------------------------------------ luật lớp (HK.GV.060)
   private async settingsOf(q: Q, classId: number) {
     const row = (await q<Record<string, any>>('SELECT hearts_enabled, hearts_max, leaderboard_enabled, skill_approval, team_goal_per_member, rules, war_enabled, war_minutes FROM hk_class_settings WHERE class_id = $1', [classId]))[0];

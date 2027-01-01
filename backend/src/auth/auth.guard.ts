@@ -5,7 +5,7 @@ import { AuthService } from './auth.service';
 
 export const ROLES_KEY = 'roles';
 export const TEMP_KEY = 'allow_temp_password';
-/** Route dùng được khi tài khoản còn mật khẩu tạm (chỉ đổi mật khẩu, xem/sửa hồ sơ, đăng xuất); mọi route khác bị chặn đến khi đổi mật khẩu */
+/** Route dùng được khi tài khoản còn mật khẩu tạm mà chưa trả lời cửa sổ đổi mật khẩu (đổi mật khẩu, bấm "Hủy", xem/sửa hồ sơ, đăng xuất); mọi route khác chờ tới khi đổi mật khẩu hoặc bấm "Hủy" (01/01/2027) */
 export const AllowTempPassword = () => SetMetadata(TEMP_KEY, true);
 /** Giới hạn route cho một vai trò, ví dụ @Roles('student') */
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES_KEY, roles);
@@ -41,8 +41,8 @@ export class AuthGuard implements CanActivate {
     if (!user) throw new UnauthorizedException('Phiên đăng nhập không hợp lệ hoặc đã hết hạn');
     const roles = this.reflector.getAllAndOverride<Role[] | undefined>(ROLES_KEY, [ctx.getHandler(), ctx.getClass()]);
     if (roles?.length && !roles.includes(user.role)) throw new ForbiddenException(ROLE_MESSAGE[roles[0]]);
-    if (user.must_change_password && !this.reflector.getAllAndOverride<boolean | undefined>(TEMP_KEY, [ctx.getHandler(), ctx.getClass()])) {
-      throw new ForbiddenException('Hãy đổi mật khẩu tạm trước khi dùng các chức năng khác.');
+    if (user.must_change_password && !user.password_prompt_skipped_at && !this.reflector.getAllAndOverride<boolean | undefined>(TEMP_KEY, [ctx.getHandler(), ctx.getClass()])) {
+      throw new ForbiddenException('Hãy đổi mật khẩu tạm (hoặc bấm "Hủy" để bỏ qua) trước khi dùng các chức năng khác.');
     }
     request.user = user;
     return true;

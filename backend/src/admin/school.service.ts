@@ -33,7 +33,7 @@ export function managerGivenName(fullName: string): string {
 /**
  * Tên đăng nhập và mật khẩu của quản trị viên trường theo quy ước (yêu cầu 10/11/2026):
  * tên đăng nhập = QLY + viết tắt tên trường + tên người quản lý + 4 số cuối điện thoại, ví dụ QLYGOTAN6720 (Giồng Ông Tố, An, ...6720);
- * mật khẩu = DongA + ngày sinh ddmmyyyy + @ + tên người quản lý, ví dụ DongA06042005@AN. Mật khẩu này chỉ dùng cho lần đăng nhập đầu: tài khoản bị buộc đổi mật khẩu.
+ * mật khẩu = DongA + ngày sinh ddmmyyyy + @ + tên người quản lý, ví dụ DongA06042005@AN. Mật khẩu này dùng cho lần đăng nhập đầu: tài khoản được mời đổi mật khẩu (bấm "Hủy" được, 01/01/2027).
  * Tên đăng nhập lưu chữ thường (đăng nhập không phân biệt hoa thường); hiển thị và gửi thư bằng chữ hoa như ví dụ.
  */
 export function schoolAdminCredentials(schoolName: string, fullName: string, phone: string | null | undefined, birthDate: string | null | undefined): { username: string; password: string } {

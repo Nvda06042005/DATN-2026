@@ -49,8 +49,7 @@ export class ClassroomController {
   @Put('classes/:id/teams') @Roles(...STAFF) setTeams(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Body() body: Json) { return this.rooms.setTeams(user, id, body.teams); }
   @Get('classes/:id/leave-requests') @Roles(...STAFF) leaves(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.rooms.leaveRequests(user, id); }
   @Post('leave-requests/:rid/decide') @Roles(...STAFF) @HttpCode(200) decide(@CurrentUser() user: UserRow, @Param('rid', ParseIntPipe) rid: number, @Body() body: Json) { return this.rooms.decideLeave(user, rid, body.approve === true); }
-  @Post('classes/:id/announcements') @Roles(...STAFF) announce(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number, @Body() body: Json) { return this.rooms.announce(user, id, body as never); }
-  @Get('classes/:id/announcements') @Roles(...STAFF) announcements(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.rooms.announcements(user, id); }
+  // thông báo của lớp do giáo viên gửi đã bỏ (01/01/2027, người dùng: "Trang giáo viên bỏ cách soạn thông báo đi và vĩnh viễn luôn nha")
 
   // ------------------------------------------------------------------ luật lớp, thưởng/phạt, sự kiện, hộp quà, huy hiệu, bảng xếp hạng, tiến độ (HK.GV.028, 059–065)
   @Get('classes/:id/rules') @Roles(...STAFF) rules(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.rooms.rules(user, id); }

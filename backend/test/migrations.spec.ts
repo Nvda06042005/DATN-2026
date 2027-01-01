@@ -1263,7 +1263,9 @@ describe('file migration', () => {
     renameSync(join(dir, `${change}.held`), join(dir, change));
     expect(await m.applyMigrations(url, dir)).toEqual([change]);
     expect(await faq('all', forgot)).toEqual([{ answer: expect.stringContaining('rồi bấm "Gửi mã xác thực"'), is_published: true, edited: false }]);
-    expect(await faq('all', first)).toEqual([{ answer: expect.stringContaining('từ 6 ký tự, có chữ không dấu, số và ký tự đặc biệt'), is_published: true, edited: false }]);
+    // phần 5 (01/01/2027) đổi tiếp câu này theo cách mới: cửa sổ đổi mật khẩu tạm có nút "Hủy"
+    expect(await faq('all', first)).toEqual([]);
+    expect(await faq('all', 'Có phải đổi mật khẩu tạm ngay khi đăng nhập lần đầu không?')).toEqual([{ answer: expect.stringContaining('từ 6 ký tự, có chữ không dấu, số và ký tự đặc biệt'), is_published: true, edited: false }]);
     expect(await faq('teacher', compose)).toEqual([{ answer: expect.stringContaining('tải file Word (.docx) lên'), is_published: true, edited: false }]);
     expect(await faq('teacher', live)).toEqual([
       { answer: expect.stringContaining('"Tạo phòng thi": chọn lớp và một bộ đề trong Thư viện học liệu'), is_published: true, edited: false },
@@ -1410,6 +1412,48 @@ describe('file migration', () => {
     // chạy lại không thêm câu trùng
     await sql(url, text);
     expect(await faq()).toEqual(after);
+  });
+
+  test('117 phần 5–7 (01/01/2027) – mật khẩu tạm có nút "Hủy" (cột password_prompt_skipped_at), giáo viên không còn soạn thông báo, trang Thông báo kiểu hộp thư: câu quản trị đã sửa giữ nguyên, chạy lại không đổi', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('117_'))!;
+    const text = readFileSync(join(dir, change), 'utf8');
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 117)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    const column = () => count("SELECT count(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'app_users' AND column_name = 'password_prompt_skipped_at'");
+    const cell = () => sql<{ allowed: boolean; baseline: boolean }>(url, "SELECT allowed, baseline FROM hk_permissions WHERE feature_key = 'announce' AND role = 'teacher'");
+    const faq = (audience: string, question: string) =>
+      sql<{ answer: string; is_published: boolean }>(url, 'SELECT answer, is_published FROM hk_faq WHERE audience = $1 AND question = $2 ORDER BY id', [audience, question]);
+    const teacherNotice = 'Gửi thông báo tới lớp và đặt lịch gửi?';
+    const schoolNotice = 'Gửi thông báo cho cả trường, một khối hoặc một số lớp?';
+    const schoolMail = 'Gửi thông báo và hẹn ngày giờ gửi thế nào?';
+    // trước 117: chưa có cột, giáo viên còn quyền soạn thông báo, hai câu Hướng dẫn cũ
+    expect(await column()).toBe(0);
+    expect(await cell()).toEqual([{ allowed: true, baseline: true }]);
+    expect(await faq('teacher', teacherNotice)).toEqual([expect.objectContaining({ is_published: true })]);
+    expect(await faq('school_admin', schoolNotice)).toEqual([expect.objectContaining({ answer: expect.stringContaining('Thông báo của trường'), is_published: true })]);
+    const users = await count('SELECT count(*) AS n FROM app_users');
+    // một câu cùng tên do quản trị tự sửa: giữ nguyên
+    await sql(url, `INSERT INTO app_users(id,username,full_name,role,password_hash,is_active,created_at) VALUES (91175,'faq.editor1175','Quản trị sửa hướng dẫn','root_admin','fixture-hash',1,'2026-01-01');
+      INSERT INTO hk_faq(audience, category, question, answer, position, is_published, updated_by) VALUES ('school_admin', 'Thông báo', '${schoolNotice}', 'Câu quản trị tự viết.', 90, true, 91175)`);
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    // phần 5: cột mới để trống cho mọi tài khoản sẵn có
+    expect(await column()).toBe(1);
+    expect(await count('SELECT count(*) AS n FROM app_users WHERE password_prompt_skipped_at IS NOT NULL')).toBe(0);
+    expect(await count('SELECT count(*) AS n FROM app_users')).toBe(users + 1);
+    // phần 6: ô "Gửi thông báo / Giáo viên" tắt hẳn, câu Hướng dẫn của giáo viên ẩn (không xóa)
+    expect(await cell()).toEqual([{ allowed: false, baseline: false }]);
+    expect(await faq('teacher', teacherNotice)).toEqual([expect.objectContaining({ is_published: false })]);
+    expect(await count("SELECT count(*) AS n FROM hk_permissions WHERE feature_key = 'announce' AND role IN ('school_admin', 'root_admin') AND allowed AND baseline")).toBe(2);
+    // phần 7: câu của quản trị trường nói đúng chữ trên trang mới; câu quản trị tự sửa giữ nguyên
+    const [mail] = await faq('school_admin', schoolMail);
+    for (const word of ['"Thông báo"', '"Soạn thông báo"', '"Đến"', '"Chọn người nhận"', '"Xong"', '"Gửi"', '"Hẹn giờ gửi"', '"Đặt lịch gửi"', '"Đã hẹn giờ"', '"Gửi ngay"', '"Đổi giờ gửi"', '"Sửa"', '"Hủy lịch gửi"', '"Đã gửi"']) expect(mail.answer).toContain(word);
+    expect(await faq('school_admin', schoolNotice)).toEqual([{ answer: 'Câu quản trị tự viết.', is_published: true }]);
+    // chạy lại không đổi gì
+    const snapshot = async () => [await cell(), await sql(url, 'SELECT id, question, answer, is_published FROM hk_faq ORDER BY id'), await sql(url, 'SELECT note FROM hk_permission_features ORDER BY key')];
+    const once = await snapshot();
+    await sql(url, text);
+    expect(await snapshot()).toEqual(once);
   });
 
   test('117 là migration lặp lại: CSDL đã chạy 117 bản cũ và 118–120 (như Supabase ngày 01/01/2027) thì runner xóa lịch sử 118–120, chạy lại 117 một lần mà dữ liệu không đổi; sửa 117 thì chạy lại, file mang số đã gộp hay sửa migration khác vẫn bị từ chối', async () => {

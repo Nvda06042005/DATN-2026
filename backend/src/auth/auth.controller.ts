@@ -208,6 +208,15 @@ export class AuthController {
     return this.auth.confirmProfile(user, body.email);
   }
 
+  /** "Hủy" ở cửa sổ đổi mật khẩu tạm: bỏ qua, lần đăng nhập sau không hỏi lại (01/01/2027) */
+  @Post('skip-password-change')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  @AllowTempPassword()
+  skipPasswordChange(@CurrentUser() user: UserRow) {
+    return this.auth.skipPasswordPrompt(user);
+  }
+
   @Post('change-password')
   @HttpCode(200)
   @UseGuards(AuthGuard)

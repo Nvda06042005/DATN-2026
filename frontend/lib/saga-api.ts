@@ -67,5 +67,5 @@ export const cards = (token: string) => apiRequest<CardAlbum>('/api/saga/cards',
 export const topDownProgress = (token: string) => apiRequest<TopDownProgress>('/api/saga/topdown', { token });
 export const completeTopDown = (
   token: string,
-  body: { chapter: number; stars: number; score: number; tactic_ok: boolean; stage_id?: number },
+  body: { chapter: number; stars: number; score: number; stage_id?: number },
 ) => apiRequest<TopDownCompleteResult>('/api/saga/topdown/complete', { token, body });

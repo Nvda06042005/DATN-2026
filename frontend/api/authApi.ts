@@ -73,6 +73,14 @@ export const changePassword = async (token: string, currentPassword: string, new
   return session;
 };
 
+/** Bấm "Hủy" ở cửa sổ đổi mật khẩu tạm: vào trang luôn, lần đăng nhập sau không hỏi lại; vẫn đổi được ở mục Đổi mật khẩu (01/01/2027) */
+export const skipPasswordChange = async (token: string) => {
+  const user = await apiRequest<AuthUser>('/api/auth/skip-password-change', { token, body: {} });
+  if (!user?.id) throw new ApiError(502, 'Máy chủ chưa trả về tài khoản hợp lệ.');
+  rememberVerifiedUser(token, user);
+  return user;
+};
+
 /** Revoke the current access token on the server before clearing the local session. */
 export const logout = async (token: string) => {
   const result = await apiRequest<{ ok: boolean }>('/api/auth/logout', { token, body: {} });

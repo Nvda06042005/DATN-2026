@@ -33,7 +33,7 @@ export class LiveGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       try {
         const token = String(socket.handshake.auth?.token ?? '').trim();
         const user = token ? await this.auth.authenticate(token) : null;
-        if (!user || user.must_change_password) return next(new Error('Phiên đăng nhập không hợp lệ hoặc đã hết hạn'));
+        if (!user || (user.must_change_password && !user.password_prompt_skipped_at)) return next(new Error('Phiên đăng nhập không hợp lệ hoặc đã hết hạn'));
         socket.data.user = user;
         socket.data.rooms = new Set<number>();
         next();

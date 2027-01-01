@@ -183,3 +183,61 @@ SELECT 'teacher', 'Lớp học', 'Đọc và trả lời tin nhắn của học 
 WHERE NOT EXISTS (
   SELECT 1 FROM public.hk_faq WHERE audience = 'teacher' AND question = 'Đọc và trả lời tin nhắn của học sinh ở đâu?'
 );
+
+-- ============================================================ Phần 5 (01/01/2027): "Hủy" ở cửa sổ đổi mật khẩu tạm
+-- Người dùng: "Toàn bộ khi có mật khẩu tạm rồi thì trước vô bắt tự đổi mật khẩu mới liền giờ không cần nữa nha người dùng có thể hủy. Ví dụ tạo có
+-- quản trị trường rồi hệ thống cung cấp mật khẩu và tên đăng nhập rồi á thì vô trang đó của quản trị là bắt tự động đăng mật khẩu á giờ thêm trường
+-- hợp là có hủy bấm hủy tất là bỏ qua á"; hỏi lại lần đăng nhập sau có hỏi nữa không thì trả lời "Không hỏi lại nữa".
+-- Cửa sổ "Đặt mật khẩu mới" của tài khoản còn mật khẩu tạm (quản trị trường, giáo viên, học sinh) có nút "Hủy": bấm Hủy ghi thời điểm vào cột mới
+-- app_users.password_prompt_skipped_at, tài khoản vào trang và dùng mọi chức năng với mật khẩu tạm, lần đăng nhập sau không hỏi lại (vẫn đổi được ở
+-- mục "Đổi mật khẩu"). Đổi mật khẩu hoặc được cấp mật khẩu tạm mới thì cột về NULL (mật khẩu tạm mới thì hỏi lại một lần).
+-- Cột được để trống: tài khoản sẵn có giữ NULL (chưa bấm Hủy), không đổi dòng nào. RLS của app_users giữ nguyên.
+ALTER TABLE public.app_users ADD COLUMN IF NOT EXISTS password_prompt_skipped_at timestamptz;
+COMMENT ON COLUMN public.app_users.password_prompt_skipped_at IS 'Bấm "Hủy" ở cửa sổ đổi mật khẩu tạm (01/01/2027): không hỏi lại ở lần đăng nhập sau; NULL khi chưa bấm, khi đã đổi mật khẩu hoặc được cấp mật khẩu tạm mới';
+
+-- Câu Hướng dẫn chung "Vì sao hệ thống bắt tôi đổi mật khẩu…" (phần 1 sửa chữ) nói theo cách mới; câu quản trị đã tự sửa giữ nguyên.
+UPDATE public.hk_faq
+SET question = 'Có phải đổi mật khẩu tạm ngay khi đăng nhập lần đầu không?',
+    answer = 'Đăng nhập bằng mật khẩu tạm do nhà trường cấp thì cửa sổ "Đặt mật khẩu mới" hiện ra. Nên đặt mật khẩu riêng (từ 6 ký tự, có chữ không dấu, số và ký tự đặc biệt như @, #, !, không có khoảng trắng) rồi bấm "Lưu mật khẩu". Muốn để sau thì bấm "Hủy": vào trang luôn, lần đăng nhập sau không hỏi lại; khi cần vẫn đổi được ở mục "Đổi mật khẩu".',
+    updated_at = now()
+WHERE audience = 'all'
+  AND question = 'Vì sao hệ thống bắt tôi đổi mật khẩu khi đăng nhập lần đầu?'
+  AND updated_by IS NULL;
+
+-- ============================================================ Phần 6 (01/01/2027): giáo viên không còn soạn thông báo
+-- Người dùng: "Trang giáo viên bỏ cách soạn thông báo đi và vĩnh viễn luôn nha". Trang giáo viên bỏ mục "Thông báo"; máy chủ chỉ cho quản trị trường và
+-- quản trị tổng soạn thông báo (/api/platform/broadcasts) và bỏ thông báo của lớp do giáo viên gửi (/api/classroom/classes/:id/announcements).
+-- Không xóa dữ liệu: thông báo giáo viên đã gửi vẫn ở hộp thông báo của người nhận (hk_broadcasts, app_notifications giữ nguyên), đợt đã hẹn giờ
+-- trước đó vẫn gửi đúng giờ.
+-- Ô "Gửi thông báo / Giáo viên" của ma trận phân quyền tắt và không bật lại được (baseline = false: mã nguồn không còn chức năng này cho giáo viên);
+-- ẩn (không xóa) câu Hướng dẫn "Gửi thông báo tới lớp và đặt lịch gửi?" của giáo viên.
+UPDATE public.hk_permissions
+SET allowed = false, baseline = false, updated_at = now()
+WHERE feature_key = 'announce'
+  AND role = 'teacher'
+  AND (allowed OR baseline);
+
+UPDATE public.hk_permission_features
+SET note = 'QTV trường: cả trường, theo khối hoặc theo lớp; QTV tổng: toàn hệ thống hoặc theo trường. Giáo viên không soạn thông báo (01/01/2027)'
+WHERE key = 'announce'
+  AND note IS DISTINCT FROM 'QTV trường: cả trường, theo khối hoặc theo lớp; QTV tổng: toàn hệ thống hoặc theo trường. Giáo viên không soạn thông báo (01/01/2027)';
+
+UPDATE public.hk_faq
+SET is_published = false,
+    updated_at = now()
+WHERE audience = 'teacher'
+  AND question = 'Gửi thông báo tới lớp và đặt lịch gửi?'
+  AND is_published;
+
+-- ============================================================ Phần 7 (01/01/2027): trang Thông báo kiểu hộp thư, hẹn ngày giờ gửi
+-- Người dùng: "Trang quản trị trường soạn thông báo làm ơn cho nó giống gửi mail đi và có hẹn được ngày giờ gửi". Mục "Thông báo" của quản trị trường
+-- (và quản trị tổng) thành hộp thư: "Soạn thông báo" mở thư mới có dòng "Đến" (nút "Chọn người nhận"), "Tiêu đề", nội dung, nút "Gửi" và "Hẹn giờ gửi"
+-- (sáng mai, chiều mai, sáng thứ Hai hoặc tự chọn ngày giờ); thư mục "Đã gửi" và "Đã hẹn giờ". Không đổi cấu trúc: hk_broadcasts đã có send_at, status.
+-- Chỉ sửa chữ câu Hướng dẫn của quản trị trường cho khớp trang mới (câu quản trị đã tự sửa giữ nguyên).
+UPDATE public.hk_faq
+SET question = 'Gửi thông báo và hẹn ngày giờ gửi thế nào?',
+    answer = 'Mục "Thông báo" → "Soạn thông báo". Ở dòng "Đến", bấm "Chọn người nhận" để chọn cả trường, theo khối hoặc theo lớp và vai trò nhận (học sinh, giáo viên) rồi bấm "Xong"; viết tiêu đề, nội dung rồi bấm "Gửi". Muốn gửi sau thì bấm "Hẹn giờ gửi", chọn sáng mai, chiều mai, sáng thứ Hai hoặc tự chọn ngày giờ trên lịch, rồi bấm "Đặt lịch gửi". Thư mục "Đã hẹn giờ" có các nút "Gửi ngay", "Đổi giờ gửi", "Sửa", "Hủy lịch gửi"; thư mục "Đã gửi" cho biết bao nhiêu người đã đọc, sửa được nội dung hoặc thu hồi.',
+    updated_at = now()
+WHERE audience = 'school_admin'
+  AND question = 'Gửi thông báo cho cả trường, một khối hoặc một số lớp?'
+  AND updated_by IS NULL;

@@ -1,12 +1,13 @@
 /**
- * Bước 3/4 · Vào trận đánh (toàn màn hình): nghe tướng sĩ nói → chuẩn bị (chọn vũ khí, trang phục thời Trần, bày kế nếu muốn) → đánh trận trên tranh → xem điểm.
+ * Bước 3/4 · Vào trận đánh (toàn màn hình): nghe tướng sĩ nói → chuẩn bị (chọn vũ khí, trang phục thời Trần) → đánh trận trên tranh → xem điểm.
  * 14/12/2026 (người dùng: "chỗ vào trận cho tôi chỗ chọn vũ khí … vũ khí chỉ chọn thôi, không cần trả lời câu hỏi rồi mới cho chạy"):
- * bảng chuẩn bị luôn có đủ vũ khí và trang phục; câu chọn kế không bắt buộc (chọn đúng vẫn được thêm máu, tới 3 sao).
+ * bảng chuẩn bị luôn có đủ vũ khí và trang phục. 01/01/2027 ("bỏ câu hỏi trắc nghiệm đi, chỉ để chọn vũ khí … có thể mua ở đây luôn và hiện vàng"):
+ * không còn câu chọn kế; bảng hiện số vàng, món chưa có bấm vào là hỏi mua ngay tại bảng (Cửa hàng vẫn bán như cũ).
  * Có thêm: chọn trận khác trong 12 trận, sổ tay lịch sử. Điểm, sao, phần thưởng do máy chủ lưu.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, type ImageSourcePropType, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
-import { BookOpen, Check, ChevronLeft, ChevronRight, Heart, Hourglass, Lock, Map as MapIcon, Maximize2, Minimize2, RotateCcw, Shirt, Star, Store, Swords, X } from 'lucide-react-native';
+import { BookOpen, Check, ChevronLeft, ChevronRight, Coins, Heart, Hourglass, Lock, Map as MapIcon, Maximize2, Minimize2, RotateCcw, Shirt, Star, Swords, X } from 'lucide-react-native';
 import * as game from '@/api/gameApi';
 import * as saga from '@/lib/saga-api';
 import { errorMessage } from '@/api/client';
@@ -19,6 +20,7 @@ import { TopDownCanvas } from '@/components/portal/TopDownCanvas';
 import { Btn, Txt, useToast } from '@/components/ui';
 import type { BattleOutcome } from '@/lib/battle-engine';
 import { BATTLE_SCENES } from '@/lib/battle-scenes';
+import { fmt } from '@/lib/format';
 import { SPEAKERS, TOPDOWN_CHAPTERS, chapterById, type TacticalOption, type TopDownChapter } from '@/lib/topdown-chapters';
 import { tranCostume } from '@/lib/tran-costumes';
 import type { ShopItem } from '@/types/gamification';
@@ -160,10 +162,13 @@ const Thumb: React.FC<{ id: number; w: number }> = ({ id, w }) => {
 };
 
 /** Bảng chuẩn bị vào trận: phần chọn cuộn được, nút Vào trận luôn nằm ở đáy bảng (không phải cuộn mới thấy) */
-const ReadySheet: React.FC<{ id: string; title: string; max: number; footer: React.ReactNode; children: React.ReactNode }> = ({ id, title, max, footer, children }) => (
+const ReadySheet: React.FC<{ id: string; title: string; max: number; aside?: React.ReactNode; footer: React.ReactNode; children: React.ReactNode }> = ({ id, title, max, aside, footer, children }) => (
   <View testID={id} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(20, 12, 6, 0.55)', zIndex: 20, alignItems: 'center', justifyContent: 'center', padding: 12 }}>
     <View style={{ width: '100%', maxWidth: max, maxHeight: '100%', backgroundColor: PAPER, borderRadius: 20, borderWidth: 3, borderColor: LINE, overflow: 'hidden', ...LIFT }}>
-      <Txt f="heavy" size={21} color={RED} style={{ paddingHorizontal: 18, paddingTop: 14, paddingBottom: 6 }}>{title}</Txt>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 6 }}>
+        <Txt f="heavy" size={21} color={RED}>{title}</Txt>
+        {aside}
+      </View>
       <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 16, gap: 16 }}>{children}</ScrollView>
       <View style={{ paddingHorizontal: 18, paddingVertical: 12, borderTopWidth: 1, borderColor: '#e3d2ae', backgroundColor: '#f6edd8' }}>{footer}</View>
     </View>
@@ -182,12 +187,12 @@ const Section: React.FC<{ title: string; note?: string; right?: React.ReactNode;
   </View>
 );
 
-/** Ô chọn vũ khí / trang phục: ảnh, tên, dòng phụ; đang chọn có dấu tích xanh, chưa có thì khóa kèm giá */
+/** Ô chọn vũ khí / trang phục: ảnh, tên, dòng phụ; đang chọn có dấu tích xanh, chưa có thì khóa kèm giá (bấm vào là hỏi mua ngay, 01/01/2027) */
 const GearCard: React.FC<{ item: ShopItem; on: boolean; w: number; art?: ImageSourcePropType; sub: string; onPress: () => void; testID: string }> = ({ item, on, w, art, sub, onPress, testID }) => {
   const big = item.kind === 'outfit';
   return (
     <Pressable onPress={onPress} testID={testID} accessibilityRole="button" accessibilityState={{ selected: on }}
-      accessibilityLabel={`${item.name}${item.owned ? '' : `, chưa có, ${item.price} vàng`}${on ? ', đang chọn' : ''}`}
+      accessibilityLabel={`${item.name}${item.owned ? '' : item.locked ? `, chưa có, đạt cấp ${item.min_level} thì mua được, ${item.price} vàng` : `, chưa có, ${item.price} vàng, bấm để mua`}${on ? ', đang chọn' : ''}`}
       style={({ pressed }) => ({
         width: w, minHeight: big ? 122 : 100, borderRadius: 14, borderWidth: 2, padding: 6, gap: 2, alignItems: 'center',
         borderColor: on ? GREEN : '#d8c5a0', backgroundColor: on ? '#e6f7ec' : pressed ? '#f5ebd6' : '#fffdf8',
@@ -196,7 +201,7 @@ const GearCard: React.FC<{ item: ShopItem; on: boolean; w: number; art?: ImageSo
         {art ? <Image source={art} style={{ width: big ? 62 : 44, height: big ? 62 : 44 }} resizeMode="contain" /> : big ? <Shirt size={28} color={RED} /> : <Swords size={26} color={RED} />}
       </View>
       <Txt f="bold" size={12.5} color={INK} center numberOfLines={2} style={{ lineHeight: 16 }}>{item.name}</Txt>
-      <Txt f={item.owned ? 'body' : 'bold'} size={11.5} color={item.owned ? SOFT : '#9a3412'} center numberOfLines={1}>{sub}</Txt>
+      <Txt f={item.owned ? 'body' : 'bold'} size={11.5} color={item.owned ? SOFT : '#9a3412'} center numberOfLines={2} style={{ lineHeight: 15 }}>{sub}</Txt>
       {on || !item.owned ? (
         <View style={{ position: 'absolute', top: 5, right: 5, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? GREEN : '#efe2c6' }}>
           {on ? <Check size={12} color="#ffffff" strokeWidth={3} /> : <Lock size={11} color={SOFT} />}
@@ -282,9 +287,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   const [runKey, setRunKey] = useState(0);
   const [phase, setPhase] = useState<Phase>('intro');
   const [line, setLine] = useState(0);
-  const [picked, setPicked] = useState<TacticalOption | null>(null);
   const [pickedEnd, setPickedEnd] = useState<TacticalOption | null>(null);
-  const [tacticBuff, setTacticBuff] = useState(false);
   const [progress, setProgress] = useState<TopDownProgress>(EMPTY_PROGRESS);
   const [outcome, setOutcome] = useState<BattleOutcome | null>(null);
   const [saved, setSaved] = useState<TopDownCompleteResult | null>(null);
@@ -300,6 +303,10 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   // bộ đang xem chi tiết (bấm cả bộ chưa có cũng xem được ba chi tiết để học)
   const [lookCode, setLookCode] = useState<string | null>(null);
   const [gearLoad, setGearLoad] = useState<'loading' | 'ready' | 'error'>('loading');
+  // vàng của em và món đang hỏi mua ngay ở bảng chuẩn bị (01/01/2027: không phải sang Cửa hàng)
+  const [gold, setGold] = useState<number | null>(null);
+  const [buy, setBuy] = useState<ShopItem | null>(null);
+  const [buying, setBuying] = useState(false);
   const [hud, setHud] = useState({ hp: 120, maxHp: 120, count: 0, target: 1 });
   const [calm, setCalm] = useState(false);
   const [banner, setBanner] = useState(false);
@@ -324,6 +331,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
     saga.topDownProgress(session.token).then((p) => { if (live) setProgress(p); }).catch(() => undefined);
     game.gameShop(session.token).then((sh) => {
       if (!live) return;
+      setGold(sh.gold);
       const list = sh.items.filter((it) => it.kind === 'weapon');
       setWeapons(list);
       const now = list.find((it) => it.equipped) ?? list.find((it) => it.owned);
@@ -338,7 +346,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   }, [session.token]);
 
   const pickWeapon = useCallback((w: ShopItem) => {
-    if (!w.owned) { toast(`${w.name} giá ${w.price} vàng, mua ở Cửa hàng`); return; }
+    if (!w.owned) { if (w.locked) toast(`${w.name}: em đạt cấp ${w.min_level} thì mua được (${w.price} vàng)`); else setBuy(w); return; }
     setWeaponCode(w.code);
     setWeapons((list) => list.map((it) => ({ ...it, equipped: it.id === w.id })));
     game.setAppearance(session.token, { weapon_id: w.id }).then(() => nav.refresh()).catch(() => undefined);
@@ -346,11 +354,32 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
 
   const pickOutfit = useCallback((o: ShopItem) => {
     setLookCode(o.code);
-    if (!o.owned) { toast(o.locked ? `${o.name}: đạt cấp ${o.min_level} rồi mua ở Cửa hàng (${o.price} vàng)` : `${o.name} giá ${o.price} vàng, mua ở Cửa hàng`); return; }
+    if (!o.owned) { if (o.locked) toast(`${o.name}: em đạt cấp ${o.min_level} thì mua được (${o.price} vàng)`); else setBuy(o); return; }
     setOutfitCode(o.code);
     setOutfits((list) => list.map((it) => ({ ...it, equipped: it.id === o.id })));
     game.setAppearance(session.token, { outfit_id: o.id }).then(() => nav.refresh()).catch(() => undefined);
   }, [nav, session.token, toast]);
+
+  /** Mua ngay món đang hỏi rồi cầm / mặc luôn; máy chủ kiểm tra lại giá, cấp và số vàng */
+  const doBuy = useCallback(async () => {
+    if (!buy || buying) return;
+    const it = buy;
+    setBuying(true);
+    try {
+      const res = await game.buyItem(session.token, it.id);
+      setGold(res.gold);
+      const mark = (list: ShopItem[]) => list.map((x) => (x.id === it.id ? { ...x, owned: true } : x));
+      if (it.kind === 'weapon') setWeapons(mark); else setOutfits(mark);
+      setBuy(null);
+      if (it.kind === 'weapon') pickWeapon({ ...it, owned: true }); else pickOutfit({ ...it, owned: true });
+      toast(`Đã mua ${res.item}! Em còn ${fmt(res.gold)} vàng.`);
+      nav.refresh();
+    } catch (e) {
+      toast(errorMessage(e, 'Chưa mua được món này.'));
+    } finally {
+      setBuying(false);
+    }
+  }, [buy, buying, nav, pickOutfit, pickWeapon, session.token, toast]);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
@@ -370,7 +399,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
 
   const startChapter = useCallback((id: number) => {
     setChapterId(id); setPage(id); setRunKey((k) => k + 1);
-    setPhase('intro'); setLine(0); setPicked(null); setPickedEnd(null); setTacticBuff(false);
+    setPhase('intro'); setLine(0); setPickedEnd(null); setBuy(null);
     setOutcome(null); setSaved(null); setOpen(null); setBanner(false); setCastBusy(false); pendingNext.current = false;
   }, []);
 
@@ -381,14 +410,14 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
     // đúng trận của chặng đang học thì tính luôn là xong bước 3 (Vào trận đánh)
     const ofStage = Boolean(stageCode && chapter.stageCodes.includes(stageCode)) || chapter.id === initialChapterId;
     saga.completeTopDown(session.token, {
-      chapter: chapter.id, stars: Math.max(1, Math.min(3, res.stars)), score: res.score, tactic_ok: tacticBuff,
+      chapter: chapter.id, stars: Math.max(1, Math.min(3, res.stars)), score: res.score,
       ...(ofStage && stageId > 0 ? { stage_id: stageId } : {}),
     }).then((r) => {
       setSaved(r); setProgress(r.progress);
       if (r.completion?.first) nav.setReward({ stageId, completion: r.completion });
       if (r.chapter_xp > 0 || r.battle_xp > 0 || r.stage_synced) nav.refresh();
     }).catch((e) => toast(errorMessage(e, 'Chưa lưu được kết quả lên máy chủ.'))).finally(() => setSaving(false));
-  }, [chapter, initialChapterId, nav, session.token, stageCode, stageId, tacticBuff, toast]);
+  }, [chapter, initialChapterId, nav, session.token, stageCode, stageId, toast]);
 
   const talk = phase === 'intro' ? chapter.intro : phase === 'outro' ? chapter.outro : [];
   const say = talk[line] ?? null;
@@ -431,7 +460,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
             {art ? <Image source={art} style={{ width: 30, height: 30 }} resizeMode="contain" /> : <Swords size={20} color={RED} />}
             <View>
               <Txt f="bold" size={13.5} color={INK}>{w.name}</Txt>
-              <Txt size={12} color={SOFT}>{w.owned ? WEAPON_TRAIT[w.code] ?? '' : `${w.price} vàng`}</Txt>
+              <Txt size={12} color={w.owned ? SOFT : '#9a3412'}>{w.owned ? WEAPON_TRAIT[w.code] ?? '' : `${w.price} vàng · bấm để mua`}</Txt>
             </View>
           </Pressable>
         );
@@ -442,25 +471,35 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   const note = chapterById(page).handbook;
   const xp = (saved?.chapter_xp ?? 0) + (saved?.battle_xp ?? 0);
   const cardW = compact ? Math.floor((Math.min(width, 900) - 100) / 2) : 163;
-  // bảng chuẩn bị vào trận: màn rộng hai cột (trang bị | tranh trận + bày kế), hẹp một cột; điện thoại vuốt ngang các ô
+  // bảng chuẩn bị vào trận: tranh trận trải ngang đầu bảng; màn rộng hai cột (vũ khí | trang phục), hẹp một cột; điện thoại vuốt ngang các ô
   const wide = width >= 900;
   const swipe = width < 600;
   const readyMax = wide ? 1060 : 640;
   const readyInner = Math.min(width - 24, readyMax) - 6 - 36; // trừ viền 3 + 3 và đệm 18 + 18
-  const gearW = wide ? Math.floor(((readyInner - 20) * 1.2) / 2.2) : readyInner;
+  const gearW = wide ? Math.floor((readyInner - 20) / 2) : readyInner;
   const weaponW = swipe ? 104 : Math.floor((gearW - 8 * 3) / 4);
-  const outfitW = swipe ? 100 : Math.floor((gearW - 8 * 4) / 5);
-  // dải tranh ở đầu phần bày kế: rộng bằng cột của nó
-  const thumbW = Math.max(200, wide ? readyInner - gearW - 20 : readyInner);
+  const outfitW = swipe ? 100 : Math.floor((gearW - 8 * (wide ? 3 : 4)) / (wide ? 4 : 5));
+  // dải tranh ở đầu bảng: rộng hết bảng
+  const thumbW = Math.max(200, readyInner);
   const headH = wide ? 112 : compact ? 96 : 120;
   const weaponNow = weapons.find((w) => w.code === weaponCode);
   const outfitNow = outfits.find((o) => o.code === outfitCode);
   const look = outfits.find((o) => o.code === (lookCode ?? outfitCode));
   const lookInfo = tranCostume(look?.code);
+  // số vàng của em ở đầu bảng chuẩn bị (01/01/2027, người dùng: "có thể mua ở đây luôn và hiện vàng cho người dùng biết luôn")
+  const goldPill = (
+    <View testID="ready-gold" accessible accessibilityLabel={gold === null ? 'Đang tải số vàng' : `Em đang có ${fmt(gold)} vàng`}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 34, borderRadius: 999, backgroundColor: '#fff3cf', borderWidth: 1, borderColor: '#e6c677' }}>
+      <Coins size={17} color="#9a6a05" />
+      <Txt f="heavy" size={14.5} color="#7a4d00">{gold === null ? '…' : `${fmt(gold)} vàng`}</Txt>
+    </View>
+  );
+  const short = buy && gold !== null ? Math.max(0, buy.price - gold) : 0;
+  const buyNote = buy ? (buy.kind === 'weapon' ? WEAPON_TRAIT[buy.code] : tranCostume(buy.code)?.who) : null;
   const launch = () => { setPhase('battle'); setBanner(true); };
   // ngày trận, thêm địa danh khi khác tên trận (tránh "Bình Lệ Nguyên · … · Bình Lệ Nguyên")
   const when = chapter.handbook.place && chapter.handbook.place !== chapter.shortTitle ? `${chapter.handbook.dateLabel} · ${chapter.handbook.place}` : chapter.handbook.dateLabel;
-  // dải tranh của trận, tên trận và ngày trên nền tối dần (màn rộng: đầu cột bày kế; màn hẹp: đầu bảng)
+  // dải tranh của trận, tên trận và ngày trên nền tối dần, ở đầu bảng chuẩn bị
   const tacticBanner = (
     <View testID="tactic-banner" style={{ height: headH, borderRadius: 14, overflow: 'hidden', borderWidth: 2, borderColor: LINE, backgroundColor: '#2a1c10' }}>
       <View style={{ position: 'absolute', left: 0, top: -Math.max(0, Math.round((thumbW * 9) / 16 - headH) / 2) }}><Thumb id={chapter.id} w={thumbW} /></View>
@@ -475,7 +514,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   return (
     <View testID="topdown-game-screen"
       style={Platform.OS === 'web' ? ({ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 90, backgroundColor: '#1d2a1c' } as object) : { flex: 1, backgroundColor: '#1d2a1c' }}>
-      <TopDownCanvas key={`${chapter.id}-${runKey}`} chapter={chapter} tacticBuff={tacticBuff} paused={phase !== 'battle' || open !== null} weaponCode={weaponCode} outfitCode={outfitCode}
+      <TopDownCanvas key={`${chapter.id}-${runKey}`} chapter={chapter} paused={phase !== 'battle' || open !== null} weaponCode={weaponCode} outfitCode={outfitCode}
         cue={phase === 'intro' || phase === 'outro' ? `${phase}-${line}` : phase === 'tactic' || phase === 'battle' ? phase : null} onCastBusy={setCastBusy} onFinish={onFinish} onHudTick={onHudTick} />
 
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 10, right: 10, top: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -554,8 +593,10 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
 
       {phase === 'tactic' ? (
         // 14/12/2026 (người dùng: "chỗ vào trận cho tôi chỗ nào chọn vũ khí … vũ khí chỉ chọn thôi, không cần trả lời câu hỏi rồi mới cho chạy"):
-        // luôn có đủ vũ khí và trang phục thời Trần; bày kế không bắt buộc, nút Vào trận luôn bấm được
-        <ReadySheet id="topdown-tactic-modal" title="Chuẩn bị vào trận" max={readyMax}
+        // luôn có đủ vũ khí và trang phục thời Trần, nút Vào trận luôn bấm được.
+        // 01/01/2027 ("bỏ câu hỏi trắc nghiệm đi, chỉ để chọn vũ khí để bắt đầu vào trận thui và có thể mua ở đây luôn và hiện vàng cho người dùng biết"):
+        // bỏ phần chọn kế; số vàng ở đầu bảng; món chưa có bấm vào là mua ngay tại đây (không còn nút hay lời nhắc sang trang Cửa hàng)
+        <ReadySheet id="topdown-tactic-modal" title="Chuẩn bị vào trận" max={readyMax} aside={goldPill}
           footer={(
             <View style={{ flexDirection: swipe ? 'column' : 'row', alignItems: swipe ? 'stretch' : 'center', gap: 10 }}>
               <View testID="battle-loadout" style={{ flex: swipe ? undefined : 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4 }}>
@@ -565,28 +606,28 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
                     <Txt f="bold" size={13.5} color={INK}>{it.name}</Txt>
                   </View>
                 ) : null))}
-                {tacticBuff ? <Txt f="bold" size={13} color={GREEN}>Kế đúng: thêm máu</Txt> : null}
               </View>
               <Btn title="Vào trận" icon={Swords} size="lg" full={swipe} onPress={launch} testID="tactic-launch-battle" />
             </View>
           )}>
-          {!wide ? tacticBanner : null}
+          {tacticBanner}
           <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 20 : 16, alignItems: 'flex-start' }}>
-            <View style={{ width: gearW, gap: 16 }}>
-              <Section title="Vũ khí" note={gearNote ?? (weaponNow ? `Đang cầm: ${weaponNow.name}${WEAPON_TRAIT[weaponNow.code] ? ` · ${WEAPON_TRAIT[weaponNow.code]}` : ''}` : undefined)} testID="battle-weapon-picker"
-                right={<Btn title="Cửa hàng" icon={Store} tone="giay" onPress={() => nav.go('cua-hang')} testID="ready-go-shop" />}>
+            <View style={{ width: gearW }}>
+              <Section title="Vũ khí" note={gearNote ?? (weaponNow ? `Đang cầm: ${weaponNow.name}${WEAPON_TRAIT[weaponNow.code] ? ` · ${WEAPON_TRAIT[weaponNow.code]}` : ''}` : undefined)} testID="battle-weapon-picker">
                 <GearRow swipe={swipe} testID="battle-weapon-list">
                   {weapons.map((w) => (
                     <GearCard key={w.id} item={w} on={weaponCode === w.code} w={weaponW} art={SHOP_ITEM_ART[w.code]}
-                      sub={w.owned ? WEAPON_TRAIT[w.code] ?? 'Đã có' : `${w.price} vàng`} onPress={() => pickWeapon(w)} testID={`battle-weapon-${w.code}`} />
+                      sub={w.owned ? WEAPON_TRAIT[w.code] ?? 'Đã có' : w.locked ? `Cấp ${w.min_level} · ${w.price} vàng` : `${w.price} vàng`} onPress={() => pickWeapon(w)} testID={`battle-weapon-${w.code}`} />
                   ))}
                 </GearRow>
               </Section>
+            </View>
+            <View style={{ width: gearW }}>
               <Section title="Trang phục thời Trần" note={gearNote ?? (outfitNow ? `Đang mặc: ${outfitNow.name}` : undefined)} testID="battle-outfit-picker">
                 <GearRow swipe={swipe} testID="battle-outfit-list">
                   {outfits.map((o) => (
                     <GearCard key={o.id} item={o} on={outfitCode === o.code} w={outfitW} art={SHOP_ITEM_ART[o.code]}
-                      sub={o.owned ? tranCostume(o.code)?.who ?? 'Đã có' : `${o.price} vàng`} onPress={() => pickOutfit(o)} testID={`battle-outfit-${o.code}`} />
+                      sub={o.owned ? tranCostume(o.code)?.who ?? 'Đã có' : o.locked ? `Cấp ${o.min_level} · ${o.price} vàng` : `${o.price} vàng`} onPress={() => pickOutfit(o)} testID={`battle-outfit-${o.code}`} />
                   ))}
                 </GearRow>
                 {look && lookInfo ? (
@@ -609,14 +650,6 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
                     {look.description ? <Txt size={13} color={SOFT} style={{ lineHeight: 19 }}>{look.description}</Txt> : null}
                   </View>
                 ) : null}
-              </Section>
-            </View>
-            <View style={{ width: wide ? readyInner - gearW - 20 : readyInner, gap: 12 }}>
-              {wide ? tacticBanner : null}
-              <Section title="Bày kế" note="Không bắt buộc" testID="battle-tactic">
-                <Txt size={15} color={INK} style={{ lineHeight: 22 }}>{chapter.tactic.situation}</Txt>
-                <Choices options={chapter.tactic.options} picked={picked} testID="tactic-opt" onPick={(o) => { setPicked(o); if (o.best) setTacticBuff(true); }} />
-                {!tacticBuff ? <Txt size={13} color={SOFT} style={{ lineHeight: 19 }}>Chọn đúng kế thì trận này em được thêm máu và có thể đạt 3 sao.</Txt> : null}
               </Section>
             </View>
           </View>
@@ -671,9 +704,32 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
 
       {open === 'weapon' ? (
         <Panel id="topdown-weapon-modal" title="Chọn vũ khí" onClose={() => setOpen(null)}>
+          <View style={{ alignSelf: 'flex-start' }}>{goldPill}</View>
           {weaponList(weapons, 'hud-weapon')}
-          <Btn title="Cửa hàng" icon={Store} tone="giay" onPress={() => { setOpen(null); nav.go('cua-hang'); }} testID="weapon-modal-go-shop" />
         </Panel>
+      ) : null}
+
+      {buy ? (
+        // hỏi mua ngay tại bảng chuẩn bị / bảng chọn vũ khí (01/01/2027): giá, số vàng em có, thiếu bao nhiêu
+        <View testID="ready-buy" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(20, 12, 6, 0.55)', zIndex: 40, alignItems: 'center', justifyContent: 'center', padding: 14 }}>
+          <View accessibilityRole="alert" style={{ width: '100%', maxWidth: 400, backgroundColor: PAPER, borderRadius: 20, borderWidth: 3, borderColor: LINE, padding: 18, gap: 10, alignItems: 'center', ...LIFT }}>
+            {SHOP_ITEM_ART[buy.code] ? <Image source={SHOP_ITEM_ART[buy.code]} style={{ width: 84, height: 84 }} resizeMode="contain" /> : buy.kind === 'outfit' ? <Shirt size={40} color={RED} /> : <Swords size={40} color={RED} />}
+            <Txt f="heavy" size={19} color={INK} center>Mua {buy.name}?</Txt>
+            {buyNote ? <Txt size={14} color={SOFT} center>{buyNote}</Txt> : null}
+            <View testID="ready-buy-price" style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center', gap: 6 }}>
+              <Coins size={16} color="#9a6a05" />
+              <Txt f="bold" size={15} color={INK}>{fmt(buy.price)} vàng</Txt>
+              <Txt size={14} color={SOFT}>· em đang có {gold === null ? '…' : fmt(gold)} vàng</Txt>
+            </View>
+            {short > 0 ? (
+              <Txt testID="ready-buy-short" size={14} color="#9a3412" center style={{ lineHeight: 20 }}>Em còn thiếu {fmt(short)} vàng. Học xong chặng mới, làm nhiệm vụ, mở hòm báu hay thắng Thách đấu để có thêm vàng.</Txt>
+            ) : null}
+            <View style={{ flexDirection: 'row', gap: 10, alignSelf: 'stretch', marginTop: 4 }}>
+              <View style={{ flex: 1 }}><Btn title="Để sau" tone="giay" full onPress={() => setBuy(null)} disabled={buying} testID="ready-buy-cancel" /></View>
+              <View style={{ flex: 1 }}><Btn title={buy.kind === 'weapon' ? 'Mua và cầm' : 'Mua và mặc'} icon={Coins} full onPress={() => { void doBuy(); }} loading={buying} disabled={short > 0 || gold === null} testID="ready-buy-confirm" /></View>
+            </View>
+          </View>
+        </View>
       ) : null}
 
       {open === 'map' ? (

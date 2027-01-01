@@ -1082,7 +1082,8 @@ async function arrange(code: string, token: string, swap = false): Promise<any> 
     // Chơi hết từ Chương 2 tới Chương 12 → đủ 12 trang sổ tay & cấp cao nhất
     let last: any = null;
     for (let ch = 2; ch <= 12; ch++) {
-      last = await api('POST', '/api/saga/topdown/complete', { chapter: ch, stars: 3, score: 1000 + ch * 100, tactic_ok: true });
+      // bày kế đã bỏ (01/01/2027): trang mới không gửi tactic_ok; trang cũ còn gửi vẫn được (dòng chương 1 ở trên)
+      last = await api('POST', '/api/saga/topdown/complete', { chapter: ch, stars: 3, score: 1000 + ch * 100 });
       expect(last.status).toBe(200);
     }
     expect(last.body.progress.cleared).toHaveLength(12);

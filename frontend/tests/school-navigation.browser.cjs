@@ -51,7 +51,7 @@ try { for (const width of [1440,390]) for(const role of ['root_admin','school_ad
   await page.getByTestId('login-role-'+role).waitFor();assert.equal(await page.getByTestId('login-role-'+role).getAttribute('aria-checked'),'true');
   await page.locator('#login-username').fill('fixture');await page.locator('#login-password').fill('Fixture-only-123');await page.getByTestId('login-submit').click();
   await page.locator('#cp-current').waitFor();assert.ok(page.url().includes('/'+slug));assert.ok(!page.url().includes('school-manager-admin'));
-  await page.getByText('THCS Giồng Ông Tố · Bắt buộc ở lần đăng nhập đầu tiên',{exact:true}).waitFor();
+  await page.getByText('THCS Giồng Ông Tố · Mật khẩu tạm do nhà trường cấp',{exact:true}).waitFor();
   await page.getByText('Từ 6 ký tự, có chữ không dấu, số và ký tự đặc biệt (@, #, !), không có khoảng trắng.',{exact:true}).waitFor();
   await page.locator('#cp-current').fill('Fixture-only-123');
   await page.locator('#cp-new').fill('Newfixture456');await page.locator('#cp-confirm').fill('Newfixture456');await page.getByTestId('cp-submit').click();

@@ -97,7 +97,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
             id: 'lam-sao-co-tai-khoan',
             q: 'Làm sao để có tài khoản?',
             home: true,
-            a: ['Tài khoản do nhà trường cấp, không tự đăng ký. Tên đăng nhập và mật khẩu ban đầu được gửi qua email; lần đăng nhập đầu tiên em phải đặt mật khẩu mới.'],
+            a: ['Tài khoản do nhà trường cấp, không tự đăng ký. Tên đăng nhập và mật khẩu ban đầu được gửi qua email; lần đăng nhập đầu tiên, hệ thống mời em đặt mật khẩu riêng (bấm "Hủy" thì em đổi sau ở mục "Đổi mật khẩu").'],
           },
           {
             id: 'dang-nhap-o-dau',
@@ -281,7 +281,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
             q: 'Mật khẩu được bảo vệ ra sao?',
             a: [
               'Giống Facebook, Đông A chỉ lưu mật khẩu dưới dạng băm một chiều (bcrypt): không ai xem được mật khẩu em tự đặt, kể cả thầy cô và quản trị.',
-              'Mật khẩu tạm nhà trường cấp thì quản trị trường xem được để đưa em, cho tới khi em đặt mật khẩu mới ở lần đăng nhập đầu.',
+              'Mật khẩu tạm nhà trường cấp thì quản trị trường xem được để đưa em, cho tới khi em đặt mật khẩu mới.',
             ],
           },
           {

@@ -19,7 +19,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, TemplateDef> = {
   temp_password: {
     key: 'temp_password', label: 'Mật khẩu tạm', description: 'Thư cấp tài khoản mới hoặc đặt lại mật khẩu kèm mật khẩu tạm.',
     subject: '[Đông A EDU] Thông tin tài khoản', // chủ đề do chức năng tạo tài khoản / đặt lại mật khẩu đặt khi xếp thư vào hàng đợi nên chỉ chỉnh được nội dung
-    body: 'Chào {{ten}},\n\n{{mo_dau}}\nTên đăng nhập: {{tai_khoan}}\nMật khẩu tạm: {{mat_khau}}\nĐăng nhập tại: {{duong_dan}}\n\nLần đăng nhập đầu tiên, hệ thống sẽ yêu cầu bạn đặt mật khẩu mới. Không chia sẻ mật khẩu cho người khác.',
+    body: 'Chào {{ten}},\n\n{{mo_dau}}\nTên đăng nhập: {{tai_khoan}}\nMật khẩu tạm: {{mat_khau}}\nĐăng nhập tại: {{duong_dan}}\n\nLần đăng nhập đầu tiên, hệ thống sẽ mời bạn đặt mật khẩu riêng (bấm "Hủy" thì đổi sau ở mục "Đổi mật khẩu"). Không chia sẻ mật khẩu cho người khác.',
     vars: [{ name: 'ten', hint: 'Họ tên người nhận' }, { name: 'mo_dau', hint: 'Câu mở đầu (cấp tài khoản hoặc đặt lại mật khẩu)' }, { name: 'tai_khoan', hint: 'Tên đăng nhập' }, { name: 'mat_khau', hint: 'Mật khẩu tạm (bắt buộc có trong nội dung)' }, { name: 'duong_dan', hint: 'Địa chỉ trang đăng nhập' }, { name: 'vai_tro', hint: 'Vai trò' }, { name: 'truong', hint: 'Tên trường' }],
   },
   reminder: {

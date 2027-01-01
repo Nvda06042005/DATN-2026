@@ -45,7 +45,7 @@ export const TERMS_GROUPS: FaqGroup[] = [
             id: 'giu-mat-khau',
             q: 'Người dùng cần giữ mật khẩu như thế nào?',
             a: [
-              'Mật khẩu ban đầu được gửi qua email và phải đổi ở lần đăng nhập đầu tiên. Người dùng cần:',
+              'Mật khẩu ban đầu được gửi qua email. Nên đặt mật khẩu riêng ngay ở lần đăng nhập đầu tiên; nếu bấm "Hủy" để bỏ qua thì đổi sau ở mục "Đổi mật khẩu". Người dùng cần:',
               [
                 'giữ bí mật mật khẩu, không chia sẻ cho người khác;',
                 'không dùng tài khoản của người khác;',

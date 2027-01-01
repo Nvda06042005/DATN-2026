@@ -43,7 +43,7 @@ export function CreateSchoolAdminSheet({ session, onClose, onCreated, initialSch
     } catch (e) { setError(errorMessage(e)); if (e instanceof ApiError && e.status === 401) session.expired(); }
     finally { setBusy(false); }
   };
-  return <Sheet open onClose={onClose} title="Tạo tài khoản quản trị" subtitle="Tên đăng nhập và mật khẩu được gửi vào email; người dùng phải đổi mật khẩu ở lần đăng nhập đầu tiên" panelStyle={{ maxWidth: 720 }}
+  return <Sheet open onClose={onClose} title="Tạo tài khoản quản trị" subtitle="Tên đăng nhập và mật khẩu tạm được gửi vào email; lần đăng nhập đầu, người dùng được mời đặt mật khẩu riêng (bấm Hủy để đổi sau)" panelStyle={{ maxWidth: 720 }}
     footer={<View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10 }}><Btn title="Hủy" tone="giay" disabled={busy} onPress={onClose} /><Btn title="Tạo tài khoản" tone="son" loading={busy} onPress={submit} testID="form-submit" /></View>}>
     <ErrorNote message={error} />
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>

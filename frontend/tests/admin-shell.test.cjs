@@ -542,3 +542,40 @@ test('trang lớp của giáo viên (27/12/2026, lần 11): học sinh theo vi�
   const labels = [...app.slice(app.indexOf('const NAV'), app.indexOf('const VISIBLE_NAV')).matchAll(/label: '([^']+)'/g)].map((m) => m[1]);
   assert.ok(labels.includes('Thư viện học liệu') && !labels.includes('Ngân hàng câu hỏi'), labels.join(', '));
 });
+
+test('giáo viên không còn soạn thông báo (01/01/2027, "Trang giáo viên bỏ cách soạn thông báo đi và vĩnh viễn luôn nha")', () => {
+  const app = read('components', 'portal', 'TeacherApp.tsx');
+  assert.doesNotMatch(app, /BroadcastManager|'notices'|label: 'Thông báo'/);
+  assert.doesNotMatch(read('components', 'admin', 'ClassRewards.tsx'), /ClassNotices|api\.announce/);
+  assert.doesNotMatch(read('api', 'classroomApi.ts'), /announce/);
+  assert.doesNotMatch(read('types', 'classroom.ts'), /AnnouncementRow/);
+});
+
+test('thông báo của quản trị kiểu hộp thư (01/01/2027, "giống gửi mail đi và có hẹn được ngày giờ gửi"): mốc hẹn giờ nhanh theo giờ Việt Nam', () => {
+  const ts = require('typescript');
+  const vm = require('node:vm');
+  const out = ts.transpileModule(read('lib', 'format.ts'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const mod = { exports: {} };
+  new vm.Script(`(function(module,exports,require){${out}\n})`).runInThisContext()(mod, mod.exports, (name) => (name === 'react-native' ? { Platform: { OS: 'web' } } : require(name)));
+  const { schedulePresets, vnLong } = mod.exports;
+  // 20:00 thứ Sáu 01/01/2027 giờ Việt Nam (13:00 UTC)
+  assert.deepEqual(schedulePresets(new Date('2027-01-01T13:00:00Z')).map((p) => [p.key, p.at]), [['morning', '2027-01-02 08:00'], ['afternoon', '2027-01-02 13:00'], ['monday', '2027-01-04 08:00']]);
+  // 23:30 thứ Bảy giờ Việt Nam vẫn là thứ Bảy dù UTC còn 16:30; Chủ nhật thì "Sáng mai" đã là thứ Hai nên không lặp mốc
+  assert.deepEqual(schedulePresets(new Date('2027-01-02T16:30:00Z')).map((p) => p.at), ['2027-01-03 08:00', '2027-01-03 13:00', '2027-01-04 08:00']);
+  assert.deepEqual(schedulePresets(new Date('2027-01-03T03:00:00Z')).map((p) => p.key), ['morning', 'afternoon']);
+  // thứ Hai: "Sáng thứ Hai" là thứ Hai tuần sau
+  assert.equal(schedulePresets(new Date('2027-01-04T03:00:00Z'))[2].at, '2027-01-11 08:00');
+  // 17:05 UTC = 00:05 ngày hôm sau ở Việt Nam
+  assert.equal(vnLong('2027-01-01T17:05:00Z'), '00:05, Thứ Bảy 02/01/2027');
+  assert.equal(vnLong(null), '—');
+
+  const page = read('components', 'admin', 'PlatformComms.tsx');
+  for (const label of ['Soạn thông báo', 'Đã gửi', 'Đã hẹn giờ', 'Chọn người nhận', 'Hẹn giờ gửi', 'Đặt lịch gửi', 'Gửi ngay', 'Đổi giờ gửi', 'Hủy lịch gửi', 'Thu hồi', 'Sửa nội dung']) {
+    assert.ok(page.includes(label), `trang Thông báo thiếu "${label}"`);
+  }
+  assert.match(page, /title: 'Đến'|>Đến</);
+  assert.match(page, /MailRow/); // dùng chung dòng thư với hộp thư tin nhắn
+  assert.match(read('components', 'admin', 'ShareInbox.tsx'), /scheduled\?: boolean/);
+  assert.match(page, /updateBroadcast\(session\.token, b\.id, \{ send_at: '' \}\)/); // "Gửi ngay" = bỏ giờ hẹn, máy chủ gửi luôn
+  assert.match(read('..', 'backend', 'src', 'platform', 'notice.service.ts'), /done\.immediate \? await this\.send\(done\.id\)/);
+});

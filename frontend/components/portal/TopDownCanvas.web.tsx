@@ -800,7 +800,7 @@ const SkillBtn = React.memo(({ label, ready, cooldown, cooldownMax, icon: Icon, 
   </View>
 ));
 
-const BattleCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff, paused, weaponCode, outfitCode, cue, onCastBusy, onFinish, onHudTick }) => {
+const BattleCanvas: React.FC<BattleCanvasProps> = ({ chapter, paused, weaponCode, outfitCode, cue, onCastBusy, onFinish, onHudTick }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const battleRef = useRef<Battle | null>(null);
@@ -823,7 +823,7 @@ const BattleCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff, paused
     setLoad('loading');
 
     const start = (art: Art, calm: boolean) => {
-      const battle = createBattle(chapter, { buff: tacticBuff, weapon: live.current.weaponCode, calm, onFinish: (r) => live.current.onFinish(r) });
+      const battle = createBattle(chapter, { weapon: live.current.weaponCode, calm, onFinish: (r) => live.current.onFinish(r) });
       if (carry.current) Object.assign(battle.state, carry.current);
       const painter = createPainter(g, art, battle, chapter.id, calm, () => heroCell(live.current.outfitCode));
       battleRef.current = battle;
@@ -913,7 +913,7 @@ const BattleCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff, paused
       if (st) carry.current = { cast: st.cast, cues: st.cues, look: st.look, darts: st.darts };
       battleRef.current = null;
     };
-  }, [chapter, tacticBuff, tries]);
+  }, [chapter, tries]);
 
   const { width } = useWindowDimensions();
   const strike = useCallback(() => { battleRef.current?.strike(); }, []);

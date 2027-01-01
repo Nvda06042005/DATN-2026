@@ -23,7 +23,6 @@ export interface BattleOutcome {
 /** Khung trận đánh (bản web và bản điện thoại dùng chung) */
 export interface BattleCanvasProps {
   chapter: TopDownChapter;
-  tacticBuff: boolean;
   paused: boolean;
   weaponCode?: string | null;
   /** Trang phục thời Trần đang mặc: vị tướng trong trận mặc đúng bộ đó (lib/tran-costumes.ts) */
@@ -201,7 +200,6 @@ const GRAIN_ROUTE: Spot[] = [[880, 80], [700, 220], [520, 400], [330, 600], [120
 const SEA_EXIT: Spot = [1650, 520];
 
 export interface BattleOptions {
-  buff: boolean;
   weapon?: string | null;
   calm?: boolean;
   random?: () => number;
@@ -221,9 +219,11 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
   const scene = BATTLE_SCENES[chapter.id] ?? BATTLE_SCENES[1];
   const mode = chapter.gameplayMode;
   const rnd = opt.random ?? Math.random;
-  const maxHp = opt.buff ? 150 : 120;
-  const power = opt.buff ? 35 : 27;
-  const skillMax = Math.max(4, chapter.skill.cooldown - (opt.buff ? 1 : 0));
+  // bỏ Bày kế (01/01/2027, người dùng: "bỏ câu hỏi trắc nghiệm đi, chỉ để chọn vũ khí để bắt đầu vào trận"): em nào cũng cùng máu và sức đánh,
+  // vũ khí đổi sức đánh (weaponOf); 3 sao nhờ đánh tốt chứ không nhờ chọn đúng kế
+  const maxHp = 120;
+  const power = 27;
+  const skillMax = Math.max(4, chapter.skill.cooldown);
   const fights = mode === 'combat-push' || mode === 'thanh-da';
   let weapon = weaponOf(opt.weapon);
   const cast = BATTLE_CAST[scene.art];
@@ -247,7 +247,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     defeated: 0, target: chapter.objectiveTarget, bossDown: false, nextId: 1,
     /** Giặc tới theo từng đợt; tướng giặc đi cùng đợt cuối */
     wave: 0, waves: [] as number[], coming: 0, spawn: 0.4, nextGate: -1,
-    score: opt.buff ? 250 : 0, mistakes: [] as string[],
+    score: 0, mistakes: [] as string[],
     tip: '', tipTime: 0, warn: '', warnTime: 0,
     ending: 0, result: null as BattleOutcome | null,
     /** Nhân vật vẽ trong tranh, mũi tên của họ, chỗ máy quay nhìn khi đang kể chuyện, các đoạn kịch bản đã diễn */
@@ -360,7 +360,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     s.ending = wait; s.goal = null; s.work = null;
     if (won) cue('won');
   };
-  const starsByHp = () => { const hp = (s.hero.hp / maxHp) * 100; return hp >= 65 && opt.buff ? 3 : hp >= 40 ? 2 : 1; };
+  const starsByHp = () => { const hp = (s.hero.hp / maxHp) * 100; return hp >= 65 ? 3 : hp >= 40 ? 2 : 1; };
 
   // ---------------------------------------------------------------- nhân vật trong tranh diễn theo lời thoại
   const actor = (id: string) => s.cast.find((a) => a.spec.id === id);
@@ -845,7 +845,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     h.moving = Math.abs(mx) + Math.abs(my) > 0.05;
     if (!h.moving) return;
     const boat = groundAt(h.x, h.y) === 2;
-    const v = (opt.buff ? 278 : 254) * (h.buff > 0 ? 1.18 : 1) * (boat ? 0.9 : 1) * (0.45 + 0.55 * sizeAt(h.y));
+    const v = 254 * (h.buff > 0 ? 1.18 : 1) * (boat ? 0.9 : 1) * (0.45 + 0.55 * sizeAt(h.y));
     const ok = push(h, mx * v * dt, my * v * dt, 'any');
     if (!ok && s.goal) s.goal = null;
     h.face = Math.atan2(my, mx); h.walk += dt;
@@ -1096,10 +1096,10 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     if (h.hp <= 0) finish(false, { failReason: 'Em đã hết máu. Hãy né tên và dùng kỹ năng khi bị vây nhé!' }, 0.8);
     else if (mode === 'bach-dang-master' && s.escaped >= 2) finish(false, { failReason: 'Hai thuyền giặc đã chạy thoát. Lần sau hãy nhử chúng vào giữa bãi cọc nhé!' }, 0.8);
     else if (mode === 'bach-dang-master' && s.tidePhase === 'counter' && !alive().length) {
-      finish(true, { stars: !s.mistakes.length && opt.buff ? 3 : s.mistakes.length <= 1 ? 2 : 1, score: s.score + 550 }, 3.2);
-    } else if (mode === 'stealth-sabotage' && !moored().length) finish(true, { stars: (h.hp / maxHp) * 100 >= 70 && opt.buff ? 3 : 2, score: s.score + 420, defeated: s.target }, 1.8);
+      finish(true, { stars: !s.mistakes.length ? 3 : s.mistakes.length <= 1 ? 2 : 1, score: s.score + 550 }, 3.2);
+    } else if (mode === 'stealth-sabotage' && !moored().length) finish(true, { stars: (h.hp / maxHp) * 100 >= 70 ? 3 : 2, score: s.score + 420, defeated: s.target }, 1.8);
     else if (mode === 'combat-push' && s.bossDown && s.defeated >= s.target) {
-      finish(true, { stars: starsByHp(), score: s.score + Math.round((h.hp / maxHp) * 400) + (opt.buff ? 250 : 0) }, 1.6);
+      finish(true, { stars: starsByHp(), score: s.score + Math.round((h.hp / maxHp) * 400) }, 1.6);
     }
   };
 

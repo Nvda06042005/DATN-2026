@@ -95,17 +95,11 @@ export class NoticeService {
     const ints = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n)) : []);
     const roles = Array.isArray(body.roles) ? [...new Set(body.roles.map(String))] : [];
     if (roles.some((r) => !ROLE_SET.has(r))) throw new BadRequestException('Vai trò nhận không hợp lệ');
-    let scope = String(body.scope ?? (user.role === 'teacher' ? 'class' : user.role === 'school_admin' ? 'school' : 'system'));
+    let scope = String(body.scope ?? (user.role === 'school_admin' ? 'school' : 'system'));
     const out: Pick<Broadcast, 'scope' | 'class_ids' | 'grades' | 'school_ids' | 'roles' | 'school_id'> = { scope: scope as Broadcast['scope'], class_ids: [], grades: [], school_ids: [], roles, school_id: user.school_id };
 
-    if (user.role === 'teacher') {
-      if (scope !== 'class') throw new ForbiddenException('Giáo viên chỉ gửi thông báo tới lớp mình phụ trách');
-      out.roles = roles.filter((r) => r === 'student');
-      out.class_ids = [...new Set(ints(body.class_ids))];
-      if (!out.class_ids.length) throw new BadRequestException('Chọn ít nhất một lớp');
-      const mine = await q<{ id: number }>('SELECT c.id FROM app_classes c JOIN app_current_class_teachers t ON t.class_id = c.id AND t.teacher_id = $2 WHERE c.id = ANY($1) AND c.school_id = $3 AND c.is_active', [out.class_ids, user.id, user.school_id]);
-      if (mine.length !== out.class_ids.length) throw new NotFoundException('Có lớp không thuộc quyền phụ trách của bạn');
-    } else if (user.role === 'school_admin') {
+    // giáo viên không còn soạn thông báo (01/01/2027): chỉ quản trị trường và quản trị tổng
+    if (user.role === 'school_admin') {
       if (!user.school_id) throw new ForbiddenException('Tài khoản chưa được gán trường');
       if (!['school', 'grade', 'class'].includes(scope)) throw new BadRequestException('Phạm vi là school, grade hoặc class');
       if (scope === 'grade') {
@@ -188,7 +182,7 @@ export class NoticeService {
   // ---------------------------------------------------------------------- quản lý các đợt đã soạn
   private async mine(q: Q, user: UserRow, id: number): Promise<Broadcast> {
     const b = (await q<Broadcast>(`SELECT ${BCOLS} FROM hk_broadcasts WHERE id = $1`, [id]))[0];
-    const ok = b && (user.role === 'root_admin' || (user.role === 'school_admin' && b.school_id === user.school_id) || (user.role === 'teacher' && b.sender_id === user.id));
+    const ok = b && (user.role === 'root_admin' || (user.role === 'school_admin' && b.school_id === user.school_id));
     if (!ok) throw new NotFoundException('Không tìm thấy thông báo');
     return b;
   }
@@ -201,8 +195,7 @@ export class NoticeService {
 
   async broadcasts(user: UserRow, f: { status?: string } = {}) {
     const where: string[] = [], params: unknown[] = [];
-    if (user.role === 'teacher') { params.push(user.id); where.push(`b.sender_id = $${params.length}`); }
-    else if (user.role === 'school_admin') { params.push(user.school_id); where.push(`b.school_id = $${params.length}`); }
+    if (user.role === 'school_admin') { params.push(user.school_id); where.push(`b.school_id = $${params.length}`); }
     else if (user.role !== 'root_admin') throw new ForbiddenException('Vai trò của bạn không quản lý thông báo');
     if (f.status && ['scheduled', 'sent'].includes(f.status)) { params.push(f.status); where.push(`b.status = $${params.length}`); }
     const rows = await this.db.query<Broadcast & { sender_name: string | null; read: number }>(
@@ -224,14 +217,15 @@ export class NoticeService {
         // đã gửi: chỉ sửa được chữ, cập nhật luôn các dòng thông báo của người nhận
         await q('UPDATE hk_broadcasts SET title = $2, body = $3, updated_at = now() WHERE id = $1', [id, title, text]);
         await q('UPDATE app_notifications SET title = $2, body = $3 WHERE broadcast_id = $1', [id, title, text]);
-        return id;
+        return { id, immediate: false };
       }
       const merged = await this.validate(q, user, { scope: cur.scope, class_ids: cur.class_ids, grades: cur.grades, school_ids: cur.school_ids, roles: cur.roles, ...body, title, body: text, send_at: body.send_at ?? cur.send_at });
       await q('UPDATE hk_broadcasts SET scope = $2, class_ids = $3, grades = $4, school_ids = $5, roles = $6, title = $7, body = $8, send_at = $9, updated_at = now() WHERE id = $1',
         [id, merged.scope, merged.class_ids, merged.grades, merged.school_ids, merged.roles, merged.title, merged.text, merged.sendAt]);
-      return id;
+      return { id, immediate: merged.immediate };
     });
-    const row = (await this.db.query<Broadcast>(`SELECT ${BCOLS} FROM hk_broadcasts WHERE id = $1`, [done]))[0];
+    // "Gửi ngay" ở thư đã hẹn giờ (bỏ giờ hẹn, 01/01/2027): gửi luôn như khi tạo mới, không chờ việc nền mỗi phút
+    const row = done.immediate ? await this.send(done.id) : (await this.db.query<Broadcast>(`SELECT ${BCOLS} FROM hk_broadcasts WHERE id = $1`, [done.id]))[0];
     return this.view(row);
   }
 

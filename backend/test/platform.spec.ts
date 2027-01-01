@@ -197,10 +197,11 @@ const mailSent = async () => s.moduleRef.get((await import('../src/admin/mail.se
     expect((await as(f.A)('GET', '/api/analytics/classes')).status).toBe(200); // vai trò khác không bị ảnh hưởng
     await root('PUT', '/api/platform/rbac', cell('teacher', 'reports', true));
     expect((await as(f.T1)('GET', '/api/analytics/classes')).status).toBe(200);
-    // thông báo: tắt quyền gửi của giáo viên
-    await root('PUT', '/api/platform/rbac', cell('teacher', 'announce', false));
-    expect((await as(f.T1)('POST', '/api/platform/broadcasts', { title: 'Thử', body: 'Thử', class_ids: [f.class7a.id] })).status).toBe(403);
-    await root('PUT', '/api/platform/rbac', cell('teacher', 'announce', true));
+    // thông báo: tắt quyền gửi của quản trị trường; giáo viên không còn soạn thông báo (01/01/2027) nên ô của giáo viên không bật lại được
+    await root('PUT', '/api/platform/rbac', cell('school_admin', 'announce', false));
+    expect((await as(f.A)('POST', '/api/platform/broadcasts', { title: 'Thử', body: 'Thử', scope: 'school' })).status).toBe(403);
+    await root('PUT', '/api/platform/rbac', cell('school_admin', 'announce', true));
+    expect((await root('PUT', '/api/platform/rbac', cell('teacher', 'announce', true))).status).toBe(400);
     // các trường hợp bị từ chối
     expect((await root('PUT', '/api/platform/rbac', cell('student', 'reports', true))).status).toBe(400); // không cấp thêm quá đặc tả
     expect((await root('PUT', '/api/platform/rbac', cell('root_admin', 'reports', false))).status).toBe(400); // không tự khóa
@@ -262,10 +263,14 @@ const mailSent = async () => s.moduleRef.get((await import('../src/admin/mail.se
   });
 
   // ------------------------------------------------------------------ HK.GV.076, HK.QT.043, HK.AD.069, HK.HS.106–107, HK.GV.077–078, HK.QT.053
-  test('thông báo tới lớp: giáo viên chỉ gửi lớp mình, đặt lịch, sửa, thu hồi; người nhận xem, lọc, đánh dấu đã đọc và xóa', async () => {
+  test('thông báo: giáo viên không còn soạn (01/01/2027); quản trị trường gửi lớp, đặt lịch, sửa, thu hồi; người nhận xem, lọc, đánh dấu đã đọc và xóa', async () => {
     const send = (who: { token: string }, body: unknown) => as(who)('POST', '/api/platform/broadcasts', body);
     const own = async (who: { token: string }) => (await as(who)('GET', '/api/platform/notices')).body;
-    const sent = await send(f.T1, { title: 'Ôn tập tuần sau', body: 'Cả lớp ôn Bạch Đằng nhé.', class_ids: [f.class7a.id] });
+    // giáo viên không còn soạn, xem, sửa thông báo
+    expect((await send(f.T1, { title: 'Ôn tập', body: 'x', class_ids: [f.class7a.id] })).status).toBe(403);
+    expect((await as(f.T1)('GET', '/api/platform/broadcasts')).status).toBe(403);
+    expect((await as(f.T1)('POST', '/api/platform/broadcasts/preview', { scope: 'class', class_ids: [f.class7a.id] })).status).toBe(403);
+    const sent = await send(f.A, { title: 'Ôn tập tuần sau', body: 'Cả lớp ôn Bạch Đằng nhé.', scope: 'class', class_ids: [f.class7a.id] });
     expect(sent.status).toBe(200);
     expect(sent.body).toMatchObject({ status: 'sent', recipients: 2, scope: 'class', class_names: ['7A1'] });
     const n1 = await own(f.S1);
@@ -273,33 +278,48 @@ const mailSent = async () => s.moduleRef.get((await import('../src/admin/mail.se
     expect(n1.unread_by_category.class).toBeGreaterThanOrEqual(1);
     expect((await own(f.S3)).items.some((i: any) => i.title === 'Ôn tập tuần sau')).toBe(false); // học sinh ngoài lớp không nhận
     expect((await own(f.T2)).items.length).toBe(0);
-    // quyền của giáo viên
-    expect((await send(f.T1, { title: 'Lớp khác', body: 'x', class_ids: [f.class7b.id] })).status).toBe(404);
-    expect((await send(f.T1, { title: 'Toàn trường', body: 'x', scope: 'school' })).status).toBe(403);
-    expect((await send(f.T1, { title: 'Chưa chọn lớp', body: 'x', class_ids: [] })).status).toBe(400);
-    expect((await send(f.T1, { title: 'x', body: 'nội dung', class_ids: [f.class7a.id] })).status).toBe(400);
+    // dữ liệu gửi
+    expect((await send(f.A, { title: 'Chưa chọn lớp', body: 'x', scope: 'class', class_ids: [] })).status).toBe(400);
+    expect((await send(f.A, { title: 'x', body: 'nội dung', scope: 'class', class_ids: [f.class7a.id] })).status).toBe(400);
     expect((await send(f.S1, { title: 'Học sinh gửi', body: 'x', class_ids: [f.class7a.id] })).status).toBe(403);
-    expect((await send(f.T1, { title: 'Quá khứ', body: 'x', class_ids: [f.class7a.id], send_at: '2020-01-01T00:00:00Z' })).status).toBe(400);
+    expect((await send(f.A, { title: 'Quá khứ', body: 'x', scope: 'class', class_ids: [f.class7a.id], send_at: '2020-01-01T00:00:00Z' })).status).toBe(400);
     // đặt lịch: chưa tới giờ thì chưa ai nhận, tới giờ thì việc nền gửi đúng một lần
-    const later = await send(f.T1, { title: 'Bài kiểm tra 15 phút', body: 'Nhớ mang bút.', class_ids: [f.class7a.id], send_at: new Date(Date.now() + 3_600_000).toISOString() });
+    const later = await send(f.A, { title: 'Bài kiểm tra 15 phút', body: 'Nhớ mang bút.', scope: 'class', class_ids: [f.class7a.id], send_at: new Date(Date.now() + 3_600_000).toISOString() });
     expect(later.body).toMatchObject({ status: 'scheduled', recipients: 0 });
     expect((await own(f.S1)).items.some((i: any) => i.title === 'Bài kiểm tra 15 phút')).toBe(false);
-    const edited = await as(f.T1)('PUT', `/api/platform/broadcasts/${later.body.id}`, { title: 'Kiểm tra 15 phút (đã sửa)' });
+    const edited = await as(f.A)('PUT', `/api/platform/broadcasts/${later.body.id}`, { title: 'Kiểm tra 15 phút (đã sửa)' });
     expect(edited.body.title).toBe('Kiểm tra 15 phút (đã sửa)');
-    expect((await as(f.T2)('PUT', `/api/platform/broadcasts/${later.body.id}`, { title: 'Cô giáo khác sửa' })).status).toBe(404);
+    expect((await as(f.B)('PUT', `/api/platform/broadcasts/${later.body.id}`, { title: 'Trường khác sửa' })).status).toBe(404);
+    expect((await as(f.T1)('PUT', `/api/platform/broadcasts/${later.body.id}`, { title: 'Giáo viên sửa' })).status).toBe(403);
+    // đổi giờ gửi (hộp thư thông báo, 01/01/2027): vẫn chờ, giờ mới được lưu
+    const moved = new Date(Date.now() + 7_200_000);
+    moved.setUTCSeconds(0, 0);
+    const reset = await as(f.A)('PUT', `/api/platform/broadcasts/${later.body.id}`, { send_at: moved.toISOString() });
+    expect(reset.body).toMatchObject({ status: 'scheduled', recipients: 0 });
+    expect(Date.parse(reset.body.send_at)).toBe(moved.getTime());
+    // "Gửi ngay" ở thư đã hẹn giờ (bỏ giờ hẹn): gửi luôn, không chờ việc nền
+    const soon = await send(f.A, { title: 'Nộp sổ tay', body: 'Thứ hai nộp sổ tay.', scope: 'class', class_ids: [f.class7a.id], send_at: new Date(Date.now() + 3_600_000).toISOString() });
+    expect(soon.body.status).toBe('scheduled');
+    const now = await as(f.A)('PUT', `/api/platform/broadcasts/${soon.body.id}`, { send_at: '' });
+    expect(now.body).toMatchObject({ status: 'sent', recipients: 2, class_names: ['7A1'] });
+    expect((await own(f.S1)).items.filter((i: any) => i.title === 'Nộp sổ tay')).toHaveLength(1);
+    expect((await as(f.A)('PUT', `/api/platform/broadcasts/${soon.body.id}`, { send_at: '' })).body).toMatchObject({ status: 'sent', recipients: 2 });
+    expect((await own(f.S1)).items.filter((i: any) => i.title === 'Nộp sổ tay')).toHaveLength(1); // bấm lại không gửi lần hai
+    expect((await as(f.A)('DELETE', `/api/platform/broadcasts/${soon.body.id}`)).body).toMatchObject({ recalled: true, recipients: 2 });
     await sql(s.url, "UPDATE hk_broadcasts SET send_at = now() - interval '1 minute' WHERE id = $1", [later.body.id]);
     const notices = s.moduleRef.get((await import('../src/platform/notice.service')).NoticeService);
     expect(await notices.dispatchDue()).toBe(1);
     expect(await notices.dispatchDue()).toBe(0);
     expect((await own(f.S1)).items.filter((i: any) => i.title === 'Kiểm tra 15 phút (đã sửa)')).toHaveLength(1);
     // sửa đợt đã gửi cập nhật cả thông báo của người nhận; thu hồi thì xóa
-    expect((await as(f.T1)('PUT', `/api/platform/broadcasts/${later.body.id}`, { body: 'Nội dung mới đã sửa.' })).body.status).toBe('sent');
+    expect((await as(f.A)('PUT', `/api/platform/broadcasts/${later.body.id}`, { body: 'Nội dung mới đã sửa.' })).body.status).toBe('sent');
     expect((await own(f.S2)).items.find((i: any) => i.title === 'Kiểm tra 15 phút (đã sửa)').body).toBe('Nội dung mới đã sửa.');
-    const gone = await as(f.T1)('DELETE', `/api/platform/broadcasts/${later.body.id}`);
+    expect((await as(f.T1)('DELETE', `/api/platform/broadcasts/${later.body.id}`)).status).toBe(403);
+    const gone = await as(f.A)('DELETE', `/api/platform/broadcasts/${later.body.id}`);
     expect(gone.body).toMatchObject({ deleted: true, recalled: true, recipients: 2 });
     expect((await own(f.S1)).items.some((i: any) => i.title.startsWith('Kiểm tra 15 phút'))).toBe(false);
     // danh sách của người gửi
-    const mine = (await as(f.T1)('GET', '/api/platform/broadcasts')).body;
+    const mine = (await as(f.A)('GET', '/api/platform/broadcasts')).body;
     expect(mine.map((b: any) => b.title)).toEqual(['Ôn tập tuần sau']);
     expect(mine[0]).toMatchObject({ recipients: 2, read: 0 });
     // quản trị trường: cả trường, theo khối, theo lớp; xem trước số người nhận

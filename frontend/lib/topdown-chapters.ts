@@ -51,7 +51,6 @@ export interface TopDownChapter {
   /** Việc phải làm: mã chỗ trên tranh → câu hiện ra khi làm xong */
   tasks?: Record<string, string>;
   intro: DialogueLine[];
-  tactic: { situation: string; options: TacticalOption[] };
   outro: DialogueLine[];
   /** Câu hỏi sau trận Bạch Đằng: xử lý tướng giặc bị bắt */
   epilogue?: { context: string; prompt: string; options: TacticalOption[] };
@@ -79,14 +78,6 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       { who: 'le-phu-tran', text: '“Nay thì bệ hạ chỉ đánh một ván dốc túi thôi! Hãy nên tạm lánh chúng.”' },
       { who: 'tran-thai-tong', text: 'Nghe lời khanh. Lui quân xuống thuyền, giữ lấy lực lượng!' },
     ],
-    tactic: {
-      situation: 'Giặc rất mạnh, voi của ta đang hoảng. Thuyền vẫn còn nguyên ở bến.',
-      options: [
-        { id: 'a', text: 'Dồn hết quân ra đánh một trận thật lớn.', best: false, feedback: 'Thua trận này là mất hết. Lê Tần đã can vua đừng “đánh một ván dốc túi”.' },
-        { id: 'b', text: 'Vừa chặn giặc, vừa đưa vua và quân xuống thuyền.', best: true, feedback: 'Giữ được quân thì hôm sau còn đánh tiếp.' },
-        { id: 'c', text: 'Bỏ thuyền, chạy bộ về Thăng Long.', best: false, feedback: 'Người chạy bộ không thể nhanh bằng ngựa của giặc.' },
-      ],
-    },
     outro: [
       { who: 'rong-con', text: 'Sử chép: quân giặc bắn loạn xạ, Lê Tần lấy ván thuyền che cho vua khỏi trúng tên.' },
       { who: 'rong-con', text: 'Tướng giặc Triệt Triệt Đô được lệnh chặn đường lui nhưng không kịp. Vua Trần lui về giữ sông Lô, quân chủ lực vẫn còn.' },
@@ -127,14 +118,6 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       { who: 'rong-con', text: 'Giặc Mông Cổ quen cướp lương của dân để nuôi quân, nên triều đình ra lệnh cho dân cất giấu hết lương thực.' },
       { who: 'tran-thai-tong', text: 'Ta hỏi Thái úy Trần Nhật Hiệu kế đánh giặc, ông chỉ chấm nước viết lên mạn thuyền hai chữ “nhập Tống”. Phải hỏi Thái sư Trần Thủ Độ!' },
     ],
-    tactic: {
-      situation: 'Giặc sắp tới Thăng Long và sắp hết lương thực.',
-      options: [
-        { id: 'a', text: 'Đóng cổng thành, ngồi trong chờ giặc.', best: false, feedback: 'Giặc vây kín thành thì ta hết đường ra.' },
-        { id: 'b', text: 'Giấu hết thóc rồi rời Thăng Long, để lại thành trống.', best: true, feedback: 'Đó là kế “vườn không nhà trống”: giặc vào thành mà không có gì ăn.' },
-        { id: 'c', text: 'Chạy sang nước Tống.', best: false, feedback: 'Trần Thủ Độ không chịu. Ông quyết ở lại đánh giặc.' },
-      ],
-    },
     outro: [
       { who: 'rong-con', text: 'Giặc chiếm kinh thành 9 ngày nhưng kho tàng trống rỗng. Đi cướp lương quanh vùng cũng không được bao nhiêu, quân Mông Cổ lâm vào cảnh thiếu ăn.' },
       { who: 'tran-thai-tong', text: 'Quân ta lui về giữ sông Thiên Mạc, chờ thời cơ đánh lại.' },
@@ -167,14 +150,6 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       { who: 'tran-thai-tong', text: 'Ngày 24 tháng Chạp, ta cùng Thái tử ngự lâu thuyền từ sông Thiên Mạc ngược lên, đánh vào Đông Bộ Đầu!' },
       { who: 'le-phu-tran', text: 'Đánh lúc đêm tối, giặc không kịp trở tay.' },
     ],
-    tactic: {
-      situation: 'Giặc đang đói và không ngờ ta quay lại.',
-      options: [
-        { id: 'a', text: 'Đi thuyền ban đêm, bất ngờ đánh vào bến.', best: true, feedback: 'Giặc không kịp trở tay, mà quân ta lại giỏi đánh trên sông.' },
-        { id: 'b', text: 'Chờ qua Tết rồi hãy đánh.', best: false, feedback: 'Chờ lâu thì giặc cướp được lương và khỏe lại.' },
-        { id: 'c', text: 'Hẹn giặc ra cánh đồng rộng để đánh.', best: false, feedback: 'Trên đồng rộng, kỵ binh của giặc mạnh nhất.' },
-      ],
-    },
     outro: [
       { who: 'rong-con', text: 'Sử chép: quân ta “cả phá được quân giặc”. Giặc chạy về tới trại Quy Hóa thì bị chủ trại Hà Bổng chiêu tập người Man ra đánh, lại thua to.' },
       { who: 'rong-con', text: 'Người bấy giờ gọi đám giặc này là “giặc Phật”, vì chúng chỉ đến cướp phá rồi đi, không có ý chiếm giữ đất ta.' },
@@ -214,14 +189,6 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       { who: 'tran-quoc-toan', text: 'Vua thấy ta còn trẻ nên không cho dự bàn. Ta hổ thẹn, tức giận, tay cầm quả cam bóp nát lúc nào không biết!' },
       { who: 'rong-con', text: 'Năm 1283, Hưng Đạo Vương Trần Quốc Tuấn được phong Quốc công Tiết chế, thống lĩnh quân đội cả nước.' },
     ],
-    tactic: {
-      situation: 'Giặc Nguyên rất mạnh và sắp tràn sang nước ta.',
-      options: [
-        { id: 'a', text: 'Họp các tướng, hỏi ý các bô lão để cả nước một lòng.', best: true, feedback: 'Cả nước một lòng là sức mạnh lớn nhất.' },
-        { id: 'b', text: 'Cho giặc mượn đường đi qua nước ta.', best: false, feedback: 'Mượn đường chỉ là cái cớ để chiếm nước ta.' },
-        { id: 'c', text: 'Chỉ cần quân của triều đình là đủ.', best: false, feedback: 'Giặc đông hơn nhiều. Phải có cả dân cùng đánh.' },
-      ],
-    },
     outro: [
       { who: 'tran-quoc-toan', text: 'Ta về chiêu tập hơn nghìn gia nô và thân thuộc, sắm vũ khí, đóng thuyền chiến, viết lên cờ sáu chữ: “Phá cường địch, báo hoàng ân”!' },
       { who: 'tran-thanh-tong', text: 'Tháng Chạp năm Giáp Thân, ta mời các bô lão về thềm điện Diên Hồng, ban yến và hỏi kế đánh giặc.' },
@@ -261,14 +228,6 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       { who: 'rong-con', text: 'Đầu năm 1285, quân Nguyên chiếm Thăng Long rồi chia hai đường thủy, bộ đuổi theo hai vua dọc sông Hồng. Hai vua rút về phủ Thiên Trường.' },
       { who: 'tran-binh-trong', text: 'Quân Thánh Dực nghe lệnh! Giữ chặt bãi Đà Mạc cho hai vua kịp rút về Thiên Trường!' },
     ],
-    tactic: {
-      situation: 'Giặc đông và đuổi rất gấp. Quân ta trên bãi sông chỉ có ít người.',
-      options: [
-        { id: 'a', text: 'Dựa vào bãi sông, dựng rào chặn từng lối.', best: true, feedback: 'Ít quân vẫn cầm chân được giặc, đủ lâu cho hai vua đi xa.' },
-        { id: 'b', text: 'Vượt sông, đánh thẳng vào trại lớn của giặc.', best: false, feedback: 'Quân ta quá ít, sang đó sẽ bị vây ngay.' },
-        { id: 'c', text: 'Đầu hàng để được sống.', best: false, feedback: 'Trần Bình Trọng thà chết chứ không hàng giặc.' },
-      ],
-    },
     outro: [
       { who: 'rong-con', text: 'Khoảng 600 quân Thánh Dực cầm chân mấy nghìn quân giặc qua 6 đợt tấn công. Cuối cùng Trần Bình Trọng bị bắt.' },
       { who: 'rong-con', text: 'Giặc dọn cơm, ông không ăn; hỏi việc nước, ông không trả lời. Giặc hỏi: “Có muốn làm vương đất Bắc không?”' },
@@ -303,14 +262,6 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       { who: 'rong-con', text: 'Mùa hạ tháng 4 năm 1285, quân ta giao chiến với quân Nguyên ở cửa Hàm Tử.' },
       { who: 'tran-nhat-duat', text: 'Quân ta có người Tống theo về, gia tướng là Triệu Trung. Cho họ mặc áo Tống, cầm cung tên ra trận!' },
     ],
-    tactic: {
-      situation: 'Giặc ở Hàm Tử còn nhiều thuyền nhưng đang lo sợ.',
-      options: [
-        { id: 'a', text: 'Cho lính người Tống mặc áo nhà Tống ra trận.', best: true, feedback: 'Giặc tưởng nước Tống sang giúp Đại Việt nên hoảng sợ.' },
-        { id: 'b', text: 'Giấu lính người Tống ở phía sau.', best: false, feedback: 'Thế thì bỏ phí một kế rất hay.' },
-        { id: 'c', text: 'Đứng xa bắn tên nhiều ngày.', best: false, feedback: 'Kéo dài thì giặc ở Thăng Long kịp tới cứu.' },
-      ],
-    },
     outro: [
       { who: 'tran-thanh-tong', text: 'Quân mặc áo Tống kia là quân của Chiêu Văn, các quân phải nhận cho kỹ, đừng đánh nhầm!' },
       { who: 'rong-con', text: 'Người Tống và giặc nói năng, ăn mặc giống nhau. Quân Nguyên trông thấy thì rất kinh hãi, bảo nhau là người Tống sang giúp, vì thế thua chạy.' },
@@ -345,14 +296,6 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       { who: 'tran-quang-khai', text: 'Thuyền chiến của giặc đóng đầy bến Chương Dương, quân giặc ở Thăng Long thì sắp cạn lương. Đánh vào bến Chương Dương!' },
       { who: 'tran-quoc-toan', text: 'Dân binh các lộ cũng theo ta ra trận!' },
     ],
-    tactic: {
-      situation: 'Thuyền của giặc đậu đầy bến Chương Dương. Giặc sắp hết lương.',
-      options: [
-        { id: 'a', text: 'Đánh thật nhanh vào bến thuyền, rồi vây Thăng Long.', best: true, feedback: 'Giặc bị bất ngờ, bỏ thuyền chạy.' },
-        { id: 'b', text: 'Nghỉ nửa tháng rồi mới đánh.', best: false, feedback: 'Nghỉ lâu thì giặc kịp chuẩn bị lại.' },
-        { id: 'c', text: 'Bỏ qua bến này, đi thẳng lên biên giới.', best: false, feedback: 'Chưa giành được bến thì chưa lấy lại được Thăng Long.' },
-      ],
-    },
     outro: [
       { who: 'rong-con', text: 'Quân ta đánh bại giặc ở Chương Dương và kinh thành Thăng Long. Quân giặc tan vỡ lớn; Thoát Hoan và A Lạt rút chạy qua sông Lô.' },
       { who: 'tran-quang-khai', text: 'Ngày hai vua về kinh, ta làm thơ: “Chương Dương cướp giáo giặc, Hàm Tử bắt quân thù. Thái bình nên gắng sức, Non nước ấy ngàn thu.”' },
@@ -385,14 +328,6 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       { who: 'rong-con', text: 'Tháng 6/1285, Thoát Hoan bỏ Thăng Long chạy về phía bắc. Hưng Đạo Vương Trần Quốc Tuấn đem quân đón đánh ở Vạn Kiếp.' },
       { who: 'tran-hung-dao', text: 'Thoát Hoan và tướng Lý Hằng sắp chạy qua Vạn Kiếp. Đánh cho chúng không kịp trở tay!' },
     ],
-    tactic: {
-      situation: 'Thoát Hoan đang chạy về nước. Tướng giặc Toa Đô ở phía nam vẫn chưa biết tin thua trận.',
-      options: [
-        { id: 'a', text: 'Nấp ven đường đánh Thoát Hoan, rồi đánh luôn Toa Đô.', best: true, feedback: 'Thoát Hoan rơi vào bẫy, còn Toa Đô thua ở Tây Kết.' },
-        { id: 'b', text: 'Mở đường cho Thoát Hoan về Vạn Kiếp.', best: false, feedback: 'Giặc gom quân lại sẽ quay sang đánh tiếp.' },
-        { id: 'c', text: 'Mặc kệ Toa Đô, kéo hết quân lên biên giới.', best: false, feedback: 'Toa Đô sẽ đánh vào sau lưng ta.' },
-      ],
-    },
     outro: [
       { who: 'rong-con', text: 'Quân ta đánh bại giặc ở Vạn Kiếp, giặc chết đuối rất nhiều. Lý Hằng hộ vệ Thoát Hoan chạy về Tư Minh, bị trúng tên tẩm thuốc độc vào đầu gối trái rồi chết.' },
       { who: 'rong-con', text: 'Sử chép: tướng Lý Quán giấu Thoát Hoan vào một đồ đồng để chạy về nước.' },
@@ -428,14 +363,6 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       { who: 'tran-khanh-du', text: '“Lấy quân pháp mà xử, tôi cam chịu tội, nhưng xin khất hai, ba ngày, để mưu lập công rồi về chịu tội búa rìu cũng chưa muộn.”' },
       { who: 'tran-khanh-du', text: 'Thuyền chiến của giặc đã qua, thuyền chở lương của Trương Văn Hổ ắt theo sau. Thu quân lại, chờ đánh thuyền lương!' },
     ],
-    tactic: {
-      situation: 'Thuyền chiến của giặc đã đi xa. Đoàn thuyền lương vừa nặng vừa chậm.',
-      options: [
-        { id: 'a', text: 'Đuổi theo đánh thuyền chiến.', best: false, feedback: 'Thuyền chiến của giặc rất mạnh, đuổi theo dễ thua.' },
-        { id: 'b', text: 'Chờ đánh đoàn thuyền lương.', best: true, feedback: 'Mất lương thì cả đội quân giặc phải đói.' },
-        { id: 'c', text: 'Bỏ biển, lên bờ giữ trại.', best: false, feedback: 'Thuyền lương đi lọt thì giặc đủ ăn để ở lại lâu.' },
-      ],
-    },
     outro: [
       { who: 'rong-con', text: 'Quả nhiên thuyền lương kéo tới. Trần Khánh Dư đánh bại chúng, bắt được quân lương, khí giới của giặc nhiều không kể xiết.' },
       { who: 'tran-thanh-tong', text: '“Chỗ trông cậy của quân Nguyên là lương thảo khí giới, nay đã bị ta bắt được.” Tha tội cho Khánh Dư, thả tù binh về báo tin cho giặc!' },
@@ -465,14 +392,6 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       { who: 'rong-con', text: 'Tương truyền Yết Kiêu, gia thần của Trần Hưng Đạo, bơi lặn rất giỏi, từng lặn xuống đục thủng thuyền giặc.' },
       { who: 'yet-kieu', text: 'Đêm nay ta lặn tới bến thuyền giặc. Đèn thuyền tuần chiếu tới thì lặn sâu xuống!' },
     ],
-    tactic: {
-      situation: 'Giặc dựng rào gỗ quanh trại. Lương sắp hết, trời lại nóng.',
-      options: [
-        { id: 'a', text: 'Đêm nào cũng đánh lén, đục thuyền.', best: true, feedback: 'Giặc mất ngủ, mệt mỏi, phải tính chuyện rút về.' },
-        { id: 'b', text: 'Ban ngày đánh thẳng vào hàng rào.', best: false, feedback: 'Hàng rào rất chắc, quân ta sẽ mất nhiều người.' },
-        { id: 'c', text: 'Rút thật xa cho giặc nghỉ.', best: false, feedback: 'Giặc sẽ đi cướp thóc của dân quanh vùng.' },
-      ],
-    },
     outro: [
       { who: 'yet-kieu', text: 'Bốn thuyền giặc đã chìm!' },
       { who: 'rong-con', text: 'Bị đánh úp liên tục, lương sắp hết, trời lại nóng, các tướng Nguyên bàn nhau: “Quân có thể về, không thể giữ.” Thoát Hoan quyết định rút quân.' },
@@ -509,14 +428,6 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       { who: 'tran-hung-dao', text: 'Thoát Hoan sai Trình Bằng Phi đem kỵ binh đi trên bờ đón hộ tống thủy quân. Phá cầu, chặn đường, tách kỵ binh khỏi đoàn thuyền!' },
       { who: 'tran-hung-dao', text: 'Trên đường bộ, đặt phục binh ở cửa Nội Bàng chờ quân Thoát Hoan.' },
     ],
-    tactic: {
-      situation: 'Kỵ binh giặc đi dọc bờ sông để bảo vệ đoàn thuyền.',
-      options: [
-        { id: 'a', text: 'Phá cầu, đặt bẫy, đánh bất ngờ dọc đường.', best: true, feedback: 'Kỵ binh phải quay lại, đoàn thuyền không còn ai bảo vệ.' },
-        { id: 'b', text: 'Để nguyên cầu, ra đánh thẳng với kỵ binh.', best: false, feedback: 'Có cầu, có đường tốt thì kỵ binh chạy rất nhanh.' },
-        { id: 'c', text: 'Chỉ đứng chờ ở biên giới.', best: false, feedback: 'Kỵ binh sẽ theo thuyền tới tận Bạch Đằng và thấy bãi cọc của ta.' },
-      ],
-    },
     outro: [
       { who: 'rong-con', text: 'Bị sông chắn ngang, cầu cống bị phá, lại bị chặn đánh liên tục, kỵ binh của Trình Bằng Phi phải quay về. Đoàn thuyền Ô Mã Nhi đành đi một mình về phía sông Bạch Đằng.' },
       { who: 'rong-con', text: 'Còn quân bộ của Thoát Hoan, ngày 11/4/1288 lọt vào trận địa phục kích ở cửa Nội Bàng.' },
@@ -545,14 +456,6 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       { who: 'rong-con', text: 'Ngày 8 tháng 3 năm Mậu Tý (9/4/1288), đoàn thuyền Ô Mã Nhi tiến vào sông Bạch Đằng, vẫn mong đón được thuyền lương của Trương Văn Hổ.' },
       { who: 'tran-hung-dao', text: 'Ta đã cho đóng cọc gỗ dưới lòng sông Bạch Đằng, phủ cỏ lên trên. Nhân lúc nước triều lên, ra khiêu chiến rồi giả thua chạy, nhử giặc đuổi theo!' },
     ],
-    tactic: {
-      situation: 'Bãi cọc đã chìm dưới nước. Thuyền giặc đang tới.',
-      options: [
-        { id: 'a', text: 'Nhử giặc vào bãi cọc, chờ nước xuống rồi thả bè lửa.', best: true, feedback: 'Thuyền giặc mắc cọc, không chạy được nữa.' },
-        { id: 'b', text: 'Thả bè lửa ngay khi nước còn cao.', best: false, feedback: 'Nước cao thì thuyền giặc đi qua cọc dễ dàng.' },
-        { id: 'c', text: 'Để cọc cao hẳn lên mặt nước.', best: false, feedback: 'Giặc thấy cọc sẽ đi đường khác.' },
-      ],
-    },
     outro: [
       { who: 'rong-con', text: 'Nước triều xuống, thuyền giặc vướng cọc hết. Nguyễn Khoái chỉ huy quân Thánh dực dũng nghĩa bắt sống Bình chương Áo Lỗ Xích.' },
       { who: 'rong-con', text: 'Hai vua đem quân tiếp đến, quân Nguyên chết đuối nhiều không kể xiết, nước sông đỏ ngầu. Quân ta bắt được 400 chiếc thuyền; Đỗ Hành bắt được Ô Mã Nhi.' },

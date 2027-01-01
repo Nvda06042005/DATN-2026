@@ -1,10 +1,11 @@
 /**
  * Luật lớp, thưởng/phạt, sự kiện và thông báo của giáo viên (HK.GV.059–065): hành vi và mức thưởng/phạt, HP tối đa, bật/tắt tim – xếp hạng – duyệt kỹ năng,
- * thưởng/phạt điểm – vàng – tim cho học sinh hoặc đội kèm lý do, vòng quay vận mệnh đầu giờ, hộp quà lớp, huy hiệu của trường, duyệt kỹ năng, xếp hạng lớp và đội, thông báo.
+ * thưởng/phạt điểm – vàng – tim cho học sinh hoặc đội kèm lý do, vòng quay vận mệnh đầu giờ, hộp quà lớp, huy hiệu của trường, duyệt kỹ năng, xếp hạng lớp và đội.
+ * Thông báo của lớp do giáo viên gửi đã bỏ (01/01/2027).
  */
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { Gift, Heart, Plus, Send, Shield, Sparkles, Swords, Trash2, Trophy } from 'lucide-react-native';
+import { Gift, Heart, Plus, Shield, Sparkles, Swords, Trash2, Trophy } from 'lucide-react-native';
 import * as game from '@/api/gameApi';
 import * as api from '@/api/classroomApi';
 import { AdminSelect } from '@/components/admin/AdminSelect';
@@ -293,38 +294,6 @@ export const ClassRewards: React.FC<{ session: Session; cls: ClassDetail; onChan
       <HistoryBoard session={session} cls={cls} tick={tick} />
       {adjust && rules.data ? <AdjustSheet session={session} cls={cls} settings={rules.data} onClose={() => setAdjust(false)} onDone={done} /> : null}
       {badge ? <AwardBadge session={session} cls={cls} onClose={() => setBadge(false)} /> : null}
-    </View>
-  );
-};
-
-// ---------------------------------------------------------------------- thông báo của lớp
-export const ClassNotices: React.FC<{ session: Session; cls: ClassDetail }> = ({ session, cls }) => {
-  const { c } = useTheme();
-  const sent = useLoad(() => api.announcements(session.token, cls.id), [session.token, cls.id], session.expired);
-  const teams = useLoad(() => api.classTeams(session.token, cls.id), [session.token, cls.id], session.expired);
-  const { busy, run } = useAction(session.expired);
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [team, setTeam] = useState('');
-  return (
-    <View style={{ gap: 14 }}>
-      <Card flat pad={14} style={{ gap: 10 }}>
-        <Txt f="bold" size={16}>Gửi thông báo</Txt>
-        <Field label="Tiêu đề" value={title} onChangeText={setTitle} />
-        <Field label="Nội dung" value={body} onChangeText={setBody} multiline numberOfLines={4} inputStyle={{ minHeight: 96, textAlignVertical: 'top' }} />
-        <AdminSelect label="Gửi cho" value={team} onChange={setTeam} options={[{ value: '', label: 'Cả lớp' }, ...(teams.data ?? []).map((t) => ({ value: String(t.id), label: teamLabel(t.name) }))]} />
-        <Btn icon={Send} title="Gửi thông báo" tone="son" loading={busy} disabled={!title.trim() || !body.trim() || !cls.is_active} testID="announce-send"
-          onPress={async () => { const res = await run(() => api.announce(session.token, cls.id, { title: title.trim(), body: body.trim(), team_id: team ? Number(team) : null }), 'Đã gửi thông báo'); if (res) { setTitle(''); setBody(''); sent.reload(); } }} />
-      </Card>
-      <Txt f="bold" size={16}>Đã gửi gần đây</Txt>
-      {sent.data && !sent.data.length ? <Txt size={13} color={c.muc3}>Chưa gửi thông báo nào.</Txt> : null}
-      {(sent.data ?? []).map((a, i) => (
-        <Card key={i} flat pad={12} style={{ gap: 4 }}>
-          <Txt f="semibold" size={15}>{a.title}</Txt>
-          <Txt size={14} color={c.muc2}>{a.body}</Txt>
-          <Txt size={12} color={c.muc3}>{when(a.created_at)} · {a.recipients} người nhận · {a.read} đã đọc</Txt>
-        </Card>
-      ))}
     </View>
   );
 };

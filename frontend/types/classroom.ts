@@ -48,7 +48,6 @@ export interface ProgressView {
 }
 export interface Notice { id: number; kind: string; title: string; body: string; read_at: string | null; created_at: string; class_id: number | null; class_name: string | null; ref: Record<string, unknown> | null }
 export interface Notices { unread: number; items: Notice[] }
-export interface AnnouncementRow { title: string; body: string; created_at: string; recipients: number; read: number }
 export interface BadgeAwardResult { badge: string; awarded: number; already: number }
 
 // ---------------------------------------------------------------------- bài tập

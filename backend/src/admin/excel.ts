@@ -60,7 +60,7 @@ export function givenNameUpper(fullName: string): string {
  * Tên đăng nhập và mật khẩu ban đầu của giáo viên / học sinh theo quy ước (yêu cầu 11/11/2026), cùng cách cấp và gửi thư như quản trị viên trường:
  * tên đăng nhập = GV (giáo viên) hoặc HS (học sinh) + tên gọi (từ cuối của họ tên, bỏ dấu, viết hoa chữ đầu) + 4 số cuối điện thoại + ngày sinh ddmmyyyy,
  * ví dụ GVAnh672010042005. mật khẩu = DongA + GV/HS + tên gọi + ngày sinh ddmmyyyy, ví dụ DongAGVAnh10042005.
- * Chỉ dùng cho lần đăng nhập đầu: tài khoản bị buộc đổi mật khẩu.
+ * Dùng cho lần đăng nhập đầu: tài khoản được mời đổi mật khẩu (bấm "Hủy" được, 01/01/2027).
  * Trả null khi thiếu ngày sinh, họ tên không có tên gọi hoặc SĐT sai; giáo viên bắt buộc SĐT 10 số. Học sinh chưa có SĐT (19/11/2026, SĐT không bắt buộc
  * khi thêm học sinh): tên đăng nhập bỏ 4 số cuối điện thoại, ví dụ HSHoa13102008; mật khẩu không dùng SĐT nên giữ nguyên quy ước.
  * Tên đăng nhập lưu chữ thường (đăng nhập không phân biệt hoa thường); hiển thị và gửi thư đúng như ví dụ.

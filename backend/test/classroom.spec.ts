@@ -311,17 +311,18 @@ const notes = async (who: { token: string }) => (await call(s.base, 'GET', '/api
     expect((await api('POST', `/api/classroom/classes/${classId}/badges/${badge.id}/award`, {})).status).toBe(400);
   });
 
-  // ------------------------------------------------------------------ HK.GV.017 thông báo, HK.HS.104
-  test('HK.HS.104 thông báo: giáo viên gửi cho lớp hoặc một đội, học sinh xem và đánh dấu đã đọc; người khác không đọc được', async () => {
-    const team = (await api('GET', `/api/classroom/classes/${classId}/teams`)).body.find((t: any) => t.name === 'Đội Hưng Đạo');
-    expect((await api('POST', `/api/classroom/classes/${classId}/announcements`, { title: '', body: 'x' })).status).toBe(400);
-    expect((await api('POST', `/api/classroom/classes/${classId}/announcements`, { title: 'Họp lớp', body: 'Thứ Sáu họp lớp lúc 7 giờ' })).body.sent).toBe(3);
-    expect((await api('POST', `/api/classroom/classes/${classId}/announcements`, { title: 'Chỉ đội Hưng Đạo', body: 'Mang theo tư liệu', team_id: team.id })).body.sent).toBe(2);
+  // ------------------------------------------------------------------ HK.HS.104 thông báo của lớp
+  test('HK.HS.104 thông báo của lớp: giáo viên không còn gửi (01/01/2027); quản trị trường gửi tới lớp, học sinh xem và đánh dấu đã đọc; người khác không đọc được', async () => {
+    // người dùng: "Trang giáo viên bỏ cách soạn thông báo đi và vĩnh viễn luôn nha"
+    expect((await api('POST', `/api/classroom/classes/${classId}/announcements`, { title: 'Họp lớp', body: 'Thứ Sáu họp lớp lúc 7 giờ' })).status).toBe(404);
+    expect((await api('GET', `/api/classroom/classes/${classId}/announcements`)).status).toBe(404);
+    expect((await api('POST', '/api/platform/broadcasts', { title: 'Họp lớp', body: 'Thứ Sáu họp lớp lúc 7 giờ', class_ids: [classId] })).status).toBe(403);
+    const sent = await api('POST', '/api/platform/broadcasts', { title: 'Họp lớp', body: 'Thứ Sáu họp lớp lúc 7 giờ', scope: 'class', class_ids: [classId] }, f.A.token);
+    expect(sent.body).toMatchObject({ status: 'sent', recipients: 3, class_names: ['7A1'] });
     const mine = await notes(f.S1);
-    expect(mine.items.filter((n: any) => n.kind === 'announce').map((n: any) => n.title)).toEqual(expect.arrayContaining(['Họp lớp', 'Chỉ đội Hưng Đạo']));
+    expect(mine.items.filter((n: any) => n.kind === 'announce').map((n: any) => n.title)).toContain('Họp lớp');
     expect((await notes(f.S2)).items.filter((n: any) => n.kind === 'announce').map((n: any) => n.title)).toEqual(['Họp lớp']);
     expect((await as(f.S1)('GET', `/api/classroom/my-classes/${classId}`)).body.announcements.map((a: any) => a.title)).toContain('Họp lớp');
-    expect((await api('GET', `/api/classroom/classes/${classId}/announcements`)).body[0]).toMatchObject({ title: 'Chỉ đội Hưng Đạo', recipients: 2, read: 0 });
     expect(mine.unread).toBeGreaterThan(0);
     const first = mine.items[0];
     await as(f.S1)('POST', '/api/classroom/notifications/read', { ids: [first.id] });

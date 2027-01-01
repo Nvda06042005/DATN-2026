@@ -703,6 +703,14 @@ const SheetPanel: React.FC<Omit<SheetProps, 'open'>> = ({ onClose, title, subtit
 /** Bảng trượt từ dưới lên trên điện thoại, hộp thoại giữa màn hình trên máy tính bảng / web rộng */
 export const Sheet: React.FC<SheetProps> = ({ open, ...props }) => {
   const { width } = useWindowDimensions();
+  // Web: react-native-web gắn lớp của Modal vào cuối trang ngay lần vẽ đầu, kể cả khi bảng đang đóng, và mọi lớp cùng z-index,
+  // nên bảng gắn sẵn từ đầu (vd. hộp hỏi lại "Thu hồi thông báo?") nằm DƯỚI bảng gắn sau (tấm xem thư trên điện thoại) và không bấm được.
+  // Chỉ gắn Modal khi mở, giữ tới khi trượt xuống xong: bảng vừa mở luôn nằm trên cùng.
+  const [alive, setAlive] = useState(open);
+  useEffect(() => {
+    if (open) setAlive(true);
+  }, [open]);
+  if (Platform.OS === 'web' && !open && !alive) return null;
   return (
     <Modal
       visible={open}
@@ -711,6 +719,7 @@ export const Sheet: React.FC<SheetProps> = ({ open, ...props }) => {
       onRequestClose={() => {
         if (!props.persistent) props.onClose();
       }}
+      onDismiss={Platform.OS === 'web' ? () => setAlive(false) : undefined}
       statusBarTranslucent
     >
       <SheetPanel {...props} />

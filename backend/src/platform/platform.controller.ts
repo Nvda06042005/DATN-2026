@@ -10,7 +10,8 @@ import { TwoFactorService } from './twofa.service';
 
 type Json = Record<string, any>;
 const ALL = ['student', 'teacher', 'school_admin', 'root_admin'] as const;
-const SENDERS = ['teacher', 'school_admin', 'root_admin'] as const;
+/** Người soạn thông báo: quản trị trường và quản trị tổng. Giáo viên không còn soạn thông báo (01/01/2027, người dùng: "Trang giáo viên bỏ cách soạn thông báo đi và vĩnh viễn luôn nha") */
+const SENDERS = ['school_admin', 'root_admin'] as const;
 const REQUESTERS = ['student', 'teacher', 'school_admin'] as const;
 
 /**

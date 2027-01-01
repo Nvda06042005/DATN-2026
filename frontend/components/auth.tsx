@@ -238,18 +238,26 @@ export const PortalApp: React.FC<{ portal: Portal; school?: SchoolLinkInfo; onRo
     setChanging(false);
     toast('Đã lưu mật khẩu mới');
   };
-  if (user.must_change_password) {
-    // Màn hình chính bị khóa: chỉ có cửa sổ đặt mật khẩu mới (không đóng được), đổi xong mới vào trang
+  if (user.must_change_password && !user.password_prompt_skipped_at) {
+    // Mật khẩu tạm: mời đặt mật khẩu mới; "Hủy" bỏ qua và vào trang luôn, lần đăng nhập sau không hỏi lại (01/01/2027, người dùng: "có hủy bấm hủy tất là bỏ qua á")
+    const skip = async () => {
+      try {
+        updateUser(await authApi.skipPasswordChange(token));
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) end('Phiên đăng nhập đã kết thúc.');
+        else toast(errorMessage(error, 'Chưa bỏ qua được. Kiểm tra kết nối rồi bấm Hủy lại.'));
+      }
+    };
     return (
       <>
         <LoginWait>
           {school ? <SchoolBadge school={school} /> : null}
           <Mascot size={110} mood="sleepy" accessory={isAdminPortal(portal) ? 'crown' : 'scholar'} />
-          <Txt f="display" size={18} center>Trang đang khóa – hãy đặt mật khẩu mới để tiếp tục</Txt>
+          <Txt f="display" size={18} center>Tài khoản đang dùng mật khẩu tạm</Txt>
         </LoginWait>
         <LoginTone>
-          <Sheet open persistent onClose={() => undefined} title="Đặt mật khẩu mới" subtitle={`${school ? `${school.name} · ` : ''}Bắt buộc ở lần đăng nhập đầu tiên`}>
-            <ChangePasswordForm user={user} token={token} forced onDone={saved} onCancel={() => { void logout(); }} />
+          <Sheet open persistent onClose={() => undefined} title="Đặt mật khẩu mới" subtitle={`${school ? `${school.name} · ` : ''}Mật khẩu tạm do nhà trường cấp`}>
+            <ChangePasswordForm user={user} token={token} forced onDone={saved} onCancel={skip} />
           </Sheet>
         </LoginTone>
       </>
@@ -468,7 +476,7 @@ const ConfirmProfileSheet: React.FC<{ session: Pick<Session, 'token' | 'updateUs
 };
 
 // ---------------------------------------------------------------------- đổi mật khẩu
-type ChangePasswordProps = { user: AuthUser; token: string; forced: boolean; onDone: (token: string, user: AuthUser) => void; onCancel: () => void };
+type ChangePasswordProps = { user: AuthUser; token: string; forced: boolean; onDone: (token: string, user: AuthUser) => void; onCancel: () => void | Promise<void> };
 
 /** Đổi mật khẩu chủ động (từ thanh trên cùng / hồ sơ) */
 export const ChangePasswordScreen: React.FC<ChangePasswordProps> = (props) => (
@@ -490,7 +498,12 @@ const ChangePasswordForm: React.FC<ChangePasswordProps> = ({ user, token, forced
   const [confirm, setConfirm] = useState('');
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const cancel = async () => {
+    setCancelling(true);
+    try { await onCancel(); } finally { setCancelling(false); }
+  };
 
   const submit = async () => {
     const passwordError = newPasswordError(next);
@@ -516,7 +529,7 @@ const ChangePasswordForm: React.FC<ChangePasswordProps> = ({ user, token, forced
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Mascot size={72} mood="thinking" accessory="scholar" />
           <Txt f="semibold" size={14} color={c.muc2} style={{ flex: 1 }}>
-            {`Chào ${user.full_name}! Đây là lần đăng nhập đầu tiên với mật khẩu mặc định – hãy đặt mật khẩu của riêng mình để mở khóa trang.`}
+            {`Chào ${user.full_name}! Tài khoản đang dùng mật khẩu được cấp. Hãy đặt mật khẩu của riêng mình, hoặc bấm "Hủy" để bỏ qua – lần sau không hỏi lại, vẫn đổi được ở mục "Đổi mật khẩu".`}
           </Txt>
         </View>
       ) : (
@@ -543,7 +556,7 @@ const ChangePasswordForm: React.FC<ChangePasswordProps> = ({ user, token, forced
         </Inset>
       )}
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Btn title={forced ? 'Đăng xuất' : 'Hủy'} tone="giay" onPress={onCancel} />
+        <Btn title="Hủy" tone="giay" onPress={cancel} loading={cancelling} disabled={loading} testID="cp-cancel" />
         <Btn title="Lưu mật khẩu" tone={forced ? 'son' : 'ngoc'} onPress={submit} loading={loading} style={{ flex: 1 }} full testID="cp-submit" />
       </View>
     </>

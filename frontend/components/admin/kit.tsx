@@ -672,7 +672,7 @@ export const CredentialSheet: React.FC<{ title: string; account: { full_name: st
         <Txt size={13} color={c.muc2} style={{ marginTop: 6 }}>Mật khẩu tạm</Txt>
         <Txt f="bold" size={22} selectable testID="credential-password">{account.temporary_password}</Txt>
       </Inset>
-      <Txt size={14} color={c.muc2}>{MAIL_NOTE[account.mail]} Mật khẩu này chỉ hiện một lần; người dùng phải đổi mật khẩu ở lần đăng nhập đầu tiên.</Txt>
+      <Txt size={14} color={c.muc2}>{MAIL_NOTE[account.mail]} Mật khẩu này chỉ hiện một lần; lần đăng nhập đầu, người dùng được mời đặt mật khẩu riêng (bấm “Hủy” thì đổi sau ở mục “Đổi mật khẩu”).</Txt>
       {extra}
     </Sheet>
   );

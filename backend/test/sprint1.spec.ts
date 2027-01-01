@@ -178,6 +178,38 @@ async function newSchool(code: string, name: string, adminName: string, email: s
     expect((await call(s.base, 'GET', '/api/student/classes', undefined, changed.body.token)).status).toBe(200);
   });
 
+  test('mật khẩu tạm (01/01/2027): bấm "Hủy" ở cửa sổ đổi mật khẩu thì vào trang luôn, lần đăng nhập sau không hỏi lại; cấp mật khẩu tạm mới thì hỏi lại', async () => {
+    const created = await api('POST', '/api/admin/students', { user_code: 'HS7003', full_name: 'Lê Bỏ Qua', birth_date: '2013-02-10', phone: '0900000030', email: 'bo.qua.sprint1@example.edu.vn' }, a.token);
+    const first = await login(created.body.user.username, created.body.temporary_password, 'student');
+    expect(first.body.user).toMatchObject({ must_change_password: true, password_prompt_skipped_at: null });
+    const token = first.body.token as string;
+    expect((await call(s.base, 'GET', '/api/student/classes', undefined, token)).status).toBe(403);
+    const skipped = await call(s.base, 'POST', '/api/auth/skip-password-change', {}, token);
+    expect(skipped.status).toBe(200);
+    expect(skipped.body).toMatchObject({ id: created.body.user.id, must_change_password: true, password_prompt_skipped_at: expect.any(String) });
+    expect(skipped.body.password_hash).toBeUndefined();
+    // token cũ vẫn dùng được, mọi chức năng mở với mật khẩu tạm
+    expect((await call(s.base, 'GET', '/api/student/classes', undefined, token)).status).toBe(200);
+    expect((await call(s.base, 'GET', '/api/auth/me', undefined, token)).body.password_prompt_skipped_at).toBe(skipped.body.password_prompt_skipped_at);
+    // bấm lại không đổi thời điểm đã ghi
+    expect((await call(s.base, 'POST', '/api/auth/skip-password-change', {}, token)).body.password_prompt_skipped_at).toBe(skipped.body.password_prompt_skipped_at);
+    // lần đăng nhập sau: vẫn mật khẩu tạm nhưng không hỏi lại
+    const again = await login(created.body.user.username, created.body.temporary_password, 'student');
+    expect(again.body.user).toMatchObject({ must_change_password: true, password_prompt_skipped_at: skipped.body.password_prompt_skipped_at });
+    expect((await call(s.base, 'GET', '/api/student/classes', undefined, again.body.token)).status).toBe(200);
+    // vẫn đổi được mật khẩu ở mục "Đổi mật khẩu"
+    const changed = await call(s.base, 'POST', '/api/auth/change-password', { current_password: created.body.temporary_password, new_password: PW }, again.body.token);
+    expect(changed.body.user).toMatchObject({ must_change_password: false, password_prompt_skipped_at: null });
+    // tài khoản đã đổi mật khẩu thì "Hủy" không ghi gì
+    expect((await call(s.base, 'POST', '/api/auth/skip-password-change', {}, changed.body.token)).body).toMatchObject({ must_change_password: false, password_prompt_skipped_at: null });
+    // quản trị cấp mật khẩu tạm mới: hỏi lại một lần cho mật khẩu mới
+    const reset = await api('POST', `/api/admin/users/${created.body.user.id}/reset-password`, undefined, a.token);
+    expect(reset.body.user).toMatchObject({ must_change_password: true, password_prompt_skipped_at: null });
+    const fresh = await login(created.body.user.username, reset.body.temporary_password, 'student');
+    expect(fresh.body.user).toMatchObject({ must_change_password: true, password_prompt_skipped_at: null });
+    expect((await call(s.base, 'GET', '/api/student/classes', undefined, fresh.body.token)).status).toBe(403);
+  });
+
   // ------------------------------------------------------------------ HK.HS.005/006/007 và tương ứng GV, QT, AD
   test('HK.*.005 quên mật khẩu bằng OTP 5 phút cho cả bốn vai trò; OTP dùng một lần, sai 5 lần thì vô hiệu, mật khẩu mới theo chính sách', async () => {
     const teacher = await api('POST', '/api/admin/teachers', { full_name: 'Giáo Viên Quên Mật Khẩu', email: 'gv.quen@example.edu.vn', phone: '0900000030', birth_date: '1985-03-15' }, a.token);

@@ -11,7 +11,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, TextInput, useWindowDimensions, View } from 'react-native';
-import { ArrowLeft, Check, Inbox, KeyRound, Mail, PenSquare, Reply, Send, Trash2, UserPlus, X } from 'lucide-react-native';
+import { ArrowLeft, CalendarClock, Check, Inbox, KeyRound, Mail, PenSquare, Reply, Send, Trash2, UserPlus, X } from 'lucide-react-native';
 import * as api from '@/api/learningApi';
 import * as classroom from '@/api/classroomApi';
 import { ErrorNote, Page, PageHeader, SearchFilterBar, useAction, useLoad, usePaged, useDebounced } from '@/components/admin/kit';
@@ -45,8 +45,9 @@ export const mailDate = (iso: string) => {
 };
 const fullDate = (iso: string) => new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-/** Một dòng trong hộp thư: tin nhắn đã gửi hoặc tin nhắn đến (chưa đọc thì chữ đậm, nền nhạt; tin nhắn kèm mã lớp có biểu tượng chìa khóa) */
-export interface MailItem { key: string; kind: 'message' | 'inbox'; id: number; subject: string; to: string; snippet: string; date: string; read: string | null; unread?: boolean; code?: boolean }
+/** Một dòng trong hộp thư: tin nhắn đã gửi hoặc tin nhắn đến (chưa đọc thì chữ đậm, nền nhạt; tin nhắn kèm mã lớp có biểu tượng chìa khóa;
+ *  thông báo đã hẹn giờ của quản trị có biểu tượng lịch – PlatformComms, 01/01/2027) */
+export interface MailItem { key: string; kind: 'message' | 'inbox'; id: number; subject: string; to: string; snippet: string; date: string; read: string | null; unread?: boolean; code?: boolean; scheduled?: boolean }
 
 export const MailRow: React.FC<{ r: MailItem; active: boolean; onPress: () => void; testID?: string }> = ({ r, active, onPress, testID }) => {
   const { c } = useTheme();
@@ -56,8 +57,8 @@ export const MailRow: React.FC<{ r: MailItem; active: boolean; onPress: () => vo
         flexDirection: 'row', gap: 12, paddingVertical: 12, paddingHorizontal: 14, minHeight: 72, borderBottomWidth: 1, borderBottomColor: c.adminLine,
         backgroundColor: active || r.unread ? c.adminTint : pressed ? c.adminCanvas : c.the, borderLeftWidth: 3, borderLeftColor: active ? c.logoRed : 'transparent',
       })}>
-      <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: r.code ? c.sonNhat : c.thuyNhat, alignItems: 'center', justifyContent: 'center', marginTop: 2 }}>
-        {r.code ? <KeyRound size={17} color={c.sonChu} /> : <Mail size={18} color={c.thuyChu} />}
+      <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: r.scheduled ? c.vangNhat : r.code ? c.sonNhat : c.thuyNhat, alignItems: 'center', justifyContent: 'center', marginTop: 2 }}>
+        {r.scheduled ? <CalendarClock size={17} color={c.vangChu} /> : r.code ? <KeyRound size={17} color={c.sonChu} /> : <Mail size={18} color={c.thuyChu} />}
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

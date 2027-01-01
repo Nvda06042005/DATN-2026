@@ -665,9 +665,23 @@ test('14/12/2026: bảng "Chuẩn bị vào trận" – chọn vũ khí và tran
   // người dùng: "vũ khí chỉ chọn thôi, không cần trả lời câu hỏi rồi mới cho chạy": nút Vào trận không chờ chọn kế
   assert.match(screen, /<Btn title="Vào trận" icon=\{Swords\} size="lg" full=\{swipe\} onPress=\{launch\} testID="tactic-launch-battle" \/>/);
   assert.doesNotMatch(screen, /disabled=\{!picked\}/);
-  assert.match(screen, /<Section title="Bày kế" note="Không bắt buộc" testID="battle-tactic">/);
+  // 01/01/2027 ("bỏ câu hỏi trắc nghiệm đi, chỉ để chọn vũ khí … có thể mua ở đây luôn và hiện vàng … mục ở cửa hàng đó bỏ luôn"):
+  // không còn Bày kế, không còn nút / lời nhắc Cửa hàng; số vàng ở đầu bảng, món chưa có bấm vào là hỏi mua ngay
+  assert.doesNotMatch(screen, /Bày kế|battle-tactic|tactic-opt|tacticBuff|tactic_ok|chapter\.tactic/);
+  assert.doesNotMatch(screen, /mua ở Cửa hàng|ready-go-shop|weapon-modal-go-shop|nav\.go\('cua-hang'\)/);
+  assert.doesNotMatch(read('lib', 'topdown-chapters.ts'), /\btactic: \{/);
+  assert.doesNotMatch(read('lib', 'battle-engine.ts'), /opt\.buff|tacticBuff/);
+  assert.match(screen, /<ReadySheet id="topdown-tactic-modal" title="Chuẩn bị vào trận" max=\{readyMax\} aside=\{goldPill\}/);
+  assert.match(screen, /const res = await game\.buyItem\(session\.token, it\.id\);/);
+  // món chưa có: đủ cấp thì hỏi mua ngay tại bảng, chưa đủ cấp thì báo cấp cần đạt (vũ khí và trang phục như nhau)
+  assert.match(screen, /if \(!w\.owned\) \{ if \(w\.locked\) toast\(`\$\{w\.name\}: em đạt cấp \$\{w\.min_level\} thì mua được/);
+  assert.match(screen, /else setBuy\(w\); return; \}/);
+  assert.match(screen, /if \(!o\.owned\) \{ if \(o\.locked\) toast\(/);
+  assert.match(screen, /else setBuy\(o\); return; \}/);
+  assert.match(screen, /disabled=\{short > 0 \|\| gold === null\}/);
+  for (const id of ['ready-gold', 'ready-buy', 'ready-buy-price', 'ready-buy-short', 'ready-buy-confirm', 'ready-buy-cancel']) assert.ok(screen.includes(`testID="${id}"`), id);
   // mọi vũ khí luôn hiện (món chưa có khóa kèm giá), cùng trang phục thời Trần và ba chi tiết đánh số của bộ đang xem
-  for (const id of ['battle-weapon-picker', 'battle-weapon-list', 'battle-outfit-picker', 'battle-outfit-list', 'battle-outfit-info', 'battle-loadout', 'ready-go-shop', 'tactic-banner']) {
+  for (const id of ['battle-weapon-picker', 'battle-weapon-list', 'battle-outfit-picker', 'battle-outfit-list', 'battle-outfit-info', 'battle-loadout', 'tactic-banner']) {
     assert.ok(screen.includes(`testID="${id}"`), id);
   }
   assert.match(screen, /testID=\{`battle-weapon-\$\{w\.code\}`\}/);

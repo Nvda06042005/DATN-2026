@@ -115,6 +115,24 @@ test('Đổi mật khẩu nhận phiên mới và đăng xuất thu hồi đúng
   assert.deepEqual(JSON.parse(requests[1].body), {});
 });
 
+test('Mật khẩu tạm (01/01/2027): "Hủy" gọi đúng API, giữ token và nhớ tài khoản đã bỏ qua; cửa sổ không còn khóa trang', async () => {
+  const skipped = { ...rootUser, role: 'school_admin', must_change_password: true, password_prompt_skipped_at: '2027-01-01T08:00:00+00:00' };
+  const { auth, requests } = loadAuth({ respond: () => skipped });
+  const user = await auth.skipPasswordChange('temp-token');
+  assert.equal(user.password_prompt_skipped_at, skipped.password_prompt_skipped_at);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, 'https://api.example.test/api/auth/skip-password-change');
+  assert.equal(requests[0].method, 'POST');
+  assert.equal(requests[0].headers.Authorization, 'Bearer temp-token');
+  await auth.getMe('temp-token'); // /me vừa nhớ tài khoản đã bỏ qua nên không hỏi lại máy chủ
+  assert.equal(requests.length, 1);
+  const page = fs.readFileSync(path.join(__dirname, '..', 'components', 'auth.tsx'), 'utf8');
+  assert.match(page, /if \(user\.must_change_password && !user\.password_prompt_skipped_at\) \{/);
+  assert.match(page, /onCancel=\{skip\}/);
+  assert.match(page, /<Btn title="Hủy" tone="giay" onPress=\{cancel\}/);
+  assert.doesNotMatch(page, /Trang đang khóa|Bắt buộc ở lần đăng nhập đầu tiên|title=\{forced \? 'Đăng xuất'/);
+});
+
 test('Hiển thị lỗi xác thực và lỗi mất kết nối', async () => {
   const invalid = loadAuth({ respond: () => ({ status: 401, body: { detail: 'Thông tin đăng nhập chưa đúng.' } }) });
   await assert.rejects(invalid.auth.loginToPortal('test-root', 'invalid', 'root_admin'), error => error.status === 401 && error.message === 'Thông tin đăng nhập chưa đúng.');

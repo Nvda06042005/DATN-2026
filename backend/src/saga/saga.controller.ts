@@ -48,7 +48,8 @@ class TopDownCompleteDto {
   @Type(() => Number) @IsInt() @Min(1) @Max(12) chapter: number;
   @Type(() => Number) @IsInt() @Min(1) @Max(3) stars: number;
   @Type(() => Number) @IsInt() @Min(0) @Max(100000) score: number;
-  @IsBoolean() tactic_ok: boolean;
+  // bày kế đã bỏ (01/01/2027); trang cũ còn mở vẫn gửi được
+  @IsOptional() @IsBoolean() tactic_ok?: boolean;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) stage_id?: number;
 }
 

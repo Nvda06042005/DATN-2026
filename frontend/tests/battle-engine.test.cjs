@@ -28,9 +28,9 @@ const seeded = (n) => () => { n = (n * 1664525 + 1013904223) % 4294967296; retur
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Học sinh máy: nghĩ lại sau mỗi `slow` giây; `skill` = có bấm nút kỹ năng khi đánh nhau không */
-function play(ch, { buff = true, seed = 1, slow = 0.35, skill = true, idle = false, limit = 240 } = {}) {
+function play(ch, { seed = 1, slow = 0.35, skill = true, idle = false, limit = 240, weapon = 'gay-tre' } = {}) {
   let out = null;
-  const b = createBattle(ch, { buff, weapon: 'gay-tre', random: seeded(seed * 7919 + ch.id), onFinish: (r) => { out = r; } });
+  const b = createBattle(ch, { weapon, random: seeded(seed * 7919 + ch.id), onFinish: (r) => { out = r; } });
   const s = b.state;
   const dt = 1 / 60;
   let think = 0; let t = 0;
@@ -79,23 +79,30 @@ test('mỗi trận có cảnh trên tranh, và mỗi chỗ phải tới làm vi�
   }
 });
 
-test('cả 12 trận đều thắng được với bốn kiểu chơi; chọn sai kế không được 3 sao', () => {
+// 01/01/2027 (người dùng: "bỏ câu hỏi trắc nghiệm đi, chỉ để chọn vũ khí để bắt đầu vào trận"): không còn bày kế; 3 sao nhờ đánh tốt
+test('cả 12 trận đều thắng được với bốn kiểu chơi (không còn bày kế); đánh nhanh, dùng kỹ năng thì đạt 3 sao, chậm mà không dùng kỹ năng thì ít sao hơn', () => {
   const styles = [
-    { name: 'đúng kế, nhanh', buff: true, slow: 0.35, skill: true },
-    { name: 'sai kế, nhanh', buff: false, slow: 0.35, skill: true },
-    { name: 'đúng kế, chậm, không dùng kỹ năng', buff: true, slow: 1.2, skill: false },
-    { name: 'sai kế, chậm, không dùng kỹ năng', buff: false, slow: 1.2, skill: false },
+    { name: 'nhanh, dùng kỹ năng', slow: 0.35, skill: true },
+    { name: 'nhanh, dùng kỹ năng, cầm kiếm sắt', slow: 0.35, skill: true, weapon: 'kiem-sat' },
+    { name: 'chậm, không dùng kỹ năng', slow: 1.2, skill: false },
+    { name: 'chậm, không dùng kỹ năng, cầm kiếm sắt', slow: 1.2, skill: false, weapon: 'kiem-sat' },
   ];
+  const stars = {};
   for (const ch of TOPDOWN_CHAPTERS) {
     for (const style of styles) {
       for (const seed of [1, 2]) {
         const out = play(ch, { ...style, seed });
         assert.ok(out?.won, `Trận ${ch.id} (${ch.shortTitle}), ${style.name}, lần ${seed}: ${out ? out.failReason : 'chưa xong sau 4 phút'}`);
         assert.ok(out.stars >= 1 && out.stars <= 3, `Trận ${ch.id}: ${out.stars} sao`);
-        if (!style.buff) assert.ok(out.stars <= 2, `Trận ${ch.id}: chọn sai kế mà được ${out.stars} sao`);
+        (stars[style.name] ??= []).push(out.stars);
       }
     }
   }
+  const three = (name) => stars[name].filter((n) => n === 3).length;
+  const sum = (name) => stars[name].reduce((a, n) => a + n, 0);
+  console.log('    số lần 3 sao (trên 24):', Object.fromEntries(Object.keys(stars).map((k) => [k, three(k)])));
+  assert.ok(three('nhanh, dùng kỹ năng') >= 12, `đánh tốt mà chỉ ${three('nhanh, dùng kỹ năng')}/24 lần 3 sao`);
+  assert.ok(sum('chậm, không dùng kỹ năng') < sum('nhanh, dùng kỹ năng'), 'đánh chậm, không dùng kỹ năng phải ít sao hơn');
 });
 
 test('đứng yên không bấm gì thì không thắng được trận nào (nhân vật và tướng đi cùng không tự đánh hộ)', () => {
@@ -161,7 +168,7 @@ test('quân địch kéo vào từ cổng (toán quân vẽ trong tranh, cửa t
       assert.equal(g[Math.floor(y / CELL) * GRID_W + Math.floor(x / CELL)], want, `Trận ${ch.id}: đường vào ${JSON.stringify(gt.lane)} dừng ở chỗ không đi được`);
     }
     // chơi thật và ghi chỗ mỗi tên giặc xuất hiện lần đầu
-    const b = createBattle(ch, { buff: true, weapon: 'gay-tre', random: seeded(ch.id), onFinish: () => undefined });
+    const b = createBattle(ch, { weapon: 'gay-tre', random: seeded(ch.id), onFinish: () => undefined });
     const seen = new Set();
     for (let t = 0; t < 70; t += 1 / 30) {
       for (const e of b.state.foes) {
@@ -185,7 +192,7 @@ test('quân địch kéo vào từ cổng (toán quân vẽ trong tranh, cửa t
 test('Bình Lệ Nguyên: người, voi, ngựa trong tranh diễn đúng lời thoại; lui quân nhanh, diễn xong mới sang câu sau; Lê Tần giơ ván che tên', () => {
   const ch = TOPDOWN_CHAPTERS.find((c) => c.id === 1);
   let won = false;
-  const b = createBattle(ch, { buff: true, weapon: 'gay-tre', random: seeded(3), onFinish: (r) => { won = r.won; } });
+  const b = createBattle(ch, { weapon: 'gay-tre', random: seeded(3), onFinish: (r) => { won = r.won; } });
   const s = b.state; const who = (id) => s.cast.find((a) => a.spec.id === id);
   const home = Object.fromEntries(s.cast.map((a) => [a.spec.id, [a.x, a.y]]));
   // xem lần lượt từng câu như trên màn hình: câu nào có việc phải chờ thì đợi diễn xong mới sang câu sau

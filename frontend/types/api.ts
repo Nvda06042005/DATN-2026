@@ -17,6 +17,8 @@ export interface AuthUser {
   role: AuthRole;
   class_name: string | null;
   must_change_password: boolean;
+  /** Đã bấm "Hủy" ở cửa sổ đổi mật khẩu tạm: không hỏi lại ở lần đăng nhập sau (01/01/2027) */
+  password_prompt_skipped_at?: string | null;
   is_active: boolean;
   created_at: string;
   last_login_at: string | null;

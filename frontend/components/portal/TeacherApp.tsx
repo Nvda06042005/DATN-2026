@@ -9,7 +9,7 @@
  */
 import React, { useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Bell, BookOpen, ChartColumn, LifeBuoy, ListChecks, Radio, Route, Send, Sparkles, Users } from 'lucide-react-native';
+import { BookOpen, ChartColumn, LifeBuoy, ListChecks, Radio, Route, Send, Sparkles, Users } from 'lucide-react-native';
 import { View } from 'react-native';
 import * as authApi from '@/api/authApi';
 import { AdminWorkspace } from '@/components/admin/AdminWorkspace';
@@ -19,7 +19,6 @@ import { ClassManager } from '@/components/admin/ClassManager';
 import { JourneyManager } from '@/components/admin/JourneyManager';
 import { LiveManager } from '@/components/admin/LiveManager';
 import { useLoad } from '@/components/admin/kit';
-import { BroadcastManager } from '@/components/admin/PlatformComms';
 import { ShareInbox } from '@/components/admin/ShareInbox';
 import { TeacherLibraryView } from '@/components/admin/TeacherLibraryView';
 import type { Session } from '@/components/auth';
@@ -28,7 +27,8 @@ import { NoticeBell } from '@/components/portal/NoticeCenter';
 import { AdminUiContext } from '@/components/ui';
 import { usePortalTab } from '@/hooks/use-portal-tab';
 
-type Tab = 'classes' | 'analytics' | 'library' | 'journeys' | 'quizzes' | 'live' | 'ai' | 'shares' | 'notices' | 'help';
+// mục "Thông báo" của giáo viên đã bỏ vĩnh viễn (01/01/2027, người dùng: "Trang giáo viên bỏ cách soạn thông báo đi và vĩnh viễn luôn nha"); ?tab=notices cũ mở Lớp học
+type Tab = 'classes' | 'analytics' | 'library' | 'journeys' | 'quizzes' | 'live' | 'ai' | 'shares' | 'help';
 const TEMP_HIDDEN_TEACHER_TABS: Tab[] = ['journeys', 'quizzes', 'ai'];
 const NAV = [
   { id: 'classes' as const, label: 'Lớp học', icon: Users },
@@ -39,7 +39,6 @@ const NAV = [
   { id: 'live' as const, label: 'Thi đấu trực tiếp', icon: Radio },
   { id: 'ai' as const, label: 'Trợ lý AI', icon: Sparkles },
   { id: 'shares' as const, label: 'Tin nhắn', icon: Send },
-  { id: 'notices' as const, label: 'Thông báo', icon: Bell },
   { id: 'help' as const, label: 'Trợ giúp', icon: LifeBuoy },
 ];
 const VISIBLE_NAV = NAV.filter((it) => !TEMP_HIDDEN_TEACHER_TABS.includes(it.id));
@@ -59,7 +58,6 @@ export const TeacherApp: React.FC<{ session: Session }> = ({ session }) => {
           : tab === 'journeys' ? <JourneyManager session={session} />
           : tab === 'live' ? <LiveManager session={session} startQuizId={liveQuiz ?? (typeof params.quiz === 'string' && /^\d+$/.test(params.quiz) ? Number(params.quiz) : null)} onStarted={() => { setLiveQuiz(null); router.setParams({ quiz: '' }); }} onGoLibrary={() => setTab('library')} />
           : tab === 'ai' ? <AiTeacher session={session} onGoLibrary={() => setTab('library')} />
-          : tab === 'notices' ? <BroadcastManager session={session} />
           : tab === 'help' ? <HelpPage session={session} />
           : <ShareInbox session={session} />}
       </AdminWorkspace>

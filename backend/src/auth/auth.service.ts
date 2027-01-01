@@ -152,7 +152,8 @@ export class AuthService {
       const current = rows.length ? toUser(rows[0]) : null;
       if (!current || !current.is_active || current.deleted_at || current.password_hash !== user.password_hash || current.role !== user.role || current.school_id !== user.school_id || current.token_version !== user.token_version) throw new UnauthorizedException('Tài khoản vừa thay đổi. Hãy đăng nhập lại.');
       if (!schoolOpen) throw new ForbiddenException('Trường đang tạm ngưng hoạt động.');
-      if (upgraded) await this.db.setPassword(user.id, upgraded, user.must_change_password, q);
+      // băm lại cùng mật khẩu với độ khó mới: giữ nguyên lựa chọn "Hủy" ở cửa sổ đổi mật khẩu tạm (không dùng setPassword)
+      if (upgraded) await q('UPDATE app_users SET password_hash = $1, token_version = token_version + 1 WHERE id = $2', [upgraded, user.id]);
       const [saved] = await Promise.all([q(`UPDATE app_users SET last_login_at = now() WHERE id = $1 RETURNING ${USER_COLUMNS}`, [user.id]), this.security.login(current, username, portal, 'success', q)]);
       return toUser(saved[0]);
     });
@@ -270,12 +271,21 @@ export class AuthService {
     const passwordHash = await hashPassword(newPassword);
     const updated = await this.db.tx(async q => {
       // chỉ lưu bản băm: không ai xem được mật khẩu người dùng tự đặt (migration 106)
-      const rows = await q('UPDATE app_users SET password_hash = $1, must_change_password = 0, token_version = token_version + 1 WHERE id = $2 AND password_hash = $3 AND token_version = $4 AND is_active = 1 AND deleted_at IS NULL RETURNING id', [passwordHash, user.id, user.password_hash, user.token_version]);
+      const rows = await q('UPDATE app_users SET password_hash = $1, must_change_password = 0, password_prompt_skipped_at = NULL, token_version = token_version + 1 WHERE id = $2 AND password_hash = $3 AND token_version = $4 AND is_active = 1 AND deleted_at IS NULL RETURNING id', [passwordHash, user.id, user.password_hash, user.token_version]);
       if (!rows.length) throw new UnauthorizedException('Phiên đã thay đổi. Hãy đăng nhập lại.');
       return (await this.db.getById(user.id, q))!;
     });
     // Token cũ mất hiệu lực vì dấu vân tay mật khẩu đổi -> cấp token mới
     return { token: this.createToken(updated), user: toPublic(updated) };
+  }
+
+  /**
+   * Bấm "Hủy" ở cửa sổ đổi mật khẩu tạm (01/01/2027, người dùng: "có hủy bấm hủy tất là bỏ qua á", "Không hỏi lại nữa"): ghi thời điểm,
+   * tài khoản vào trang luôn và dùng mọi chức năng với mật khẩu tạm; lần đăng nhập sau không hỏi lại. Token không đổi.
+   */
+  async skipPasswordPrompt(user: UserRow) {
+    await this.db.query('UPDATE app_users SET password_prompt_skipped_at = COALESCE(password_prompt_skipped_at, now()) WHERE id = $1 AND must_change_password = 1', [user.id]);
+    return toPublic((await this.db.getById(user.id))!);
   }
 
   /** Bước xác nhận hồ sơ ở lần đăng nhập đầu tiên (HK.HS.004): học sinh kiểm tra họ tên, lớp, trường rồi xác nhận (kèm nhập email nếu hồ sơ chưa có) */

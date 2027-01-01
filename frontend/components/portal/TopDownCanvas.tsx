@@ -9,14 +9,14 @@ import { Btn, Txt } from '@/components/ui';
 import type { BattleCanvasProps } from '@/lib/battle-engine';
 import { BATTLE_SCENES } from '@/lib/battle-scenes';
 
-export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, tacticBuff, onFinish }) => {
+export const TopDownCanvas: React.FC<BattleCanvasProps> = ({ chapter, onFinish }) => {
   const [hits, setHits] = useState(0);
   const need = Math.max(4, Math.ceil(chapter.objectiveTarget / 2));
   const scene = BATTLE_SCENES[chapter.id] ?? BATTLE_SCENES[1];
   const strike = (power: number) => {
     const next = hits + power;
     setHits(next);
-    if (next >= need) onFinish({ won: true, stars: tacticBuff ? 3 : 2, score: 1150 + (tacticBuff ? 250 : 0), defeated: chapter.objectiveTarget, hpPercent: 88, elapsedSec: 25 });
+    if (next >= need) onFinish({ won: true, stars: 3, score: 1150, defeated: chapter.objectiveTarget, hpPercent: 88, elapsedSec: 25 });
   };
   return (
     <View style={{ flex: 1, backgroundColor: '#1d2a1c', justifyContent: 'flex-end' }}>
