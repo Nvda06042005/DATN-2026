@@ -9,6 +9,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { gunzipSync, gzipSync } from 'zlib';
 import { DatabaseService, Q, UserRow } from '../database/database.service';
+import { canonicalVersion } from '../database/migrator';
 import { ErrorLog } from './error-log';
 import { assertSystemAdmin, SystemService } from './system.service';
 
@@ -126,7 +127,7 @@ export class BackupService {
     const row = (await this.db.query<{ data: Buffer; schema_version: number }>('SELECT data, schema_version FROM hk_backups WHERE id = $1', [id]))[0];
     if (!row) throw new NotFoundException('Không tìm thấy bản sao lưu');
     const current = await this.schemaVersion(this.db.query.bind(this.db) as Q);
-    if (row.schema_version !== current) throw new ConflictException(`Bản sao lưu ở phiên bản lược đồ ${row.schema_version}, hệ thống đang ở ${current}; không phục hồi chéo phiên bản`);
+    if (canonicalVersion(row.schema_version) !== canonicalVersion(current)) throw new ConflictException(`Bản sao lưu ở phiên bản lược đồ ${row.schema_version}, hệ thống đang ở ${current}; không phục hồi chéo phiên bản`);
     let parsed: { tables: Record<string, Array<Record<string, unknown>>> };
     try { parsed = JSON.parse(gunzipSync(row.data).toString('utf8')); } catch { throw new BadRequestException('Tệp sao lưu bị hỏng'); }
     const before = await this.create('pre_restore', user, `Tự động trước khi phục hồi bản #${id}`);

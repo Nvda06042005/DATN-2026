@@ -1,3 +1,17 @@
+-- 117 – migration LẶP LẠI: Hướng dẫn (hk_faq) và dữ liệu tham chiếu của hệ thống.
+--
+-- 01/01/2027, người dùng: "KIỂM TRA để migration 117 thui nha không thêm nữa nếu có thêm thì xóa", hỏi lại thì trả lời
+-- "toàn bộ này không thêm gì hết mà vô 117 á": không tạo thêm file migration. 118 (bốn bước cho cả 13 chặng), 119 (thang trợ giúp,
+-- bỏ Khiên) và 120 (Hướng dẫn tin nhắn của học sinh) gộp vào file này, thay đổi cơ sở dữ liệu sau đó cũng ghi vào đây.
+-- Runner (backend/src/database/migrator.ts: REPEATABLE, ABSORBED) coi 117 là migration lặp lại như repeatable migration của Flyway:
+-- checksum của file khác lịch sử thì chạy lại CẢ FILE trong giao dịch của runner rồi ghi checksum mới; dòng lịch sử 118–120 ở cơ sở
+-- dữ liệu đã chạy chúng được xóa trong cùng giao dịch. Vì vậy:
+--   * mọi lệnh ở đây phải chạy lại được nhiều lần mà không đổi gì thêm (UPDATE có điều kiện IS DISTINCT FROM, INSERT ... WHERE NOT
+--     EXISTS hoặc ON CONFLICT DO NOTHING, ADD COLUMN IF NOT EXISTS, CREATE ... IF NOT EXISTS, CREATE OR REPLACE ...);
+--   * file ghi TRẠNG THÁI CUỐI mong muốn: đổi chữ thì sửa ngay trong lệnh sẵn có, không thêm lệnh sửa chồng lên;
+--   * thêm phần mới ở cuối file, ghi ngày và lời yêu cầu của người dùng như các phần dưới.
+
+-- ============================================================ Phần 1 (28/12/2026, bản đầu của 117)
 -- 117 (28/12/2026, người dùng: "xóa luôn cái ngân hàng câu hỏi đi nha giờ chỉ còn thư viện học liệu" – trang Tạo phòng thi đấu – và
 -- "trợ giúp này viết gì mà bên hệ thống có nha và thấy được không có không thấy được thì khỏi viết"):
 -- phòng thi đấu trực tiếp chỉ lấy bộ đề trong Thư viện học liệu (bỏ cách chọn từng câu từ ngân hàng câu hỏi; chỉ đổi giao diện).
@@ -40,3 +54,132 @@ WHERE audience = 'teacher'
   AND question = 'Thiết kế hành trình học cho lớp như thế nào?'
   AND is_published
   AND updated_by IS NULL;
+
+-- ============================================================ Phần 2 (gộp từ 118, 01/01/2027)
+-- (Từ 118) (01/01/2027): bốn bước cho cả 13 chặng – người dùng (kèm ảnh "Bốn bước của chặng" của chặng Bình Lệ Nguyên):
+-- "Toàn bộ bốn bước theo ảnh này áp dụng hết cho toàn bộ 13 chặng nha chứ không phải riêng lẻ 1 cái không nè".
+--
+-- Năm chặng Vườn không nhà trống, Hội nghị Bình Than, Hội nghị Diên Hồng, Thế giặc năm nay dễ phá (chuẩn bị 1287) và Giặc cạn lương ở Vạn Kiếp
+-- chưa có `content.battle` (ba chặng không có khóa, hai chặng là null) nên bước 3 · Vào trận đánh hiện "không bắt buộc", qua quiz tổng là xong chặng
+-- và thắng trận trên tranh không được ghi sao. Cả năm chặng đều đã có trận trên tranh (game 2D của bước 3, frontend/lib/topdown-chapters.ts):
+-- Phù Lỗ – Thăng Long (chương 2), Bình Than – Diên Hồng (chương 4), Vân Đồn (chương 9), Vạn Kiếp ban đêm và Nội Bàng (chương 10, 11).
+-- Thêm `battle` kiểu `topdown` (tên trận, các chương tính cho chặng) để bước 3 bắt buộc như 8 chặng còn lại: qua quiz tổng rồi thắng trận mới
+-- hoàn thành chặng, số sao ghi ở bước 3 và trang kết quả. Trận kiểu `topdown` không có bản chơi theo lượt kiểu cũ (máy chủ trả 409).
+--
+-- Chỉ thêm khi chặng chưa có trận (không ghi đè nội dung đã sửa), không xóa dòng, không đổi tiến độ của học sinh: em đã hoàn thành các chặng này
+-- vẫn giữ trạng thái hoàn thành và phần thưởng, bước 3 hiện "làm tiếp" để đánh lấy sao.
+UPDATE public.hk_saga_stages s SET content = jsonb_set(s.content, '{battle}', v.battle::jsonb), updated_at = now()
+FROM (VALUES
+  ('vuon-khong-nha-trong', '{"mode": "topdown", "title": "Phù Lỗ – Thăng Long", "chapters": [2]}'),
+  ('binh-than', '{"mode": "topdown", "title": "Bình Than – Diên Hồng", "chapters": [4]}'),
+  ('dien-hong', '{"mode": "topdown", "title": "Bình Than – Diên Hồng", "chapters": [4]}'),
+  ('chuan-bi-1287', '{"mode": "topdown", "title": "Vân Đồn", "chapters": [9]}'),
+  ('van-kiep-1288', '{"mode": "topdown", "title": "Vạn Kiếp – Nội Bàng", "chapters": [10, 11]}')
+) AS v(code, battle)
+WHERE s.code = v.code AND (s.content->'battle' IS NULL OR jsonb_typeof(s.content->'battle') = 'null');
+
+-- ============================================================ Phần 3 (gộp từ 119, 01/01/2027)
+-- (Từ 119) (01/01/2027, người dùng chỉ vào thẻ "Khiên Cơ Hội Thứ Hai" của Cửa hàng: "không phải thì xóa đi" và "hỗ trợ học tập hiện tại đang có
+-- 4 cái thì ít, tham khảo nhiều nguồn để nâng cấp hỗ trợ học tập này đi"):
+-- Khiên Cơ Hội Thứ Hai bị bỏ – bài quiz tổng chấm khi nộp (12/12/2026) nên thanh Trợ giúp không bao giờ có Khiên, nhưng Cửa hàng vẫn bán và câu cá
+-- ở bước 1 vẫn cho. Vật phẩm hỗ trợ học tập là hằng số trong mã (STUDY_BOOSTERS, lưu số lượng ở hk_players.appearance), không có bảng riêng;
+-- ba vật phẩm mới (Ngọc Bội Loại Trừ, Nghe Lại Rồng Con, Mốc Neo Sử Liệu) cũng nằm trong mã. Migration này chỉ xử lý dữ liệu đang có:
+--   1) mỗi Khiên còn trong Kho đồ (appearance.saga_boosters.qty['luot-thu-lai'], tối đa 5) được hoàn 40 vàng – đúng giá đã mua – qua sổ cái
+--      hk_gold_ledger (lý do 'shop', khóa 'refund:luot-thu-lai': chạy lại không hoàn lần hai), rồi khóa 'luot-thu-lai' được bỏ khỏi Kho đồ;
+--   2) Khiên đã câu được ở bước 1 (appearance.saga_fish[chặng].casts / .bag, miễn phí, chỉ dùng trong chặng đó) đổi thành Ngọc Bội Loại Trừ
+--      cùng số lượng – lượt câu cá đã đủ 3 gợi ý vẫn đủ 3, túi gợi ý không mất món nào;
+--   3) mô tả của Gợi ý 50/50 theo cách mới: chỉ để lại 2 phương án (1 đúng, 1 sai) trong một lần dùng (trước đây gạch một nửa số phương án sai,
+--      câu 4 phương án chỉ gạch 1 – trùng với Ngọc Bội Loại Trừ);
+--   4) thêm câu Hướng dẫn của học sinh "Trợ giúp khi làm quiz tổng dùng thế nào?" mô tả thang trợ giúp đang có trên trang làm bài.
+-- Không xóa dòng nào. Chạy lại không đổi gì thêm.
+
+-- 1) hoàn vàng cho Khiên đã mua còn trong Kho đồ
+
+WITH held AS (
+  SELECT user_id,
+         LEAST(5, floor((appearance #>> '{saga_boosters,qty,luot-thu-lai}')::numeric))::int AS n
+  FROM public.hk_players
+  WHERE (appearance #>> '{saga_boosters,qty,luot-thu-lai}') ~ '^[0-9]+(\.[0-9]+)?$'
+), paid AS (
+  INSERT INTO public.hk_gold_ledger (user_id, delta, reason, ref_key, created_at)
+  SELECT user_id, 40 * n, 'shop', 'refund:luot-thu-lai', now()
+  FROM held
+  WHERE n > 0
+  ON CONFLICT (user_id, reason, ref_key) DO NOTHING
+  RETURNING user_id, delta
+)
+UPDATE public.hk_players AS p
+SET gold = p.gold + paid.delta,
+    updated_at = now()
+FROM paid
+WHERE p.user_id = paid.user_id;
+
+UPDATE public.hk_players
+SET appearance = jsonb_set(appearance, '{saga_boosters,qty}', (appearance #> '{saga_boosters,qty}') - 'luot-thu-lai'),
+    updated_at = now()
+WHERE jsonb_typeof(appearance #> '{saga_boosters,qty}') = 'object'
+  AND (appearance #> '{saga_boosters,qty}') ? 'luot-thu-lai';
+
+-- 2) Khiên trong túi câu cá của từng chặng đổi thành Ngọc Bội Loại Trừ
+UPDATE public.hk_players AS p
+SET appearance = jsonb_set(p.appearance, '{saga_fish}', f.fish),
+    updated_at = now()
+FROM (
+  SELECT h.user_id,
+         jsonb_object_agg(e.k, CASE
+           WHEN jsonb_typeof(e.v) = 'object' AND e.v::text LIKE '%luot-thu-lai%' THEN
+             e.v
+             || CASE WHEN jsonb_typeof(e.v -> 'casts') = 'array' THEN jsonb_build_object('casts', (
+                  SELECT COALESCE(jsonb_agg(CASE WHEN x.c = '"luot-thu-lai"'::jsonb THEN '"ngoc-boi-loai-tru"'::jsonb ELSE x.c END ORDER BY x.i), '[]'::jsonb)
+                  FROM jsonb_array_elements(e.v -> 'casts') WITH ORDINALITY AS x(c, i))) ELSE '{}'::jsonb END
+             || CASE WHEN jsonb_typeof(e.v -> 'bag') = 'object' AND (e.v -> 'bag') ? 'luot-thu-lai' THEN jsonb_build_object('bag',
+                  ((e.v -> 'bag') - 'luot-thu-lai') || jsonb_build_object('ngoc-boi-loai-tru', e.v -> 'bag' -> 'luot-thu-lai')) ELSE '{}'::jsonb END
+           ELSE e.v
+         END) AS fish
+  FROM public.hk_players AS h
+  CROSS JOIN LATERAL jsonb_each(h.appearance -> 'saga_fish') AS e(k, v)
+  WHERE jsonb_typeof(h.appearance -> 'saga_fish') = 'object'
+    AND (h.appearance -> 'saga_fish')::text LIKE '%luot-thu-lai%'
+  GROUP BY h.user_id
+) AS f
+WHERE p.user_id = f.user_id;
+
+-- 3) Gợi ý 50/50: chỉ để lại 2 phương án
+UPDATE public.hk_shop_items
+SET description = 'Chỉ để lại 2 phương án (1 đúng, 1 sai) ở một câu Trắc nghiệm, Chiến thuật hoặc Chọn địa điểm (tối đa 10 cái).'
+WHERE code = 'goi-y-50-50'
+  AND kind = 'hint'
+  AND description IS DISTINCT FROM 'Chỉ để lại 2 phương án (1 đúng, 1 sai) ở một câu Trắc nghiệm, Chiến thuật hoặc Chọn địa điểm (tối đa 10 cái).';
+
+-- 4) câu Hướng dẫn của học sinh về thang trợ giúp (sau câu "Trả lời sai thì sao? Tim là gì?", cùng vị trí 3 – trang Hướng dẫn xếp theo vị trí rồi mã)
+INSERT INTO public.hk_faq (audience, category, question, answer, position)
+SELECT 'student', 'Bắt đầu', 'Trợ giúp khi làm quiz tổng dùng thế nào?',
+       'Dưới đề mỗi câu có hàng "Trợ giúp". Em tự nghĩ trước, cần thì dùng từ nhẹ tới mạnh: "Cuộn Sử Gợi Mở" mở mục tiêu bài học và bối cảnh (không lộ đáp án) → "Nghe Lại Rồng Con" mở lại đúng đoạn kể chuyện có kiến thức của câu → "Ngọc Bội Loại Trừ" gạch 1 phương án sai, "Gợi ý 50/50" chỉ để lại 2 phương án → "Mốc Neo Sử Liệu" đặt sẵn 1 mốc đúng ở câu Xếp trình tự hoặc Ghép cặp. "Đồng Hồ Cát Ngưng Đọng" cộng 1 phút cho bài. Món trong túi gợi ý câu được ở bước 1 được dùng trước, không trừ Kho đồ; mua thêm ở "Cửa hàng" → "Hỗ trợ". Trợ giúp không làm giảm điểm của câu.',
+       3
+WHERE NOT EXISTS (
+  SELECT 1 FROM public.hk_faq WHERE audience = 'student' AND question = 'Trợ giúp khi làm quiz tổng dùng thế nào?'
+);
+
+-- ============================================================ Phần 4 (gộp từ 120, 01/01/2027)
+-- (Từ 120) 01/01/2027 (người dùng: "là tin nhắn bên trang học sinh làm giống giáo viên đi"): mục "Tin nhắn" của học sinh thành hộp thư như của giáo viên –
+-- "Hộp thư đến" và "Đã gửi", "Soạn tin nhắn" gửi thầy cô trong trường (nhóm "Thầy cô của em" / "Tất cả thầy cô", tối đa 10 thầy cô mỗi tin nhắn,
+-- 20 tin nhắn mỗi ngày, không gửi bạn học, không gửi kèm mã lớp), "Trả lời" ngay trong tin nhắn; giáo viên cũng có nút "Trả lời" ở hộp thư đến.
+-- Việc gửi dùng bảng có sẵn hk_messages / hk_message_recipients (theo trường, RLS của migration 070 giữ nguyên) nên không đổi cấu trúc.
+-- Migration này chỉ thêm hai câu Hướng dẫn (hk_faq) nói đúng chữ trên trang: học sinh "Nhắn tin cho thầy cô thế nào?" (nhóm "Lớp học", ngay sau
+-- "Vào lớp của thầy cô thế nào?") và giáo viên "Đọc và trả lời tin nhắn của học sinh ở đâu?" (nhóm "Lớp học", sau "Mời học sinh vào lớp thế nào?").
+-- Không xóa, không sửa dòng nào; chạy lại không thêm câu trùng.
+INSERT INTO public.hk_faq (audience, category, question, answer, position)
+SELECT 'student', 'Lớp học', 'Nhắn tin cho thầy cô thế nào?',
+       'Mở "Tin nhắn", bấm "Soạn tin nhắn" rồi bấm "Chọn thầy cô": nhóm "Thầy cô của em" là thầy cô đang dạy lớp của em, "Tất cả thầy cô" là mọi thầy cô trong trường. Em viết tiêu đề, lời nhắn rồi bấm "Gửi". Mỗi tin nhắn gửi tối đa 10 thầy cô, mỗi ngày em gửi tối đa 20 tin nhắn. Tin nhắn em đã gửi nằm ở "Đã gửi", có ghi thầy cô đã đọc chưa. Mở tin nhắn của thầy cô rồi bấm "Trả lời" để viết lại cho thầy cô.',
+       6
+WHERE NOT EXISTS (
+  SELECT 1 FROM public.hk_faq WHERE audience = 'student' AND question = 'Nhắn tin cho thầy cô thế nào?'
+);
+
+INSERT INTO public.hk_faq (audience, category, question, answer, position)
+SELECT 'teacher', 'Lớp học', 'Đọc và trả lời tin nhắn của học sinh ở đâu?',
+       'Mục "Tin nhắn" → "Hộp thư đến": tin nhắn học sinh gửi có tên, mã và lớp của em. Mở tin nhắn rồi bấm "Trả lời" để viết lại cho em; thư trả lời nằm ở "Đã gửi", có ghi em đã đọc chưa. Học sinh chỉ nhắn được cho thầy cô trong trường, không nhắn cho bạn học.',
+       1
+WHERE NOT EXISTS (
+  SELECT 1 FROM public.hk_faq WHERE audience = 'teacher' AND question = 'Đọc và trả lời tin nhắn của học sinh ở đâu?'
+);

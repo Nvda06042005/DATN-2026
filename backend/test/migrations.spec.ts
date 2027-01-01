@@ -724,7 +724,8 @@ describe('file migration', () => {
 
   test('một file lỗi thì hoàn tác cả lô và lịch sử', async () => {
     await m.applyMigrations(url, dir);
-    const next = String(TOTAL + 1).padStart(3, '0'), after = String(TOTAL + 2).padStart(3, '0');
+    const base = Math.max(TOTAL, ...m.ABSORBED.keys());
+    const next = String(base + 1).padStart(3, '0'), after = String(base + 2).padStart(3, '0');
     writeFileSync(join(dir, `${next}_create_marker.sql`), 'CREATE TABLE public.rollback_marker (id INT);');
     writeFileSync(join(dir, `${after}_fail.sql`), 'SELECT * FROM deliberately_missing_relation;');
     await expect(m.applyMigrations(url, dir)).rejects.toThrow(/42P01/);
@@ -1234,10 +1235,10 @@ describe('file migration', () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  test('117 phòng thi đấu chỉ lấy bộ đề trong Thư viện học liệu; Hướng dẫn chỉ nói điều có trên trang: sửa năm câu (hai câu chung, ba câu của giáo viên), ẩn câu Hành trình học; câu quản trị đã sửa giữ nguyên, chạy lại không đổi gì', async () => {
+  test('117 phần 1 – phòng thi đấu chỉ lấy bộ đề trong Thư viện học liệu; Hướng dẫn chỉ nói điều có trên trang: sửa năm câu (hai câu chung, ba câu của giáo viên), ẩn câu Hành trình học; câu quản trị đã sửa giữ nguyên, chạy lại không đổi gì', async () => {
     const change = readdirSync(dir).find((name) => name.startsWith('117_'))!;
     const text = readFileSync(join(dir, change), 'utf8');
-    expect(text).not.toMatch(/\b(DELETE|DROP|TRUNCATE|ALTER|INSERT)\b/i);
+    expect(text).not.toMatch(/\b(DELETE|DROP|TRUNCATE)\b/i);
     for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 117)) renameSync(join(dir, name), join(dir, `${name}.held`));
     await m.applyMigrations(url, dir);
     const forgot = 'Tôi quên mật khẩu thì làm thế nào?';
@@ -1273,23 +1274,24 @@ describe('file migration', () => {
     // câu mẫu đang hiện cho giáo viên không còn nói tới thứ không có trên trang
     expect(await count(`SELECT count(*) AS n FROM hk_faq WHERE audience IN ('teacher', 'all') AND is_published AND updated_by IS NULL
       AND (answer ILIKE '%mã QR%' OR answer LIKE '%8 ký tự%' OR answer LIKE '%Hành trình học%' OR answer LIKE '%Gửi yêu cầu hỗ trợ%' OR answer ILIKE '%ngân hàng câu hỏi%' OR answer LIKE '%nhờ giáo viên%' OR answer LIKE '%vẫn được giữ%')`)).toBe(0);
-    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows);
+    // 117 gộp 118–120: thêm đúng ba câu Hướng dẫn (thang trợ giúp của học sinh – phần 3; tin nhắn của học sinh và giáo viên – phần 4)
+    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows + 3);
     // chạy lại không đổi gì thêm (kể cả thời điểm sửa)
     const snapshot = () => sql(url, "SELECT id, question, answer, is_published, updated_at FROM hk_faq WHERE audience IN ('teacher', 'all') ORDER BY id");
     const before = await snapshot();
     await sql(url, text);
     expect(await snapshot()).toEqual(before);
   });
-  test('118 bốn bước cho cả 13 chặng: năm chặng chưa có trận (Vườn không nhà trống, Bình Than, Diên Hồng, chuẩn bị 1287, Vạn Kiếp 1288) có trận trên tranh kiểu topdown; không ghi đè trận đã có, không xóa dòng', async () => {
-    const change = readdirSync(dir).find((name) => name.startsWith('118_'))!;
+  test('117 phần 2 (gộp từ 118) – bốn bước cho cả 13 chặng: năm chặng chưa có trận (Vườn không nhà trống, Bình Than, Diên Hồng, chuẩn bị 1287, Vạn Kiếp 1288) có trận trên tranh kiểu topdown; không ghi đè trận đã có, không xóa dòng', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('117_'))!;
     const text = readFileSync(join(dir, change), 'utf8');
-    expect(text).not.toMatch(/\b(DELETE|DROP|TRUNCATE|ALTER|INSERT)\b/i);
-    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 118)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    expect(text).not.toMatch(/\b(DELETE|DROP|TRUNCATE)\b/i);
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 117)) renameSync(join(dir, name), join(dir, `${name}.held`));
     await m.applyMigrations(url, dir);
     const { normalizeStage } = await import('../src/saga/content');
     const stages = () => sql<{ code: string; status: string; content: any }>(url, 'SELECT code, status, content FROM hk_saga_stages ORDER BY id');
     const five = ['vuon-khong-nha-trong', 'binh-than', 'dien-hong', 'chuan-bi-1287', 'van-kiep-1288'];
-    // trước 118: 8 chặng đang học có trận theo lượt kiểu cũ, 5 chặng không có (bước 3 "không bắt buộc")
+    // trước phần 2: 8 chặng đang học có trận theo lượt kiểu cũ, 5 chặng không có (bước 3 "không bắt buộc")
     const before = await stages();
     const published = (rows: typeof before) => rows.filter((r) => r.status === 'published');
     expect(published(before)).toHaveLength(13);
@@ -1322,11 +1324,11 @@ describe('file migration', () => {
     expect(await stages()).toEqual(snapshot);
   });
 
-  test('119 bỏ Khiên Cơ Hội Thứ Hai: hoàn 40 vàng mỗi Khiên còn trong Kho đồ (tối đa 5, một lần), Khiên trong túi câu cá đổi thành Ngọc Bội Loại Trừ, mô tả Gợi ý 50/50 mới, thêm câu Hướng dẫn thang trợ giúp; không xóa dòng', async () => {
-    const change = readdirSync(dir).find((name) => name.startsWith('119_'))!;
+  test('117 phần 3 (gộp từ 119) – bỏ Khiên Cơ Hội Thứ Hai: hoàn 40 vàng mỗi Khiên còn trong Kho đồ (tối đa 5, một lần), Khiên trong túi câu cá đổi thành Ngọc Bội Loại Trừ, mô tả Gợi ý 50/50 mới, thêm câu Hướng dẫn thang trợ giúp; không xóa dòng', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('117_'))!;
     const text = readFileSync(join(dir, change), 'utf8');
-    expect(text).not.toMatch(/\b(DELETE|DROP|TRUNCATE|ALTER)\b/i);
-    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 119)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    expect(text).not.toMatch(/\b(DELETE|DROP|TRUNCATE)\b/i);
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 117)) renameSync(join(dir, name), join(dir, `${name}.held`));
     await m.applyMigrations(url, dir);
     // học sinh 91190: 2 Khiên + 1 Cuộn Sử Gợi Mở trong Kho đồ, Khiên câu được ở chặng 7 (casts + túi), chặng 8 không có Khiên;
     // 91191: 9 Khiên (chỉ hoàn tối đa 5 như số tối đa được giữ); 91192: không có Khiên
@@ -1368,7 +1370,7 @@ describe('file migration', () => {
     expect(await sql(url, "SELECT category, position, is_published, answer FROM hk_faq WHERE audience = 'student' AND question = 'Trợ giúp khi làm quiz tổng dùng thế nào?'")).toEqual([
       { category: 'Bắt đầu', position: 3, is_published: true, answer: expect.stringContaining('"Mốc Neo Sử Liệu"') },
     ]);
-    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows.faq + 1);
+    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows.faq + 3);
     expect(await count('SELECT count(*) AS n FROM hk_shop_items')).toBe(rows.shop);
     expect(await count('SELECT count(*) AS n FROM hk_players')).toBe(rows.players);
     // chạy lại không hoàn vàng lần hai, không thêm câu Hướng dẫn
@@ -1376,27 +1378,30 @@ describe('file migration', () => {
     await sql(url, text);
     expect(await players()).toEqual(snapshot);
     expect(await count("SELECT count(*) AS n FROM hk_gold_ledger WHERE ref_key = 'refund:luot-thu-lai'")).toBe(2);
-    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows.faq + 1);
+    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows.faq + 3);
   });
 
-  test('120 tin nhắn của học sinh giống giáo viên: chỉ thêm hai câu Hướng dẫn (học sinh nhắn thầy cô, giáo viên đọc và trả lời), không đổi dòng cũ, chạy lại không trùng', async () => {
-    const change = readdirSync(dir).find((name) => name.startsWith('120_'))!;
+  test('117 phần 4 (gộp từ 120) – tin nhắn của học sinh giống giáo viên: hai câu Hướng dẫn (học sinh nhắn thầy cô, giáo viên đọc và trả lời), không đổi dòng cũ, chạy lại không trùng', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('117_'))!;
     const text = readFileSync(join(dir, change), 'utf8');
-    expect(text).not.toMatch(/\b(DELETE|DROP|TRUNCATE|ALTER|UPDATE)\b/i);
-    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 120)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    expect(text).not.toMatch(/\b(DELETE|DROP|TRUNCATE)\b/i);
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 117)) renameSync(join(dir, name), join(dir, `${name}.held`));
     await m.applyMigrations(url, dir);
     const faq = () => sql<{ id: number; audience: string; category: string; question: string; answer: string; position: number; is_published: boolean }>(url, 'SELECT id, audience, category, question, answer, position, is_published FROM hk_faq ORDER BY id');
     const before = await faq();
     renameSync(join(dir, `${change}.held`), join(dir, change));
     expect(await m.applyMigrations(url, dir)).toEqual([change]);
     const after = await faq();
-    expect(after.slice(0, before.length)).toEqual(before);
-    expect(after.slice(before.length).map(({ id: _id, answer: _answer, ...rest }) => rest)).toEqual([
+    // dòng cũ của học sinh (ngoài phần 1 sửa chữ câu chung / giáo viên) giữ nguyên
+    const oldIds = new Set(before.map((r) => r.id));
+    expect(after.filter((r) => oldIds.has(r.id) && r.audience === 'student')).toEqual(before.filter((r) => r.audience === 'student'));
+    const added = after.filter((r) => !oldIds.has(r.id) && /nhắn/i.test(r.question)); // hai câu của phần 4 ("Nhắn tin…", "…tin nhắn…")
+    expect(added.map(({ id: _id, answer: _answer, ...rest }) => rest)).toEqual([
       { audience: 'student', category: 'Lớp học', question: 'Nhắn tin cho thầy cô thế nào?', position: 6, is_published: true },
       { audience: 'teacher', category: 'Lớp học', question: 'Đọc và trả lời tin nhắn của học sinh ở đâu?', position: 1, is_published: true },
     ]);
     // câu trả lời chỉ nói chữ có trên trang
-    const [student, teacher] = after.slice(before.length).map((r) => r.answer);
+    const [student, teacher] = added.map((r) => r.answer);
     for (const word of ['"Tin nhắn"', '"Soạn tin nhắn"', '"Chọn thầy cô"', '"Thầy cô của em"', '"Tất cả thầy cô"', '"Gửi"', '"Đã gửi"', '"Trả lời"', 'tối đa 10 thầy cô', 'tối đa 20 tin nhắn']) expect(student).toContain(word);
     for (const word of ['"Tin nhắn"', '"Hộp thư đến"', '"Trả lời"', '"Đã gửi"']) expect(teacher).toContain(word);
     // câu của học sinh đứng ngay sau "Vào lớp của thầy cô thế nào?" (cùng vị trí 6, id lớn hơn), trước "Thầy cô cho thi trên lớp thì vào đâu?"
@@ -1405,5 +1410,49 @@ describe('file migration', () => {
     // chạy lại không thêm câu trùng
     await sql(url, text);
     expect(await faq()).toEqual(after);
+  });
+
+  test('117 là migration lặp lại: CSDL đã chạy 117 bản cũ và 118–120 (như Supabase ngày 01/01/2027) thì runner xóa lịch sử 118–120, chạy lại 117 một lần mà dữ liệu không đổi; sửa 117 thì chạy lại, file mang số đã gộp hay sửa migration khác vẫn bị từ chối', async () => {
+    await m.applyMigrations(url, dir);
+    const change = readdirSync(dir).find((name) => name.startsWith('117_'))!;
+    expect([...m.REPEATABLE]).toEqual([117]);
+    expect(Object.fromEntries(m.ABSORBED)).toEqual({ 118: 117, 119: 117, 120: 117 });
+    expect([117, 118, 119, 120, 116].map(m.canonicalVersion)).toEqual([117, 117, 117, 117, 116]);
+    // lịch sử như Supabase: 117 bản 28/12/2026 (checksum khác) và ba dòng 118–120 đã chạy
+    await sql(url, `UPDATE app_schema_migrations SET checksum = 'checksum-117-ban-cu' WHERE version = 117;
+      INSERT INTO app_schema_migrations (version, name, checksum) VALUES
+        (118, '118_bon_buoc_ca_13_chang.sql', 'checksum-118'), (119, '119_thang_tro_giup_bo_khien.sql', 'checksum-119'), (120, '120_tin_nhan_hoc_sinh.sql', 'checksum-120')`);
+    expect((await m.migrationStatus(url, dir)).filter((s) => !s.applied)).toEqual([{ name: change, applied: false }]);
+    const data = async () => (await sql(url, `SELECT
+        (SELECT jsonb_agg(to_jsonb(f) ORDER BY id) FROM hk_faq f) AS faq,
+        (SELECT jsonb_agg(jsonb_build_object('code', code, 'content', content, 'updated_at', updated_at) ORDER BY id) FROM hk_saga_stages) AS stages,
+        (SELECT jsonb_agg(to_jsonb(i) ORDER BY id) FROM hk_shop_items i) AS shop,
+        (SELECT count(*) FROM hk_gold_ledger) AS ledger`))[0];
+    const before = await data();
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    const history = await sql<{ version: string; name: string; checksum: string }>(url, 'SELECT version, name, checksum FROM app_schema_migrations WHERE version >= 117 ORDER BY version');
+    expect(history.map((r) => [Number(r.version), r.name])).toEqual([[117, change]]);
+    expect(history[0].checksum).toMatch(/^[0-9a-f]{64}$/);
+    expect(await count('SELECT count(*) AS n FROM app_schema_migrations')).toBe(TOTAL);
+    expect(await count('SELECT max(version) AS n FROM app_schema_migrations')).toBe(117);
+    // chạy lại cả file không đổi dữ liệu nào (kể cả thời điểm sửa); lần khởi động sau không chạy gì
+    expect(await data()).toEqual(before);
+    expect(await m.applyMigrations(url, dir)).toEqual([]);
+    expect((await m.migrationStatus(url, dir)).every((s) => s.applied)).toBe(true);
+    // file mang số đã gộp bị từ chối
+    writeFileSync(join(dir, '119_tro_lai.sql'), 'SELECT 1;');
+    await expect(m.applyMigrations(url, dir)).rejects.toThrow(/merged into 117/);
+    rmSync(join(dir, '119_tro_lai.sql'));
+    // nội dung 117 đổi (thêm lệnh chạy lại được) thì chạy lại đúng 117 và ghi checksum mới
+    const path = join(dir, change);
+    writeFileSync(path, readFileSync(path, 'utf8') + '\n-- phần thêm sau\nUPDATE public.hk_faq SET position = position WHERE false;\n');
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    expect(await m.applyMigrations(url, dir)).toEqual([]);
+    // migration khác bị sửa vẫn bị từ chối; lịch sử thiếu số không thuộc diện gộp vẫn bị từ chối
+    const old = join(dir, '116_trang_lop_bo_ngan_hang_cau_hoi.sql');
+    writeFileSync(old, readFileSync(old, 'utf8') + '\n-- changed after applying\n');
+    await expect(m.applyMigrations(url, dir)).rejects.toThrow(/was changed/);
+    await sql(url, "INSERT INTO app_schema_migrations (version, name, checksum) VALUES (121, '121_khong_co_file.sql', 'x')");
+    await expect(m.migrationStatus(url, dir)).rejects.toThrow(/was changed|is missing/);
   });
 });

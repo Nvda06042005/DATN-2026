@@ -24,6 +24,16 @@ Chi tiết các kiểu kết nối: [tài liệu Supabase](https://supabase.com/
 
 ## Thêm thay đổi database
 
+**Từ 01/01/2027 (yêu cầu của người dùng: không thêm file migration mới):** lệnh `new` bị chặn;
+mọi thay đổi database ghi vào cuối `117_tro_giup_dung_voi_he_thong.sql`, migration *lặp lại*
+(giống repeatable migration của Flyway). Nội dung 117 đổi thì `status` báo 117 là `PENDING`,
+`up` / lúc backend khởi động chạy lại cả file trong transaction của runner và ghi checksum mới.
+Vì vậy mọi lệnh trong 117 phải chạy lại được nhiều lần mà không đổi gì thêm (`ADD COLUMN IF NOT EXISTS`,
+`WHERE NOT EXISTS`, `ON CONFLICT DO NOTHING`, `UPDATE … WHERE cột IS DISTINCT FROM giá trị`) và ghi
+trạng thái cuối mong muốn. Các số 118–120 đã gộp vào 117: file mang số này bị từ chối, dòng lịch sử
+118–120 trên Supabase được runner tự xóa. Phần hướng dẫn dưới đây giữ cho trường hợp sau này mở lại
+cách đánh số tăng dần.
+
 Chạy từ thư mục `backend/`:
 
 ```powershell
