@@ -24,11 +24,16 @@
  *     câu đó viền vàng, nghe xong video dừng và hỏi lại (phương án đã chọn sai bị gạch); không tìm được câu thì phát lại cả trang;
  *   – chọn đúng: hiện lời giải và sao "n/N" rồi bấm Tiếp tục;
  *   – hết video: phần cuối trong khung (`finale`, màn cha dựng bằng `StoryFinale`): Xếp diễn biến → bảng tổng kết điểm → hộp "Kết thúc?" → nhận sao.
+ *
+ * 01/01/2027 (người dùng: "video nghe kể chuyện á có thể bật full screen á hiện tại là chưa có"): nút Toàn màn hình ở thanh điều khiển (phím F).
+ * Khung video cùng thanh điều khiển vào toàn màn hình của trình duyệt, khung tự lớn vừa màn hình (16:9, thanh điều khiển ở dưới); trình duyệt không cho
+ * một phần tử vào toàn màn hình (Safari trên iPhone chỉ cho thẻ video) thì khung phủ kín màn hình của trang. Đang trả lời câu hỏi / làm phần cuối vẫn có
+ * nút thoát; bấm "Đọc từng trang", xem xong (có sao) hay rời trang thì tự thoát.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, Platform, Pressable, View, type ImageSourcePropType } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Animated, Easing, Image, Platform, Pressable, View, type ImageSourcePropType, type ViewStyle } from 'react-native';
 import Svg, { Defs, Ellipse, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { BookOpen, Captions, CaptionsOff, Check, CircleHelp, Flag, Headphones, ListChecks, Pause, Play, RotateCcw, SkipBack, SkipForward, Star, Volume2, VolumeX, X } from 'lucide-react-native';
+import { BookOpen, Captions, CaptionsOff, Check, CircleHelp, Flag, Headphones, ListChecks, Maximize2, Minimize2, Pause, Play, RotateCcw, SkipBack, SkipForward, Star, Volume2, VolumeX, X } from 'lucide-react-native';
 import type { Session } from '@/components/auth';
 import { num, reveal, useKeys } from '@/components/portal/SagaKit';
 import { CastCameos, CastFigure, CastMap, NameTag, castArt, containBox, useCastLead } from '@/components/portal/SagaCast';
@@ -85,6 +90,48 @@ function writePref(p: { muted: boolean; cc: boolean; rate: Rate }): void {
  * Chương xa nhất em đã xem tới của một chặng (giữ trên máy, để tải lại trang vẫn quay lại được những đoạn đã xem). 12/12/2026: nhớ riêng từng học sinh
  * (máy dùng chung không cho em sau tua vượt), lúc học lại dùng khóa riêng bắt đầu từ chương đầu.
  */
+// ---------------------------------------------------------------------- toàn màn hình (web)
+type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void; webkitFullscreenEnabled?: boolean };
+type FsEl = HTMLElement & { webkitRequestFullscreen?: () => void };
+type ScreenLock = { orientation?: { lock?: (o: string) => Promise<void>; unlock?: () => void } };
+const fsNow = (): Element | null => (typeof document === 'undefined' ? null : (document as FsDoc).fullscreenElement ?? (document as FsDoc).webkitFullscreenElement ?? null);
+/** trình duyệt cho một phần tử bất kỳ vào toàn màn hình (Safari trên iPhone chỉ cho thẻ video nên không có) */
+const fsNative = (el: FsEl | null): boolean => {
+  if (!el || typeof document === 'undefined') return false;
+  const d = document as FsDoc;
+  return Boolean((d.fullscreenEnabled || d.webkitFullscreenEnabled) && (typeof el.requestFullscreen === 'function' || typeof el.webkitRequestFullscreen === 'function'));
+};
+const fsExit = (): void => {
+  if (!fsNow()) return;
+  const d = document as FsDoc;
+  if (typeof d.exitFullscreen === 'function') void d.exitFullscreen().catch(() => undefined);
+  else d.webkitExitFullscreen?.();
+};
+const unlockTurn = (): void => { try { (screen as unknown as ScreenLock).orientation?.unlock?.(); } catch { /* chưa khóa hướng màn hình */ } };
+/** khung phủ dùng position: fixed; lớp bao ngoài có transform / filter (hiệu ứng hiện dần của thẻ) sẽ giữ khung lại trong nó, và mỗi View
+ *  của react-native-web có z-index 0 (một tầng riêng) nên chân trang vẫn đè lên; tạm bỏ các thuộc tính đó ở lớp bao ngoài, thoát khung phủ thì trả lại */
+type Lifted = { el: HTMLElement; transform: string; filter: string; perspective: string; willChange: string; contain: string; zIndex: string };
+const liftAncestors = (from: HTMLElement | null): Lifted[] => {
+  const out: Lifted[] = [];
+  for (let e = from?.parentElement ?? null; e && e !== document.body; e = e.parentElement) {
+    const s = getComputedStyle(e);
+    if (s.zIndex === 'auto' && s.transform === 'none' && s.filter === 'none' && s.perspective === 'none' && (!s.willChange || s.willChange === 'auto') && !/paint|layout|strict|content/.test(s.contain || '')) continue;
+    const st = e.style;
+    out.push({ el: e, transform: st.transform, filter: st.filter, perspective: st.perspective, willChange: st.willChange, contain: st.contain, zIndex: st.zIndex });
+    st.transform = 'none'; st.filter = 'none'; st.perspective = 'none'; st.willChange = 'auto'; st.contain = 'none'; st.zIndex = 'auto';
+  }
+  return out;
+};
+const dropLift = (list: Lifted[]): void => {
+  for (const x of list) Object.assign(x.el.style, { transform: x.transform, filter: x.filter, perspective: x.perspective, willChange: x.willChange, contain: x.contain, zIndex: x.zIndex });
+};
+/** `native`: toàn màn hình của trình duyệt; `fake`: khung phủ kín màn hình của trang (trình duyệt không cho) */
+type Full = 'off' | 'native' | 'fake';
+const FULL_STYLE = {
+  native: { width: '100%', height: '100%', backgroundColor: '#0f1d26', overflowY: 'auto' },
+  fake: { position: 'fixed', left: 0, top: 0, right: 0, bottom: 0, zIndex: 3000, backgroundColor: '#0f1d26', overflowY: 'auto', overscrollBehavior: 'contain' },
+} as unknown as Record<'native' | 'fake', ViewStyle>;
+
 const reachKey = (who: number, code: string, relearn: boolean): string => `donga_story_reach_${who}_${code}${relearn ? '_hl' : ''}`;
 function readReach(key: string): number {
   try { return Math.max(0, Number(typeof window !== 'undefined' ? window.localStorage.getItem(key) ?? 0 : 0) || 0); } catch { return 0; }
@@ -472,6 +519,70 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
     if (audio.current) { audio.current.pause(); audio.current.removeAttribute('src'); audio.current.load(); }
     preload.current = null;
   }, []);
+
+  // toàn màn hình: cả khung video và thanh điều khiển (phần tử gốc `story-video`)
+  const rootRef = useRef<ComponentRef<typeof View> | null>(null);
+  const [full, setFull] = useState<Full>('off');
+  const fullRef = useRef<Full>('off');
+  fullRef.current = full;
+  const [vp, setVp] = useState({ w: 0, h: 0 });
+  const [ctrlH, setCtrlH] = useState(170);
+  const exitFull = useCallback((): void => {
+    if (fullRef.current === 'native') fsExit();
+    setFull('off');
+  }, []);
+  const toggleFull = (): void => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    if (fullRef.current !== 'off') { exitFull(); return; }
+    const el = rootRef.current as unknown as FsEl | null;
+    if (!el || !fsNative(el)) { setFull('fake'); return; }
+    try {
+      const go = typeof el.requestFullscreen === 'function' ? el.requestFullscreen() : el.webkitRequestFullscreen?.();
+      void Promise.resolve(go).then(() => {
+        // điện thoại: xoay ngang cho khung lớn (Chrome trên Android cho khóa hướng khi đang toàn màn hình)
+        if (window.matchMedia?.('(pointer: coarse)').matches) void (screen as unknown as ScreenLock).orientation?.lock?.('landscape')?.catch(() => undefined);
+      }).catch(() => setFull('fake'));
+    } catch { setFull('fake'); }
+  };
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
+    const onChange = (): void => {
+      const on = Boolean(rootRef.current) && fsNow() === (rootRef.current as unknown as Element);
+      setFull((f) => (on ? 'native' : f === 'native' ? 'off' : f));
+      if (!on) unlockTurn();
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    document.addEventListener('webkitfullscreenchange', onChange);
+    return () => { document.removeEventListener('fullscreenchange', onChange); document.removeEventListener('webkitfullscreenchange', onChange); };
+  }, []);
+  // kích thước màn hình khi toàn màn hình; khung phủ kín trang thì trang phía sau không cuộn theo
+  useEffect(() => {
+    if (full === 'off' || typeof window === 'undefined') return undefined;
+    const measure = (): void => {
+      const vv = full === 'fake' ? window.visualViewport : null;
+      const w = Math.round(vv ? vv.width : window.innerWidth), h = Math.round(vv ? vv.height : window.innerHeight);
+      setVp((v) => (v.w === w && v.h === h ? v : { w, h }));
+    };
+    measure();
+    const raf = requestAnimationFrame(measure);
+    window.addEventListener('resize', measure);
+    window.visualViewport?.addEventListener('resize', measure);
+    const body = document.body;
+    const before = body.style.overflow;
+    const lifted = full === 'fake' ? liftAncestors(rootRef.current as unknown as HTMLElement | null) : [];
+    if (full === 'fake') body.style.overflow = 'hidden';
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', measure);
+      window.visualViewport?.removeEventListener('resize', measure);
+      if (full === 'fake') { body.style.overflow = before; dropLift(lifted); }
+    };
+  }, [full]);
+  // rời trang (đổi bước) thì thoát toàn màn hình; xem xong (vừa có sao) thì thoát để em thấy bước tiếp theo
+  useEffect(() => () => { if (fullRef.current === 'native') { fsExit(); unlockTurn(); } }, []);
+  const wasWatched = useRef(watched);
+  useEffect(() => { if (watched && !wasWatched.current && fullRef.current !== 'off') exitFull(); wasWatched.current = watched; }, [watched, exitFull]);
+  const read = (): void => { exitFull(); onRead(); };
   // Rồng Con nhún nhẹ khi đang kể
   useEffect(() => {
     if (still || status !== 'playing') { bob.stopAnimation(); bob.setValue(0); return undefined; }
@@ -540,6 +651,8 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
   };
   const atFinale = status === 'ended' && Boolean(finale);
   useKeys((k) => {
+    if ((k === 'f' || k === 'F') && status !== 'poster') { toggleFull(); return; }
+    if (k === 'Escape' && fullRef.current === 'fake') { exitFull(); return; }
     if (status === 'quiz' || atFinale) return; // câu hỏi và phần cuối tự nhận phím
     if (k === ' ' || k === 'k' || k === 'K') play();
     else if (status === 'poster') return;
@@ -717,10 +830,17 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
   const inFrame = status === 'quiz' || atFinale; // câu hỏi / phần cuối nằm trong khung: khung cao thêm khi cần
   const cover = { position: 'absolute' as const, left: 0, top: 0, width: '100%' as const, height: H || '100%' as const };
 
+  const fs = full !== 'off';
+  // toàn màn hình: khung 16:9 lớn nhất vừa màn hình, chừa chỗ cho thanh điều khiển ở dưới (đo lúc đang phát; câu hỏi hiện thì khung giữ nguyên cỡ)
+  const frameW = fs && vp.w ? Math.floor(Math.min(vp.w, Math.max(280, ((vp.h - ctrlH) * 16) / 9))) : 0;
+  // điện thoại xoay ngang: màn thấp nên tranh hẹp; thanh điều khiển vẫn rộng tới 640px để nằm một hàng (tranh ở giữa, hai bên viền tối)
+  const boxW = frameW ? Math.min(vp.w, Math.max(frameW, 640)) : 0;
+
   return (
-    <View testID="story-video">
+    <View testID="story-video" ref={rootRef} style={fs ? FULL_STYLE[full] : undefined}>
+      <View style={boxW ? { width: boxW, alignSelf: 'center', marginVertical: 'auto' } : undefined} testID={fs ? 'video-fullscreen-box' : undefined}>
       <View onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w !== size.w) setSize({ w, h: Math.round(w * 9 / 16) }); }}
-        style={{ width: '100%', ...(H ? { minHeight: H } : { aspectRatio: 16 / 9 }), overflow: 'hidden', backgroundColor: inFrame ? '#22394a' : '#cde9f5' }}>
+        style={{ width: frameW || '100%', ...(frameW ? { alignSelf: 'center' as const } : null), ...(H ? { minHeight: H } : { aspectRatio: 16 / 9 }), overflow: 'hidden', backgroundColor: inFrame ? '#22394a' : '#cde9f5' }}>
         <Pressable onPress={status === 'poster' ? play : inFrame || status === 'ended' ? undefined : play} accessibilityRole="button" testID="video-frame"
           accessibilityLabel={status === 'playing' ? 'Tạm dừng video' : status === 'ended' ? 'Video đã hết' : status === 'quiz' ? 'Video dừng: trả lời câu hỏi' : 'Phát video Rồng Con kể chuyện'}
           style={cover}>
@@ -783,7 +903,8 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
         ) : null}
       </View>
 
-      <View style={{ padding: 14, gap: 10 }}>
+      <View style={[{ padding: 14, gap: 10 }, fs ? { backgroundColor: S.white } : null]}
+        onLayout={fs && !inFrame ? (e) => { const h = Math.round(e.nativeEvent.layout.height); setCtrlH((v) => (Math.abs(v - h) > 3 ? h : v)); } : undefined}>
         {status === 'poster' ? (
           <>
             <Txt f="displayHeavy" size={20} color={S.ink} accessibilityRole="header">Rồng Con kể chuyện</Txt>
@@ -796,7 +917,10 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
             </View>
           </>
         ) : inFrame ? (
-          <Txt size={13} color={S.muted}>{status === 'quiz' ? 'Video đang dừng ở câu hỏi. Trả lời xong thì xem tiếp.' : 'Đã hết video. Làm nốt phần cuối ở trên nhé.'}</Txt>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Txt size={13} color={S.muted} style={{ flex: 1 }}>{status === 'quiz' ? 'Video đang dừng ở câu hỏi. Trả lời xong thì xem tiếp.' : 'Đã hết video. Làm nốt phần cuối ở trên nhé.'}</Txt>
+            {fs ? <IconBtn icon={Minimize2} label="Thoát toàn màn hình" onPress={exitFull} testID="video-fullscreen" active /> : null}
+          </View>
         ) : (
           <>
             {/* mỗi đoạn chạm được cao 44 px; lề âm giữ khung không cao thêm */}
@@ -829,16 +953,18 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
                 <SpeedBtn rate={rate} onPress={speed} />
                 <IconBtn icon={muted ? VolumeX : Volume2} label={muted ? 'Bật tiếng Rồng Con' : 'Tắt tiếng'} onPress={() => setMuted((v) => !v)} testID="video-mute" active={muted} />
                 <IconBtn icon={cc ? Captions : CaptionsOff} label={cc ? 'Ẩn phụ đề' : 'Hiện phụ đề'} onPress={() => setCc((v) => !v)} testID="video-cc" active={!cc} />
-                <IconBtn icon={BookOpen} label="Đọc từng trang" onPress={onRead} testID="video-read" />
+                <IconBtn icon={BookOpen} label="Đọc từng trang" onPress={read} testID="video-read" />
+                {Platform.OS === 'web' ? <IconBtn icon={fs ? Minimize2 : Maximize2} label={fs ? 'Thoát toàn màn hình' : 'Toàn màn hình'} onPress={toggleFull} testID="video-fullscreen" active={fs} /> : null}
               </View>
             </View>
-            {checks.length ? (
+            {checks.length && !fs ? (
               <Txt size={12.5} color={S.muted} testID="video-dots-note">
                 Chấm trên thanh là chỗ có câu hỏi (vàng: chưa trả lời, xanh: đã đúng – {okCount}/{checks.length} câu).{free ? ' Em đã xem xong nên bấm thanh để tua tới đoạn bất kỳ.' : relearn ? ' Em đang học lại: xem lại từ đầu, chưa tua vượt lên trước được.' : ' Lần đầu xem chưa tua vượt lên trước được, chỉ xem lại đoạn đã xem.'}
               </Txt>
             ) : null}
           </>
         )}
+      </View>
       </View>
     </View>
   );

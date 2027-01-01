@@ -1713,3 +1713,27 @@ test('14/12/2026 (người dùng: trận đánh "cứ lag suốt khi nhân vật
   // khung trận bị bảng chọn kế / câu hỏi che thì vẽ cách một khung hình
   assert.match(canvas, /if \(odd\) \{ owe \+= dt; return; \}/);
 });
+
+test('01/01/2027: video "Rồng Con kể chuyện" có nút Toàn màn hình (phím F) – toàn màn hình của trình duyệt, trình duyệt không cho thì khung phủ kín trang', () => {
+  const video = read('components', 'portal', 'SagaStoryVideo.tsx');
+  // nút ở thanh điều khiển (chỉ web), đổi chữ khi đang toàn màn hình; đang trả lời câu hỏi / làm phần cuối vẫn có nút thoát
+  assert.match(video, /label=\{fs \? 'Thoát toàn màn hình' : 'Toàn màn hình'\} onPress=\{toggleFull\} testID="video-fullscreen"/);
+  assert.match(video, /\{fs \? <IconBtn icon=\{Minimize2\} label="Thoát toàn màn hình" onPress=\{exitFull\} testID="video-fullscreen" active \/> : null\}/);
+  // cả khung video và thanh điều khiển vào toàn màn hình (phần tử gốc story-video), có tiền tố webkit cho Safari máy tính
+  assert.match(video, /<View testID="story-video" ref=\{rootRef\} style=\{fs \? FULL_STYLE\[full\] : undefined\}>/);
+  assert.match(video, /typeof el\.requestFullscreen === 'function' \? el\.requestFullscreen\(\) : el\.webkitRequestFullscreen\?\.\(\)/);
+  assert.ok(video.includes("document.addEventListener('fullscreenchange', onChange);") && video.includes("document.addEventListener('webkitfullscreenchange', onChange);"));
+  // Safari trên iPhone không cho phần tử thường vào toàn màn hình: khung phủ kín trang, trang phía sau không cuộn
+  assert.match(video, /if \(!el \|\| !fsNative\(el\)\) \{ setFull\('fake'\); return; \}/);
+  assert.match(video, /fake: \{ position: 'fixed', left: 0, top: 0, right: 0, bottom: 0, zIndex: 3000,/);
+  assert.match(video, /if \(full === 'fake'\) body\.style\.overflow = 'hidden';/);
+  // khung 16:9 lớn nhất vừa màn hình, chừa chỗ cho thanh điều khiển
+  assert.match(video, /const frameW = fs && vp\.w \? Math\.floor\(Math\.min\(vp\.w, Math\.max\(280, \(\(vp\.h - ctrlH\) \* 16\) \/ 9\)\)\) : 0;/);
+  // phím F bật / tắt, Esc thoát khung phủ; đọc từng trang, xem xong hay rời trang thì tự thoát
+  assert.match(video, /if \(\(k === 'f' \|\| k === 'F'\) && status !== 'poster'\) \{ toggleFull\(\); return; \}/);
+  assert.match(video, /if \(k === 'Escape' && fullRef\.current === 'fake'\) \{ exitFull\(\); return; \}/);
+  assert.match(video, /const read = \(\): void => \{ exitFull\(\); onRead\(\); \};/);
+  assert.match(video, /onPress=\{read\} testID="video-read"/);
+  assert.match(video, /if \(watched && !wasWatched\.current && fullRef\.current !== 'off'\) exitFull\(\);/);
+  assert.match(video, /useEffect\(\(\) => \(\) => \{ if \(fullRef\.current === 'native'\) \{ fsExit\(\); unlockTurn\(\); \} \}, \[\]\);/);
+});
