@@ -911,7 +911,15 @@ test('12/12/2026 lần 3: bước 2 là bài quiz tổng kiểu Moodle – tối
   // trang tổng quan như ảnh Moodle (13/12/2026, ảnh 6): nút "Làm lại bài" ở đầu trang, số lượt cho phép, cách tính điểm, bảng các lượt có "Xem lại", điểm cao nhất
   for (const id of ['quiz-allowed', 'quiz-grading', 'quiz-attempts', 'quiz-start', 'quiz-attempt', 'quiz-nav', 'quiz-saving', 'quiz-summary', 'quiz-submit', 'quiz-review', 'quiz-review-table', 'quiz-review-nav', 'quiz-review-done', 'quiz-review-finish', 'quiz-just', 'quiz-best']) assert.ok(learn.includes(`testID="${id}"`), id);
   assert.match(learn, /testID=\{`quiz-attempt-review-\$\{a\.no\}`\}/);
-  assert.match(learn, /'Tiếp tục lượt làm' : attempts\.length \? `Làm lại bài \(lượt \$\{used \+ 1\}\/\$\{allowed\}\)` : 'Bắt đầu làm bài'/);
+  // 01/01/2027 (người dùng: "mới là khi tổng kết chỉ 1 còn nào làm lại thì lần 2"): nút không ghi trước số lượt sắp làm; số lượt đã làm ghi riêng,
+  // số của lượt đang làm chỉ hiện trong khung làm bài và trang tóm tắt trước khi nộp
+  assert.match(learn, /'Tiếp tục lượt làm' : attempts\.length \? 'Làm lại bài' : 'Bắt đầu làm bài'/);
+  assert.doesNotMatch(learn, /Làm lại bài \(lượt/);
+  assert.match(learn, /const attemptNo = attempts\.length \+ 1;/);
+  assert.match(learn, /testID="quiz-used">Số lần em đã làm: <Txt f="bold" size=\{15\}>\{used\}\/\{allowed\}<\/Txt>/);
+  assert.match(learn, /testID="quiz-attempt-title">Làm bài · Lượt \{attemptNo\}<\/Txt>/);
+  assert.match(learn, /testID="quiz-summary-title">Tóm tắt bài làm · Lượt \{attemptNo\}<\/Txt>/);
+  assert.match(learn, /setJust\(\{ no: \(detail\.data\?\.quiz\?\.attempts\?\.length \?\? 0\) \+ 1, finished: f \}\)/);
   assert.match(learn, /Cách tính điểm: <Txt f="bold" size=\{15\}>Lấy điểm cao nhất<\/Txt>/);
   // nút làm bài nằm trước bảng các lượt (đầu trang như "Re-attempt quiz")
   const ov = learn.slice(learn.indexOf('const overview = ('), learn.indexOf('// ---- trang làm bài'));

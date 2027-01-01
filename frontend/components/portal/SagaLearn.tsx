@@ -1283,6 +1283,11 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
   const allowed = quiz?.allowed ?? 3;
   const attempts = quiz?.attempts ?? [];
   const used = quiz?.used ?? attempts.length;
+  /**
+   * Số của lượt đang làm theo bảng các lượt. 01/01/2027 (người dùng: "mới là khi tổng kết chỉ 1 còn nào làm lại thì lần 2"): làm xong lượt đầu thì
+   * trang tổng quan chỉ có số 1 (dòng "Lượt 1", bảng, "Số lần em đã làm: 1/3"), nút là "Làm lại bài" – số 2 chỉ hiện khi em bấm làm lại (khung làm bài "Lượt 2").
+   */
+  const attemptNo = attempts.length + 1;
   const left = Math.max(0, allowed - used);
   useEffect(() => {
     const t = setTimeout(() => reveal(`quiz-${page}`, 'top', still), 60);
@@ -1302,7 +1307,7 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
   // cách tính điểm, bảng các lượt (Lượt | Trạng thái | Số câu đúng | Điểm /10 | Xem lại – lượt điểm cao nhất tô nền), dòng "Điểm cao nhất"
   const bestNo = best !== null ? attempts.find((a) => a.percent === best && a.current !== false)?.no ?? attempts.find((a) => a.percent === best)?.no ?? null : null;
   const startBtn = active || left > 0 ? (
-    <Btn title={busy ? 'Đang mở bài…' : active ? 'Tiếp tục lượt làm' : attempts.length ? `Làm lại bài (lượt ${used + 1}/${allowed})` : 'Bắt đầu làm bài'} icon={active ? Play : attempts.length ? RotateCcw : Timer} tone="son"
+    <Btn title={busy ? 'Đang mở bài…' : active ? 'Tiếp tục lượt làm' : attempts.length ? 'Làm lại bài' : 'Bắt đầu làm bài'} icon={active ? Play : attempts.length ? RotateCcw : Timer} tone="son"
       disabled={busy || !detail.data} onPress={() => { setCompleted(false); setRound((r) => ({ n: (r?.n ?? 0) + 1, restart: false })); }} testID="quiz-start" style={{ alignSelf: 'flex-start' }} />
   ) : null;
   const overview = (
@@ -1336,6 +1341,9 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
       ) : null}
       <View style={{ gap: 6 }} testID="quiz-rules">
         <Txt size={15} testID="quiz-allowed">Số lần làm bài cho phép: <Txt f="bold" size={15}>{allowed}</Txt> <Txt size={14} color={c.muc2}>(không bắt buộc làm hết)</Txt></Txt>
+        {attempts.length ? (
+          <Txt size={15} testID="quiz-used">Số lần em đã làm: <Txt f="bold" size={15}>{used}/{allowed}</Txt>{attempts.some((a) => a.current === false) ? <Txt size={14} color={c.muc2}> (tính từ lần học lại gần nhất)</Txt> : null}</Txt>
+        ) : null}
         <Txt size={15} testID="quiz-grading">Cách tính điểm: <Txt f="bold" size={15}>Lấy điểm cao nhất</Txt></Txt>
         <Txt size={14.5} color={c.muc2} style={{ lineHeight: 21 }}>
           {total} câu · {mins} phút mỗi lượt (đồng hồ chạy khi em bấm làm bài) · qua bài khi đúng từ {pass}/{total} câu{hints ? ` · túi gợi ý: ${hints} gợi ý câu được ở bước 1` : ''}
@@ -1392,7 +1400,8 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
       <View style={{ flex: side ? 1 : undefined }}>
         <Board gap={18}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <Txt f="displayHeavy" size={20} color={c.logoInk} accessibilityRole="header" style={{ flex: 1 }}>Làm bài</Txt>
+            {/* tiêu đề giữ trọn một dòng; màn hẹp thì hai nhãn xuống dòng dưới */}
+            <Txt f="displayHeavy" size={20} color={c.logoInk} accessibilityRole="header" style={{ flexGrow: 1 }} testID="quiz-attempt-title">Làm bài · Lượt {attemptNo}</Txt>
             {hearts?.enabled ? <Chip text={`${hearts.current}/${hearts.max} tim`} icon={Heart} bg="#fde7ee" fg={HEART} /> : null}
             <Chip text={`Đã trả lời ${answeredN}/${items.length}`} icon={Target} bg={c.mocNhat} fg={c.mocChu} />
           </View>
@@ -1414,7 +1423,7 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
   // ---- tóm tắt bài làm trước khi nộp (như "Summary of attempt" của Moodle)
   const summary = run ? (
     <Board testID="quiz-summary">
-      <Txt f="displayHeavy" size={22} color={c.logoInk} accessibilityRole="header">Tóm tắt bài làm</Txt>
+      <Txt f="displayHeavy" size={22} color={c.logoInk} accessibilityRole="header" testID="quiz-summary-title">Tóm tắt bài làm · Lượt {attemptNo}</Txt>
       {leftMs !== null && run.timer ? <QuizClock leftMs={leftMs} limitS={run.timer.limit_s} /> : null}
       {/* 13/12/2026 (người dùng: "canh cho nó đều đi gì mà còn trống nhiều vậy"): ba cột Câu | Câu hỏi | Trạng thái – không còn khoảng trống lớn bên phải */}
       <View style={{ borderWidth: 1.5, borderColor: '#cfe5ef', borderRadius: 12, overflow: 'hidden' }} testID="quiz-summary-table">
