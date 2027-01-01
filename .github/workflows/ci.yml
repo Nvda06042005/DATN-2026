@@ -55,7 +55,9 @@ jobs:
         run: npm run build
       - name: Kiểm tra toàn vẹn 118 tệp migration PostgreSQL
         run: npm run migrate -- check
-      - name: Chạy 64 bộ kiểm thử Jest API + đo độ bao phủ mã nguồn (--coverage)
+      # 01/01/2027: chạy 2 luồng song song (test:coverage = jest --maxWorkers=2) thay vì lần lượt từng tệp – mỗi tệp kiểm thử có CSDL riêng
+      # trên cùng cụm PostgreSQL tạm, nên bước này rút từ khoảng 11 – 13 phút xuống còn khoảng một nửa; số ca và độ bao phủ không đổi.
+      - name: Chạy 64 bộ kiểm thử Jest API song song 2 luồng + đo độ bao phủ mã nguồn (--coverage)
         run: |
           set -o pipefail
           npm run test:coverage -- --testTimeout=180000 --json --outputFile=test-results.json 2>&1 | tee test-output.log
