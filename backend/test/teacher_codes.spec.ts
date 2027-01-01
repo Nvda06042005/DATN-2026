@@ -1,4 +1,4 @@
-import { adminLogin, call, createDatabase, hasPostgres, sql, Started, startApp } from './harness';
+import { adminLogin, call, createDatabase, hasPostgres, sql, Started, startApp, vnYY } from './harness';
 import { bootstrap, Fixture } from './fixture';
 import { schoolInitials } from '../src/admin/excel';
 import { copyFileSync, mkdtempSync, readdirSync, rmSync } from 'fs';
@@ -22,7 +22,7 @@ import { tmpdir } from 'os';
     const path='/api/admin/registration-code/teacher?birth_date=1985-03-15';
     const before=await api('GET',path);expect(before.status).toBe(200);
     expect((await api('GET',path)).body).toEqual(before.body);
-    expect(before.body.code).toMatch(/2615031985\d{3}$/);
+    expect(before.body.code).toMatch(new RegExp(`${vnYY()}15031985\\d{3}$`));
     const made=await api('POST','/api/admin/teachers',{full_name:'Giáo viên Định Danh',email:'identity@example.invalid',birth_date:'1985-03-15',user_code:'GV99999999', phone: '0900000081'});
     expect(made.status).toBe(201);expect(made.body.user.user_code).toBe(before.body.code);
     const {id,username}=made.body.user;
@@ -48,10 +48,10 @@ import { tmpdir } from 'os';
     expect((await api('GET','/api/admin/registration-code/teacher',undefined,f.B.token)).body.serial).toBe(2);
     // tài khoản cũ chưa có ngày sinh (mã tạm GV…): bổ sung ngày sinh thì được cấp mã theo quy ước; đã có mã theo quy ước thì sửa ngày sinh không đổi mã (migration 078)
     const kept=(await api('PATCH',`/api/admin/users/${f.T1.id}`,{birth_date:'1980-06-01'})).body;
-    expect(kept.user_code).toMatch(/2615031985001$/);
+    expect(kept.user_code).toMatch(new RegExp(`${vnYY()}15031985001$`));
     await sql(s.url,"UPDATE app_users SET birth_date=NULL, user_code='GV00000777' WHERE id=$1",[f.T1.id]);
     const old=(await api('PATCH',`/api/admin/users/${f.T1.id}`,{birth_date:'1980-06-01'})).body;
-    expect(old.user_code).toMatch(/2601061980001$/);
+    expect(old.user_code).toMatch(new RegExp(`${vnYY()}01061980001$`));
     expect((await api('GET',`/api/admin/classes/${f.class7a.id}`)).body.teachers[0].id).toBe(f.T1.id);
     const scoped=await sql(s.url,`SELECT school_id FROM app_teacher_code_counters`);expect(scoped).toHaveLength(2);
     const {DatabaseService}=await import('../src/database/database.service');

@@ -74,6 +74,12 @@ export default async function globalSetupOrTeardown(): Promise<void> {
 // ---------------------------------------------------------------------- CSDL & ứng dụng
 export const hasPostgres = (): boolean => Boolean(process.env.TEST_PG_URL);
 
+/**
+ * Hai số cuối của năm hiện tại theo giờ Việt Nam. Mã giáo viên / học sinh mới cấp lấy năm này (account.service.ts, trigger 056 / 057),
+ * nên kiểm thử không ghi cứng năm: ngày 01/01/2027, 18 ca ghi "26" cùng hỏng trên CI. Hàm SQL gọi với năm cụ thể và dữ liệu mẫu có sẵn năm thì vẫn ghi số.
+ */
+export const vnYY = (): string => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(2, 4);
+
 export async function createDatabase(name: string): Promise<string> {
   const base = process.env.TEST_PG_URL!;
   const client = new Client({ connectionString: base.replace('?sslmode=disable', '') });

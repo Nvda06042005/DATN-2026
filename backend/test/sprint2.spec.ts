@@ -2,7 +2,7 @@
  * Sprint 2, phần quản trị viên trường học (HK.QT.010–040): thông tin trường, năm học, khối lớp, giáo viên, học sinh, lớp học,
  * nhập/xuất Excel có xem trước, nhân bản lớp sang năm học mới. HTTP thật trên PostgreSQL tạm; email chỉ ghi nhận trong bộ nhớ.
  */
-import { activate, adminLogin, call, download, hasPostgres, makeXlsx, Started, startApp, upload } from './harness';
+import { activate, adminLogin, call, download, hasPostgres, makeXlsx, Started, startApp, upload, vnYY } from './harness';
 import type { MailService } from '../src/admin/mail.service';
 import type { DatabaseService } from '../src/database/database.service';
 
@@ -267,7 +267,7 @@ async function readRows(buffer: Buffer): Promise<string[][]> {
   test('HK.QT.024–028 học sinh: thêm (mã, ngày sinh, giới tính, lớp), mật khẩu tạm, tìm/lọc, sửa họ tên – ngày sinh (email phụ huynh đã bỏ hẳn)', async () => {
     const s1 = await qa('POST', '/api/admin/students', { user_code: 'HS001', full_name: 'Nguyễn Văn Một', birth_date: '2013-03-15', gender: 'male', class_id: c7a.id, parent_email: 'PhuHuynh1@example.com', phone: '0909990000', email: 'tu.dong56.sprint2@example.edu.vn' }); // parent_email cũ bị bỏ qua
     expect(s1.status).toBe(201);
-    expect(s1.body.user).toMatchObject({ role: 'student', user_code: expect.stringMatching(/^HS[A-Z0-9]+2615032013\d{3}$/), birth_date: '2013-03-15', gender: 'male', grade: 7, school_year: '2025-2026', must_change_password: true });
+    expect(s1.body.user).toMatchObject({ role: 'student', user_code: expect.stringMatching(new RegExp(`^HS[A-Z0-9]+${vnYY()}15032013\\d{3}$`)), birth_date: '2013-03-15', gender: 'male', grade: 7, school_year: '2025-2026', must_change_password: true });
     expect(s1.body.user).not.toHaveProperty('parent_email'); // cột đã xóa (migration 062)
     expect(s1.body.mail).toBe('queued'); // email bắt buộc (11/11/2026)
     // tên đăng nhập/mật khẩu theo quy ước HS + tên + 4 số cuối SĐT + ngày sinh (11/11/2026)
