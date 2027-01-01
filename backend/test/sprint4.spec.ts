@@ -304,7 +304,9 @@ const MAP = { qtype: 'map', prompt: 'Kéo các địa danh lên bản đồ.', d
     expect(list[0]).toMatchObject({ id: sent.body.id, recipients: 3, read: 1 });
     for (const gone of ['share_status', 'review_note', 'reviewer', 'entity']) expect(list[0]).not.toHaveProperty(gone);
     expect((await api('GET', `/api/content/messages/${sent.body.id}`, undefined, f.T2.token)).status).toBe(404); // chỉ người gửi xem thư đã gửi
-    expect((await api('GET', '/api/content/messages', undefined, f.S1.token)).status).toBe(403);
+    // 01/01/2027: học sinh có mục "Đã gửi" của riêng mình (không thấy thư của thầy cô); quản trị trường không có hộp thư đã gửi
+    expect((await api('GET', '/api/content/messages', undefined, f.S1.token)).body.some((m: any) => m.id === sent.body.id)).toBe(false);
+    expect((await api('GET', '/api/content/messages', undefined, f.A.token)).status).toBe(403);
     // thư gửi riêng một học sinh, không cần quản trị trường trong người nhận
     expect((await api('POST', '/api/content/messages', { recipient_ids: [f.S1.id], subject: 'Nhắc nhở', body: 'Em nộp bài trước thứ Sáu.' })).status).toBe(201);
     // migration 115 (27/12/2026): bỏ hẳn phần đính kèm của thư cũ và bảng chia sẻ; thư vẫn đọc được bình thường
@@ -328,6 +330,53 @@ const MAP = { qtype: 'map', prompt: 'Kéo các địa danh lên bản đồ.', d
     expect((await api('POST', '/api/student/join-class', { code: f.class7a.join_code, class_id: f.class7a.id }, f.S3.token)).status).toBe(200);
     expect((await api('GET', '/api/student/class-catalog', undefined, f.S3.token)).body.find((c: any) => c.id === f.class7a.id).mine).toBe(true);
     await db.query('DELETE FROM app_class_members WHERE class_id = $1 AND user_id = $2', [f.class7a.id, f.S3.id]);
+  });
+
+  // ------------------------------------------------------------------ 01/01/2027: tin nhắn của học sinh giống giáo viên (soạn, đã gửi, trả lời)
+  test('tin nhắn của học sinh: chỉ gửi thầy cô trong trường, có giới hạn; thầy cô đọc, trả lời; học sinh thấy thầy cô đã đọc', async () => {
+    const st = (method: string, path: string, body?: unknown, token = f.S1.token) => api(method, path, body, token);
+    // người nhận: chỉ thầy cô đang hoạt động của trường, thầy cô dạy lớp của em xếp trước
+    const people = (await st('GET', '/api/content/messages/recipients')).body;
+    expect(people.map((p: any) => p.id)).toEqual([f.T1.id, f.T2.id]);
+    expect(people[0]).toMatchObject({ role: 'teacher', role_label: 'Giáo viên', mine: true, classes: '7A1' });
+    expect(people[1]).toMatchObject({ mine: false, classes: '7A2' });
+    expect((await st('GET', '/api/content/messages/recipients?role=mine')).body.map((p: any) => p.id)).toEqual([f.T1.id]);
+    expect((await st('GET', `/api/content/messages/recipients?q=${encodeURIComponent('thị')}`)).body.map((p: any) => p.id)).toEqual([f.T2.id]); // tìm theo họ tên
+    expect((await st('GET', '/api/content/messages/recipients?role=mine', undefined, f.S3.token)).body).toEqual([]); // chưa vào lớp nào
+    expect((await st('GET', '/api/content/messages/recipients', undefined, f.S3.token)).body.map((p: any) => p.id)).toEqual([f.T1.id, f.T2.id]);
+    expect((await st('GET', '/api/content/messages/recipients', undefined, f.A.token)).status).toBe(403);
+    // không gửi bạn học, quản trị trường, thầy cô trường khác; không kèm mã lớp; tối đa 10 thầy cô mỗi tin nhắn
+    for (const to of [[f.S2.id], [f.A.id], [f.TB.id], [f.T1.id, f.S2.id]]) {
+      const bad = await st('POST', '/api/content/messages', { recipient_ids: to, subject: 'Thử gửi' });
+      expect([to, bad.status, bad.body.detail]).toEqual([to, 400, 'Em chỉ gửi được tin nhắn cho thầy cô đang dạy trong trường']);
+    }
+    expect((await st('POST', '/api/content/messages', { recipient_ids: [f.T1.id], subject: 'Mã lớp', class_id: f.class7a.id })).body.detail).toMatch(/không gửi kèm mã/);
+    expect((await st('POST', '/api/content/messages', { recipient_ids: Array.from({ length: 11 }, (_, i) => 900000 + i), subject: 'Nhiều quá' })).body.detail).toBe('Mỗi tin nhắn em gửi tối đa 10 thầy cô');
+    expect((await st('POST', '/api/content/messages', { recipient_ids: [], subject: 'Trống' })).body.detail).toBe('Em hãy chọn thầy cô nhận tin nhắn');
+    // gửi được: thầy cô nhận thông báo và thấy thư trong hộp thư đến, kèm mã và lớp của em
+    const ask = await st('POST', '/api/content/messages', { recipient_ids: [f.T1.id], subject: 'Em hỏi về trận Bạch Đằng', body: 'Thưa thầy, cọc gỗ được cắm ở đâu ạ?' });
+    expect(ask.status).toBe(201);
+    expect(ask.body).toMatchObject({ subject: 'Em hỏi về trận Bạch Đằng', class_id: null, recipients: [expect.objectContaining({ id: f.T1.id, role_label: 'Giáo viên', read_at: null })] });
+    expect((await api('GET', '/api/classroom/notifications')).body.items.some((n: any) => n.title === 'Thư mới: Em hỏi về trận Bạch Đằng')).toBe(true);
+    const got = (await api('GET', '/api/content/messages/inbox')).body.find((m: any) => m.id === ask.body.id);
+    const code = (await db.query<{ user_code: string }>('SELECT user_code FROM app_users WHERE id = $1', [f.S1.id]))[0].user_code; // mã HS cấp theo quy ước
+    expect(got).toMatchObject({ sender_id: f.S1.id, sender_role: 'student', sender_code: code, sender_classes: '7A1', read_at: null });
+    expect((await st('GET', '/api/content/messages')).body[0]).toMatchObject({ id: ask.body.id, recipients: 1, read: 0 });
+    expect((await st('GET', `/api/content/messages/${ask.body.id}`, undefined, f.S2.token)).status).toBe(404); // bạn khác không xem được
+    // thầy đọc: em thấy "đã đọc"; thầy trả lời: thư nằm trong hộp thư đến của em, có mã người gửi để em trả lời tiếp
+    await api('POST', `/api/content/messages/${ask.body.id}/read`, {});
+    expect((await st('GET', `/api/content/messages/${ask.body.id}`)).body.recipients[0].read_at).not.toBeNull();
+    expect((await st('GET', '/api/content/messages')).body[0]).toMatchObject({ id: ask.body.id, read: 1 });
+    const reply = await api('POST', '/api/content/messages', { recipient_ids: [f.S1.id], subject: 'Trả lời: Em hỏi về trận Bạch Đằng', body: 'Ở cửa sông Bạch Đằng, em xem lại bước 1 nhé.' });
+    expect(reply.status).toBe(201);
+    expect((await st('GET', '/api/content/messages/inbox')).body[0]).toMatchObject({ id: reply.body.id, sender_id: f.T1.id, sender_role: 'teacher', sender_classes: null });
+    expect((await st('POST', '/api/content/messages', { recipient_ids: [f.T1.id], subject: 'Trả lời: Em hỏi về trận Bạch Đằng', body: 'Em cảm ơn thầy ạ.' })).status).toBe(201);
+    // mỗi ngày em gửi tối đa 20 tin nhắn (đếm theo giờ Việt Nam)
+    await db.query("INSERT INTO hk_messages (school_id, sender_id, subject) SELECT $1, $2, 'Tin nhắn thử ' || g FROM generate_series(1, 18) g", [f.A.schoolId, f.S1.id]);
+    const over = await st('POST', '/api/content/messages', { recipient_ids: [f.T1.id], subject: 'Tin nhắn thứ 21' });
+    expect([over.status, over.body.detail]).toEqual([400, 'Hôm nay em đã gửi 20 tin nhắn, mai em gửi tiếp nhé']);
+    expect((await api('POST', '/api/content/messages', { recipient_ids: [f.S1.id], subject: 'Thầy cô không bị giới hạn này' })).status).toBe(201);
+    await db.query("DELETE FROM hk_messages WHERE sender_id = $1 AND subject LIKE 'Tin nhắn thử %'", [f.S1.id]);
   });
 
   // ------------------------------------------------------------------ 27/12/2026: bỏ chia sẻ vào kho trường và "Duyệt nội dung" (HK.GV.039, HK.QT.041); HK.AD.045

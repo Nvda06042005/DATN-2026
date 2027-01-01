@@ -1513,6 +1513,34 @@ test('Khóa học: lời chào nằm trên tranh lớp học, kiểu chữ và �
  * Hồ sơ 0,28 (lúc chờ rộng 1120 rồi 1180), Tin nhắn 0,13 (vòng quay riêng phía trên rồi biến mất, chân trang bị giữ rồi thả), Trợ giúp 0,10
  * (dòng "Không thấy câu trả lời?" hiện trước rồi bị danh sách đẩy xuống), Khóa học 0,08 (tranh lớp học co lại sau onLayout). Sau khi sửa: 0,04 / 0 / 0,05 / 0.
  */
+test('tin nhắn của học sinh giống giáo viên (01/01/2027): Hộp thư đến / Đã gửi, tìm, soạn tin nhắn gửi thầy cô, trả lời; dùng chung phần hộp thư với giáo viên', () => {
+  const classes = read('components', 'portal', 'StudentClasses.tsx');
+  const inbox = classes.slice(classes.indexOf('export const StudentInbox'));
+  assert.match(classes, /import \{ ComposeSheet, InboxView, MailRow, MessageView, replyDraft, useMailbox, type Folder \} from '@\/components\/admin\/ShareInbox';/);
+  // học sinh tự bấm mở tin nhắn: màn rộng không mở sẵn thư đầu (tin nhắn mới không bị đánh dấu đã đọc khi em chưa xem)
+  assert.match(inbox, /const box = useMailbox\(session, \{ start: 'inbox', wide, autoOpen: false, onRead \}\);/);
+  for (const id of ['inbox-compose', 'inbox-search', 'inbox-back', 'inbox-list', 'inbox-loading', 'inbox-class-code', 'inbox-join']) assert.ok(inbox.includes(`testID="${id}"`), id);
+  assert.ok(inbox.includes('testID={`inbox-folder-${f.id}`}'), 'nút thư mục');
+  assert.ok(inbox.includes("testID={view ? 'inbox-view' : 'inbox-pane'}"), 'khung đọc màn rộng');
+  assert.match(inbox, /<GameButton icon=\{PenSquare\} title="Soạn tin nhắn" onPress=\{\(\) => box\.compose\(\)\} testID="inbox-compose" \/>/);
+  assert.match(inbox, /<InboxView key=\{box\.current!\.key\} m=\{m\} codeCard=\{codeCard\} onReply=\{\(\) => box\.compose\(replyDraft\(m\)\)\} \/>/);
+  assert.match(inbox, /<ComposeSheet student session=\{session\} initial=\{box\.draft\} onClose=\{box\.closeCompose\} onSent=\{box\.afterSent\} \/>/);
+  assert.match(inbox, /testID=\{`\$\{r\.kind === 'inbox' \? 'inbox' : 'sent'\}-row-\$\{r\.id\}`\}/);
+  assert.doesNotMatch(inbox, /learning\.messageInbox|learning\.readMessage/); // tải và đánh dấu đã đọc qua useMailbox
+  const box = read('components', 'admin', 'ShareInbox.tsx');
+  // học sinh chỉ chọn thầy cô, tối đa 10 người; không có ô gửi kèm mã lớp; hộp thư đến có nút Trả lời (cả giáo viên)
+  assert.match(box, /const STUDENT_TABS: Array<\{ value: string; label: string \}> = \[\{ value: 'mine', label: 'Thầy cô của em' \}, \{ value: 'teacher', label: 'Tất cả thầy cô' \}\];/);
+  assert.match(box, /export const STUDENT_MAX_TO = 10;/);
+  assert.match(box, /if \(student && merged\.length > STUDENT_MAX_TO\) \{ setFull\(true\); return; \}/);
+  assert.match(box, /\{student \? null : \(\s*<AdminSelect label="Gửi kèm mã tham gia lớp"/);
+  assert.match(box, /useLoad<ClassRow\[\]>\(\(\) => \(student \? Promise\.resolve\(\[\]\) : classroom\.teacherClasses\(session\.token\)\)/);
+  assert.match(box, /\{onReply && m\.sender_id \? <Btn icon=\{Reply\} title="Trả lời" tone="giay" onPress=\{onReply\} style=\{\{ alignSelf: 'flex-start' \}\} testID="mail-reply" \/> : null\}/);
+  assert.match(box, /onReply=\{\(\) => box\.compose\(replyDraft\(inboxMsg\)\)\}/);
+  assert.match(box, /subject: \(\/\^trả lời:\/i\.test\(m\.subject\) \? m\.subject : `Trả lời: \$\{m\.subject\}`\)\.slice\(0, 150\)/);
+  assert.match(box, /const selected = open \?\? \(opts\.wide && opts\.autoOpen \? shown\[0\]\?\.key \?\? null : null\);/);
+  assert.match(read('types', 'learning.ts'), /sender_id: number \| null; sender_code: string \| null; sender_classes: string \| null;/);
+});
+
 test('mở mục của học sinh không xê dịch bố cục: Hồ sơ, Tin nhắn, Trợ giúp, Khóa học', () => {
   const profile = read('components', 'portal', 'StudentProfile.tsx');
   assert.match(profile, /const PROFILE_MAX = 1180;/);
@@ -1521,7 +1549,7 @@ test('mở mục của học sinh không xê dịch bố cục: Hồ sơ, Tin nh
 
   const classes = read('components', 'portal', 'StudentClasses.tsx');
   const inbox = classes.slice(classes.indexOf('export const StudentInbox'));
-  assert.match(inbox, /<BlockCard pad=\{0\} style=\{\{ overflow: 'hidden' \}\} testID="inbox-list">\s*\{list\.loading && !list\.data \? \(\s*<View style=\{\{ padding: 24, minHeight: 104,[^}]*\}\} testID="inbox-loading"><BusyContext\.Provider value=\{null\}><Spinner \/><\/BusyContext\.Provider><\/View>/);
+  assert.match(inbox, /<BlockCard pad=\{0\} style=\{\{ overflow: 'hidden' \}\} testID="inbox-list">\s*\{box\.loading \? \(\s*<View style=\{\{ padding: 24, minHeight: 104,[^}]*\}\} testID="inbox-loading"><BusyContext\.Provider value=\{null\}><Spinner \/><\/BusyContext\.Provider><\/View>/);
   assert.doesNotMatch(inbox, /<View style=\{\[PLATE, \{ alignSelf: 'center' \}\]\}><Spinner \/><\/View>/);
 
   const help = read('components', 'portal', 'HelpCenter.tsx');

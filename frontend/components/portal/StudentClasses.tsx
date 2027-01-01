@@ -5,27 +5,27 @@
  *   (mã thầy cô gửi trong Tin nhắn); đăng ký xong vào học ngay. Chưa vào lớp nào thì học sinh chưa có các menu học tập khác.
  * - Tin nhắn: hộp thư đến (thầy cô, quản trị trường gửi); tin nhắn kèm mã lớp có nút mở trang đăng ký lớp với mã điền sẵn.
  *   13/12/2026: Tin nhắn nằm trên thanh đầu trang; danh sách lớp không còn nút Tin nhắn riêng.
+ *   01/01/2027: hộp thư như của giáo viên – Hộp thư đến / Đã gửi, soạn tin nhắn gửi thầy cô, trả lời.
  */
 import React, { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
-import { ArrowLeft, Check, ChevronDown, ChevronRight, Inbox, KeyRound, LogIn, Mail, Play, Search } from 'lucide-react-native';
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Inbox, KeyRound, LogIn, Mail, PenSquare, Play, Search, Send } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
-import * as learning from '@/api/learningApi';
 import { errorMessage } from '@/api/client';
 import { ErrorNote, useLoad } from '@/components/admin/kit';
+import { ComposeSheet, InboxView, MailRow, MessageView, replyDraft, useMailbox, type Folder } from '@/components/admin/ShareInbox';
 import type { Session } from '@/components/auth';
 import { cloudEdgeHeight, useSkyPage } from '@/components/portal/CloudSky';
 import { HALL_ART } from '@/components/portal/HallMedia';
 import { ClassWelcomeSub, ClassWelcomeTitle } from '@/components/hero-title';
 import { SKY_COURT as K } from '@/constants/theme';
-import { BusyContext, Avatar, Btn, Card, EmptyState, Field, InfoNote, Spinner, Txt } from '@/components/ui';
+import { BusyContext, Btn, Card, EmptyState, Field, InfoNote, Spinner, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
-import type { CatalogClass, InboxMessage } from '@/types/learning';
+import type { CatalogClass } from '@/types/learning';
 import type { SagaHome } from '@/types/saga';
 import { BlockCard, GameButton, IconBadge, STUDENT as S } from '@/components/portal/StudentDesign';
 import { PLATE, PageFooterContext, SagaHeader, SagaPage, useHoldFooter } from '@/components/portal/SagaKit';
 
-const when = (iso: string) => new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const searchable = (value: string) => value.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 
 /** Thẻ lớp học dùng khung Khuê Văn Các & Bia Tiến Sĩ (786×1010, nền trong suốt) */
@@ -294,71 +294,100 @@ export const StudentCatalog: React.FC<{ session: Session; home?: SagaHome | null
   );
 };
 
-/** Hộp thư đến của học sinh: tin nhắn của thầy cô; tin nhắn kèm mã lớp có nút mở trang đăng ký lớp */
+/**
+ * Tin nhắn của học sinh. 01/01/2027 (người dùng: "tin nhắn bên trang học sinh làm giống giáo viên"): hộp thư như của giáo viên – "Hộp thư đến" và "Đã gửi",
+ * tìm tin nhắn, "Soạn tin nhắn" gửi thầy cô (chọn trong "Thầy cô của em" hoặc "Tất cả thầy cô"), "Trả lời" ngay trong tin nhắn, thư đã gửi thấy thầy cô đã đọc chưa.
+ * Dùng chung phần hộp thư với giáo viên (useMailbox, MailRow, InboxView, MessageView, ComposeSheet – ShareInbox.tsx), khung theo trang học sinh.
+ * Màn rộng: danh sách bên trái, khung đọc bên phải (em tự bấm mở, tin nhắn mới không tự đánh dấu đã đọc); màn hẹp: bấm tin nhắn để đọc ngay trong trang.
+ * Tin nhắn kèm mã lớp có nút mở trang đăng ký lớp với mã điền sẵn.
+ */
 export const StudentInbox: React.FC<{ session: Session; onJoinCode: (classId: number, code: string) => void; onRead?: () => void }> = ({ session, onJoinCode, onRead }) => {
   const { c } = useTheme();
-  const list = useLoad(() => learning.messageInbox(session.token), [session.token], session.expired);
-  const [open, setOpen] = useState<InboxMessage | null>(null);
-  const read = (m: InboxMessage) => {
-    setOpen(m);
-    if (!m.read_at) learning.readMessage(session.token, m.id).then(() => { list.reload(); onRead?.(); }).catch(() => undefined);
-  };
-  if (open) {
+  const { width } = useWindowDimensions();
+  const wide = width >= 960;
+  const box = useMailbox(session, { start: 'inbox', wide, autoOpen: false, onRead });
+  const m = box.inboxMsg;
+  const codeCard = m?.class_id && m.join_code ? (
+    <Card flat pad={14} style={{ gap: 8, borderRadius: 12, borderWidth: 2, borderColor: c.logoRed }} testID="inbox-class-code">
+      <Txt size={13} color={c.muc2}>Mã tham gia lớp {m.class_name}</Txt>
+      <Txt f="heavy" size={22} selectable style={{ letterSpacing: 1 }}>{m.join_code}</Txt>
+      <Btn icon={LogIn} title={`Vào lớp ${m.class_name ?? ''}`} tone="son" size="sm" style={{ alignSelf: 'flex-start' }} onPress={() => onJoinCode(m.class_id!, m.join_code!)} testID="inbox-join" />
+    </Card>
+  ) : null;
+  const view = m ? <InboxView key={box.current!.key} m={m} codeCard={codeCard} onReply={() => box.compose(replyDraft(m))} />
+    : box.current ? <MessageView key={box.current.key} session={session} id={box.current.id} /> : null;
+  const compose = box.draft ? <ComposeSheet student session={session} initial={box.draft} onClose={box.closeCompose} onSent={box.afterSent} /> : null;
+  if (!wide && view) {
     return (
       <SagaPage testID="saga-inbox">
-        <Btn icon={ArrowLeft} title="Hộp thư" tone="giay" size="sm" onPress={() => setOpen(null)} />
-        <BlockCard pad={20} style={{ gap: 14 }} testID="inbox-view">
-          <Txt f="bold" size={20} accessibilityRole="header">{open.subject}</Txt>
-          <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-            <Avatar name={open.sender ?? 'Thầy cô'} size={40} />
-            <View style={{ flex: 1 }}><Txt f="bold" size={14}>{open.sender ?? 'Thầy cô'}</Txt><Txt size={12} color={c.muc3}>{open.sender_role === 'school_admin' ? 'Quản trị trường' : 'Giáo viên'} · {when(open.created_at)}</Txt></View>
-          </View>
-          <View style={{ borderTopWidth: 1, borderTopColor: c.adminLine, paddingTop: 14 }}>
-            {open.body ? <Txt size={15} style={{ lineHeight: 24 }} selectable>{open.body}</Txt> : <Txt size={14} color={c.muc3} style={{ fontStyle: 'italic' }}>(Tin nhắn không có nội dung)</Txt>}
-          </View>
-          {open.class_id && open.join_code ? (
-            <Card flat pad={14} style={{ gap: 8, borderRadius: 12, borderWidth: 2, borderColor: c.logoRed }} testID="inbox-class-code">
-              <Txt size={13} color={c.muc2}>Mã tham gia lớp {open.class_name}</Txt>
-              <Txt f="heavy" size={22} selectable style={{ letterSpacing: 1 }}>{open.join_code}</Txt>
-              <Btn icon={LogIn} title={`Vào lớp ${open.class_name ?? ''}`} tone="son" size="sm" style={{ alignSelf: 'flex-start' }} onPress={() => onJoinCode(open.class_id!, open.join_code!)} testID="inbox-join" />
-            </Card>
-          ) : null}
-        </BlockCard>
+        <Btn icon={ArrowLeft} title="Hộp thư" tone="giay" size="sm" onPress={() => box.setOpen(null)} style={{ alignSelf: 'flex-start' }} testID="inbox-back" />
+        <BlockCard pad={20} testID="inbox-view">{view}</BlockCard>
+        {compose}
       </SagaPage>
     );
   }
-  const rows = list.data ?? [];
+  const unread = box.count('inbox');
+  const folders: Array<{ id: Folder; title: string; icon: typeof Inbox }> = [
+    { id: 'inbox', title: `Hộp thư đến${unread ? ` · ${unread} chưa đọc` : ''}`, icon: Inbox },
+    { id: 'all', title: `Đã gửi${box.sent.length ? ` · ${box.sent.length}` : ''}`, icon: Send },
+  ];
   return (
     <SagaPage testID="saga-inbox">
-      <SagaHeader title="Tin nhắn" subtitle="Tin nhắn thầy cô và nhà trường gửi cho em." />
-      <ErrorNote message={list.error} />
-      {/* lúc chờ: vòng quay nằm trong khung danh sách, cao bằng ô "Chưa có tin nhắn nào." – không đặt riêng phía trên rồi biến mất làm danh sách nhảy lên.
-          Vòng quay này không giữ chân trang dưới mép màn (BusyContext rỗng): hộp thư của em thường ngắn, giữ rồi thả thì chân trang nhảy lên (11/12/2026) */}
-      <BlockCard pad={0} style={{ overflow: 'hidden' }} testID="inbox-list">
-        {list.loading && !list.data ? (
-          <View style={{ padding: 24, minHeight: 104, alignItems: 'center', justifyContent: 'center' }} testID="inbox-loading"><BusyContext.Provider value={null}><Spinner /></BusyContext.Provider></View>
-        ) : rows.length ? rows.map((m) => (
-          <Pressable key={m.id} onPress={() => read(m)} accessibilityRole="button" accessibilityLabel={`${m.read_at ? '' : 'Chưa đọc. '}${m.subject}, từ ${m.sender ?? 'thầy cô'}`} testID={`inbox-row-${m.id}`}
-            style={({ pressed }) => ({ flexDirection: 'row', gap: 12, padding: 14, minHeight: 64, borderBottomWidth: 1, borderBottomColor: c.adminLine, backgroundColor: pressed ? c.adminCanvas : m.read_at ? c.the : c.adminTint })}>
-            <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: m.class_id ? c.sonNhat : c.thuyNhat, alignItems: 'center', justifyContent: 'center' }}>
-              {m.class_id ? <KeyRound size={17} color={c.sonChu} /> : <Mail size={17} color={c.thuyChu} />}
-            </View>
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                <Txt f={m.read_at ? 'semibold' : 'bold'} size={14} numberOfLines={1} style={{ flex: 1 }}>{m.sender ?? 'Thầy cô'}</Txt>
-                <Txt size={12} color={c.muc3}>{when(m.created_at)}</Txt>
+      <SagaHeader title="Tin nhắn" subtitle="Đọc tin nhắn của thầy cô, hỏi bài và trả lời ngay tại đây."
+        actions={<GameButton icon={PenSquare} title="Soạn tin nhắn" onPress={() => box.compose()} testID="inbox-compose" />} />
+      {/* thư mục và ô tìm như danh sách lớp: nút tròn nền trắng, đang chọn nền xanh lá; ô tìm trắng có kính lúp */}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }} accessibilityRole="tablist" accessibilityLabel="Thư mục tin nhắn">
+          {folders.map((f) => {
+            const on = box.folder === f.id;
+            return (
+              <Pressable key={f.id} onPress={() => box.pick(f.id)} accessibilityRole="tab" accessibilityState={{ selected: on }} testID={`inbox-folder-${f.id}`}
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: 999, paddingHorizontal: 16,
+                  backgroundColor: on ? K.forest : pressed ? K.skySoft : '#ffffff', borderWidth: 2, borderColor: on ? K.forestDeep : K.line2 })}>
+                <f.icon size={16} color={on ? '#ffffff' : K.inkSoft} />
+                <Txt f="heavy" size={13} color={on ? '#ffffff' : K.ink}>{f.title}</Txt>
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={{ flexGrow: 1, flexBasis: 240, maxWidth: 420, height: 46, backgroundColor: '#ffffff', borderRadius: 6, flexDirection: 'row', alignItems: 'center',
+          paddingLeft: 14, paddingRight: 12, borderWidth: 1.5, borderColor: K.line2 }}>
+          <TextInput testID="inbox-search" value={box.q} onChangeText={box.setQ} placeholder="Tìm tiêu đề, thầy cô..." placeholderTextColor={K.inkSoft} accessibilityLabel="Tìm tin nhắn"
+            style={{ flex: 1, alignSelf: 'stretch', fontSize: 15, color: K.ink, paddingVertical: 8, outlineStyle: 'none' } as object} />
+          <Search size={19} color={K.inkSoft} />
+        </View>
+      </View>
+      <ErrorNote message={box.error} />
+      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 16, alignItems: 'flex-start' }}>
+        <View style={{ width: wide ? 380 : '100%', gap: 10 }}>
+          {/* lúc chờ: vòng quay nằm trong khung danh sách, cao bằng ô "Chưa có tin nhắn nào." – không đặt riêng phía trên rồi biến mất làm danh sách nhảy lên.
+              Vòng quay này không giữ chân trang dưới mép màn (BusyContext rỗng): hộp thư của em thường ngắn, giữ rồi thả thì chân trang nhảy lên (11/12/2026) */}
+          <BlockCard pad={0} style={{ overflow: 'hidden' }} testID="inbox-list">
+            {box.loading ? (
+              <View style={{ padding: 24, minHeight: 104, alignItems: 'center', justifyContent: 'center' }} testID="inbox-loading"><BusyContext.Provider value={null}><Spinner /></BusyContext.Provider></View>
+            ) : box.shown.length ? box.shown.map((r) => (
+              <MailRow key={r.key} r={r} active={wide && r.key === box.selected} onPress={() => box.setOpen(r.key)} testID={`${r.kind === 'inbox' ? 'inbox' : 'sent'}-row-${r.id}`} />
+            )) : (
+              <View style={{ padding: 24, minHeight: 104, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                <Inbox size={28} color={c.muc3} />
+                <Txt size={14} color={c.muc2} center>{box.term ? 'Không có tin nhắn nào khớp từ tìm.' : box.folder === 'inbox' ? 'Chưa có tin nhắn nào.' : 'Em chưa gửi tin nhắn nào. Bấm "Soạn tin nhắn" để hỏi thầy cô nhé.'}</Txt>
               </View>
-              <Txt f={m.read_at ? 'semibold' : 'bold'} size={14} numberOfLines={1}>{m.subject}</Txt>
-              <Txt size={13} color={c.muc3} numberOfLines={1}>{(m.body ?? '').replace(/\s+/g, ' ') || (m.class_id ? `Mã tham gia lớp ${m.class_name ?? ''}` : '')}</Txt>
-            </View>
-          </Pressable>
-        )) : (
-          <View style={{ padding: 24, alignItems: 'center', gap: 8 }}>
-            <Inbox size={28} color={c.muc3} />
-            <Txt size={14} color={c.muc2} center>Chưa có tin nhắn nào.</Txt>
-          </View>
-        )}
-      </BlockCard>
+            )}
+          </BlockCard>
+          {box.pages > 1 ? <View style={[PLATE, { paddingVertical: 8 }]}>{box.pager}</View> : null}
+        </View>
+        {wide ? (
+          <BlockCard pad={20} style={{ flex: 1, minWidth: 0 }} testID={view ? 'inbox-view' : 'inbox-pane'}>
+            {view ?? (
+              <View style={{ minHeight: 160, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                <Mail size={28} color={c.muc3} />
+                <Txt size={14} color={c.muc2} center>Chọn một tin nhắn bên trái để đọc.</Txt>
+              </View>
+            )}
+          </BlockCard>
+        ) : null}
+      </View>
+      {compose}
     </SagaPage>
   );
 };

@@ -124,7 +124,8 @@ export interface JourneyPreview {
 export interface TeacherClass { id: number; name: string; grade: number | null; school_year: string; students: number; journeys: Array<{ id: number; title: string }> }
 
 /** Thư của giáo viên (16/11/2026, migration 070); 27/12/2026: bỏ đính kèm nội dung và trạng thái duyệt */
-export interface Recipient { id: number; full_name: string; role: 'school_admin' | 'teacher' | 'student'; role_label: string; user_code: string | null; classes?: string | null }
+/** Người nhận thư; học sinh chọn thầy cô (01/01/2027): `classes` = lớp thầy cô đang dạy, `mine` = dạy lớp của em */
+export interface Recipient { id: number; full_name: string; role: 'school_admin' | 'teacher' | 'student'; role_label: string; user_code: string | null; classes?: string | null; mine?: boolean }
 export interface SentMessage {
   id: number; subject: string; body: string | null; class_id: number | null; created_at: string; recipients: number; read: number; names: string | null;
 }
@@ -137,6 +138,8 @@ export interface CatalogClass {
 export interface InboxMessage {
   id: number; subject: string; body: string | null; created_at: string; class_id: number | null; class_name: string | null; join_code: string | null; join_open: boolean | null;
   sender: string | null; sender_role: string | null; read_at: string | null;
+  /** 01/01/2027: mã người gửi (bấm "Trả lời"), mã học sinh / giáo viên, lớp của học sinh gửi */
+  sender_id: number | null; sender_code: string | null; sender_classes: string | null;
 }
 export interface MessageDetail {
   id: number; subject: string; body: string | null; created_at: string; class_id: number | null; class_name: string | null; join_code: string | null;

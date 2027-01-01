@@ -410,11 +410,11 @@ export class ContentController {
   @Delete('nodes/:nodeId')
   removeNode(@CurrentUser() user: UserRow, @Param('nodeId', ParseIntPipe) nodeId: number) { return this.journeys.removeNode(user, nodeId); }
 
-  // ------------------------------------------------------------------ thư của giáo viên (16/11/2026, migration 070)
-  @Get('messages') @Roles('teacher') sentMessages(@CurrentUser() user: UserRow) { return this.messages.sent(user); }
-  @Get('messages/recipients') @Roles('teacher') messageRecipients(@CurrentUser() user: UserRow, @Query('role') role?: string, @Query('q') q?: string) { return this.messages.recipients(user, { role, q: typeof q === 'string' ? q.slice(0, 80) : undefined }); }
-  @Post('messages') @Roles('teacher') sendMessage(@CurrentUser() user: UserRow, @Body() body: Record<string, unknown>) { return this.messages.send(user, body ?? {}); }
+  // ------------------------------------------------------------------ thư của giáo viên (16/11/2026, migration 070); 01/01/2027: học sinh cũng soạn, gửi thầy cô, xem thư đã gửi
+  @Get('messages') @Roles('teacher', 'student') sentMessages(@CurrentUser() user: UserRow) { return this.messages.sent(user); }
+  @Get('messages/recipients') @Roles('teacher', 'student') messageRecipients(@CurrentUser() user: UserRow, @Query('role') role?: string, @Query('q') q?: string) { return this.messages.recipients(user, { role, q: typeof q === 'string' ? q.slice(0, 80) : undefined }); }
+  @Post('messages') @Roles('teacher', 'student') sendMessage(@CurrentUser() user: UserRow, @Body() body: Record<string, unknown>) { return this.messages.send(user, body ?? {}); }
   @Get('messages/inbox') @Roles('student', 'teacher', 'school_admin') messageInbox(@CurrentUser() user: UserRow) { return this.messages.inbox(user); }
   @Post('messages/:id/read') @Roles('student', 'teacher', 'school_admin') @HttpCode(200) readMessage(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.messages.read(user, id); }
-  @Get('messages/:id') @Roles('teacher') getMessage(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.messages.detail(user, id); }
+  @Get('messages/:id') @Roles('teacher', 'student') getMessage(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.messages.detail(user, id); }
 }

@@ -1378,4 +1378,32 @@ describe('file migration', () => {
     expect(await count("SELECT count(*) AS n FROM hk_gold_ledger WHERE ref_key = 'refund:luot-thu-lai'")).toBe(2);
     expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows.faq + 1);
   });
+
+  test('120 tin nhắn của học sinh giống giáo viên: chỉ thêm hai câu Hướng dẫn (học sinh nhắn thầy cô, giáo viên đọc và trả lời), không đổi dòng cũ, chạy lại không trùng', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('120_'))!;
+    const text = readFileSync(join(dir, change), 'utf8');
+    expect(text).not.toMatch(/\b(DELETE|DROP|TRUNCATE|ALTER|UPDATE)\b/i);
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 120)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    const faq = () => sql<{ id: number; audience: string; category: string; question: string; answer: string; position: number; is_published: boolean }>(url, 'SELECT id, audience, category, question, answer, position, is_published FROM hk_faq ORDER BY id');
+    const before = await faq();
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    const after = await faq();
+    expect(after.slice(0, before.length)).toEqual(before);
+    expect(after.slice(before.length).map(({ id: _id, answer: _answer, ...rest }) => rest)).toEqual([
+      { audience: 'student', category: 'Lớp học', question: 'Nhắn tin cho thầy cô thế nào?', position: 6, is_published: true },
+      { audience: 'teacher', category: 'Lớp học', question: 'Đọc và trả lời tin nhắn của học sinh ở đâu?', position: 1, is_published: true },
+    ]);
+    // câu trả lời chỉ nói chữ có trên trang
+    const [student, teacher] = after.slice(before.length).map((r) => r.answer);
+    for (const word of ['"Tin nhắn"', '"Soạn tin nhắn"', '"Chọn thầy cô"', '"Thầy cô của em"', '"Tất cả thầy cô"', '"Gửi"', '"Đã gửi"', '"Trả lời"', 'tối đa 10 thầy cô', 'tối đa 20 tin nhắn']) expect(student).toContain(word);
+    for (const word of ['"Tin nhắn"', '"Hộp thư đến"', '"Trả lời"', '"Đã gửi"']) expect(teacher).toContain(word);
+    // câu của học sinh đứng ngay sau "Vào lớp của thầy cô thế nào?" (cùng vị trí 6, id lớn hơn), trước "Thầy cô cho thi trên lớp thì vào đâu?"
+    const order = (await sql<{ question: string }>(url, "SELECT question FROM hk_faq WHERE is_published AND audience = 'student' ORDER BY position, id")).map((r) => r.question);
+    expect(order.indexOf('Nhắn tin cho thầy cô thế nào?')).toBe(order.indexOf('Vào lớp của thầy cô thế nào?') + 1);
+    // chạy lại không thêm câu trùng
+    await sql(url, text);
+    expect(await faq()).toEqual(after);
+  });
 });
