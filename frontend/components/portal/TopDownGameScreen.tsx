@@ -307,7 +307,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   const [gold, setGold] = useState<number | null>(null);
   const [buy, setBuy] = useState<ShopItem | null>(null);
   const [buying, setBuying] = useState(false);
-  const [hud, setHud] = useState({ hp: 120, maxHp: 120, count: 0, target: 1 });
+  const [hud, setHud] = useState<{ hp: number; maxHp: number; count: number; target: number; task?: string }>({ hp: 120, maxHp: 120, count: 0, target: 1 });
   const [calm, setCalm] = useState(false);
   const [banner, setBanner] = useState(false);
   // câu thoại đã hiện hết chữ (khóa của câu đó; chữ chạy nằm trong TypeLine)
@@ -319,8 +319,8 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   const hideBanner = useCallback(() => setBanner(false), []);
   // khung tranh báo máu / số việc mỗi khi thanh nút của nó đổi (cả lúc vòng hồi chiêu chạy, 4 lần mỗi giây):
   // chỉ dựng lại màn khi máu hay số việc đổi thật (14/12/2026)
-  const onHudTick = useCallback((h: { hp: number; maxHp: number; count: number; target: number }) => {
-    setHud((p) => (p.hp === h.hp && p.maxHp === h.maxHp && p.count === h.count && p.target === h.target ? p : h));
+  const onHudTick = useCallback((h: { hp: number; maxHp: number; count: number; target: number; task?: string }) => {
+    setHud((p) => (p.hp === h.hp && p.maxHp === h.maxHp && p.count === h.count && p.target === h.target && p.task === h.task ? p : h));
   }, []);
 
   const chapter: TopDownChapter = useMemo(() => chapterById(chapterId), [chapterId]);
@@ -536,7 +536,8 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
               <View style={{ backgroundColor: '#ffe9b0', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 1 }}>
                 <Txt f="heavy" size={14} color="#3b2410">{hud.count}/{hud.target}</Txt>
               </View>
-              {!compact ? <Txt f="semibold" size={14} color="#fff6df" numberOfLines={1} style={{ flexShrink: 1 }}>{scene.goal}</Txt> : null}
+              {/* việc làm lần lượt theo lịch sử: thanh trên ghi việc đang mở thay cho mục tiêu chung của trận */}
+              {!compact ? <Txt f="semibold" size={14} color="#fff6df" numberOfLines={1} style={{ flexShrink: 1 }} testID="topdown-goal">{hud.task ? `Việc tiếp theo: ${hud.task}` : scene.goal}</Txt> : null}
             </>
           ) : compact ? (
             // màn hẹp: hai dòng để tên trận không bị cắt ("Bước 3/4 · Bình Lệ Nguy…" trên điện thoại 390 px)

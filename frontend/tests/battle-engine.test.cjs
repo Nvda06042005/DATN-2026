@@ -19,7 +19,7 @@ function load(name) {
   new Function('module', 'exports', 'require', js)(mod, mod.exports, (m) => load(m.replace('@/lib/', '')));
   return (cache[name] = mod.exports);
 }
-const { createBattle, buildGround, CELL, GRID_W } = load('battle-engine');
+const { createBattle, buildGround, CELL, GRID_W, BATTLE_WEAPONS } = load('battle-engine');
 const { TOPDOWN_CHAPTERS } = load('topdown-chapters');
 const { BATTLE_SCENES, BATTLE_W, BATTLE_H } = load('battle-scenes');
 const { BATTLE_CAST } = load('battle-cast');
@@ -27,12 +27,25 @@ const { BATTLE_CAST } = load('battle-cast');
 const seeded = (n) => () => { n = (n * 1664525 + 1013904223) % 4294967296; return n / 4294967296; };
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** Học sinh máy: nghĩ lại sau mỗi `slow` giây; `skill` = có bấm nút kỹ năng khi đánh nhau không */
-function play(ch, { seed = 1, slow = 0.35, skill = true, idle = false, limit = 240, weapon = 'gay-tre' } = {}) {
+/** Xem lời kể mở đầu như trên màn hình: câu nào có việc phải chờ thì đợi nhân vật diễn xong mới sang câu sau */
+function watchStory(b, ch) {
+  for (const name of [...ch.intro.map((_, i) => `intro-${i}`), 'tactic']) {
+    b.cue(name);
+    let k = 0;
+    do { b.animate(1 / 30); k += 1 / 30; } while ((b.busy() || k < 1) && k < 15);
+  }
+}
+
+/**
+ * Học sinh máy: nghĩ lại sau mỗi `slow` giây; `skill` = có bấm nút kỹ năng khi đánh nhau không.
+ * `story`: xem lời kể mở đầu rồi mới vào trận như trên màn hình (nhân vật trong tranh đã đi tới chỗ của họ); `watch` được gọi sau mỗi bước.
+ */
+function play(ch, { seed = 1, slow = 0.35, skill = true, idle = false, limit = 240, weapon = 'gay-tre', story = true, watch } = {}) {
   let out = null;
   const b = createBattle(ch, { weapon, random: seeded(seed * 7919 + ch.id), onFinish: (r) => { out = r; } });
   const s = b.state;
   const dt = 1 / 60;
+  if (story) { watchStory(b, ch); b.cue('battle'); }
   let think = 0; let t = 0;
   while (!out && t < limit) {
     t += dt; think -= dt;
@@ -62,9 +75,15 @@ function play(ch, { seed = 1, slow = 0.35, skill = true, idle = false, limit = 2
       } else b.act();
     }
     b.step(dt, { x: 0, y: 0 });
+    watch?.(b, t);
   }
-  return out;
+  return out && { ...out, cues: [...s.cues], battle: b };
 }
+
+/** Tên các tấm nhân vật chung (SPRITES trong components/portal/BattleMedia.ts) */
+const media = fs.readFileSync(path.join(root, 'components', 'portal', 'BattleMedia.ts'), 'utf8');
+const spriteBlock = media.slice(media.indexOf('export const SPRITES'), media.indexOf('};', media.indexOf('export const SPRITES')));
+const SPRITE_KEYS = new Set([...spriteBlock.matchAll(/^\s+'?([a-z0-9-]+)'?: \{ at:/gm)].map((m) => m[1]));
 
 test('mỗi trận có cảnh trên tranh, và mỗi chỗ phải tới làm việc đều có câu báo khi làm xong', () => {
   assert.equal(TOPDOWN_CHAPTERS.length, 12);
@@ -112,6 +131,22 @@ test('đứng yên không bấm gì thì không thắng được trận nào (nh
   }
 });
 
+// 02/01/2027: bảng "Chuẩn bị vào trận" cho mua vũ khí ngay tại bảng, nên vũ khí nào cũng phải thắng được cả 12 trận khi em chỉ bấm
+// vào giặc rồi để nhân vật tự đánh. Trước đây nhân vật dừng cách giặc 220 dù tầm tự đánh co theo cỡ người trong tranh: nỏ, hỏa tiễn
+// dừng ngoài tầm tự bắn ở Bình Lệ Nguyên, bảo kiếm Long Tuyền dừng ngoài tầm chém ở Vân Đồn, em đứng yên chịu tên
+test('vũ khí nào cũng thắng được cả 12 trận khi em bấm vào giặc rồi để nhân vật tự đánh', () => {
+  const codes = Object.keys(BATTLE_WEAPONS);
+  assert.ok(codes.length >= 8, `chỉ có ${codes.length} vũ khí`);
+  for (const weapon of codes) {
+    for (const ch of TOPDOWN_CHAPTERS) {
+      for (const style of [{ slow: 0.35, skill: true }, { slow: 1.2, skill: false }]) {
+        const out = play(ch, { weapon, seed: 3, ...style });
+        assert.ok(out?.won, `Trận ${ch.id} (${ch.shortTitle}) cầm ${BATTLE_WEAPONS[weapon].name}, ${style.skill ? 'nhanh' : 'chậm'}: ${out ? out.failReason : 'chưa xong sau 4 phút'}`);
+      }
+    }
+  }
+});
+
 // 06/12/2026 (người dùng: "còn lại tôi muốn di chuyển và hành động cho giống thoại … quân địch ngẫu nhiên xuất hiện thì không hay lắm")
 /** Kích thước tấm ảnh webp (VP8X / VP8L / VP8) */
 function webpSize(file) {
@@ -130,6 +165,16 @@ test('nhân vật vẽ trong tranh: có tấm ảnh, ô ảnh nằm trong tấm,
     const ids = new Set(cast.actors.map((a) => a.id));
     assert.equal(ids.size, cast.actors.length, `${art}: trùng mã nhân vật`);
     for (const a of cast.actors) {
+      // dân thường có đường chạy lánh; tướng, lính của ta không chạy
+      if (a.role === 'dan') assert.ok(a.flee?.length, `${art}/${a.id}: dân thường chưa có đường chạy lánh`);
+      else assert.ok(!a.flee && !a.scare && a.back === undefined, `${art}/${a.id}: chỉ dân thường mới chạy lánh`);
+      // người, thuyền thêm vào cho khớp lời thoại: vẽ bằng tấm nhân vật chung, lúc đầu còn khuất (tranh không vẽ sẵn)
+      if (a.sprite) {
+        assert.ok(SPRITE_KEYS.has(a.sprite), `${art}/${a.id}: không có tấm nhân vật chung ${a.sprite}`);
+        assert.ok(a.hidden, `${art}/${a.id}: người thêm vào phải khuất lúc đầu`);
+        assert.ok(!a.zoom || (a.zoom >= 0.5 && a.zoom <= 2), `${art}/${a.id}: cỡ ${a.zoom} lạ`);
+        continue;
+      }
       const [x, y, cw, ch] = a.cell;
       assert.ok(x >= 0 && y >= 0 && x + cw <= w && y + ch <= h, `${art}/${a.id}: ô ${a.cell} ra ngoài tấm ${w}×${h}`);
     }
@@ -139,10 +184,17 @@ test('nhân vật vẽ trong tranh: có tấm ảnh, ô ảnh nằm trong tấm,
     for (const [no, c] of Object.entries(cast.chapters ?? {})) assert.equal(BATTLE_SCENES[no]?.art, art, `${art}: kịch bản riêng cho trận ${no} không dùng tranh này`);
     for (const a of allActs) for (const name of Object.keys(a)) if (name.startsWith('task-')) assert.ok(spots.has(name.slice(5)), `${art}: kịch bản chờ việc ${name.slice(5)} không có trên tranh`);
     for (const [name, cues] of allActs.flatMap((a) => Object.entries(a))) {
-      assert.match(name, /^(intro-\d+|tactic|battle|wave-\d+|task-[a-z0-9-]+|won|outro-\d+)$/, `${art}: đoạn kịch bản lạ ${name}`);
+      assert.match(name, /^(intro-\d+|tactic|battle|wave-\d+|task-[a-z0-9-]+|won|outro-\d+|tide-(lure|counter))$/, `${art}: đoạn kịch bản lạ ${name}`);
       for (const c of cues) {
         for (const id of [c.who].flat()) assert.ok(ids.has(id), `${art}/${name}: không có nhân vật ${id}`);
-        for (const st of c.steps) if (st.do === 'shoot') assert.ok(ids.has(st.at), `${art}/${name}: bắn vào nhân vật không có ${st.at}`);
+        for (const st of c.steps) {
+          // bắn vào một nhân vật, hoặc bắn xuống một chỗ (kỵ binh giặc bắn tên dò nước sông Phù Lỗ)
+          if (st.do === 'shoot') assert.ok(st.at ? ids.has(st.at) : Array.isArray(st.to), `${art}/${name}: bắn vào nhân vật không có ${st.at}`);
+          if (st.do === 'go') assert.ok(st.to?.length || st.by || (st.near && ids.has(st.near)), `${art}/${name}: đi tới chỗ không rõ ${st.near ?? ''}`);
+          if (st.do === 'ride' && st.on) assert.ok(ids.has(st.on), `${art}/${name}: đứng trên nhân vật không có ${st.on}`);
+          if (st.do === 'shield' && st.from) assert.ok(ids.has(st.from), `${art}/${name}: che tên từ nhân vật không có ${st.from}`);
+          if (st.do === 'label' || st.do === 'say') assert.ok(st.text.trim(), `${art}/${name}: nhãn trống`);
+        }
         // việc làm song song không được kéo nhân vật đi chỗ khác (đụng việc đang đi)
         if (c.also) for (const st of c.steps) assert.ok(!['go', 'hop', 'turn'].includes(st.do), `${art}/${name}: việc song song ${st.do}`);
       }
@@ -155,6 +207,106 @@ test('nhân vật vẽ trong tranh: có tấm ảnh, ô ảnh nằm trong tấm,
     for (const g of sc.gates ?? []) if (typeof g.from === 'string') assert.ok(ids.has(g.from), `Trận ${id}: cổng ${g.from} không phải nhân vật trong tranh`);
     for (const w of sc.waveGates ?? []) for (const i of w) assert.ok(sc.gates?.[i], `Trận ${id}: đợt giặc gọi cổng ${i} không có`);
   }
+});
+
+// 01/01/2027 (người dùng: "chỗ nào hiện làm nhiệm vụ thì để xong rồi mới tới cái khác … phải đi theo trình tự chứ như lịch sử vậy")
+test('việc trên tranh làm lần lượt theo thứ tự lịch sử: chỉ việc đầu tiên chưa xong là đang mở, việc sau chưa làm được', () => {
+  const withTasks = TOPDOWN_CHAPTERS.filter((ch) => Object.keys(ch.tasks ?? {}).length);
+  assert.deepEqual(withTasks.map((ch) => ch.id), [2, 4, 5, 11]);
+  for (const ch of withTasks) {
+    const order = Object.keys(ch.tasks);
+    const b = createBattle(ch, { weapon: 'gay-tre', random: seeded(ch.id), onFinish: () => undefined });
+    const s = b.state;
+    assert.deepEqual(s.tasks.map((t) => t.id), order, `Trận ${ch.id}: việc chưa xếp theo thứ tự lịch sử`);
+    assert.equal(b.hud().task, s.tasks[0].verb, `Trận ${ch.id}: thanh trên chưa ghi việc đầu tiên`);
+    // đứng ngay chỗ việc thứ hai mà bấm nút: chưa làm được, nhân vật được chỉ tới việc đầu tiên
+    const second = s.tasks[1];
+    s.hero.x = second.x; s.hero.y = second.y;
+    b.act();
+    assert.equal(s.work, null, `Trận ${ch.id}: làm được việc ${second.id} khi việc ${order[0]} chưa xong`);
+    assert.equal(s.goal?.task, order[0], `Trận ${ch.id}: nút chính chưa chỉ tới việc đầu tiên`);
+    // chạm vào chỗ việc thứ hai cũng không chọn việc đó
+    s.goal = null; b.tap(second.x, second.y - 30);
+    assert.notEqual(s.goal?.task, second.id, `Trận ${ch.id}: chạm vào việc sau mà vẫn chọn được`);
+    // chơi hết trận: các việc xong đúng thứ tự
+    const out = play(ch, { seed: 1 });
+    assert.ok(out?.won, `Trận ${ch.id}: chưa thắng`);
+    assert.deepEqual(out.cues.filter((c) => c.startsWith('task-')).map((c) => c.slice(5)), order, `Trận ${ch.id}: việc xong sai thứ tự`);
+  }
+});
+
+// 01/01/2027 (người dùng: "đánh nhau mà dân làng vẫn còn không lo chạy")
+test('vào trận thì dân thường chạy lánh (hô "Chạy mau!") rồi khuất; thắng trận thì dân quay về chỗ cũ, trừ dân đã đi lánh hẳn', () => {
+  let checked = 0;
+  for (const ch of TOPDOWN_CHAPTERS) {
+    if (!['combat-push', 'thanh-da'].includes(ch.gameplayMode)) continue;
+    const folk = (BATTLE_CAST[BATTLE_SCENES[ch.id].art]?.actors ?? []).filter((a) => a.role === 'dan');
+    if (!folk.length) continue;
+    const gone = new Map(); let shouted = false; let away = null;
+    const out = play(ch, {
+      seed: 1,
+      watch: (b, t) => {
+        // dân đã rời chỗ trong lúc kể chuyện (xuống thuyền, vào kho) thì không còn ở đó để chạy
+        away ??= new Set(b.state.cast.filter((a) => a.spec.role === 'dan' && !a.fled && a.alpha < 0.5).map((a) => a.spec.id));
+        for (const a of b.state.cast) {
+          if (a.spec.role !== 'dan') continue;
+          if (a.fled && a.alpha < 0.05 && !gone.has(a.spec.id)) gone.set(a.spec.id, t);
+        }
+        if (b.state.notes.some((n) => n.text === 'Chạy mau!')) shouted = true;
+      },
+    });
+    assert.ok(out?.won, `Trận ${ch.id}: chưa thắng`);
+    if (folk.some((a) => a.scare !== 'near')) assert.ok(shouted, `Trận ${ch.id}: dân chạy mà không ai hô "Chạy mau!"`);
+    for (const a of folk) {
+      if (a.scare === 'near' || away.has(a.id)) continue;
+      assert.ok(gone.has(a.id), `Trận ${ch.id}: ${a.id} chưa chạy lánh khi vào trận`);
+      assert.ok(gone.get(a.id) < 25, `Trận ${ch.id}: ${a.id} chạy lánh quá chậm (${gone.get(a.id).toFixed(1)} giây)`);
+    }
+    // thắng trận: cho nhân vật trong tranh diễn thêm 3 giây
+    const b = out.battle; const s = b.state;
+    for (let k = 0; k < 3; k += 1 / 30) { if (s.done) b.animate(1 / 30); else b.step(1 / 30, { x: 0, y: 0 }); }
+    for (const spec of folk) {
+      const a = s.cast.find((c) => c.spec.id === spec.id);
+      if (!gone.has(spec.id)) continue;
+      if (spec.back === false) { assert.ok(a.alpha < 0.05, `Trận ${ch.id}: ${spec.id} đã đi lánh hẳn mà lại hiện ra`); continue; }
+      assert.ok(!a.fled && a.alpha > 0.9, `Trận ${ch.id}: ${spec.id} chưa quay về sau khi thắng`);
+      assert.ok(Math.abs(a.x - (spec.home[0] + spec.cell[2] / 2)) < 2 && Math.abs(a.y - (spec.home[1] + spec.cell[3])) < 2, `Trận ${ch.id}: ${spec.id} quay về sai chỗ`);
+    }
+    checked += 1;
+  }
+  assert.ok(checked >= 5, `chỉ kiểm được ${checked} trận có dân`);
+});
+
+// 01/01/2027 (người dùng: "Người chỉ huy thì cũng phải đi tham gia đánh trận luôn")
+test('tướng, lính của ta vẽ trong tranh cùng xông vào đánh khi em đang chơi; em đứng yên thì họ cũng chờ', () => {
+  const hits = {};
+  for (const ch of TOPDOWN_CHAPTERS) {
+    const chiefs = (BATTLE_CAST[BATTLE_SCENES[ch.id].art]?.actors ?? []).filter((a) => a.role === 'tuong' || a.role === 'linh');
+    if (!chiefs.length || !['combat-push', 'thanh-da', 'bach-dang-master'].includes(ch.gameplayMode)) continue;
+    const count = (opts) => {
+      let n = 0; const last = new Map();
+      const out = play(ch, {
+        ...opts,
+        watch: (b) => {
+          for (const a of b.state.cast) {
+            if (a.spec.role !== 'tuong' && a.spec.role !== 'linh') continue;
+            if (a.atk > (last.get(a.spec.id) ?? 0) + 0.5) n += 1;
+            last.set(a.spec.id, a.atk);
+          }
+        },
+      });
+      return { n, out };
+    };
+    const live = count({ seed: 1 });
+    assert.ok(live.out?.won, `Trận ${ch.id}: chưa thắng`);
+    hits[ch.id] = live.n;
+    // đứng yên: sau 3 giây không thao tác thì tướng, lính không đánh nữa (không ai thắng hộ em)
+    const idle = count({ idle: true, limit: 120 });
+    assert.ok(!idle.out?.won, `Trận ${ch.id}: đứng yên vẫn thắng`);
+    assert.ok(idle.n <= 4, `Trận ${ch.id}: em đứng yên mà tướng, lính vẫn đánh ${idle.n} lần`);
+  }
+  console.log('    số nhát đánh / loạt tên của tướng, lính trong tranh:', hits);
+  for (const id of [3, 5, 6, 7, 8, 12]) assert.ok(hits[id] >= 1, `Trận ${id}: tướng, lính trong tranh chưa vào đánh`);
 });
 
 test('quân địch kéo vào từ cổng (toán quân vẽ trong tranh, cửa thành, trại giặc hoặc ngoài mép tranh), đường vào kết thúc ở chỗ đi được, không hiện ra ngẫu nhiên giữa trận', () => {

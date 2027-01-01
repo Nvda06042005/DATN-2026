@@ -286,11 +286,34 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
     }
   };
 
+  /**
+   * Người, thuyền thêm vào cho khớp lời thoại (vẽ bằng tấm nhân vật chung, 01/01/2027): cử động như người vẽ sẵn trong tranh –
+   * đi thì nhún bước, thuyền dập dềnh, chồm lên khi ra lệnh; cỡ theo chiều sâu của tranh (nhân `zoom` cho cân với người trong tranh)
+   */
+  const drawExtra = (a: CastState, key: string) => {
+    const p = SPRITES[key];
+    if (!p) return;
+    const k = battle.sizeAt(a.y) * (a.spec.zoom ?? 1);
+    const boat = Boolean(p.boat);
+    const bob = a.moving && !calm ? Math.sin(a.walk * (a.spec.gait === 'ngua' ? 11 : 9)) : 0;
+    let rot = 0; let lift = 0; let jx = 0;
+    if (boat) { if (!calm) { rot = Math.sin(t * 1.3 + a.x * 0.013) * 0.016; lift = Math.sin(t * 1.1 + a.y * 0.02) * 1.2; } }
+    else { rot = bob * 0.03; lift = Math.abs(bob) * (a.spec.gait === 'ngua' ? 4 : 2.6) * k; }
+    if (a.hop) lift += Math.sin(Math.min(1, a.t / 0.45) * Math.PI) * 16 * k;
+    if (a.rear > 0 && !calm) { rot -= (0.1 + 0.05 * Math.sin(a.rear * 10)) * a.dir; jx = Math.sin(t * 38) * 1.6; }
+    g.save(); g.globalAlpha = a.alpha;
+    if (!boat) softShadow(a.x, a.y - 2, p.size * 0.2 * k, Math.max(4, p.size * 0.055 * k), '40, 26, 10', 0.34);
+    else if (a.alpha > 0.9) wake(a.x, a.y, p.size * 0.46 * k, a.moving, a.dir);
+    g.restore();
+    sprite(key, a.x + jx, a.y, k, a.dir, { rot, lift, alpha: a.alpha });
+  };
   /** Người, voi, ngựa, thuyền vẽ sẵn trong tranh (đã tách lớp riêng): đi thì nhún bước, thuyền dập dềnh, voi trúng tên thì chồm lên */
   const drawActor = (a: CastState) => {
+    const sp = a.spec;
+    if (sp.sprite) { drawExtra(a, sp.sprite); return; }
     const img = art.cast;
     if (!img) return;
-    const sp = a.spec; const [cx, cy, cw, ch] = sp.cell;
+    const [cx, cy, cw, ch] = sp.cell;
     // đi lại gần thì to ra, đi ra xa thì nhỏ lại, theo chiều sâu của tranh
     const k = battle.sizeAt(a.y) / battle.sizeAt(sp.home[1] + ch);
     const w = cw * k; const h = ch * k; const boat = sp.gait === 'thuyen';
@@ -463,11 +486,13 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
   /** Bạch Đằng: cụm cọc đã cắm hiện ra khi nước cạn, mờ đi khi nước lên */
   const drawStakes = (img: HTMLImageElement) => {
     const seen = Math.max(0, 1 - s.tide * 1.2);
+    // cắm lần lượt: chỉ hiện chỗ cắm cọc kế tiếp
+    const next = s.stakes.findIndex((v) => !v);
     BACH_DANG_STAKES.forEach((c, i) => {
       if (s.stakes[i]) {
         if (seen <= 0.02) return;
         g.save(); path(c.show); g.clip(); g.globalAlpha = seen; g.drawImage(img, BACH_DANG_PATCH[0], BACH_DANG_PATCH[1]); g.restore();
-      } else if (s.tidePhase === 'stake') {
+      } else if (s.tidePhase === 'stake' && i === next) {
         const [x, y] = c.at; const up = Math.sin(t * 3 + i) * 3;
         g.setLineDash([9, 7]); g.lineDashOffset = -t * 16; g.lineWidth = 3; g.strokeStyle = GOLD; oval(x, y, 40, 15); g.stroke(); g.setLineDash([]);
         path([x - 6, y - 4, x - 6, y - 40 + up, x, y - 54 + up, x + 6, y - 40 + up, x + 6, y - 4]); fillStroke('#9b6330');
@@ -626,13 +651,12 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
   };
 
   const drawGuide = () => {
-    const todo = s.tasks.filter((k) => !k.done);
-    const next = nearest(todo, (k) => [k.x, k.y]);
-    for (const k of todo) if (k !== next) pin(k.verb, k.x, k.y - 8, false);
+    // 01/01/2027 (người dùng: "xong rồi mới tới cái khác… phải đi theo trình tự chứ như lịch sử"): chỉ ghim việc đang mở
+    const next = s.tasks.find((k) => !k.done);
     if (next) { pin(next.verb, next.x, next.y - 8, true); pointer(next.x, next.y, GOLD); }
     if (chapterId === 12 && s.tidePhase === 'stake') {
       for (const c of BACH_DANG_CREEKS) pin('Bè lửa của ta', c.at[0], c.at[1], false);
-      const c = nearest(BACH_DANG_STAKES.filter((_, i) => !s.stakes[i]), (k) => k.at);
+      const c = BACH_DANG_STAKES[s.stakes.findIndex((v) => !v)];
       if (c) { pin('Cắm cọc', c.at[0], c.at[1] - 52, true); pointer(c.at[0], c.at[1], GOLD); }
     }
     const foes = s.foes.filter((e) => e.hp > 0 && !e.route);
@@ -680,7 +704,9 @@ function createPainter(g: CanvasRenderingContext2D, art: Art, battle: Battle, ch
 
     g.lineWidth = 3; g.strokeStyle = GOLD;
     if (s.goal && s.goal.foe === undefined) { const p = (t * 1.4) % 1; g.globalAlpha = 1 - p; oval(s.goal.x, s.goal.y, 12 + p * 18); g.stroke(); g.globalAlpha = 1; }
-    for (const k of s.tasks) if (!k.done) taskMark(k.x, k.y);
+    // việc làm lần lượt theo lịch sử: chỉ vẽ chỗ của việc đang mở
+    const open = s.tasks.find((k) => !k.done);
+    if (open) taskMark(open.x, open.y);
 
     // thắng trận Bình Lệ Nguyên: nhân vật của em đã theo vua xuống thuyền nên không vẽ trên bờ nữa
     const list: { y: number; go: () => void }[] = s.heroAway ? [] : [{ y: s.hero.y, go: drawHero }];
@@ -890,8 +916,8 @@ const BattleCanvas: React.FC<BattleCanvasProps> = ({ chapter, paused, weaponCode
         const busy = battle.busy();
         if (busy !== wasBusy) { wasBusy = busy; live.current.onCastBusy?.(busy); }
         // thời gian hồi chiêu cập nhật 4 lần mỗi giây để vòng quanh nút chạy đều
-        const h = battle.hud(); const key = [h.hp, h.count, h.target, h.label, h.ready, Math.ceil(h.cooldown * 4), h.tip, h.canStrike].join('|');
-        if (key !== seen) { seen = key; setUi(h); live.current.onHudTick?.({ hp: h.hp, maxHp: h.maxHp, count: h.count, target: h.target }); }
+        const h = battle.hud(); const key = [h.hp, h.count, h.target, h.task, h.label, h.ready, Math.ceil(h.cooldown * 4), h.tip, h.canStrike].join('|');
+        if (key !== seen) { seen = key; setUi(h); live.current.onHudTick?.({ hp: h.hp, maxHp: h.maxHp, count: h.count, target: h.target, task: h.task }); }
       };
       setLoad('ready');
       frame = requestAnimationFrame(loop);

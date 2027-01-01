@@ -32,7 +32,7 @@ export interface BattleCanvasProps {
   /** Nhân vật đang diễn việc mà câu thoại phải chờ (nút Tiếp đợi) */
   onCastBusy?: (busy: boolean) => void;
   onFinish: (result: BattleOutcome) => void;
-  onHudTick?: (hud: { hp: number; maxHp: number; count: number; target: number }) => void;
+  onHudTick?: (hud: { hp: number; maxHp: number; count: number; target: number; task?: string }) => void;
 }
 
 export interface WeaponSpec {
@@ -187,9 +187,13 @@ export interface CastState {
   label: string; labelT: number;
   /** Giơ ván về phía nhân vật nào đang bắn; tên đã cắm vào ván (so với giữa tấm ván); lóe sáng khi trúng */
   guard: string | null; arrows: { dx: number; dy: number; ang: number }[]; hit: number;
+  /** Dân đã chạy lánh (thắng trận thì quay về); tướng, lính của ta: số giây chờ tới nhát đánh sau */
+  fled: boolean; atk: number;
+  /** Tướng, lính của ta: chỗ đóng quân – nơi kịch bản để họ đứng lại (đánh xong giặc gần đó thì về chỗ này) */
+  post: Spot | null;
 }
 /** Mũi tên chỉ để nhìn (giặc bắn vào voi, vào thuyền trong lúc kể chuyện); `tid` là nhân vật bị bắn (có ván thì tên cắm vào ván) */
-export interface Dart { x: number; y: number; vx: number; vy: number; life: number; tid?: string }
+export interface Dart { x: number; y: number; vx: number; vy: number; life: number; tid?: string; splash?: boolean }
 export type TidePhase = 'stake' | 'lure' | 'counter';
 
 const ALLY_LOOKS: Record<number, [string, string?]> = {
@@ -212,8 +216,16 @@ const FOE_DAMAGE = 0.55;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 /** Việc của nhân vật trong tranh xong ngay, không tốn thời gian */
-const INSTANT = new Set<CastStep['do']>(['turn', 'shield', 'ride', 'label']);
+const INSTANT = new Set<CastStep['do']>(['turn', 'shield', 'ride', 'label', 'place', 'say']);
+/** Tướng, lính của ta vẽ trong tranh chỉ đánh giặc trong tầm này, không đuổi quá xa chỗ đóng quân */
+const CHIEF_SIGHT = 460;
+const CHIEF_LEASH = 700;
 const gap = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+/** Thứ tự của một việc trên tranh: thứ tự ghi trong `chapter.tasks` (theo lịch sử); việc không ghi thì làm sau cùng */
+const taskRank = (chapter: TopDownChapter, id: string) => {
+  const i = Object.keys(chapter.tasks ?? {}).indexOf(id);
+  return i < 0 ? 99 : i;
+};
 
 export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
   const scene = BATTLE_SCENES[chapter.id] ?? BATTLE_SCENES[1];
@@ -226,6 +238,8 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
   const skillMax = Math.max(4, chapter.skill.cooldown);
   const fights = mode === 'combat-push' || mode === 'thanh-da';
   let weapon = weaponOf(opt.weapon);
+  /** Vũ khí chỉ bắn (nỏ, hỏa tiễn): đứng xa mà bắn, không chém */
+  const archer = () => weapon.code === 'cung-no' || weapon.code === 'hoa-tien';
   const cast = BATTLE_CAST[scene.art];
 
   const s = {
@@ -237,11 +251,17 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
       x: scene.start[0] - 60 - i * 10, y: scene.start[1] + (i ? 44 : -34), dir: 1, walk: i, atk: 0.4, look: look as string,
     })),
     foes: [] as Foe[], shots: [] as Shot[], puffs: [] as Puff[], notes: [] as Note[], arcs: [] as Arc[],
-    tasks: Object.entries(scene.spots ?? {}).map(([id, spot]): Task => ({ id, x: spot.at[0], y: spot.at[1], verb: spot.verb, doneText: chapter.tasks?.[id] ?? '', done: false })),
+    // 01/01/2027 (người dùng: "chỗ nào hiện làm nhiệm vụ thì để xong rồi mới tới cái khác… phải đi theo trình tự như lịch sử"):
+    // việc làm lần lượt theo thứ tự ghi trong `chapter.tasks` (thứ tự lịch sử), chỉ việc đầu tiên chưa xong là đang mở
+    tasks: Object.entries(scene.spots ?? {})
+      .sort(([a], [b]) => taskRank(chapter, a) - taskRank(chapter, b))
+      .map(([id, spot]): Task => ({ id, x: spot.at[0], y: spot.at[1], verb: spot.verb, doneText: chapter.tasks?.[id] ?? '', done: false })),
     /** Đang làm dở một việc: 0 → 1 */
     work: null as null | { kind: 'task' | 'stake' | 'bore'; id: string; t: number; need: number },
     goal: null as null | { x: number; y: number; task?: string; foe?: number; stake?: number; pulse: number },
     spans: PHU_LO_SPANS.map((b) => ({ id: b.id, broken: chapter.id !== 2 })),
+    /** Phù Lỗ: cầu đã sập hết, giặc bắn tên dò chỗ nước cạn rồi lội qua sông */
+    ford: false,
     stakes: BACH_DANG_STAKES.map(() => false),
     tide: 0.1, tidePhase: 'stake' as TidePhase, lureTime: 0, escaped: 0, blocked: [] as string[],
     defeated: 0, target: chapter.objectiveTarget, bossDown: false, nextId: 1,
@@ -254,7 +274,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     cast: (cast?.actors ?? []).map((a): CastState => ({
       spec: a, x: a.home[0] + a.cell[2] / 2, y: a.home[1] + a.cell[3], dir: a.face, alpha: a.hidden ? 0 : 1, walk: 0, moving: false,
       rear: 0, shield: 0, queue: [], t: 0, path: null, hop: null, side: [], sideT: 0, split: 0, spent: 0,
-      ride: null, z: a.home[1] + a.cell[3], label: '', labelT: 0, guard: null, arrows: [], hit: 0,
+      ride: null, z: a.home[1] + a.cell[3], label: '', labelT: 0, guard: null, arrows: [], hit: 0, fled: false, atk: 0, post: null,
     })),
     darts: [] as Dart[], look: null as Spot | null, cues: [] as string[],
     /** Đồng hồ của nhân vật trong tranh; những nhân vật mà câu thoại đang chờ diễn xong (và chờ tối đa tới lúc nào) */
@@ -289,6 +309,8 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     return f;
   };
   let goalField: { key: string; f: Int16Array } | null = null;
+  /** Đường đi của tướng, lính trong tranh tới tên giặc họ đang đánh (đường thẳng bị chặn thì đi vòng) */
+  const routes = new Map<string, { key: number; f: Int16Array }>();
 
   const clear = (move: Move, ax: number, ay: number, bx: number, by: number) => {
     const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 12);
@@ -386,6 +408,35 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     const d = Math.hypot(tx - x, ty - y) || 1; const v = 560;
     s.darts.push({ x, y, vx: ((tx - x) / d) * v, vy: ((ty - y) / d) * v, life: d / v, tid: to.spec.id });
   };
+  /** Tên bắn xuống một chỗ (giặc dò nước sông): rơi xuống thì tung bọt nước */
+  const dartTo = (from: CastState, to: Spot) => {
+    const x = from.x + (rnd() - 0.5) * from.spec.cell[2] * 0.4; const y = from.y - castHigh(from) * 0.6;
+    const tx = to[0] + (rnd() - 0.5) * 80; const ty = to[1] + (rnd() - 0.5) * 30;
+    const d = Math.hypot(tx - x, ty - y) || 1; const v = 520;
+    s.darts.push({ x, y, vx: ((tx - x) / d) * v, vy: ((ty - y) / d) * v, life: d / v, splash: true });
+  };
+  /**
+   * Dân thường chạy lánh theo đường `flee` (01/01/2027, người dùng: "đánh nhau mà dân làng vẫn còn không lo chạy"):
+   * giật mình, hô chạy, chạy tới chỗ khuất rồi mờ đi
+   */
+  const scare = (a: CastState, delay: number, shout: boolean) => {
+    const p = a.spec.flee;
+    if (!p?.length || a.fled) return;
+    a.fled = true; a.t = 0; a.path = null; a.hop = null;
+    a.queue = [
+      ...(delay > 0 ? [{ do: 'wait', sec: delay } as CastStep] : []),
+      { do: 'hop', by: [0, 0], sec: 0.35 },
+      ...(shout ? [{ do: 'say', text: 'Chạy mau!' } as CastStep] : []),
+      { do: 'go', to: p.map((q): Spot => [q[0], q[1]]), speed: a.spec.gait === 'thuyen' ? 70 : 105 },
+      { do: 'fade', sec: 0.5 },
+    ];
+  };
+  /** Thắng trận: dân đã chạy lánh hiện lại ở chỗ cũ */
+  const comeBack = (a: CastState) => {
+    a.fled = false; a.t = 0; a.path = null; a.hop = null; a.alpha = 0; a.dir = a.spec.face;
+    a.x = a.spec.home[0] + a.spec.cell[2] / 2; a.y = a.spec.home[1] + a.spec.cell[3];
+    a.queue = [{ do: 'show', sec: 0.6 }];
+  };
   const intro = [...chapter.intro.map((_, i) => `intro-${i}`), 'tactic', 'battle'];
   const outro = ['won', ...chapter.outro.map((_, i) => `outro-${i}`)];
   // hai trận dùng chung tranh: ghép đoạn kịch bản, góc máy riêng của trận vào phần chung
@@ -400,12 +451,18 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
       s.heroAway = true;
       for (const u of [s.hero, ...s.allies]) puff(u.x, u.y - 20, '#d9b77a', 10, 110, 4);
     }
+    // vào trận: dân thường chạy lánh; thắng trận: dân đã chạy lánh quay về chỗ cũ
+    if (name === 'battle' && fights) {
+      let n = 0;
+      for (const a of s.cast) if (a.spec.role === 'dan' && a.spec.flee && a.spec.scare !== 'near' && a.alpha > 0.5) { scare(a, 0.4 + n * 0.25, n === 0); n += 1; }
+    }
+    if (name === 'won') for (const a of s.cast) if (a.fled && a.spec.back !== false) comeBack(a);
     const look = looks[name];
     if (look) s.look = look;
     for (const c of acts[name] ?? []) {
       (Array.isArray(c.who) ? c.who : [c.who]).forEach((id, i) => {
         const a = actor(id);
-        if (!a) return;
+        if (!a || (a.fled && !/^(won|outro)/.test(name))) return;
         if (c.now) { a.queue = []; a.t = 0; a.path = null; a.hop = null; }
         if (c.wait) { if (!s.hold.includes(id)) s.hold.push(id); s.holdUntil = s.castClock + 12; }
         const list = c.also ? a.side : a.queue;
@@ -435,6 +492,8 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     if (st.do === 'shield') { a.shield = st.sec; a.guard = st.from ?? null; return true; }
     if (st.do === 'ride') { a.ride = actor(st.on) ? { id: st.on, dx: st.at[0], dy: st.at[1] } : null; return true; }
     if (st.do === 'label') { a.label = st.text; a.labelT = st.sec; return true; }
+    if (st.do === 'place') { a.x = st.at[0]; a.y = st.at[1]; a.path = null; a.hop = null; return true; }
+    if (st.do === 'say') { note(a.x, a.y - castHigh(a) - 10, st.text, st.color ?? '#fff3c4', true); return true; }
     if (st.do === 'hop') {
       if (!a.hop) a.hop = { from: [a.x, a.y], to: [a.x + st.by[0], a.y + st.by[1]] };
       const p = Math.min(1, t / Math.max(0.05, st.sec));
@@ -443,12 +502,19 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
       return p >= 1;
     }
     if (st.do === 'shoot') {
-      const to = actor(st.at);
+      const to = st.at ? actor(st.at) : undefined;
       const from = Math.floor((before / st.sec) * st.n); const upto = Math.min(st.n, Math.floor((t / st.sec) * st.n));
-      if (to) for (let k = from; k < upto; k += 1) dart(a, to);
+      for (let k = from; k < upto; k += 1) { if (to) dart(a, to); else if (st.to) dartTo(a, st.to); }
       return t >= st.sec;
     }
-    if (!a.path) a.path = st.to ? st.to.map((p): Spot => [p[0], p[1]]) : [[a.x + (st.by?.[0] ?? 0), a.y + (st.by?.[1] ?? 0)] as Spot];
+    if (!a.path) {
+      if (st.near) {
+        // tới cạnh một nhân vật khác (quân giặc vây lấy Trần Bình Trọng); không có nhân vật đó thì thôi
+        const b = actor(st.near);
+        if (!b) return true;
+        a.path = [[b.x + (st.off?.[0] ?? 0), b.y + (st.off?.[1] ?? 0)]];
+      } else a.path = st.to ? st.to.map((p): Spot => [p[0], p[1]]) : [[a.x + (st.by?.[0] ?? 0), a.y + (st.by?.[1] ?? 0)] as Spot];
+    }
     const p = a.path[0];
     if (p) {
       const dx = p[0] - a.x; const dy = p[1] - a.y; const d = Math.hypot(dx, dy); const v = st.speed * dt;
@@ -500,6 +566,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
         if (t.arrows.length > 14) t.arrows.shift();
         t.hit = 0.18; puff(d.x, d.y, '#e7c48a', 3, 60, 2);
       }
+      if (d.life <= 0 && d.splash) puff(d.x, d.y, '#e0f2fe', 3, 50, 2);
     }
     if (s.darts.length) s.darts = s.darts.filter((d) => d.life > 0);
   };
@@ -542,7 +609,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     }
     const hp = o.hp ?? Math.round(FOE_HP * (boss ? 230 + chapter.id * 16 : arch.hp * (1 + (chapter.id - 1) * 0.02)));
     const foe: Foe = {
-      id: s.nextId, name: o.name ?? (boss ? chapter.bossName : ''), kind, boss, look, move: scene.foeMove,
+      id: s.nextId, name: o.name ?? (boss ? chapter.bossName : ''), kind, boss, look, move: s.ford ? 'any' : scene.foeMove,
       x: at[0] + (rnd() - 0.5) * 24, y: at[1] + (rnd() - 0.5) * 18, hp, maxHp: hp,
       speed: o.speed ?? (boss ? 96 : arch.speed), damage: Math.round(FOE_DAMAGE * (boss ? 16 : arch.damage)), ranged: boss || Boolean(arch.ranged), r: RADIUS[look] * (boss ? 1.15 : 1),
       dir: at[0] > s.hero.x ? -1 : 1, walk: rnd() * 6, atk: 1.2, flash: 0, stun: 0, burn: 0, stuck: 0, out: 0, lamp: rnd() * 6.28, leg: 0, lured: false,
@@ -621,7 +688,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     const boat = groundAt(h.x, h.y) === 2;
     const reach = (boat ? Math.max(140, weapon.reach + 20) : weapon.reach) * k;
     const dmg = Math.round(power * weapon.dmgMul);
-    const arrowsOnly = weapon.code === 'cung-no' || weapon.code === 'hoa-tien';
+    const arrowsOnly = archer();
     let hit = false;
     if (!arrowsOnly) {
       s.arcs.push({ x: h.x, y: h.y - 34 * k, angle: h.face, r: weapon.wideArc ? reach * 1.2 : reach, color: weapon.slashColor, life: 0.2, max: 0.2, wide: weapon.wideArc });
@@ -645,16 +712,24 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
   };
 
   // ---------------------------------------------------------------- nút chính
-  const nearTask = (d = 66) => s.tasks.find((t) => !t.done && gap(s.hero, t) <= d);
+  /** Việc đang mở: việc đầu tiên chưa làm theo thứ tự lịch sử; việc sau chỉ mở khi việc trước đã xong */
+  const current = () => s.tasks.find((t) => !t.done);
+  const nearTask = (d = 66) => { const t = current(); return t && gap(s.hero, t) <= d ? t : undefined; };
   const moored = () => s.foes.filter((e) => e.hp > 0 && e.look === 'moored');
   const nearShip = () => moored().find((e) => gap(s.hero, e) <= e.r + 60);
-  const nearStake = (d = 78) => BACH_DANG_STAKES.findIndex((p, i) => !s.stakes[i] && Math.hypot(p.at[0] - s.hero.x, p.at[1] - s.hero.y) <= d);
+  /** Bạch Đằng: cọc cắm lần lượt, cắm xong chỗ này mới hiện chỗ sau */
+  const nextStake = () => s.stakes.findIndex((v) => !v);
+  const nearStake = (d = 78) => {
+    const i = nextStake(); const p = BACH_DANG_STAKES[i];
+    return p && Math.hypot(p.at[0] - s.hero.x, p.at[1] - s.hero.y) <= d ? i : -1;
+  };
   const nearCreek = () => BACH_DANG_CREEKS.find((c) => Math.hypot(c.at[0] - s.hero.x, c.at[1] - s.hero.y) <= c.r);
 
   const startLure = () => {
     if (mode !== 'bach-dang-master' || s.tidePhase !== 'stake') return;
     s.tidePhase = 'lure'; s.lureTime = 0;
     tip('Nước lên che kín cọc. Chèo lại gần thuyền giặc để nhử chúng vào bãi cọc', 6);
+    cue('tide-lure');
     // thuyền giặc từ thượng nguồn (mép trên tranh) xuôi xuống, không hiện ra giữa sông
     scene.foes.forEach((p, i) => {
       const e = addFoe({ at: [p[0], -90 - i * 60], boss: i === 0, kind: i === 0 ? 'boss' : 'ship', hp: i === 0 ? 360 : 190, speed: 78, look: 'junk', name: i === 0 ? chapter.bossName : undefined });
@@ -699,7 +774,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
       const t = nearTask();
       if (t) { s.work = { kind: 'task', id: t.id, t: 0, need: 1.2 }; s.goal = null; return; }
       if (mode === 'thanh-da' && alive().some((e) => gap(h, e) < 240)) { skill(); return; }
-      const next = s.tasks.filter((x) => !x.done).sort((a, b) => gap(h, a) - gap(h, b))[0];
+      const next = current();
       if (next) s.goal = { x: next.x, y: next.y, task: next.id, pulse: 1 };
       return;
     }
@@ -720,8 +795,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
           warn('Đừng cắm cọc ở đây! Bè lửa của quân ta giấu trong lạch này', 'Cắm cọc chặn lạch giấu bè lửa');
           return;
         }
-        let bi = -1; let bd = Infinity;
-        BACH_DANG_STAKES.forEach((p, k) => { const d = Math.hypot(p.at[0] - h.x, p.at[1] - h.y); if (!s.stakes[k] && d < bd) { bd = d; bi = k; } });
+        const bi = nextStake();
         if (bi >= 0) s.goal = { x: BACH_DANG_STAKES[bi].at[0], y: BACH_DANG_STAKES[bi].at[1], stake: bi, pulse: 1 };
         return;
       }
@@ -749,11 +823,11 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
   /** Chạm vào tranh: tới chỗ đó, tới việc cần làm hoặc đuổi theo quân địch */
   const tap = (x: number, y: number) => {
     if (s.result || s.work) return;
-    const t = s.tasks.find((k) => !k.done && Math.hypot(k.x - x, k.y - 30 - y) <= 62);
-    if (t) { s.goal = { x: t.x, y: t.y, task: t.id, pulse: 1 }; return; }
+    const t = current();
+    if (t && Math.hypot(t.x - x, t.y - 30 - y) <= 62) { s.goal = { x: t.x, y: t.y, task: t.id, pulse: 1 }; return; }
     if (mode === 'bach-dang-master' && s.tidePhase === 'stake') {
-      const i = BACH_DANG_STAKES.findIndex((p, k) => !s.stakes[k] && Math.hypot(p.at[0] - x, p.at[1] - 16 - y) <= 62);
-      if (i >= 0) { s.goal = { x: BACH_DANG_STAKES[i].at[0], y: BACH_DANG_STAKES[i].at[1], stake: i, pulse: 1 }; return; }
+      const i = nextStake(); const p = BACH_DANG_STAKES[i];
+      if (p && Math.hypot(p.at[0] - x, p.at[1] - 16 - y) <= 62) { s.goal = { x: p.at[0], y: p.at[1], stake: i, pulse: 1 }; return; }
     }
     const e = s.foes.find((f) => f.hp > 0 && Math.hypot(f.x - x, f.y - 34 * sizeAt(f.y) - y) <= f.r + 30);
     if (e && (fighting() || e.look === 'moored')) { s.goal = { x: e.x, y: e.y, foe: e.id, pulse: 1 }; return; }
@@ -782,8 +856,14 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
         const b = PHU_LO_SPANS.find((k) => k.id === t.id);
         if (b) for (let i = 0; i < 5; i += 1) puff(b.from[0] + ((b.to[0] - b.from[0]) * i) / 4, b.from[1] + ((b.to[1] - b.from[1]) * i) / 4 + 20, '#e0f2fe', 7, 130, 4);
         ground = buildGround(scene, PHU_LO_SPANS.filter((k) => !s.spans.find((q) => q.id === k.id)?.broken).map((k) => k.land));
-        delete fields.land; delete fields.any; goalField = null;
+        delete fields.land; delete fields.any; goalField = null; routes.clear();
         for (const e of s.foes) if (b && e.hp > 0 && inShape(e.x, e.y, b.land)) { note(e.x, e.y - 90, 'Rơi xuống sông!', '#7dd3fc', true); hurtFoe(e, 9999); }
+        if (!s.ford && s.spans.every((q) => q.broken)) {
+          // cầu sập hết: như sử chép, giặc phải bắn tên dò chỗ nước cạn rồi lội qua sông (dưới nước đi chậm)
+          s.ford = true;
+          for (const e of s.foes) if (e.hp > 0) e.move = 'any';
+          tip('Cầu đã sập! Giặc phải dò chỗ nước cạn để lội qua sông', 4.5);
+        }
       }
       const left = s.tasks.filter((k) => !k.done).length;
       if (!left) {
@@ -827,7 +907,10 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
       if (s.goal) {
         const d = Math.hypot(g.x - h.x, g.y - h.y);
         const e = g.foe !== undefined ? s.foes.find((f) => f.id === g.foe) : null;
-        const stop = e ? (e.look === 'moored' ? e.r + 44 : weapon.ranged ? 220 : weapon.reach * 0.7 * sizeAt(h.y)) : 10;
+        // nỏ, hỏa tiễn dừng cách giặc để bắn, trong tầm tự bắn (tầm co theo cỡ người trong tranh); kiếm (cả bảo kiếm Long Tuyền
+        // có phóng kiếm khí) áp sát để chém. Trước 02/01/2027 chỗ dừng luôn cách 220 nên ở tranh người vẽ nhỏ (Bình Lệ Nguyên) nỏ,
+        // hỏa tiễn dừng ngoài tầm tự bắn, còn bảo kiếm Long Tuyền dừng ngoài tầm chém (Vân Đồn): em đứng yên chịu tên
+        const stop = e ? (e.look === 'moored' ? e.r + 44 : archer() ? 200 * Math.max(0.75, sizeAt(h.y)) : weapon.reach * 0.7 * sizeAt(h.y)) : 10;
         if (d <= stop) {
           mx = 0; my = 0;
           if (g.task || g.stake !== undefined || e?.look === 'moored') { s.goal = null; act(); }
@@ -962,10 +1045,11 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
         if (!clear(e.move, e.x, e.y, h.x, h.y)) { const p = along(fieldToHero(e.move), e.x, e.y, e.move); if (p) { [gx, gy] = p; } else { gx = e.x; gy = e.y; } }
         const q = Math.hypot(gx - e.x, gy - e.y);
         if (q > 3) {
-          const v = e.speed * (0.45 + 0.55 * k);
+          const wet = groundAt(e.x, e.y) === 2;
+          const v = e.speed * (0.45 + 0.55 * k) * (e.move === 'any' && wet ? 0.55 : 1);
           push(e, ((gx - e.x) / q) * v * dt, ((gy - e.y) / q) * v * dt, e.move); e.walk += dt;
           if (Math.abs(gx - e.x) > 6) e.dir = gx > e.x ? 1 : -1;
-          if (!opt.calm && rnd() < dt * 3) puff(e.x - e.dir * 20, e.y - 2, e.move === 'water' ? '#e0f2fe' : '#d9b77a', 1, 22, 4);
+          if (!opt.calm && rnd() < dt * (wet && e.move === 'any' ? 6 : 3)) puff(e.x - e.dir * 20, e.y - 2, e.move === 'water' || wet ? '#e0f2fe' : '#d9b77a', 1, 22, 4);
         } else if (e.atk <= 0 && d < 420) { e.atk = 2.4; shoot(e, h, 280, Math.round(e.damage * 0.7)); }
       } else if (e.atk <= 0) {
         e.atk = 1.1; e.dir = h.x >= e.x ? 1 : -1; hurtHero(e.damage);
@@ -1024,6 +1108,94 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     }
   };
 
+  /**
+   * Tướng, lính của ta vẽ trong tranh cùng xông vào đánh (01/01/2027, người dùng: "Người chỉ huy thì cũng phải đi tham gia đánh trận"):
+   * người đi bộ tới chém giặc gần chỗ mình đóng; thuyền, hoặc người trên bờ gặp giặc dưới nước, thì bắn tên.
+   * Như tướng đi cùng: em đứng yên không bấm gì thì họ cũng chờ, nên không ai thắng hộ em.
+   */
+  /**
+   * Tướng, lính trong tranh đi một bước: người không lội xuống sông, thuyền không lên bờ. Người vẽ đứng ở chỗ lưới coi là bị chặn
+   * (lều, bãi trong tranh) vẫn đi ra được, nhưng đã tới chỗ đi được thì không vào lại chỗ bị chặn.
+   */
+  const stride = (a: CastState, dx: number, dy: number, boat: boolean) => {
+    const other = boat ? 1 : 2; const here = groundAt(a.x, a.y);
+    const ok = (x: number, y: number) => {
+      if (x <= 10 || y <= 10 || x >= BATTLE_W - 10 || y >= BATTLE_H - 4) return false;
+      const g = groundAt(x, y);
+      return g !== other && (g !== 0 || here === 0);
+    };
+    if (ok(a.x + dx, a.y + dy)) { a.x += dx; a.y += dy; return true; }
+    if (ok(a.x + dx, a.y)) { a.x += dx; return true; }
+    if (ok(a.x, a.y + dy)) { a.y += dy; return true; }
+    return false;
+  };
+  const stepChiefs = (dt: number) => {
+    if (!fighting()) return;
+    for (const a of s.cast) {
+      const role = a.spec.role;
+      if (role !== 'tuong' && role !== 'linh') continue;
+      const boat = a.spec.gait === 'thuyen';
+      // đang đi theo kịch bản (xuống thuyền, ra giữa sông) thì chưa xông vào đánh – thuyền vẫn vừa đi vừa bắn tên;
+      // đi xong thì đóng quân ở chỗ kịch bản để lại
+      const scripted = a.queue.length > 0 || Boolean(a.ride);
+      if (scripted) a.post = null;
+      if (scripted && !(boat && !a.ride && a.queue[0]?.do === 'go')) continue;
+      if (a.alpha < 0.5 || a.hop) continue;
+      if (!scripted && !a.post) a.post = [a.x, a.y];
+      a.atk = Math.max(0, a.atk - dt);
+      const hx = a.post ? a.post[0] : a.x; const hy = a.post ? a.post[1] : a.y;
+      let foe: Foe | null = null; let bd = CHIEF_SIGHT;
+      for (const e of s.foes) {
+        if (e.hp <= 0 || e.lane?.length || e.look === 'moored' || Math.hypot(e.x - hx, e.y - hy) > CHIEF_LEASH) continue;
+        const d = gap(a, e);
+        if (d < bd) { bd = d; foe = e; }
+      }
+      const k = sizeAt(a.y);
+      const arrows = boat || (foe !== null && groundAt(foe.x, foe.y) === 2);
+      // không có giặc gần thì về chỗ đóng quân
+      const reach = foe ? (arrows ? 340 : (64 + foe.r) * Math.max(0.7, k)) : 12;
+      const gx = foe ? foe.x : hx; const gy = foe ? foe.y : hy;
+      const d = Math.hypot(gx - a.x, gy - a.y);
+      if (d > reach && !scripted) {
+        const move: Move = boat ? 'water' : 'land';
+        // đường thẳng bị nhà, lau sậy, sông chặn thì đi vòng theo đường ngắn nhất (Hưng Đạo Vương ở Vạn Kiếp phải vòng qua lối nhỏ)
+        let tx = gx; let ty = gy;
+        if (!clear(move, a.x, a.y, gx, gy)) {
+          const key = cellOf(gx, gy);
+          let r = routes.get(a.spec.id);
+          if (!r || r.key !== key) { r = { key, f: distanceField(ground, move, gx, gy) }; routes.set(a.spec.id, r); }
+          const p = along(r.f, a.x, a.y, move);
+          if (p) { tx = p[0]; ty = p[1]; }
+        }
+        const dd = Math.hypot(tx - a.x, ty - a.y) || 1;
+        const v = Math.min(dd, (boat ? 80 : 118) * (0.45 + 0.55 * k) * dt);
+        const ux = (tx - a.x) / dd; const uy = (ty - a.y) / dd;
+        if (stride(a, ux * v, uy * v, boat)) { a.moving = true; a.walk += dt; if (Math.abs(ux) > 0.2) a.dir = ux > 0 ? 1 : -1; }
+      }
+      if (!foe || d > reach || a.atk > 0 || s.quiet >= 3) continue;
+      if (!scripted) a.dir = foe.x >= a.x ? 1 : -1;
+      const lead = role === 'tuong';
+      if (arrows) {
+        a.atk = boat ? 1.6 : 1.4;
+        const fx = a.x; const fy = a.y - castHigh(a) * 0.55;
+        const ang = Math.atan2(foe.y - 26 * sizeAt(foe.y) - fy, foe.x - fx);
+        s.shots.push({ x: fx, y: fy, vx: Math.cos(ang) * 430, vy: Math.sin(ang) * 430, mine: true, damage: Math.round(power * (lead ? 0.45 : 0.35)), color: '#fde68a', r: 5, life: 1 });
+      } else {
+        a.atk = 1.1; a.rear = 0.3;
+        hurtFoe(foe, Math.round(power * (lead ? 0.5 : 0.3)), a, '#fef3c7');
+        s.arcs.push({ x: a.x, y: a.y - castHigh(a) * 0.45, angle: Math.atan2(foe.y - a.y, foe.x - a.x), r: 60 * k, color: '#fde68a', life: 0.16, max: 0.16 });
+      }
+    }
+  };
+  /** Dân thường còn ở chỗ cũ: giặc tới gần thì chạy lánh */
+  const stepFolk = () => {
+    if (!fights) return;
+    for (const a of s.cast) {
+      if (a.spec.role !== 'dan' || a.spec.scare !== 'near' || a.fled || a.alpha < 0.5 || a.queue.length) continue;
+      if (s.foes.some((e) => e.hp > 0 && !e.lane?.length && gap(a, e) < 320)) scare(a, 0, true);
+    }
+  };
+
   const stepFx = (dt: number) => {
     for (const p of s.puffs) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - dt * 2; p.vy = p.vy * (1 - dt * 2) - dt * 14; p.life -= dt; }
     if (s.puffs.length) s.puffs = s.puffs.filter((p) => p.life > 0).slice(-160);
@@ -1058,6 +1230,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
         if ((inside >= 3 && s.lureTime > 4) || (inside >= 2 && s.lureTime > 12) || s.lureTime > 24) {
           s.tidePhase = 'counter'; h.skill = 0; jolt(8);
           tip('Nước rút, cọc nhô lên! Thả bè lửa!', 5);
+          cue('tide-counter');
           if (!inside) warn('Chưa nhử được thuyền giặc vào bãi cọc', 'Chưa nhử được giặc vào bãi cọc');
         }
       }
@@ -1069,7 +1242,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     // tự chém quân địch đứng sát khi em đang chơi; đứng yên không bấm gì thì không tự đánh
     if (fighting() && h.atk <= 0 && s.quiet < 3) {
       const k = Math.max(0.75, sizeAt(h.y)); const boat = groundAt(h.x, h.y) === 2;
-      const far = (weapon.code === 'cung-no' || weapon.code === 'hoa-tien' ? 250 : Math.max(boat ? 120 : 88, weapon.reach - 16)) * k;
+      const far = (archer() ? 250 : Math.max(boat ? 120 : 88, weapon.reach - 16)) * k;
       if (s.foes.some((e) => e.hp > 0 && gap(h, e) <= far + e.r * k)) strike();
     }
     stepAllies(dt);
@@ -1091,7 +1264,7 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
         if (s.wave > 1) { h.hp = Math.min(maxHp, h.hp + 18); tip(s.wave === s.waves.length ? 'Đợt cuối, có tướng giặc!' : `Đợt ${s.wave} đang tới`, 2.6); }
       }
     }
-    stepFoes(dt); stepShots(dt); stepFx(dt); animateCast(dt);
+    stepFoes(dt); stepShots(dt); stepFx(dt); animateCast(dt); stepChiefs(dt); stepFolk();
 
     if (h.hp <= 0) finish(false, { failReason: 'Em đã hết máu. Hãy né tên và dùng kỹ năng khi bị vây nhé!' }, 0.8);
     else if (mode === 'bach-dang-master' && s.escaped >= 2) finish(false, { failReason: 'Hai thuyền giặc đã chạy thoát. Lần sau hãy nhử chúng vào giữa bãi cọc nhé!' }, 0.8);
@@ -1115,6 +1288,8 @@ export function createBattle(chapter: TopDownChapter, opt: BattleOptions) {
     const free = (plan && (Boolean(t) || mode === 'council-plan' || !alive().some((e) => gap(s.hero, e) < 240))) || tide === 'stake' || (mode === 'stealth-sabotage' && Boolean(nearShip()));
     return {
       hp: Math.ceil(s.hero.hp), maxHp,
+      /** Việc đang mở (việc làm lần lượt theo lịch sử) */
+      task: plan ? current()?.verb ?? '' : '',
       count: plan ? s.tasks.filter((k) => k.done).length : tide === 'stake' ? planted : Math.min(s.defeated, tide ? scene.foes.length : s.target),
       target: plan ? s.tasks.length : tide === 'stake' ? s.stakes.length : tide ? scene.foes.length : s.target,
       score: Math.round(s.score), boss: s.foes.find((e) => e.boss && e.hp > 0) ?? null,

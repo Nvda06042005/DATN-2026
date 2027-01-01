@@ -1762,8 +1762,8 @@ test('14/12/2026 (người dùng: trận đánh "cứ lag suốt khi nhân vật
   const typeLine = screen.indexOf('const TypeLine = React.memo(');
   assert.ok(screen.indexOf('const [shown, setShown]') > typeLine && screen.indexOf('const [shown, setShown]') - typeLine < 400);
   assert.match(screen, /const typed = Boolean\(say\) && \(calm \|\| typedKey === sayKey\);/);
-  // thanh máu / đếm quân chỉ đổi khi số đổi; nút trên thanh và khung vẽ giữ nguyên khi màn trận vẽ lại
-  assert.match(screen, /setHud\(\(p\) => \(p\.hp === h\.hp && p\.maxHp === h\.maxHp && p\.count === h\.count && p\.target === h\.target \? p : h\)\);/);
+  // thanh máu / đếm quân / việc tiếp theo chỉ đổi khi số, chữ đổi; nút trên thanh và khung vẽ giữ nguyên khi màn trận vẽ lại
+  assert.match(screen, /setHud\(\(p\) => \(p\.hp === h\.hp && p\.maxHp === h\.maxHp && p\.count === h\.count && p\.target === h\.target && p\.task === h\.task \? p : h\)\);/);
   assert.match(screen, /onHudTick=\{onHudTick\}/);
   assert.match(screen, /const BarBtn = React\.memo\(/);
   for (const t of ['onPress={openWeapon}', 'onPress={openMap}', 'onPress={openBook}']) assert.ok(screen.includes(t), t);

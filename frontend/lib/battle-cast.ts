@@ -4,14 +4,14 @@
  * Tranh nền của trận đã xóa sẵn những nhân vật này (vá nền), nên khi đứng yên ở chỗ cũ họ trông y như tranh gốc.
  * Ảnh ghép của các nhân vật ở components/portal/BattleMedia.ts (BATTLE_CAST_ART). Tọa độ theo điểm ảnh của tranh (1672 × 941).
  */
-import type { BattleArt, Spot } from '@/lib/battle-scenes';
+import { BATTLE_SCENES, type BattleArt, type Spot } from '@/lib/battle-scenes';
 
 /** Kiểu cử động khi đi: người nhún bước, ngựa phi, voi lắc chậm, trâu thong thả, thuyền dập dềnh */
 export type CastGait = 'nguoi' | 'ngua' | 'voi' | 'trau' | 'thuyen';
 
 export interface CastActor {
   id: string;
-  /** Ô trên tấm ghép: x, y, rộng, cao */
+  /** Ô trên tấm ghép: x, y, rộng, cao (người thêm vào bằng tấm nhân vật chung thì là cỡ vẽ ở chỗ đứng gốc) */
   cell: [number, number, number, number];
   /** Góc trên trái chỗ đứng gốc trong tranh (ngoài khung tranh là chưa xuất hiện) */
   home: Spot;
@@ -20,21 +20,43 @@ export interface CastActor {
   gait: CastGait;
   /** Lúc đầu chưa hiện (toán quân tới sau) */
   hidden?: boolean;
+  /**
+   * Người, thuyền tranh không vẽ sẵn mà lời thoại cần (kỵ binh giặc dò sông, thuyền giặc, vị tướng được nhắc tên):
+   * vẽ bằng tấm nhân vật chung (SPRITES trong components/portal/BattleMedia.ts) thay cho ô tách từ tranh
+   */
+  sprite?: string;
+  /**
+   * Vai trong trận (01/01/2027, người dùng: "đánh nhau mà dân làng vẫn còn không lo chạy. Người chỉ huy thì cũng phải đi tham gia đánh trận"):
+   * 'dan' là dân thường – vào trận thì chạy lánh theo `flee`; 'tuong', 'linh' là tướng, lính của ta – cùng xông vào đánh giặc gần đó
+   */
+  role?: 'dan' | 'tuong' | 'linh';
+  /** Đường chạy lánh của dân (chạy hết đường thì khuất); thắng trận thì dân quay về chỗ cũ */
+  flee?: Spot[];
+  /** Dân chạy ngay khi vào trận ('start', mặc định) hay khi giặc tới gần ('near') */
+  scare?: 'start' | 'near';
+  /** Thắng trận thì dân đã chạy lánh quay về chỗ cũ (mặc định có; `false`: đã đi lánh hẳn, như dân rời kinh thành) */
+  back?: boolean;
+  /** Người thêm vào (`sprite`) vẽ to / nhỏ hơn cỡ theo chiều sâu cho cân với người vẽ sẵn trong tranh */
+  zoom?: number;
 }
 
-/** Một việc của nhân vật. Tọa độ là chỗ đặt chân; `by` là đi thêm bao nhiêu từ chỗ đang đứng */
+/** Một việc của nhân vật. Tọa độ là chỗ đặt chân; `by` là đi thêm bao nhiêu từ chỗ đang đứng; `near` là tới cạnh một nhân vật khác (lệch `off`) */
 export type CastStep =
-  | { do: 'go'; to?: Spot[]; by?: Spot; speed: number }
+  | { do: 'go'; to?: Spot[]; by?: Spot; near?: string; off?: Spot; speed: number }
   | { do: 'turn'; face: 1 | -1 }
   | { do: 'wait'; sec: number }
-  /** Chồm lên, lắc mình (voi trúng tên, ngựa hí) */
+  /** Chồm lên, lắc mình (voi trúng tên, ngựa hí, vị tướng vung tay ra lệnh) */
   | { do: 'rear'; sec: number }
   /** Nhảy tránh sang bên */
   | { do: 'hop'; by: Spot; sec: number }
   | { do: 'fade'; sec: number }
   | { do: 'show'; sec: number }
-  /** Bắn tên về phía một nhân vật khác (chỉ để nhìn, không trừ máu) */
-  | { do: 'shoot'; at: string; n: number; sec: number }
+  /** Đặt ngay tới một chỗ (lúc còn khuất, để hiện ra ở đó) */
+  | { do: 'place'; at: Spot }
+  /** Tiếng hô ngắn hiện trên đầu ("Chạy mau!", "Xông lên!") */
+  | { do: 'say'; text: string; color?: string }
+  /** Bắn tên về phía một nhân vật khác (`at`) hoặc xuống một chỗ (`to`: dò nước sông) – chỉ để nhìn, không trừ máu */
+  | { do: 'shoot'; at?: string; to?: Spot; n: number; sec: number }
   /** Giơ ván che tên về phía nhân vật `from` đang bắn tới (Lê Tần che cho vua trên thuyền); tên bắn tới cắm vào ván */
   | { do: 'shield'; sec: number; from?: string }
   /** Đứng trên một nhân vật khác (người đứng trên thuyền) và đi theo; `at` là chỗ đứng so với chân thuyền */
@@ -84,6 +106,47 @@ const BOARD: CastCue[] = [
   { who: ['linh-ben', 'nguoi-ben'], wait: true, delay: 0.6, stagger: 0.3, steps: [{ do: 'go', to: [[930, 760]], speed: 60 }, { do: 'fade', sec: 0.5 }] },
 ];
 const CHEER: CastStep[] = [{ do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }];
+const HOP2: CastStep[] = [{ do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }];
+/**
+ * Vào trận ở bến Hàm Tử / Chương Dương: tướng xuống bến lên thuyền, thuyền chở tướng và thuyền thứ hai ra sông tới chỗ giặc kéo tới
+ * (Hàm Tử: giặc vào cả khúc sông dưới; Chương Dương: giặc chỉ ở khúc sông trên, thuyền đi ngược lạch lên bến Chương Dương)
+ */
+const WHARF_BATTLE = (one: Spot[], two: Spot[], speed: number): CastCue[] => [
+  { who: 'thuyen-giac', now: true, steps: [{ do: 'fade', sec: 0.6 }] },
+  { who: 'tuong', steps: [{ do: 'go', to: [[700, 792], [900, 775], [980, 762]], speed: 110 }, { do: 'ride', on: 'thuyen-ben-1', at: [-45, -26] }] },
+  { who: 'thuyen-ben-1', delay: 4.6, steps: [{ do: 'turn', face: 1 }, { do: 'go', to: one, speed }] },
+  { who: 'thuyen-ben-2', delay: 1.4, steps: [{ do: 'turn', face: 1 }, { do: 'go', to: two, speed: speed - 5 }] },
+];
+/** Thắng: dân về bến reo mừng; tướng trở lại bờ giơ tay; hai thuyền theo đường sông về bến */
+const WHARF_WON = (one: Spot[], two: Spot[], speed: number): CastCue[] => [
+  { who: WHARF, delay: 0.2, stagger: 0.12, steps: CHEER },
+  { who: 'tuong', now: true, steps: [{ do: 'fade', sec: 0.4 }, { do: 'ride', on: '', at: [0, 0] }, { do: 'place', at: [516, 787] }, { do: 'turn', face: 1 }, { do: 'show', sec: 0.6 }, { do: 'rear', sec: 1 }] },
+  { who: 'thuyen-ben-1', now: true, delay: 0.3, steps: [{ do: 'go', to: one, speed }, { do: 'turn', face: -1 }] },
+  { who: 'thuyen-ben-2', now: true, delay: 0.5, steps: [{ do: 'go', to: two, speed }, { do: 'turn', face: -1 }] },
+];
+/** Dân làng Vạn Kiếp bên những hình nộm rơm; người ở kho Vân Đồn */
+const VILLAGE = ['dan-1', 'dan-2', 'dan-3', 'dan-4', 'dan-5', 'dan-6', 'dan-7'];
+const HARBOUR = ['nguoi-ben', 'nguoi-ganh', 'nguoi-1', 'nguoi-bao', 'nguoi-2'];
+
+/** Tấm nhân vật chung (SPRITES trong components/portal/BattleMedia.ts): rộng, cao khi vẽ ở cỡ 1 (thuyền tính theo bề ngang) */
+const SPRITE_SIZE: Record<string, [number, number]> = {
+  soldier: [47, 92], spear: [42, 98], foe: [47, 92], rider: [86, 106], rider2: [74, 109], lancer: [70, 130], boss: [103, 146],
+  'gen-xanh': [97, 108], 'gen-vang': [97, 108], 'gen-luc': [97, 108], flag: [37, 74],
+  boat: [190, 97], foeboat: [190, 99], junk: [230, 171], grain: [236, 233],
+};
+const depthOf = (art: BattleArt) => Object.values(BATTLE_SCENES).find((sc) => sc.art === art)?.depth ?? [0, 1, 941, 1];
+/**
+ * Người, thuyền thêm vào cho khớp lời thoại: chân đặt ở `foot`, cỡ theo chiều sâu của tranh (như quân địch trong trận), lúc đầu còn khuất.
+ * Thuyền dùng chân thuyền như tấm chung (84 % chiều cao).
+ */
+const extra = (art: BattleArt, id: string, sprite: string, foot: Spot, face: 1 | -1, more: Partial<CastActor> = {}): CastActor => {
+  const [y1, k1, y2, k2] = depthOf(art);
+  const k = (k1 + (k2 - k1) * Math.max(0, Math.min(1, (foot[1] - y1) / (y2 - y1)))) * (more.zoom ?? 1);
+  const [w0, h0] = SPRITE_SIZE[sprite] ?? [60, 100];
+  const w = Math.round(w0 * k); const h = Math.round(h0 * k);
+  const gait = /boat|junk|grain/.test(sprite) ? 'thuyen' : /rider|lancer/.test(sprite) ? 'ngua' : 'nguoi';
+  return { id, sprite, cell: [0, 0, w, h], home: [Math.round(foot[0] - w / 2), Math.round(foot[1] - h)], face, gait, hidden: true, ...more };
+};
 
 export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
   // Bình Lệ Nguyên 17/1/1258: kỵ binh Mông Cổ kéo tới, bắn vào voi; voi đau quay lại giẫm hàng quân ta; vua lui xuống thuyền,
@@ -193,41 +256,74 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
     // Lê Tần (nhân vật của em) theo vua xuống thuyền: lời kết thấy ông đứng ở mũi thuyền vua giơ ván che tên
     heroBoards: true,
   },
-  // Phù Lỗ – Thăng Long 1258: cầu đã chặt, dân cất giấu lương thực rồi đi lánh, quân ta chở thóc xuống thuyền rời kinh thành ("vườn không nhà trống")
+  // Phù Lỗ – Thăng Long 1258 (Toàn thư): vua sai chặt cầu Phù Lỗ, giặc bắn tên xuống sông dò chỗ nước cạn rồi lội qua; quân ta rời kinh thành,
+  // dân cất giấu lương thực rồi đi lánh, quân ta chở thóc xuống thuyền ("vườn không nhà trống"); vua hỏi kế Thái sư Trần Thủ Độ.
+  // Việc làm lần lượt như sử chép: phá cầu → chuyển thóc → đưa dân đi → xếp lên thuyền → bàn với Thủ Độ
   'phu-lo': {
     actors: [
       { id: 'dan-ganh', cell: [1007, 0, 58, 48], home: [373, 236], face: 1, gait: 'nguoi' },
       { id: 'dan-nu', cell: [982, 0, 22, 49], home: [311, 209], face: 1, gait: 'nguoi' },
-      { id: 'dan-cua', cell: [1068, 0, 27, 37], home: [355, 177], face: 1, gait: 'nguoi' },
+      { id: 'dan-cua', cell: [1068, 0, 27, 37], home: [355, 177], face: 1, gait: 'nguoi', role: 'dan', flee: [[330, 205], [250, 214]], scare: 'near', back: false },
       { id: 'doan-3', cell: [0, 0, 134, 180], home: [235, 558], face: 1, gait: 'nguoi' },
       { id: 'doan-2', cell: [380, 0, 116, 117], home: [131, 573], face: 1, gait: 'nguoi' },
       { id: 'doan-1', cell: [137, 0, 139, 171], home: [0, 477], face: 1, gait: 'nguoi' },
-      { id: 'linh-ben-1', cell: [279, 0, 98, 152], home: [618, 660], face: 1, gait: 'nguoi' },
+      { id: 'linh-ben-1', cell: [279, 0, 98, 152], home: [618, 660], face: 1, gait: 'nguoi', role: 'linh' },
       { id: 'thuyen-mui', cell: [499, 0, 267, 114], home: [775, 651], face: -1, gait: 'thuyen' },
       { id: 'thuyen-nho', cell: [769, 0, 210, 69], home: [854, 736], face: -1, gait: 'thuyen' },
+      // kỵ binh giặc ở bờ bên kia bắn tên xuống sông dò chỗ nước cạn
+      extra('phu-lo', 'giac-do-1', 'rider2', [1700, 130], -1),
+      extra('phu-lo', 'giac-do-2', 'rider', [1740, 100], -1),
+      // Thái sư Trần Thủ Độ chờ vua ở đường xuống bến
+      extra('phu-lo', 'thu-do', 'gen-luc', [300, 762], 1),
+      // giặc vào kinh thành, lục kho không thấy thóc
+      extra('phu-lo', 'giac-kho-1', 'foe', [660, 252], -1, { zoom: 0.8 }),
+      extra('phu-lo', 'giac-kho-2', 'foe', [700, 272], -1, { zoom: 0.8 }),
     ],
     acts: {
+      // giặc phải bắn tên xuống sông dò chỗ nước cạn
+      'intro-0': [
+        { who: 'giac-do-1', steps: [{ do: 'show', sec: 0.4 }, { do: 'go', to: [[1560, 196], [1420, 268]], speed: 95 }, { do: 'shoot', to: [1180, 430], n: 6, sec: 2.4 }] },
+        { who: 'giac-do-2', delay: 0.6, steps: [{ do: 'show', sec: 0.4 }, { do: 'go', to: [[1600, 176], [1330, 300]], speed: 95 }, { do: 'shoot', to: [1070, 470], n: 6, sec: 2.4 }] },
+      ],
       // dân cất giấu lương thực: người gánh thóc đi vào bụi tre, người phụ nữ vào nhà
       'intro-1': [
         { who: 'dan-ganh', wait: true, steps: [{ do: 'go', to: [[340, 272], [262, 286]], speed: 45 }, { do: 'fade', sec: 0.8 }] },
         { who: 'dan-nu', wait: true, delay: 0.4, steps: [{ do: 'go', to: [[300, 226]], speed: 32 }, { do: 'fade', sec: 0.6 }] },
       ],
-      // vào trận: đoàn lính đẩy xe thóc đi dần về bến
+      // vua ghé thuyền hỏi Thái úy Trần Nhật Hiệu; ông chấm nước viết lên mạn thuyền
+      'intro-2': [
+        { who: 'thuyen-nho', wait: true, steps: [{ do: 'label', text: 'Thuyền vua', sec: 7 }, { do: 'go', by: [-16, -34], speed: 30 }] },
+        { who: 'thuyen-mui', also: true, steps: [{ do: 'label', text: 'Thái úy Trần Nhật Hiệu', sec: 7 }] },
+      ],
+      // vào trận: kỵ binh dò sông lui về đường bên kia (giặc kéo tới ở cổng), đoàn lính đẩy xe thóc đi dần về bến
       battle: [
+        { who: ['giac-do-1', 'giac-do-2'], now: true, steps: [{ do: 'fade', sec: 0.6 }] },
+        { who: 'thuyen-nho', steps: [{ do: 'go', by: [16, 34], speed: 20 }] },
         { who: 'doan-3', steps: [{ do: 'go', to: [[420, 760], [560, 782]], speed: 16 }] },
         { who: 'doan-2', delay: 1, steps: [{ do: 'go', to: [[330, 732], [472, 772]], speed: 14 }] },
         { who: 'doan-1', delay: 2, steps: [{ do: 'go', to: [[210, 690], [384, 750]], speed: 15 }] },
       ],
       // đưa dân đi lánh: người còn ở cửa nhà cũng rời làng
       'task-kho-2': [{ who: 'dan-cua', steps: [{ do: 'go', to: [[330, 205], [250, 214]], speed: 20 }, { do: 'fade', sec: 1 }] }],
-      // thóc và vũ khí đã lên thuyền: đoàn xe xuống bến
-      'task-kho-3': [{ who: CART, now: true, stagger: 0.5, steps: [{ do: 'go', to: [[600, 790]], speed: 42 }, { do: 'fade', sec: 1 }] }],
-      // rời kinh thành: lính ở bến lên thuyền, hai thuyền rời bến
+      // thóc và vũ khí đã lên thuyền: đoàn xe xuống bến; Thái sư Trần Thủ Độ tới đường xuống bến chờ vua (việc cuối cùng)
+      'task-kho-3': [
+        { who: CART, now: true, stagger: 0.5, steps: [{ do: 'go', to: [[600, 790]], speed: 42 }, { do: 'fade', sec: 1 }] },
+        { who: 'thu-do', delay: 0.5, steps: [{ do: 'show', sec: 0.5 }, { do: 'go', to: [[390, 740]], speed: 60 }, { do: 'label', text: 'Thái sư Trần Thủ Độ', sec: 5 }] },
+      ],
+      // "Đầu thần chưa rơi xuống đất, bệ hạ đừng lo gì khác."
+      'task-thudo-plan': [{ who: 'thu-do', steps: [{ do: 'label', text: 'Trần Thủ Độ', sec: 5 }, { do: 'rear', sec: 1.1 }] }],
+      // rời kinh thành: Thái sư và lính ở bến lên thuyền, hai thuyền rời bến
       won: [
         { who: [...CART, 'dan-cua'], now: true, steps: [{ do: 'fade', sec: 0.8 }] },
-        { who: 'linh-ben-1', steps: [{ do: 'go', to: [[740, 760]], speed: 50 }, { do: 'fade', sec: 0.6 }] },
+        { who: 'thu-do', delay: 0.4, steps: [{ do: 'go', to: [[560, 782], [740, 772]], speed: 70 }, { do: 'fade', sec: 0.6 }] },
+        { who: 'linh-ben-1', now: true, steps: [{ do: 'go', to: [[740, 760]], speed: 60 }, { do: 'fade', sec: 0.6 }] },
         { who: 'thuyen-mui', delay: 1, steps: [{ do: 'turn', face: 1 }, { do: 'go', by: [70, -6], speed: 30 }] },
         { who: 'thuyen-nho', delay: 1.4, steps: [{ do: 'turn', face: 1 }, { do: 'go', by: [60, 0], speed: 30 }] },
+      ],
+      // giặc chiếm kinh thành nhưng kho tàng trống rỗng: hai tên lục kho thóc rồi bực tức
+      'outro-0': [
+        { who: 'giac-kho-1', steps: [{ do: 'show', sec: 0.4 }, { do: 'go', to: [[470, 262], [352, 268]], speed: 70 }, { do: 'rear', sec: 0.9 }, { do: 'turn', face: 1 }] },
+        { who: 'giac-kho-2', delay: 0.5, steps: [{ do: 'show', sec: 0.4 }, { do: 'go', to: [[500, 286], [420, 292]], speed: 70 }, { do: 'rear', sec: 0.9 }] },
       ],
       // vua: lui về giữ sông Thiên Mạc – hai thuyền xuôi dòng thật nhanh, đi hết rồi mới sang câu sau
       'outro-1': [
@@ -236,28 +332,39 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
       ],
     },
     look: {
-      'intro-0': [820, 330], 'intro-1': [330, 250], 'intro-2': [210, 640],
-      'outro-0': [330, 240], 'outro-1': [1240, 640],
+      'intro-0': [1200, 330], 'intro-1': [330, 250], 'intro-2': [880, 700],
+      'outro-0': [380, 250], 'outro-1': [1240, 640],
     },
-
   },
-  // Đông Bộ Đầu 29/1/1258 (đêm): vua và Thái tử ngự lâu thuyền ngược sông đánh vào bến; quân ta đổ bộ tiến về phía thành Thăng Long
+  // Đông Bộ Đầu 29/1/1258 (đêm): giặc thiếu lương đi cướp bóc; vua và Thái tử ngự lâu thuyền ngược sông đánh vào bến, quân ta đổ bộ;
+  // giặc thua chạy. Vua trên lâu thuyền và quân trên bến cùng đánh (role)
   'dong-bo-dau': {
     actors: [
-      { id: 'quan-ben-a', cell: [1047, 0, 90, 59], home: [1080, 449], face: 1, gait: 'nguoi' },
-      { id: 'quan-ben-b', cell: [776, 0, 72, 96], home: [1178, 382], face: 1, gait: 'nguoi' },
+      { id: 'quan-ben-a', cell: [1047, 0, 90, 59], home: [1080, 449], face: 1, gait: 'nguoi', role: 'linh' },
+      { id: 'quan-ben-b', cell: [776, 0, 72, 96], home: [1178, 382], face: 1, gait: 'nguoi', role: 'linh' },
       { id: 'quan-ben-d', cell: [1182, 0, 33, 47], home: [1242, 350], face: 1, gait: 'nguoi' },
       { id: 'quan-ben-e', cell: [1140, 0, 39, 59], home: [1273, 367], face: 1, gait: 'nguoi' },
-      { id: 'lau-thuyen', cell: [0, 0, 391, 223], home: [1207, 447], face: -1, gait: 'thuyen' },
+      { id: 'lau-thuyen', cell: [0, 0, 391, 223], home: [1207, 447], face: -1, gait: 'thuyen', role: 'tuong' },
       { id: 'thuyen-1', cell: [851, 0, 100, 84], home: [1523, 265], face: -1, gait: 'thuyen' },
       { id: 'thuyen-2', cell: [954, 0, 90, 79], home: [1480, 362], face: -1, gait: 'thuyen' },
       { id: 'thuyen-3', cell: [627, 0, 146, 104], home: [1442, 686], face: -1, gait: 'thuyen' },
       { id: 'thuyen-4', cell: [394, 0, 230, 152], home: [1031, 694], face: -1, gait: 'thuyen' },
+      // giặc thiếu lương lục lọi trong xóm; cuối trận kỵ binh giặc bỏ chạy
+      extra('dong-bo-dau', 'giac-cuop-1', 'foe', [560, 540], -1, { zoom: 0.8 }),
+      extra('dong-bo-dau', 'giac-cuop-2', 'foe', [610, 560], -1, { zoom: 0.8 }),
+      extra('dong-bo-dau', 'ky-chay-1', 'rider', [560, 600], -1, { zoom: 0.8 }),
+      extra('dong-bo-dau', 'ky-chay-2', 'rider2', [640, 640], -1, { zoom: 0.8 }),
     ],
     acts: {
+      // giặc Mông Cổ thiếu lương, ra vùng quanh kinh thành cướp bóc: hai tên lục lọi trong xóm
+      'intro-0': [
+        { who: 'giac-cuop-1', steps: [{ do: 'show', sec: 0.4 }, { do: 'go', to: [[470, 600], [400, 650]], speed: 45 }, { do: 'rear', sec: 0.8 }, { do: 'go', by: [60, 14], speed: 40 }, { do: 'rear', sec: 0.8 }] },
+        { who: 'giac-cuop-2', delay: 0.5, steps: [{ do: 'show', sec: 0.4 }, { do: 'go', to: [[540, 640], [470, 690]], speed: 45 }, { do: 'rear', sec: 0.8 }] },
+      ],
       // vua: ngự lâu thuyền ngược sông đánh vào Đông Bộ Đầu – cả đoàn thuyền tiến vào bến
       'intro-1': [
-        { who: 'lau-thuyen', wait: true, steps: [{ do: 'go', by: [-110, -30], speed: 34 }] },
+        { who: ['giac-cuop-1', 'giac-cuop-2'], now: true, steps: [{ do: 'fade', sec: 0.6 }] },
+        { who: 'lau-thuyen', wait: true, steps: [{ do: 'label', text: 'Lâu thuyền của vua', sec: 6 }, { do: 'go', by: [-110, -30], speed: 34 }] },
         { who: 'thuyen-1', steps: [{ do: 'go', by: [-90, 30], speed: 36 }] },
         { who: 'thuyen-2', delay: 0.3, steps: [{ do: 'go', by: [-80, 22], speed: 36 }] },
         { who: 'thuyen-3', delay: 0.2, steps: [{ do: 'go', by: [-120, -44], speed: 40 }] },
@@ -274,14 +381,25 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
         { who: 'lau-thuyen', steps: [{ do: 'go', by: [-50, -30], speed: 12 }] },
         { who: ['thuyen-1', 'thuyen-2', 'thuyen-3', 'thuyen-4'], stagger: 0.4, steps: [{ do: 'go', by: [-40, -10], speed: 12 }] },
       ],
+      // giặc thua chạy: kỵ binh giặc phóng ra khỏi kinh thành
+      'outro-0': [
+        { who: 'ky-chay-1', steps: [{ do: 'show', sec: 0.3 }, { do: 'go', to: [[380, 560], [120, 540], [-140, 540]], speed: 170 }] },
+        { who: 'ky-chay-2', delay: 0.4, steps: [{ do: 'show', sec: 0.3 }, { do: 'go', to: [[440, 600], [160, 590], [-140, 600]], speed: 170 }] },
+      ],
+      // vua ban thưởng cho Hà Bổng: quân ta reo mừng
+      'outro-2': [
+        { who: 'lau-thuyen', steps: [{ do: 'label', text: 'Vua Trần Thái Tông', sec: 6 }] },
+        { who: ['quan-ben-a', 'quan-ben-b', 'quan-ben-d', 'quan-ben-e'], delay: 0.4, stagger: 0.12, steps: CHEER },
+      ],
     },
     look: {
-      'intro-0': [420, 300], 'intro-1': [1330, 560], 'intro-2': [1080, 500],
-      'outro-0': [460, 480], 'outro-1': [700, 360], 'outro-2': [1280, 580],
+      'intro-0': [480, 600], 'intro-1': [1330, 560], 'intro-2': [1080, 500],
+      'outro-0': [460, 540], 'outro-1': [700, 360], 'outro-2': [1180, 560],
     },
-
   },
-  // Bình Than 1282 – Diên Hồng 1285: Trần Quốc Toản bóp nát quả cam, về chiêu tập quân; vua gặp Trần Khánh Dư trên thuyền; các bô lão hô "Đánh!"
+  // Bình Than 1282 – Diên Hồng 1285: vua họp vương hầu ở Bình Than; Trần Quốc Toản bóp nát quả cam; Hưng Đạo Vương làm Quốc công Tiết chế;
+  // vua gặp Trần Khánh Dư trên thuyền chở than; Trần Quốc Tuấn tắm cho Trần Quang Khải; Quốc Toản chiêu tập gia nô; các bô lão hô "Đánh!".
+  // Người thêm vào vẽ to bằng người trong tranh (zoom). Việc làm lần lượt: gặp vua → gặp Khánh Dư → gặp Quốc Toản → giúp làm hòa → hỏi các bô lão
   'binh-than': {
     actors: [
       { id: 'quoc-toan', cell: [711, 0, 75, 153], home: [284, 521], face: 1, gait: 'nguoi' },
@@ -289,37 +407,74 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
       { id: 'bo-lao-phai', cell: [463, 0, 245, 162], home: [1423, 352], face: 1, gait: 'nguoi' },
       { id: 'thuyen-buom-1', cell: [242, 0, 218, 163], home: [526, 107], face: -1, gait: 'thuyen' },
       { id: 'thuyen-buom-2', cell: [789, 0, 158, 116], home: [694, 13], face: -1, gait: 'thuyen' },
+      extra('binh-than', 'vuong-hau-1', 'gen-xanh', [760, 772], -1, { zoom: 1.7 }),
+      extra('binh-than', 'vuong-hau-2', 'gen-luc', [810, 766], -1, { zoom: 1.7 }),
+      extra('binh-than', 'hdv', 'gen-vang', [104, 716], 1, { zoom: 1.7 }),
+      extra('binh-than', 'quang-khai', 'gen-xanh', [300, 750], -1, { zoom: 1.7 }),
+      extra('binh-than', 'gia-no-1', 'soldier', [228, 744], 1, { zoom: 1.7 }),
+      extra('binh-than', 'gia-no-2', 'spear', [424, 738], -1, { zoom: 1.7 }),
+      extra('binh-than', 'gia-no-3', 'soldier', [474, 724], -1, { zoom: 1.7 }),
     ],
     acts: {
+      // vua ngự ra Bình Than họp vương hầu, trăm quan: hai vị vương hầu tới dự bàn
+      'intro-0': [
+        { who: 'vuong-hau-1', steps: [{ do: 'show', sec: 0.5 }, { do: 'go', to: [[620, 760], [520, 752]], speed: 85 }] },
+        { who: 'vuong-hau-2', delay: 0.6, steps: [{ do: 'show', sec: 0.5 }, { do: 'go', to: [[660, 764], [440, 760]], speed: 85 }] },
+      ],
       // Quốc Toản tức giận, bóp nát quả cam
       'intro-1': [{ who: 'quoc-toan', wait: true, delay: 0.6, steps: [{ do: 'rear', sec: 1.4 }] }],
+      // Hưng Đạo Vương được phong Quốc công Tiết chế
+      'intro-2': [{ who: 'hdv', wait: true, steps: [{ do: 'show', sec: 0.6 }, { do: 'label', text: 'Hưng Đạo Vương Trần Quốc Tuấn', sec: 6 }, { do: 'rear', sec: 1.1 }] }],
       battle: [{ who: 'thuyen-buom-2', steps: [{ do: 'go', by: [220, -14], speed: 5 }] }],
-      // vua nhận ra Trần Khánh Dư trên thuyền: thuyền ghé vào bờ
-      'task-bt-khanhdu': [{ who: 'thuyen-buom-1', steps: [{ do: 'go', by: [10, 22], speed: 8 }] }],
-      // Quốc Toản về chiêu tập gia nô, thân thuộc
-      'task-bt-quoctoan': [{ who: 'quoc-toan', steps: [{ do: 'go', to: [[250, 700], [130, 782]], speed: 26 }, { do: 'fade', sec: 1 }] }],
+      // vua cùng vương hầu bàn kế đánh và giữ
+      'task-bt-king': [{ who: ['vuong-hau-1', 'vuong-hau-2'], stagger: 0.2, steps: HOP2 }],
+      // vua nhận ra Trần Khánh Dư trên thuyền chở than: thuyền ghé vào bờ
+      'task-bt-khanhdu': [{ who: 'thuyen-buom-1', steps: [{ do: 'label', text: 'Trần Khánh Dư', sec: 5 }, { do: 'go', by: [10, 22], speed: 8 }] }],
+      // Quốc Toản về chiêu tập gia nô, thân thuộc; Trần Quang Khải tới bến sông, Hưng Đạo Vương chờ ông ở đó (việc kế tiếp)
+      'task-bt-quoctoan': [
+        { who: 'quoc-toan', steps: [{ do: 'go', to: [[250, 700], [130, 782]], speed: 26 }, { do: 'fade', sec: 1 }] },
+        { who: 'quang-khai', delay: 1.2, steps: [{ do: 'show', sec: 0.6 }] },
+        { who: 'hdv', steps: [{ do: 'go', to: [[112, 748]], speed: 60 }, { do: 'turn', face: 1 }] },
+      ],
+      // Trần Quốc Tuấn tắm cho Trần Quang Khải bằng nước thơm, hai người hết hiềm khích
+      'task-bt-bath': [
+        { who: 'quang-khai', steps: [{ do: 'label', text: 'Trần Quang Khải', sec: 5 }, { do: 'go', by: [-60, 0], speed: 50 }, ...HOP2] },
+        { who: 'hdv', steps: [{ do: 'label', text: 'Trần Quốc Tuấn', sec: 5 }, { do: 'wait', sec: 1.2 }, ...HOP2] },
+      ],
       // các bô lão cùng hô "Đánh!"
-      'task-dh-hall': [{ who: ['bo-lao-trai', 'bo-lao-phai'], stagger: 0.15, steps: [{ do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.2 }, { do: 'hop', by: [0, 0], sec: 0.4 }] }],
-      'outro-2': [{ who: ['bo-lao-trai', 'bo-lao-phai'], wait: true, delay: 0.4, stagger: 0.15, steps: [{ do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }] }],
+      'task-dh-hall': [{ who: ['bo-lao-trai', 'bo-lao-phai'], stagger: 0.15, steps: HOP2 }],
+      // xong việc ở Bình Than: những người đã gặp rời đi, nhường chỗ cho Quốc Toản và gia nô ở lời kết
+      won: [{ who: ['hdv', 'quang-khai', 'vuong-hau-1', 'vuong-hau-2'], now: true, steps: [{ do: 'fade', sec: 0.8 }] }],
+      // Quốc Toản trở lại với hơn nghìn gia nô, thân thuộc, lá cờ sáu chữ
+      'outro-0': [
+        { who: 'quoc-toan', wait: true, steps: [{ do: 'place', at: [330, 704] }, { do: 'show', sec: 0.6 }, { do: 'label', text: 'Phá cường địch, báo hoàng ân', sec: 7 }, { do: 'rear', sec: 1.2 }] },
+        { who: ['gia-no-1', 'gia-no-2', 'gia-no-3'], delay: 0.5, stagger: 0.3, steps: [{ do: 'show', sec: 0.5 }, ...HOP2] },
+      ],
+      'outro-1': [{ who: 'bo-lao-trai', steps: [{ do: 'label', text: 'Các bô lão', sec: 6 }] }],
+      'outro-2': [{ who: ['bo-lao-trai', 'bo-lao-phai'], wait: true, delay: 0.4, stagger: 0.15, steps: CHEER }],
     },
     look: {
-      'intro-0': [320, 470], 'intro-1': [330, 590], 'intro-2': [240, 540],
-      'outro-0': [300, 520], 'outro-1': [1300, 380], 'outro-2': [1300, 420],
+      'intro-0': [560, 660], 'intro-1': [330, 590], 'intro-2': [240, 620],
+      'outro-0': [340, 660], 'outro-1': [1300, 380], 'outro-2': [1300, 420],
     },
-
   },
-  // Đà Mạc 1285: thuyền hai vua rút về Thiên Trường, Trần Bình Trọng cùng quân Thánh Dực giữ bãi
+  // Đà Mạc 1285: thuyền hai vua rút về Thiên Trường, Trần Bình Trọng cùng quân Thánh Dực giữ bãi và cùng xông vào đánh;
+  // người đánh cá chèo thuyền lánh đi; cuối cùng giặc vây bắt Trần Bình Trọng
   'da-mac': {
     actors: [
-      { id: 'tbt', cell: [532, 0, 120, 139], home: [840, 320], face: 1, gait: 'nguoi' },
-      { id: 'linh-tbt-1', cell: [655, 0, 73, 139], home: [649, 297], face: 1, gait: 'nguoi' },
-      { id: 'linh-tbt-2', cell: [1422, 0, 59, 81], home: [729, 321], face: 1, gait: 'nguoi' },
+      { id: 'tbt', cell: [532, 0, 120, 139], home: [840, 320], face: 1, gait: 'nguoi', role: 'tuong' },
+      { id: 'linh-tbt-1', cell: [655, 0, 73, 139], home: [649, 297], face: 1, gait: 'nguoi', role: 'linh' },
+      { id: 'linh-tbt-2', cell: [1422, 0, 59, 81], home: [729, 321], face: 1, gait: 'nguoi', role: 'linh' },
       { id: 'thuyen-vua', cell: [0, 0, 271, 179], home: [1189, 159], face: 1, gait: 'thuyen' },
       { id: 'thuyen-ho-1', cell: [1261, 0, 158, 85], home: [896, 58], face: 1, gait: 'thuyen' },
       { id: 'thuyen-ho-2', cell: [1118, 0, 140, 96], home: [1029, 125], face: 1, gait: 'thuyen' },
       { id: 'thuyen-ho-3', cell: [731, 0, 169, 137], home: [1487, 285], face: 1, gait: 'thuyen' },
-      { id: 'thuyen-trai', cell: [274, 0, 255, 177], home: [221, 547], face: 1, gait: 'thuyen' },
-      { id: 'ngu-ong', cell: [903, 0, 212, 110], home: [489, 722], face: 1, gait: 'thuyen' },
+      { id: 'thuyen-trai', cell: [274, 0, 255, 177], home: [221, 547], face: 1, gait: 'thuyen', role: 'linh' },
+      { id: 'ngu-ong', cell: [903, 0, 212, 110], home: [489, 722], face: 1, gait: 'thuyen', role: 'dan', flee: [[760, 890], [980, 990]], back: false },
+      // quân giặc vây bắt Trần Bình Trọng (lời kết)
+      extra('da-mac', 'giac-vay-1', 'foe', [1250, 470], -1, { zoom: 1.6 }),
+      extra('da-mac', 'giac-vay-2', 'foe', [1300, 520], -1, { zoom: 1.6 }),
+      extra('da-mac', 'giac-vay-3', 'foe', [1200, 560], -1, { zoom: 1.6 }),
     ],
     acts: {
       // giặc đuổi theo, thuyền hai vua bắt đầu rút
@@ -329,8 +484,8 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
       ],
       // Trần Bình Trọng ra lệnh giữ bãi, quân Thánh Dực hưởng ứng
       'intro-1': [
-        { who: 'tbt', wait: true, delay: 0.4, steps: [{ do: 'rear', sec: 1.1 }] },
-        { who: ['linh-tbt-1', 'linh-tbt-2'], wait: true, delay: 1.2, stagger: 0.15, steps: [{ do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }] },
+        { who: 'tbt', wait: true, delay: 0.4, steps: [{ do: 'label', text: 'Trần Bình Trọng', sec: 5 }, { do: 'rear', sec: 1.1 }] },
+        { who: ['linh-tbt-1', 'linh-tbt-2'], wait: true, delay: 1.2, stagger: 0.15, steps: HOP2 },
       ],
       battle: [
         { who: 'thuyen-vua', steps: [{ do: 'go', by: [80, 20], speed: 5 }] },
@@ -343,20 +498,29 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
         { who: 'thuyen-ho-1', now: true, delay: 0.5, steps: [{ do: 'go', to: [[1250, 122], [1800, 222]], speed: 90 }] },
         { who: 'thuyen-ho-2', now: true, delay: 0.6, steps: [{ do: 'go', to: [[1300, 192], [1800, 272]], speed: 90 }] },
       ],
+      // sau 6 đợt tấn công, Trần Bình Trọng bị bắt: ông về giữa bãi, quân giặc kéo tới vây quanh
+      'outro-0': [
+        { who: 'tbt', now: true, wait: true, steps: [{ do: 'go', to: [[900, 459]], speed: 110 }, { do: 'turn', face: 1 }, { do: 'wait', sec: 2.6 }, { do: 'rear', sec: 1.2 }] },
+        { who: 'giac-vay-1', delay: 0.6, steps: [{ do: 'show', sec: 0.4 }, { do: 'go', near: 'tbt', off: [110, 10], speed: 90 }] },
+        { who: 'giac-vay-2', delay: 0.9, steps: [{ do: 'show', sec: 0.4 }, { do: 'go', near: 'tbt', off: [-110, 14], speed: 90 }, { do: 'turn', face: 1 }] },
+        { who: 'giac-vay-3', delay: 1.2, steps: [{ do: 'show', sec: 0.4 }, { do: 'go', near: 'tbt', off: [40, 46], speed: 90 }] },
+      ],
+      // giặc dọn cơm, hỏi han: ông quay mặt đi
+      'outro-1': [{ who: 'tbt', delay: 0.6, steps: [{ do: 'turn', face: -1 }] }],
       // "Ta thà làm ma nước Nam…"
       'outro-2': [{ who: 'tbt', wait: true, delay: 0.8, steps: [{ do: 'rear', sec: 1.2 }] }],
     },
     look: {
       'intro-0': [1250, 300], 'intro-1': [800, 400],
-      'outro-0': [850, 420], 'outro-1': [850, 420], 'outro-2': [880, 420],
+      'outro-0': [920, 440], 'outro-1': [900, 420], 'outro-2': [900, 420],
     },
-
   },
-  // Hàm Tử, Chương Dương 1285 (chung một tranh): quân trong trại xuống thuyền ra trận; thắng thì dân trên bến Chương Dương reo mừng
+  // Hàm Tử, Chương Dương 1285 (chung một tranh): vào trận thì dân trên bến, người gánh hàng, quan văn chạy lánh; tướng xuống thuyền ra trận,
+  // hai thuyền ở bến cùng đánh; thắng thì dân về bến reo mừng, tướng trở lại bờ
   'ham-tu': {
     actors: [
       { id: 'tuong', cell: [449, 0, 58, 88], home: [487, 699], face: 1, gait: 'nguoi' },
-      { id: 'quan-van', cell: [510, 0, 93, 87], home: [549, 703], face: 1, gait: 'nguoi' },
+      { id: 'quan-van', cell: [510, 0, 93, 87], home: [549, 703], face: 1, gait: 'nguoi', role: 'dan', flee: [[420, 780], [260, 760]] },
       { id: 'linh-hang', cell: [868, 0, 114, 79], home: [411, 615], face: 1, gait: 'nguoi' },
       { id: 'linh-giua', cell: [123, 0, 61, 99], home: [351, 677], face: 1, gait: 'nguoi' },
       { id: 'linh-giua-2', cell: [606, 0, 33, 85], home: [430, 711], face: 1, gait: 'nguoi' },
@@ -365,168 +529,288 @@ export const BATTLE_CAST: Partial<Record<BattleArt, BattleCast>> = {
       { id: 'linh-trai-2', cell: [810, 0, 55, 81], home: [314, 643], face: 1, gait: 'nguoi' },
       { id: 'linh-ngua', cell: [396, 0, 50, 89], home: [288, 740], face: 1, gait: 'nguoi' },
       { id: 'ngua', cell: [187, 0, 134, 90], home: [142, 746], face: 1, gait: 'ngua' },
-      { id: 'nguoi-ganh', cell: [324, 0, 69, 90], home: [657, 719], face: 1, gait: 'nguoi' },
+      { id: 'nguoi-ganh', cell: [324, 0, 69, 90], home: [657, 719], face: 1, gait: 'nguoi', role: 'dan', flee: [[470, 790], [250, 770]] },
       { id: 'linh-ben', cell: [0, 0, 120, 121], home: [692, 665], face: 1, gait: 'nguoi' },
-      { id: 'thuyen-ben-1', cell: [1172, 0, 201, 73], home: [925, 715], face: -1, gait: 'thuyen' },
-      { id: 'thuyen-ben-2', cell: [1376, 0, 213, 67], home: [913, 765], face: -1, gait: 'thuyen' },
-      { id: 'dan-ben-1', cell: [1722, 0, 66, 53], home: [1097, 163], face: 1, gait: 'nguoi' },
-      { id: 'dan-ben-2', cell: [1592, 0, 79, 61], home: [1166, 171], face: 1, gait: 'nguoi' },
-      { id: 'dan-ben-3', cell: [1674, 0, 45, 56], home: [1249, 161], face: 1, gait: 'nguoi' },
-      { id: 'dan-ben-4', cell: [717, 0, 90, 83], home: [1302, 163], face: 1, gait: 'nguoi' },
-      { id: 'dan-ben-5', cell: [642, 0, 72, 84], home: [1363, 189], face: 1, gait: 'nguoi' },
-      { id: 'dan-ben-6', cell: [1094, 0, 75, 74], home: [1279, 227], face: 1, gait: 'nguoi' },
+      { id: 'thuyen-ben-1', cell: [1172, 0, 201, 73], home: [925, 715], face: -1, gait: 'thuyen', role: 'tuong' },
+      { id: 'thuyen-ben-2', cell: [1376, 0, 213, 67], home: [913, 765], face: -1, gait: 'thuyen', role: 'linh' },
+      { id: 'dan-ben-1', cell: [1722, 0, 66, 53], home: [1097, 163], face: 1, gait: 'nguoi', role: 'dan', flee: [[1480, 196], [1760, 210]] },
+      { id: 'dan-ben-2', cell: [1592, 0, 79, 61], home: [1166, 171], face: 1, gait: 'nguoi', role: 'dan', flee: [[1480, 200], [1760, 214]] },
+      { id: 'dan-ben-3', cell: [1674, 0, 45, 56], home: [1249, 161], face: 1, gait: 'nguoi', role: 'dan', flee: [[1480, 196], [1760, 206]] },
+      { id: 'dan-ben-4', cell: [717, 0, 90, 83], home: [1302, 163], face: 1, gait: 'nguoi', role: 'dan', flee: [[1490, 204], [1760, 214]] },
+      { id: 'dan-ben-5', cell: [642, 0, 72, 84], home: [1363, 189], face: 1, gait: 'nguoi', role: 'dan', flee: [[1500, 220], [1760, 226]] },
+      { id: 'dan-ben-6', cell: [1094, 0, 75, 74], home: [1279, 227], face: 1, gait: 'nguoi', role: 'dan', flee: [[1420, 250], [1760, 250]] },
+      // thuyền chiến của giặc (Hàm Tử: tiến vào cửa sông; lời kết của hai trận: bỏ chạy)
+      extra('ham-tu', 'thuyen-giac', 'foeboat', [1520, 430], -1),
     ],
-    acts: {
-      // vào trận: hai thuyền ở bến chở quân ra sông
-      battle: [
-        { who: 'thuyen-ben-1', delay: 0.5, steps: [{ do: 'turn', face: 1 }, { do: 'go', to: [[1150, 700], [1320, 640]], speed: 20 }] },
-        { who: 'thuyen-ben-2', delay: 1.4, steps: [{ do: 'turn', face: 1 }, { do: 'go', to: [[1160, 790], [1360, 760]], speed: 18 }] },
-      ],
-      // thắng: dân trên bến reo mừng, tướng giơ tay
-      won: [
-        { who: WHARF, stagger: 0.12, steps: CHEER },
-        { who: 'tuong', delay: 0.4, steps: [{ do: 'rear', sec: 1 }] },
-      ],
-    },
+    // vào trận, thắng trận: đường thuyền riêng của từng trận (WHARF_BATTLE, WHARF_WON)
+    acts: {},
     chapters: {
-      // Hàm Tử: "lấy nhàn chống mệt"; Trần Nhật Duật cho người Tống mặc áo Tống ra trận
+      // Hàm Tử: "lấy nhàn chống mệt"; thuyền giặc tiến vào cửa Hàm Tử; Trần Nhật Duật cho người Tống mặc áo Tống ra trận
       6: {
-        acts: { 'intro-2': BOARD },
-        look: { 'intro-0': [480, 720], 'intro-1': [880, 420], 'intro-2': [700, 720], 'outro-0': [500, 720], 'outro-1': [960, 190], 'outro-2': [1250, 230] },
+        acts: {
+          battle: WHARF_BATTLE([[1150, 700], [1320, 640]], [[1160, 790], [1360, 760]], 60),
+          won: WHARF_WON([[1060, 760]], [[1040, 822]], 70),
+          'intro-1': [
+            { who: 'thuyen-giac', steps: [{ do: 'show', sec: 0.5 }, { do: 'go', to: [[1150, 440]], speed: 60 }] },
+            { who: 'thuyen-ben-2', delay: 1, steps: [{ do: 'turn', face: 1 }] },
+          ],
+          'intro-2': [
+            ...BOARD,
+            { who: 'tuong', also: true, steps: [{ do: 'label', text: 'Chiêu Văn Vương Trần Nhật Duật', sec: 6 }] },
+            { who: 'linh-hang', also: true, steps: [{ do: 'label', text: 'Triệu Trung và quân áo Tống', sec: 5 }] },
+          ],
+          'outro-0': [{ who: 'thuyen-ben-2', steps: [{ do: 'label', text: 'Quân của Chiêu Văn Vương', sec: 6 }] }],
+          // quân Nguyên kinh hãi, thua chạy
+          'outro-1': [{ who: 'thuyen-giac', steps: [{ do: 'place', at: [1000, 330] }, { do: 'show', sec: 0.4 }, { do: 'go', to: [[1300, 300], [1760, 290]], speed: 150 }] }],
+          'outro-2': [{ who: 'tuong', steps: [{ do: 'label', text: 'Chiêu Văn Vương Trần Nhật Duật', sec: 6 }, { do: 'rear', sec: 1 }] }],
+        },
+        look: { 'intro-0': [480, 720], 'intro-1': [1000, 560], 'intro-2': [700, 720], 'outro-0': [900, 760], 'outro-1': [1250, 330], 'outro-2': [520, 730] },
       },
       // Chương Dương: Trần Quang Khải ra lệnh đánh vào bến Chương Dương, Trần Quốc Toản dẫn dân binh theo
       7: {
         acts: {
-          'intro-0': [{ who: 'tuong', wait: true, delay: 0.6, steps: [{ do: 'rear', sec: 1 }] }],
+          battle: WHARF_BATTLE([[1150, 700], [1000, 590], [960, 480], [1000, 400], [1180, 340]], [[1160, 790], [1120, 680], [990, 580], [940, 470], [1060, 420]], 75),
+          won: WHARF_WON([[1000, 400], [960, 480], [1000, 590], [1150, 700], [1060, 760]], [[940, 470], [990, 580], [1120, 680], [1040, 822]], 90),
+          'intro-0': [{ who: 'tuong', wait: true, delay: 0.6, steps: [{ do: 'label', text: 'Thượng tướng Trần Quang Khải', sec: 6 }, { do: 'rear', sec: 1 }] }],
           'intro-2': [
             ...BOARD,
             { who: 'nguoi-ganh', wait: true, delay: 0.5, steps: [{ do: 'go', to: [[860, 760]], speed: 55 }, { do: 'fade', sec: 0.5 }] },
             { who: ['ngua', 'linh-ngua'], delay: 1, steps: [{ do: 'go', by: [260, 10], speed: 45 }] },
           ],
+          // giặc tan vỡ: thuyền giặc bỏ bến Chương Dương chạy
+          'outro-0': [{ who: 'thuyen-giac', steps: [{ do: 'place', at: [980, 300] }, { do: 'show', sec: 0.4 }, { do: 'go', to: [[1300, 290], [1760, 280]], speed: 150 }] }],
+          'outro-1': [{ who: 'tuong', steps: [{ do: 'label', text: 'Thượng tướng Trần Quang Khải', sec: 6 }, { do: 'rear', sec: 1 }] }],
         },
-        look: { 'intro-0': [520, 730], 'intro-1': [960, 160], 'intro-2': [640, 730], 'outro-0': [1250, 230], 'outro-1': [520, 730] },
+        look: { 'intro-0': [520, 730], 'intro-1': [960, 160], 'intro-2': [640, 730], 'outro-0': [1200, 260], 'outro-1': [520, 730] },
       },
     },
-
   },
-  // Vạn Kiếp 1285: đoàn quân Thoát Hoan rút chạy qua Vạn Kiếp, Hưng Đạo Vương đón đánh; mỗi đợt giặc là một khúc của đoàn quân đó
+  // Vạn Kiếp 1285: đoàn quân Thoát Hoan rút chạy qua Vạn Kiếp, Hưng Đạo Vương cùng xông vào đánh; dân làng chạy vào rừng tre, thắng trận thì về reo mừng;
+  // mỗi đợt giặc là một khúc của đoàn quân đó; lời kết: kỵ binh giặc bỏ chạy, tướng Lý Quán đưa Thoát Hoan chạy về nước
   'van-kiep': {
     actors: [
-      { id: 'hdv', cell: [0, 0, 99, 135], home: [515, 606], face: 1, gait: 'nguoi' },
-      { id: 'doan-1', cell: [395, 0, 106, 58], home: [25, 358], face: 1, gait: 'nguoi' },
-      { id: 'doan-2', cell: [102, 0, 115, 96], home: [139, 290], face: 1, gait: 'nguoi' },
-      { id: 'doan-3', cell: [220, 0, 172, 61], home: [255, 295], face: 1, gait: 'nguoi' },
+      { id: 'hdv', cell: [0, 0, 99, 135], home: [515, 606], face: 1, gait: 'nguoi', role: 'tuong' },
+      { id: 'doan-1', cell: [889, 0, 106, 58], home: [25, 358], face: 1, gait: 'nguoi' },
+      { id: 'doan-2', cell: [596, 0, 115, 96], home: [139, 290], face: 1, gait: 'nguoi' },
+      { id: 'doan-3', cell: [714, 0, 172, 61], home: [255, 295], face: 1, gait: 'nguoi' },
+      // dân làng bên những hình nộm rơm (tách từ tranh ngày 01/01/2027)
+      { id: 'dan-1', cell: [556, 0, 37, 97], home: [1043, 403], face: 1, gait: 'nguoi', role: 'dan', flee: [[1560, 470], [1760, 440]] },
+      { id: 'dan-2', cell: [102, 0, 84, 128], home: [1076, 420], face: 1, gait: 'nguoi', role: 'dan', flee: [[1560, 480], [1760, 450]] },
+      { id: 'dan-3', cell: [189, 0, 88, 120], home: [1162, 396], face: 1, gait: 'nguoi', role: 'dan', flee: [[1560, 460], [1760, 430]] },
+      { id: 'dan-4', cell: [404, 0, 45, 108], home: [1246, 435], face: 1, gait: 'nguoi', role: 'dan', flee: [[1570, 490], [1760, 460]] },
+      { id: 'dan-5', cell: [452, 0, 55, 106], home: [1293, 454], face: 1, gait: 'nguoi', role: 'dan', flee: [[1580, 500], [1760, 470]] },
+      { id: 'dan-6', cell: [510, 0, 43, 106], home: [1352, 456], face: 1, gait: 'nguoi', role: 'dan', flee: [[1590, 510], [1760, 480]] },
+      { id: 'dan-7', cell: [280, 0, 121, 117], home: [1395, 433], face: 1, gait: 'nguoi', role: 'dan', flee: [[1590, 500], [1760, 470]] },
+      // quân ta phục trong lau sậy bắn theo giặc; kỵ binh giặc, tướng Lý Quán bỏ chạy (lời kết)
+      extra('van-kiep', 'linh-ban-1', 'soldier', [560, 560], 1, { zoom: 1.4 }),
+      extra('van-kiep', 'linh-ban-2', 'soldier', [624, 582], 1, { zoom: 1.4 }),
+      extra('van-kiep', 'ky-chay', 'rider2', [470, 380], -1),
+      extra('van-kiep', 'ly-quan', 'boss', [430, 366], -1),
     ],
     acts: {
       // Thoát Hoan bỏ Thăng Long chạy về phía bắc: đoàn quân giặc đi trên đường xa
       'intro-0': [{ who: ['doan-1', 'doan-2', 'doan-3'], stagger: 0.3, steps: [{ do: 'go', by: [60, -16], speed: 20 }] }],
       // Hưng Đạo Vương: đánh cho chúng không kịp trở tay
-      'intro-1': [{ who: 'hdv', wait: true, delay: 0.5, steps: [{ do: 'rear', sec: 1.1 }] }],
-      battle: [{ who: ['doan-1', 'doan-2', 'doan-3'], steps: [{ do: 'go', by: [50, -14], speed: 6 }] }],
+      'intro-1': [{ who: 'hdv', wait: true, delay: 0.5, steps: [{ do: 'label', text: 'Hưng Đạo Vương', sec: 5 }, { do: 'rear', sec: 1.1 }] }],
+      battle: [
+        { who: ['doan-1', 'doan-2', 'doan-3'], steps: [{ do: 'go', by: [50, -14], speed: 6 }] },
+        // Hưng Đạo Vương dẫn quân theo đường bờ sông ra chặn đường giặc rút (người chỉ huy cũng xông trận)
+        { who: 'hdv', steps: [{ do: 'say', text: 'Xông lên!' }, { do: 'go', to: [[440, 716], [330, 668], [250, 604]], speed: 110 }] },
+      ],
       'wave-1': [{ who: 'doan-1', now: true, steps: [{ do: 'go', by: [50, 60], speed: 40 }] }],
       'wave-2': [{ who: 'doan-2', now: true, steps: [{ do: 'go', by: [40, 60], speed: 40 }] }],
       'wave-3': [{ who: 'doan-3', now: true, steps: [{ do: 'go', by: [20, 60], speed: 40 }] }],
-      won: [{ who: 'hdv', delay: 0.4, steps: [{ do: 'rear', sec: 1 }] }],
+      // thắng: Hưng Đạo Vương về chỗ cũ giơ tay, dân làng về reo mừng
+      won: [
+        { who: 'hdv', now: true, steps: [{ do: 'go', to: [[564, 741]], speed: 110 }, { do: 'turn', face: 1 }, { do: 'rear', sec: 1 }] },
+        { who: VILLAGE, delay: 0.3, stagger: 0.15, steps: CHEER },
+      ],
+      // giặc thua chạy, Lý Hằng trúng tên: quân ta trong lau sậy bắn theo kỵ binh giặc
+      'outro-0': [
+        { who: 'ky-chay', steps: [{ do: 'show', sec: 0.3 }, { do: 'go', to: [[250, 340], [-140, 330]], speed: 150 }] },
+        { who: ['linh-ban-1', 'linh-ban-2'], stagger: 0.3, steps: [{ do: 'show', sec: 0.4 }, { do: 'shoot', at: 'ky-chay', n: 5, sec: 1.8 }] },
+      ],
+      // Lý Quán đưa Thoát Hoan chạy về nước
+      'outro-1': [{ who: 'ly-quan', steps: [{ do: 'show', sec: 0.3 }, { do: 'label', text: 'Lý Quán', sec: 5 }, { do: 'go', to: [[200, 330], [-160, 320]], speed: 120 }] }],
+      // giặc Nguyên thua chạy về nước lần thứ hai
+      'outro-2': [
+        { who: 'hdv', steps: [{ do: 'label', text: 'Hưng Đạo Vương', sec: 5 }, { do: 'rear', sec: 1.1 }] },
+        { who: ['linh-ban-1', 'linh-ban-2'], delay: 0.5, stagger: 0.15, steps: CHEER },
+      ],
     },
     look: {
       'intro-0': [240, 360], 'intro-1': [560, 670],
-      'outro-0': [300, 420], 'outro-1': [300, 340], 'outro-2': [560, 670],
+      'outro-0': [420, 460], 'outro-1': [300, 360], 'outro-2': [580, 650],
     },
-
   },
-  // Vân Đồn 1287–1288: Trần Khánh Dư thu quân chờ đánh đoàn thuyền lương của Trương Văn Hổ; thắng thì chở lương bắt được về kho
+  // Vân Đồn 1287–1288: thủy quân Ô Mã Nhi đi qua; Trần Khánh Dư xin lập công, xuống thuyền ra phục đánh đoàn thuyền lương của Trương Văn Hổ;
+  // người ở kho chạy vào kho khi giặc tới, thắng thì ra mừng; bắt được thuyền lương, thả tù binh về báo tin
   'van-don': {
     actors: [
-      { id: 'nguoi-ben', cell: [0, 0, 87, 77], home: [1029, 279], face: 1, gait: 'nguoi' },
-      { id: 'nguoi-ganh', cell: [90, 0, 68, 75], home: [1236, 304], face: 1, gait: 'nguoi' },
-      { id: 'nguoi-1', cell: [523, 0, 45, 62], home: [1559, 321], face: 1, gait: 'nguoi' },
-      { id: 'nguoi-bao', cell: [372, 0, 100, 68], home: [1113, 559], face: 1, gait: 'nguoi' },
-      { id: 'nguoi-2', cell: [475, 0, 45, 67], home: [1548, 557], face: 1, gait: 'nguoi' },
-      { id: 'thuyen-luong', cell: [161, 0, 208, 75], home: [1241, 635], face: -1, gait: 'thuyen' },
+      { id: 'nguoi-ben', cell: [0, 0, 87, 77], home: [1029, 279], face: 1, gait: 'nguoi', role: 'dan', flee: [[1150, 330], [1210, 290]] },
+      { id: 'nguoi-ganh', cell: [90, 0, 68, 75], home: [1236, 304], face: 1, gait: 'nguoi', role: 'dan', flee: [[1330, 350], [1420, 318]] },
+      { id: 'nguoi-1', cell: [523, 0, 45, 62], home: [1559, 321], face: 1, gait: 'nguoi', role: 'dan', flee: [[1590, 300]] },
+      { id: 'nguoi-bao', cell: [372, 0, 100, 68], home: [1113, 559], face: 1, gait: 'nguoi', role: 'dan', flee: [[1230, 580], [1270, 548]] },
+      { id: 'nguoi-2', cell: [475, 0, 45, 67], home: [1548, 557], face: 1, gait: 'nguoi', role: 'dan', flee: [[1520, 520]] },
+      { id: 'thuyen-luong', cell: [161, 0, 208, 75], home: [1241, 635], face: -1, gait: 'thuyen', role: 'tuong' },
+      extra('van-don', 'chien-thuyen-1', 'junk', [-200, 560], 1),
+      extra('van-don', 'chien-thuyen-2', 'foeboat', [-260, 660], 1),
+      extra('van-don', 'khanh-du', 'gen-luc', [1010, 642], 1, { zoom: 0.75 }),
+      extra('van-don', 'thuyen-luong-giac', 'grain', [640, 660], 1),
+      extra('van-don', 'tu-binh-1', 'foe', [1180, 600], -1, { zoom: 0.75 }),
+      extra('van-don', 'tu-binh-2', 'foe', [1222, 612], -1, { zoom: 0.75 }),
     ],
     acts: {
-      // Khánh Dư: thu quân lại, chờ đánh thuyền lương – thuyền ở bến ra phục ngoài cửa biển
-      'intro-2': [{ who: 'thuyen-luong', wait: true, delay: 0.4, steps: [{ do: 'go', by: [-190, 46], speed: 45 }] }],
-      // người ở kho vẫn khuân vác
+      // thủy quân Ô Mã Nhi đánh vào Vân Đồn rồi đi qua
+      'intro-0': [
+        { who: 'chien-thuyen-1', steps: [{ do: 'show', sec: 0.4 }, { do: 'go', to: [[300, 470], [560, 260], [700, -160]], speed: 150 }, { do: 'fade', sec: 0.3 }] },
+        { who: 'chien-thuyen-2', delay: 0.8, steps: [{ do: 'show', sec: 0.4 }, { do: 'go', to: [[260, 560], [520, 330], [660, -160]], speed: 150 }, { do: 'fade', sec: 0.3 }] },
+      ],
+      // Trần Khánh Dư xin khất vài ngày để lập công
+      'intro-1': [{ who: 'khanh-du', steps: [{ do: 'show', sec: 0.5 }, { do: 'label', text: 'Trần Khánh Dư', sec: 6 }, { do: 'rear', sec: 1 }] }],
+      // "Thu quân lại, chờ đánh thuyền lương!": Khánh Dư xuống thuyền, thuyền ra phục ngoài cửa biển
+      'intro-2': [
+        { who: 'khanh-du', wait: true, steps: [{ do: 'go', to: [[1180, 660], [1300, 688]], speed: 100 }, { do: 'ride', on: 'thuyen-luong', at: [-45, -22] }] },
+        { who: 'thuyen-luong', wait: true, delay: 3, steps: [{ do: 'go', by: [-190, 46], speed: 45 }] },
+      ],
       battle: [
-        { who: 'nguoi-ganh', repeat: 6, steps: [{ do: 'go', to: [[1180, 384]], speed: 16 }, { do: 'wait', sec: 0.8 }, { do: 'go', to: [[1300, 376]], speed: 16 }, { do: 'wait', sec: 0.8 }] },
-        { who: 'nguoi-1', repeat: 6, steps: [{ do: 'go', to: [[1500, 404]], speed: 14 }, { do: 'wait', sec: 1 }, { do: 'go', to: [[1582, 383]], speed: 14 }, { do: 'wait', sec: 1 }] },
-        { who: 'nguoi-2', delay: 1, repeat: 6, steps: [{ do: 'go', to: [[1480, 640]], speed: 14 }, { do: 'wait', sec: 1 }, { do: 'go', to: [[1570, 624]], speed: 14 }, { do: 'wait', sec: 1 }] },
+        { who: ['chien-thuyen-1', 'chien-thuyen-2'], now: true, steps: [{ do: 'fade', sec: 0.4 }] },
+        // Khánh Dư đích thân dẫn thuyền ra chặn đoàn thuyền lương (vừa đi vừa bắn tên)
+        { who: 'khanh-du', also: true, steps: [{ do: 'say', text: 'Chặn thuyền lương!' }] },
+        { who: 'thuyen-luong', steps: [{ do: 'go', to: [[980, 740], [760, 730]], speed: 70 }] },
       ],
-      // thắng: thuyền chở lương bắt được về bến, người ở kho mừng rỡ
+      // thắng: thuyền chở Khánh Dư về bến, người ở kho ra mừng
       won: [
-        { who: 'thuyen-luong', now: true, steps: [{ do: 'go', to: [[1345, 710]], speed: 26 }] },
-        { who: ['nguoi-ben', 'nguoi-bao'], delay: 0.6, stagger: 0.2, steps: [{ do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }] },
+        { who: 'thuyen-luong', now: true, steps: [{ do: 'go', to: [[1345, 710]], speed: 60 }] },
+        { who: HARBOUR, delay: 0.3, stagger: 0.2, steps: HOP2 },
       ],
-      // bắt được quân lương, khí giới: khiêng bao lương vào kho
-      'outro-0': [{ who: 'nguoi-bao', repeat: 3, steps: [{ do: 'go', by: [-50, -24], speed: 14 }, { do: 'go', by: [50, 24], speed: 14 }] }],
+      // bắt được quân lương, khí giới: thuyền lương của giặc kéo vào cầu tàu, người ở kho khiêng bao lương vào kho
+      'outro-0': [
+        { who: 'thuyen-luong-giac', steps: [{ do: 'show', sec: 0.5 }, { do: 'go', to: [[880, 690]], speed: 50 }] },
+        { who: 'nguoi-bao', delay: 1, repeat: 3, steps: [{ do: 'go', by: [-50, -24], speed: 14 }, { do: 'go', by: [50, 24], speed: 14 }] },
+      ],
+      // tha tội cho Khánh Dư; thả tù binh về báo tin cho giặc
+      'outro-1': [
+        { who: 'khanh-du', steps: [{ do: 'label', text: 'Trần Khánh Dư', sec: 5 }] },
+        { who: ['tu-binh-1', 'tu-binh-2'], stagger: 0.4, steps: [{ do: 'show', sec: 0.4 }, { do: 'go', to: [[1080, 640], [990, 660]], speed: 55 }, { do: 'fade', sec: 0.6 }] },
+      ],
     },
     look: {
-      'intro-0': [600, 420], 'intro-1': [1250, 420], 'intro-2': [1200, 600],
-      'outro-0': [1250, 560], 'outro-1': [1200, 420],
+      'intro-0': [560, 380], 'intro-1': [1080, 600], 'intro-2': [1200, 620],
+      'outro-0': [1020, 620], 'outro-1': [1100, 620],
     },
-
   },
-  // Vạn Kiếp ban đêm 1288: chàng trai trên thuyền nhỏ lặn xuống nước đi đục thuyền giặc; Hưng Đạo Vương và ông lão bên lều mừng khi thuyền giặc chìm
+  // Vạn Kiếp ban đêm 1288: thuyền ta đánh úp trại giặc; chàng trai trên thuyền nhỏ (Yết Kiêu) lặn xuống nước đi đục thuyền giặc;
+  // Hưng Đạo Vương và ông lão bên lều mừng khi thuyền giặc chìm; giặc bàn nhau rút quân
   'quan-cang': {
     actors: [
       { id: 'chang-trai', cell: [0, 0, 47, 106], home: [1062, 727], face: 1, gait: 'nguoi' },
       { id: 'hai-nguoi', cell: [50, 0, 110, 90], home: [1254, 675], face: 1, gait: 'nguoi' },
+      extra('quan-cang', 'thuyen-dem', 'boat', [800, 640], -1),
+      extra('quan-cang', 'thuyen-rut-1', 'foeboat', [600, 420], 1),
+      extra('quan-cang', 'thuyen-rut-2', 'foeboat', [480, 470], 1),
     ],
     acts: {
+      // đêm đêm quân ta đánh úp vào trại giặc: thuyền ta áp tới bắn tên vào trại rồi lui
+      'intro-0': [{ who: 'thuyen-dem', steps: [{ do: 'show', sec: 0.5 }, { do: 'go', to: [[650, 480], [560, 370]], speed: 80 }, { do: 'shoot', to: [430, 190], n: 6, sec: 2 }, { do: 'go', to: [[700, 520], [840, 660]], speed: 90 }, { do: 'fade', sec: 0.5 }] }],
+      'intro-1': [
+        { who: 'chang-trai', steps: [{ do: 'label', text: 'Yết Kiêu', sec: 6 }] },
+        { who: 'hai-nguoi', steps: [{ do: 'label', text: 'Hưng Đạo Vương', sec: 6 }] },
+      ],
+      'intro-2': [{ who: 'chang-trai', wait: true, delay: 0.4, steps: [{ do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'rear', sec: 0.9 }] }],
       // vào trận: nhảy xuống nước lặn đi
-      battle: [{ who: 'chang-trai', steps: [{ do: 'hop', by: [-24, 26], sec: 0.5 }, { do: 'fade', sec: 0.25 }] }],
-      won: [{ who: 'hai-nguoi', delay: 0.4, steps: [{ do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }] }],
+      battle: [
+        { who: 'thuyen-dem', now: true, steps: [{ do: 'fade', sec: 0.3 }] },
+        { who: 'chang-trai', steps: [{ do: 'hop', by: [-24, 26], sec: 0.5 }, { do: 'fade', sec: 0.25 }] },
+      ],
+      // bốn thuyền giặc đã chìm: Yết Kiêu trở về thuyền nhỏ, mọi người mừng
+      won: [
+        { who: 'chang-trai', now: true, steps: [{ do: 'place', at: [1085, 833] }, { do: 'show', sec: 0.6 }, ...HOP2] },
+        { who: 'hai-nguoi', delay: 0.4, steps: HOP2 },
+      ],
+      // Thoát Hoan quyết định rút quân: thuyền giặc còn lại lui đi
+      'outro-1': [
+        { who: 'thuyen-rut-1', steps: [{ do: 'show', sec: 0.5 }, { do: 'go', to: [[1000, 330], [1160, 110], [1200, -160]], speed: 90 }] },
+        { who: 'thuyen-rut-2', delay: 0.6, steps: [{ do: 'show', sec: 0.5 }, { do: 'go', to: [[900, 380], [1120, 150], [1180, -160]], speed: 90 }] },
+      ],
     },
     look: {
-      'intro-0': [420, 300], 'intro-2': [1100, 740],
-      'outro-0': [520, 330], 'outro-1': [1240, 700],
+      'intro-0': [560, 380], 'intro-1': [1100, 740], 'intro-2': [1100, 740],
+      'outro-0': [520, 330], 'outro-1': [880, 300],
     },
-
   },
-  // Nội Bàng 1288: kỵ binh của Trình Bằng Phi trên đường núi; đặt bẫy xong thì kỵ binh giặc phi xuống, sa vào bẫy
+  // Nội Bàng 1288: kỵ binh của Trình Bằng Phi trên đường núi; đặt phục binh ở cửa Nội Bàng; đặt bẫy xong thì kỵ binh giặc phi xuống, sa vào bẫy;
+  // đoàn thuyền Ô Mã Nhi đi một mình; quân bộ Thoát Hoan lọt vào trận phục kích
   'noi-bang': {
     actors: [
       { id: 'ky-nui-1', cell: [264, 0, 147, 102], home: [498, 110], face: -1, gait: 'ngua' },
       { id: 'ky-nui-2', cell: [558, 0, 52, 41], home: [655, 88], face: -1, gait: 'ngua' },
       { id: 'thuyen-buom', cell: [0, 0, 261, 231], home: [79, 667], face: 1, gait: 'thuyen' },
       { id: 'thuyen-nho', cell: [414, 0, 141, 68], home: [355, 727], face: -1, gait: 'thuyen' },
+      extra('noi-bang', 'phuc-1', 'soldier', [520, 585], -1, { zoom: 0.85 }),
+      extra('noi-bang', 'phuc-2', 'spear', [545, 600], -1, { zoom: 0.85 }),
+      extra('noi-bang', 'phuc-3', 'soldier', [570, 615], -1, { zoom: 0.85 }),
     ],
     acts: {
       // thủy quân giặc theo đường sông ra biển, quân bộ theo đường bộ
       'intro-0': [{ who: 'thuyen-buom', steps: [{ do: 'go', by: [-60, 10], speed: 20 }] }],
       // kỵ binh Trình Bằng Phi đi trên bờ hộ tống
       'intro-1': [{ who: ['ky-nui-1', 'ky-nui-2'], wait: true, stagger: 0.3, steps: [{ do: 'go', by: [-30, 18], speed: 25 }] }],
+      // đặt phục binh ở cửa Nội Bàng: một toán quân lên đường rừng rồi nấp đi
+      'intro-2': [{ who: ['phuc-1', 'phuc-2', 'phuc-3'], stagger: 0.4, steps: [{ do: 'show', sec: 0.4 }, { do: 'go', to: [[400, 540], [260, 470], [205, 400], [250, 348], [350, 300], [430, 268]], speed: 130 }, { do: 'fade', sec: 0.6 }] }],
       battle: [{ who: 'thuyen-nho', steps: [{ do: 'go', by: [130, 20], speed: 6 }] }],
       // bẫy đã đặt: kỵ binh giặc phi xuống theo đường rút, sa vào bẫy ngựa đầu tiên
       won: [
         { who: 'ky-nui-1', delay: 0.2, steps: [{ do: 'go', to: [[500, 236], [340, 300], [240, 350], [205, 392]], speed: 95 }, { do: 'rear', sec: 0.8 }, { do: 'fade', sec: 0.6 }] },
         { who: 'ky-nui-2', steps: [{ do: 'go', to: [[640, 180], [500, 236], [340, 300], [240, 350], [200, 396]], speed: 95 }, { do: 'rear', sec: 0.8 }, { do: 'fade', sec: 0.6 }] },
       ],
+      // kỵ binh giặc phải quay về; đoàn thuyền Ô Mã Nhi đi một mình về phía sông Bạch Đằng
+      'outro-0': [{ who: 'thuyen-buom', steps: [{ do: 'go', to: [[-80, 880], [-360, 880]], speed: 60 }] }],
+      // quân bộ Thoát Hoan lọt vào trận phục kích ở cửa Nội Bàng: phục binh xông ra
+      'outro-1': [
+        { who: 'phuc-1', steps: [{ do: 'place', at: [430, 290] }, { do: 'show', sec: 0.3 }, { do: 'say', text: 'Xông lên!' }, { do: 'hop', by: [24, 10], sec: 0.4 }, { do: 'rear', sec: 0.8 }] },
+        { who: 'phuc-2', delay: 0.2, steps: [{ do: 'place', at: [476, 300] }, { do: 'show', sec: 0.3 }, { do: 'hop', by: [22, 12], sec: 0.4 }, { do: 'rear', sec: 0.8 }] },
+        { who: 'phuc-3', delay: 0.4, steps: [{ do: 'place', at: [394, 312] }, { do: 'show', sec: 0.3 }, { do: 'hop', by: [20, 12], sec: 0.4 }, { do: 'rear', sec: 0.8 }] },
+      ],
     },
     look: {
-      'intro-0': [420, 320], 'intro-1': [600, 170], 'intro-2': [440, 320],
-      'outro-0': [520, 260], 'outro-1': [420, 420],
+      'intro-0': [420, 320], 'intro-1': [600, 170], 'intro-2': [400, 420],
+      'outro-0': [300, 760], 'outro-1': [440, 320],
     },
-
   },
-  // Bạch Đằng 9/4/1288: Hưng Đạo Vương chỉ tay ra sông bày kế cắm cọc, nhử giặc
+  // Bạch Đằng 9/4/1288: đoàn thuyền Ô Mã Nhi tiến vào sông; Hưng Đạo Vương chỉ tay ra sông bày kế cắm cọc, nhử giặc;
+  // nước rút thì Hưng Đạo Vương và quân ta cùng xông ra đánh
   'bach-dang': {
     actors: [
-      { id: 'hdv', cell: [0, 0, 115, 137], home: [335, 591], face: 1, gait: 'nguoi' },
-      { id: 'linh-phai', cell: [118, 0, 73, 91], home: [437, 658], face: 1, gait: 'nguoi' },
+      { id: 'hdv', cell: [0, 0, 115, 137], home: [335, 591], face: 1, gait: 'nguoi', role: 'tuong' },
+      { id: 'linh-phai', cell: [118, 0, 73, 91], home: [437, 658], face: 1, gait: 'nguoi', role: 'linh' },
+      extra('bach-dang', 'thuyen-o-ma-nhi', 'junk', [900, -150], -1),
     ],
     acts: {
+      // đoàn thuyền Ô Mã Nhi tiến vào sông Bạch Đằng
+      'intro-0': [{ who: 'thuyen-o-ma-nhi', steps: [{ do: 'show', sec: 0.4 }, { do: 'go', to: [[880, 200]], speed: 70 }, { do: 'label', text: 'Thuyền Ô Mã Nhi', sec: 5 }] }],
       // "Ta đã cho đóng cọc gỗ dưới lòng sông…"
-      'intro-1': [{ who: 'hdv', wait: true, delay: 0.5, steps: [{ do: 'rear', sec: 1.1 }] }],
-      // vào trận: hai lính ra bờ sông
-      battle: [{ who: 'linh-phai', steps: [{ do: 'go', to: [[560, 762]], speed: 16 }] }],
+      'intro-1': [{ who: 'hdv', wait: true, delay: 0.5, steps: [{ do: 'label', text: 'Hưng Đạo Vương', sec: 5 }, { do: 'rear', sec: 1.1 }] }],
+      // vào trận: thuyền giặc (trong trận) thay cho thuyền kể chuyện; lính ra bờ sông
+      battle: [
+        { who: 'thuyen-o-ma-nhi', now: true, steps: [{ do: 'fade', sec: 0.6 }] },
+        { who: 'linh-phai', steps: [{ do: 'go', to: [[560, 762]], speed: 16 }] },
+      ],
+      // nước triều lên: ra khiêu chiến rồi giả thua chạy, nhử giặc đuổi theo; Hưng Đạo Vương và quân bên bờ ra bãi sát mép nước chờ lệnh
+      'tide-lure': [
+        { who: 'hdv', steps: [{ do: 'label', text: 'Hưng Đạo Vương', sec: 4 }, { do: 'rear', sec: 1 }, { do: 'go', to: [[470, 640], [520, 520]], speed: 80 }] },
+        { who: 'linh-phai', steps: [...HOP2, { do: 'go', to: [[540, 640], [470, 470]], speed: 80 }] },
+      ],
+      // nước rút, cọc nhô lên: Hưng Đạo Vương hô quân ta xông ra đánh, cùng quân bên bờ bắn tên vào thuyền giặc mắc cọc
+      'tide-counter': [
+        { who: 'hdv', now: true, steps: [{ do: 'go', to: [[520, 520]], speed: 160 }, { do: 'say', text: 'Đánh!' }, { do: 'rear', sec: 0.6 }] },
+        { who: 'linh-phai', now: true, steps: [{ do: 'go', to: [[470, 470]], speed: 160 }, { do: 'hop', by: [0, 0], sec: 0.4 }] },
+      ],
       won: [
         { who: 'hdv', delay: 0.3, steps: [{ do: 'rear', sec: 1 }] },
-        { who: 'linh-phai', delay: 0.5, steps: [{ do: 'hop', by: [0, 0], sec: 0.4 }, { do: 'wait', sec: 0.15 }, { do: 'hop', by: [0, 0], sec: 0.4 }] },
+        { who: 'linh-phai', delay: 0.5, steps: HOP2 },
       ],
     },
     look: { 'intro-0': [900, 250], 'intro-1': [400, 650] },
-
   },
 };

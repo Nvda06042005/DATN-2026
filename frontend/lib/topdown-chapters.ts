@@ -105,16 +105,17 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       { kind: 'cavalry', hp: 56, speed: 126, damage: 11 },
       { kind: 'infantry', hp: 48, speed: 102, damage: 10 },
     ],
+    // thứ tự các việc là thứ tự em phải làm, theo diễn biến lịch sử (battle-engine.ts: taskRank)
     tasks: {
+      'cau-1': 'Một nhịp cầu đã sập!',
+      'cau-2': 'Một nhịp cầu đã sập!',
       'kho-1': 'Kho thóc đã trống!',
       'kho-2': 'Dân đã đi lánh an toàn!',
       'kho-3': 'Thóc và vũ khí đã lên thuyền!',
       'thudo-plan': 'Trần Thủ Độ: “Đầu thần chưa rơi xuống đất, bệ hạ đừng lo gì khác.”',
-      'cau-1': 'Một nhịp cầu đã sập!',
-      'cau-2': 'Một nhịp cầu đã sập!',
     },
     intro: [
-      { who: 'rong-con', text: 'Ngày 18/1/1258, hai bên lại giáp trận ở Phù Lỗ. Vua Trần đã cho chặt cầu Phù Lỗ từ trước; giặc phải bắn tên xuống sông dò chỗ nước cạn mới lội qua được.' },
+      { who: 'rong-con', text: 'Ngày 18/1/1258, hai bên lại giáp trận ở Phù Lỗ. Vua Trần sai chặt cầu Phù Lỗ để chặn giặc; giặc phải bắn tên xuống sông dò chỗ nước cạn mới lội qua được.' },
       { who: 'rong-con', text: 'Giặc Mông Cổ quen cướp lương của dân để nuôi quân, nên triều đình ra lệnh cho dân cất giấu hết lương thực.' },
       { who: 'tran-thai-tong', text: 'Ta hỏi Thái úy Trần Nhật Hiệu kế đánh giặc, ông chỉ chấm nước viết lên mạn thuyền hai chữ “nhập Tống”. Phải hỏi Thái sư Trần Thủ Độ!' },
     ],
@@ -177,11 +178,12 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
     skill: { name: 'Xông lên', cooldown: 6.5, kind: 'banner-charge' },
     bossName: '',
     enemyTypes: [],
+    // thứ tự các việc là thứ tự em phải làm, theo diễn biến lịch sử (battle-engine.ts: taskRank)
     tasks: {
       'bt-king': 'Vua Trần Nhân Tông họp vương hầu, trăm quan ở Bình Than, bàn kế đánh và giữ.',
-      'bt-bath': 'Trần Quốc Tuấn tắm cho Trần Quang Khải bằng nước thơm. Hai người hết hiềm khích!',
       'bt-khanhdu': 'Vua nhận ra Trần Khánh Dư trên thuyền chở than, tha tội cho ông cùng bàn việc nước.',
       'bt-quoctoan': 'Hơn nghìn gia nô, thân thuộc theo lá cờ của Trần Quốc Toản!',
+      'bt-bath': 'Trần Quốc Tuấn tắm cho Trần Quang Khải bằng nước thơm. Hai người hết hiềm khích!',
       'dh-hall': 'Các bô lão cùng hô: “Đánh!”',
     },
     intro: [
@@ -217,12 +219,13 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
       { kind: 'cavalry', hp: 62, speed: 132, damage: 12 },
       { kind: 'infantry', hp: 72, speed: 100, damage: 13 },
     ],
+    // thứ tự các việc là thứ tự em phải làm: tiễn thuyền vua trước, giữ cờ tới cuối (battle-engine.ts: taskRank)
     tasks: {
       'mt-evac1': 'Thuyền của hai vua đã đi xa!',
       'mt-granary': 'Thóc đã giấu hết!',
       'mt-post1': 'Hàng rào đã dựng xong!',
-      'mt-post2': 'Cờ của ta vẫn đứng vững!',
       'mt-post3': 'Gỗ đã chặn đường sông!',
+      'mt-post2': 'Cờ của ta vẫn đứng vững!',
     },
     intro: [
       { who: 'rong-con', text: 'Đầu năm 1285, quân Nguyên chiếm Thăng Long rồi chia hai đường thủy, bộ đuổi theo hai vua dọc sông Hồng. Hai vua rút về phủ Thiên Trường.' },
@@ -416,6 +419,7 @@ export const TOPDOWN_CHAPTERS: TopDownChapter[] = [
     skill: { name: 'Đẩy lùi giặc', cooldown: 7, kind: 'morale-burst' },
     bossName: '',
     enemyTypes: [{ kind: 'cavalry', hp: 72, speed: 134, damage: 13 }],
+    // thứ tự các việc là thứ tự em phải làm (battle-engine.ts: taskRank)
     tasks: {
       'nb-council': 'Lệnh của Trần Hưng Đạo: tách kỵ binh khỏi đoàn thuyền của giặc!',
       'nb-bridge': 'Cầu cống trên đường kỵ binh giặc đi đã bị phá!',
