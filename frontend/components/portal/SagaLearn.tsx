@@ -2,8 +2,8 @@
  * Hành trình Đông A – các bước học chính trong mỗi chặng (tên bước đổi ngày 04/12/2026 cho học sinh THCS dễ hiểu):
  *   - Bước 2/4 · Học thẻ kiến thức: bài quiz tổng (QuizScreen, 09/12/2026, người dùng: "khi xem video xong sẽ làm 1 bài quiz tổng ... thời hạn 15p
  *     ... dùng được quyền gợi ý khi câu cá"): mọi câu của chặng (trắc nghiệm, ghép cặp, xếp thứ tự, chọn trên bản đồ, chiến thuật) xen câu điền của thẻ, một đồng hồ
- *     15 phút cho cả bài (máy chủ giữ giờ), mỗi câu trả lời một lần, đúng từ 6 câu là qua; dùng túi gợi ý câu được ở bước 1 trước, rồi tới vật phẩm trong kho
- *     (Đồng Hồ Cát +1 phút). Tim (07/12/2026): sai một câu mất một tim; hết tim vẫn làm xong bài đang làm, muốn làm bài mới thì xem lại video ở bước 1
+ *     15 phút cho cả bài (máy chủ giữ giờ), mỗi câu trả lời một lần, đúng từ 6 câu là qua; trợ giúp lấy trong Kho đồ (01/01/2027: món Rồng Con câu được
+ *     ở bước 1 vào thẳng Kho đồ, thêm ba quyền hỏi ý kiến – quân sĩ, Nhà thông thái, Rồng Con). Tim (07/12/2026): sai một câu mất một tim; hết tim vẫn làm xong bài đang làm, muốn làm bài mới thì xem lại video ở bước 1
  *     (mỗi câu hỏi đúng được 1 tim, 13/12/2026) hoặc mua "Hồi đầy tim".
  *     12/12/2026: bài quiz làm theo bài kiểm tra Moodle (tổng quan – làm bài có bảng số câu – tóm tắt – nộp – xem lại); 13/12/2026 bỏ ô thẻ và trò đóng ấn (SagaSeal.tsx),
  *     tối đa 3 lượt, lấy điểm cao nhất, hết 3 lượt thì xem lại video và trả lời lại câu hỏi để có 3 lượt mới.
@@ -39,7 +39,8 @@ import { play } from '@/lib/saga-sound';
 import { clipUri, pageDisplay, textKey } from '@/lib/story-voice';
 import { STORY_VOICE } from '@/lib/story-voice-data';
 import type {
-  ActResult, AnswerOutcome, Choice, Completion, FishCode, LessonCard, PracticeItem, QuizFinished, QuizSession, SagaHome, SagaMapInfo, StageAnalysis, StageDetail, StageSummary, StudyBoosterCode, StudyBoostersView, StudyReplay, TimedSession,
+  ActResult, AnswerOutcome, Choice, Completion, LessonCard, PracticeItem, QuizFinished, QuizSession, SagaHome, SagaMapInfo, StageAnalysis, StageDetail, StageSummary, StudyBoosterCode, StudyBoostersView, StudyBuddy,
+  StudyPoll, StudyReplay, StudySage, StudySure, TimedSession,
 } from '@/types/saga';
 
 type StageProps = { session: Session; nav: SagaNav; stageId: number; campaignNo: number };
@@ -361,22 +362,101 @@ const ReplayBox: React.FC<{ replay: StudyReplay; stageCode: string | null; testI
   );
 };
 
-/** Thanh trợ giúp dùng ngay trong lúc làm bài quiz tổng của chặng (món trong túi câu cá ở bước 1 dùng trước, không trừ Kho đồ) */
+/** Mức chắc chắn của một ý kiến (2 chắc chắn, 1 khá chắc, 0 chưa chắc) */
+const SURE_LABEL: Record<StudySure, string> = { 2: 'chắc chắn', 1: 'khá chắc', 0: 'chưa chắc' };
+/** Phương án theo thứ tự em thấy trên trang: Trắc nghiệm / Chiến thuật "phương án B (chữ)", Chọn địa điểm "điểm B trên bản đồ" */
+const choiceText = (item: PracticeItem, id: string, withText = true): string => {
+  if (item.kind === 'quiz' || item.kind === 'tactic') {
+    const i = item.options.findIndex((o) => o.id === id);
+    return i < 0 ? 'một phương án' : `phương án ${LETTERS[i]}${withText ? ` (${item.options[i].text})` : ''}`;
+  }
+  if (item.kind === 'locate') {
+    const spot = item.spots.find((x) => x.id === id);
+    return spot ? `điểm ${spot.letter} trên bản đồ` : 'một điểm trên bản đồ';
+  }
+  return 'một phương án';
+};
+const letterOf = (item: PracticeItem, id: string): string =>
+  item.kind === 'quiz' || item.kind === 'tactic' ? LETTERS[item.options.findIndex((o) => o.id === id)] ?? '?' : item.kind === 'locate' ? item.spots.find((x) => x.id === id)?.letter ?? '?' : '?';
+
+/**
+ * Hỏi Ý Kiến Quân Sĩ (01/01/2027): 100 quân sĩ bình chọn. Mỗi phương án còn lại một thanh, xếp A, B, C… như trên trang (không xếp theo số phiếu),
+ * số phiếu ghi bằng chữ cạnh thanh – không chỉ dựa vào màu.
+ */
+const PollBox: React.FC<{ item: PracticeItem; poll: StudyPoll }> = ({ item, poll }) => {
+  const { c } = useTheme();
+  const rows = Object.entries(poll).map(([id, n]) => ({ id, n, letter: letterOf(item, id) })).sort((a, b) => a.letter.localeCompare(b.letter));
+  return (
+    <Card flat pad={12} style={{ borderRadius: 12, backgroundColor: '#fff6f5', borderColor: '#f0b9b4', gap: 8 }} testID="study-poll-box">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {SHOP_ITEM_ART['hoi-y-kien-quan-si'] ? <Image source={SHOP_ITEM_ART['hoi-y-kien-quan-si']} style={{ width: 24, height: 24 }} resizeMode="contain" /> : null}
+        <Txt f="bold" size={13} color="#8a1c1c" style={{ flex: 1 }}>Hỏi Ý Kiến Quân Sĩ · 100 quân sĩ bình chọn</Txt>
+      </View>
+      {rows.map((r) => (
+        <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }} accessible accessibilityLabel={`${choiceText(item, r.id, false)}: ${r.n} quân sĩ chọn`} testID={`poll-${r.letter}`}>
+          <Txt f="heavy" size={13} color={c.muc} style={{ width: 18 }}>{r.letter}</Txt>
+          <View style={{ flex: 1, height: 14, borderRadius: 7, backgroundColor: '#f6dcd9', overflow: 'hidden' }}>
+            <View style={{ width: `${Math.max(0, Math.min(100, r.n))}%`, height: '100%', borderRadius: 7, backgroundColor: '#b91c1c' }} />
+          </View>
+          <Txt f="bold" size={13} color={c.muc} style={{ width: 44, textAlign: 'right', fontVariant: ['tabular-nums'] }}>{r.n}%</Txt>
+        </View>
+      ))}
+      <Txt size={11.5} color={c.muc3}>Quân sĩ cũng có lúc chọn nhầm. Em xem rồi tự quyết nhé.</Txt>
+    </Card>
+  );
+};
+
+/** Hỏi Nhà Thông Thái (01/01/2027): Sử quan và Thầy đồ, mỗi người một phương án và mức chắc chắn */
+const SagesBox: React.FC<{ item: PracticeItem; sages: StudySage[] }> = ({ item, sages }) => {
+  const { c } = useTheme();
+  return (
+    <Card flat pad={12} style={{ borderRadius: 12, backgroundColor: '#f0f4ff', borderColor: '#b9c8ef', gap: 6 }} testID="study-sages-box">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {SHOP_ITEM_ART['hoi-nha-thong-thai'] ? <Image source={SHOP_ITEM_ART['hoi-nha-thong-thai']} style={{ width: 24, height: 24 }} resizeMode="contain" /> : null}
+        <Txt f="bold" size={13} color="#1e3a8a" style={{ flex: 1 }}>Hỏi Nhà Thông Thái · hai ý kiến</Txt>
+      </View>
+      {sages.map((x, i) => (
+        <Txt key={`${x.who}-${i}`} size={13.5} color={c.muc} style={{ lineHeight: 20 }} testID={`study-sage-${i + 1}`}>
+          <Txt f="bold" size={13.5} color={c.muc}>{x.who}: </Txt>“Ta chọn {choiceText(item, x.choice)}.” ({SURE_LABEL[x.sure]})
+        </Txt>
+      ))}
+      <Txt size={11.5} color={c.muc3}>Hai ý kiến có thể không giống nhau và không chắc luôn đúng. Em tự quyết nhé.</Txt>
+    </Card>
+  );
+};
+
+/** Hỏi Rồng Con Đồng Hành (01/01/2027): một câu trong câu chuyện của chặng và phương án Rồng Con nghiêng về */
+const BuddyBox: React.FC<{ item: PracticeItem; buddy: StudyBuddy }> = ({ item, buddy }) => {
+  const { c } = useTheme();
+  return (
+    <Card flat pad={12} style={{ borderRadius: 12, backgroundColor: '#effaf4', borderColor: '#a7d8bf', gap: 6 }} testID="study-buddy-box">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {SHOP_ITEM_ART['hoi-rong-con'] ? <Image source={SHOP_ITEM_ART['hoi-rong-con']} style={{ width: 24, height: 24 }} resizeMode="contain" /> : null}
+        <Txt f="bold" size={13} color="#065f46" style={{ flex: 1 }}>Hỏi Rồng Con Đồng Hành</Txt>
+      </View>
+      {buddy.clue ? <Txt size={13.5} color={c.muc} style={{ lineHeight: 20 }} testID="study-buddy-clue">Rồng Con nhớ trong câu chuyện: “{buddy.clue}”</Txt> : null}
+      <Txt f="semibold" size={13.5} color={c.muc} style={{ lineHeight: 20 }} testID="study-buddy-choice">Rồng Con nghiêng về {choiceText(item, buddy.choice)} ({SURE_LABEL[buddy.sure]}).</Txt>
+      <Txt size={11.5} color={c.muc3}>Rồng Con cũng có thể nhầm, em tự quyết nhé.</Txt>
+    </Card>
+  );
+};
+
+/**
+ * Thanh trợ giúp dùng ngay trong lúc làm bài quiz tổng của chặng. 01/01/2027: mọi món lấy trong Kho đồ (món Rồng Con câu được ở bước 1 cũng vào Kho đồ);
+ * hàng "Hỏi ý kiến" (câu Trắc nghiệm / Chiến thuật / Chọn địa điểm) có ba quyền theo các quyền trợ giúp của chương trình truyền hình – ý kiến có thể sai.
+ */
 const StudyAidBar: React.FC<{
   item: PracticeItem;
   boosters: StudyBoostersView | null;
   disabled: boolean;
   onUse: (code: AidCode) => void;
   onActivateXp: () => void;
-  /** Túi gợi ý câu được ở bước 1: dùng trước, không trừ kho */
-  bag: Partial<Record<FishCode, number>>;
   /** mã chặng: tìm giọng Rồng Con cho đoạn Nghe Lại Rồng Con */
   stageCode?: string | null;
-}> = ({ item, boosters, disabled, onUse, onActivateXp, bag, stageCode = null }) => {
+}> = ({ item, boosters, disabled, onUse, onActivateXp, stageCode = null }) => {
   const { c } = useTheme();
   if (!boosters) return null;
-  const fromBag = (code: string): number => (bag as Record<string, number | undefined>)[code] ?? 0;
-  const qtyOf = (code: StudyBoosterCode): number => (boosters.items.find((x) => x.code === code)?.qty ?? 0) + fromBag(code);
+  const qtyOf = (code: StudyBoosterCode): number => boosters.items.find((x) => x.code === code)?.qty ?? 0;
   const choiceLike = item.kind === 'quiz' || item.kind === 'tactic' || item.kind === 'locate';
   // câu chỉ còn 2 phương án thì không loại thêm được (không bao giờ chỉ còn mỗi đáp án đúng)
   const options = item.kind === 'quiz' || item.kind === 'tactic' ? item.options.length : item.kind === 'locate' ? item.spots.length : 0;
@@ -389,12 +469,51 @@ const StudyAidBar: React.FC<{
     { code: 'nghe-lai-rong-con', label: item.replay ? 'Đã mở đoạn kể' : 'Nghe lại', qty: qtyOf('nghe-lai-rong-con'), done: Boolean(item.replay) },
     ...(choiceLike ? [
       { code: 'ngoc-boi-loai-tru' as const, label: 'Loại 1 phương án', qty: qtyOf('ngoc-boi-loai-tru'), done: narrowed },
-      { code: 'goi-y-50-50' as const, label: '50/50', qty: boosters.hints_50_50 + fromBag('goi-y-50-50'), done: narrowed },
+      { code: 'goi-y-50-50' as const, label: '50/50', qty: boosters.hints_50_50, done: narrowed },
     ] : [
       { code: 'moc-neo-su-lieu' as const, label: item.anchor ? 'Đã đặt mốc' : 'Đặt 1 mốc', qty: qtyOf('moc-neo-su-lieu'), done: Boolean(item.anchor) },
     ]),
     { code: 'dong-bang-gio', label: '+1 phút', qty: qtyOf('dong-bang-gio') },
   ];
+  // ba quyền hỏi ý kiến: mỗi câu mỗi quyền một lần
+  const asks: Array<{ code: AidCode; label: string; qty: number; done?: boolean }> = choiceLike ? [
+    { code: 'hoi-y-kien-quan-si', label: item.poll ? 'Đã hỏi quân sĩ' : 'Hỏi quân sĩ', qty: qtyOf('hoi-y-kien-quan-si'), done: Boolean(item.poll) },
+    { code: 'hoi-nha-thong-thai', label: item.sages ? 'Đã hỏi Nhà thông thái' : 'Nhà thông thái', qty: qtyOf('hoi-nha-thong-thai'), done: Boolean(item.sages) },
+    { code: 'hoi-rong-con', label: item.buddy ? 'Đã hỏi Rồng Con' : 'Hỏi Rồng Con', qty: qtyOf('hoi-rong-con'), done: Boolean(item.buddy) },
+  ] : [];
+  const chip = (a: { code: AidCode; label: string; qty: number; done?: boolean }): React.ReactElement => {
+    const art = SHOP_ITEM_ART[a.code];
+    const tier = AID_TIER[a.code];
+    const off = disabled || Boolean(a.done);
+    return (
+      <Pressable
+        key={a.code}
+        onPress={() => onUse(a.code)}
+        disabled={off}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: off }}
+        accessibilityLabel={`${a.label}${tier ? `, bậc ${tier}` : ''}${a.done ? '' : `, còn ${a.qty} trong Kho đồ`}`}
+        testID={`aid-${a.code}`}
+        style={({ pressed }) => ({
+          flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44,
+          paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999,
+          borderWidth: 1.5,
+          borderColor: a.qty > 0 && !a.done ? c.dong : c.adminLine,
+          backgroundColor: a.done ? c.adminCanvas : a.qty > 0 ? '#ffffff' : c.the,
+          opacity: pressed ? 0.8 : a.done ? 0.65 : a.qty === 0 ? 0.72 : 1,
+        })}>
+        {tier ? (
+          <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: '#1f3328', alignItems: 'center', justifyContent: 'center' }}>
+            <Txt f="heavy" size={10.5} color="#ffffff">{tier}</Txt>
+          </View>
+        ) : null}
+        {art ? <Image source={art} style={{ width: 20, height: 20 }} resizeMode="contain" /> : null}
+        <Txt f="bold" size={12} color={a.qty > 0 && !a.done ? c.muc : c.muc3}>
+          {a.label}{a.done ? '' : ` (${a.qty})`}
+        </Txt>
+      </Pressable>
+    );
+  };
 
   return (
     <View style={{ gap: 8 }} testID="study-aid-bar">
@@ -418,41 +537,14 @@ const StudyAidBar: React.FC<{
             <Txt f="heavy" size={12} color="#6b4a07">Bật x2 KN ({xpQty})</Txt>
           </Pressable>
         ) : null}
-        {aids.map((a) => {
-          const art = SHOP_ITEM_ART[a.code];
-          const tier = AID_TIER[a.code];
-          const off = disabled || Boolean(a.done);
-          return (
-            <Pressable
-              key={a.code}
-              onPress={() => onUse(a.code)}
-              disabled={off}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: off }}
-              accessibilityLabel={`${a.label}${tier ? `, bậc ${tier}` : ''}${a.done ? '' : `, còn ${a.qty}`}`}
-              testID={`aid-${a.code}`}
-              style={({ pressed }) => ({
-                flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44,
-                paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999,
-                borderWidth: 1.5,
-                borderColor: a.qty > 0 && !a.done ? c.dong : c.adminLine,
-                backgroundColor: a.done ? c.adminCanvas : a.qty > 0 ? '#ffffff' : c.the,
-                opacity: pressed ? 0.8 : a.done ? 0.65 : a.qty === 0 ? 0.72 : 1,
-              })}>
-              {tier ? (
-                <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: '#1f3328', alignItems: 'center', justifyContent: 'center' }}>
-                  <Txt f="heavy" size={10.5} color="#ffffff">{tier}</Txt>
-                </View>
-              ) : null}
-              {art ? <Image source={art} style={{ width: 20, height: 20 }} resizeMode="contain" /> : null}
-              <Txt f="bold" size={12} color={a.qty > 0 && !a.done ? c.muc : c.muc3}>
-                {a.label}{a.done ? '' : ` (${a.qty})`}
-              </Txt>
-              {fromBag(a.code) > 0 && !a.done ? <View style={{ backgroundColor: '#1f8a4c', borderRadius: 99, paddingHorizontal: 6 }}><Txt f="heavy" size={10} color="#ffffff">TÚI</Txt></View> : null}
-            </Pressable>
-          );
-        })}
+        {aids.map(chip)}
       </View>
+      {asks.length ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }} testID="study-ask-row">
+          <Txt f="bold" size={13} color={c.muc2}>Hỏi ý kiến:</Txt>
+          {asks.map(chip)}
+        </View>
+      ) : null}
       {item.cue ? (
         <Card flat pad={12} style={{ borderRadius: 12, backgroundColor: '#fffbeb', borderColor: '#a9cfe0', gap: 4 }} testID="study-cue-box">
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -465,6 +557,9 @@ const StudyAidBar: React.FC<{
         </Card>
       ) : null}
       {item.replay ? <ReplayBox replay={item.replay} stageCode={stageCode} testID="study-replay-box" /> : null}
+      {item.poll ? <PollBox item={item} poll={item.poll} /> : null}
+      {item.sages?.length ? <SagesBox item={item} sages={item.sages} /> : null}
+      {item.buddy ? <BuddyBox item={item} buddy={item.buddy} /> : null}
     </View>
   );
 };
@@ -708,6 +803,7 @@ const NoHearts: React.FC<{ hearts: SagaHome['hud']['hearts']; onLearn: () => voi
 const AID_DONE: Record<AidCode, string> = {
   'goi-y-50-50': 'Chỉ còn 2 phương án, em chọn nhé!', 'ngoc-boi-loai-tru': 'Đã gạch 1 phương án sai.', 'dong-bang-gio': 'Thêm 1 phút cho bài!',
   'cuon-su-goi-mo': 'Đã mở gợi mở.', 'nghe-lai-rong-con': 'Đã mở lại đoạn kể chuyện.', 'moc-neo-su-lieu': 'Đã đặt sẵn 1 mốc đúng.', 'nhan-doi-kn': 'Nhân đôi điểm kinh nghiệm trong 15 phút!',
+  'hoi-y-kien-quan-si': '100 quân sĩ đã bình chọn. Em xem rồi tự quyết nhé!', 'hoi-nha-thong-thai': 'Hai nhà thông thái đã nói ý kiến.', 'hoi-rong-con': 'Rồng Con đã bàn cùng em.',
 };
 
 /** Đồng hồ của cả bài quiz (máy chủ giữ giờ; trình duyệt chỉ đếm lùi và báo khi hết giờ) */
@@ -1364,8 +1460,9 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
   const useAid = async (item: PracticeItem, code: AidCode): Promise<void> => {
     const r = runRef.current;
     if (!r) return;
-    const have = ((r.bag as Record<string, number | undefined>)[code] ?? 0) + (code === 'goi-y-50-50' ? (boosters.data?.hints_50_50 ?? 0) : (boosters.data?.items.find((x) => x.code === code)?.qty ?? 0));
-    if (have <= 0) { setFlash('Em chưa có món này. Câu thêm ở bước 1 hoặc mua ở Cửa hàng nhé!'); return; }
+    // 01/01/2027: mọi món lấy trong Kho đồ (đồ câu được ở bước 1 cũng nằm ở đây)
+    const have = code === 'goi-y-50-50' ? (boosters.data?.hints_50_50 ?? 0) : (boosters.data?.items.find((x) => x.code === code)?.qty ?? 0);
+    if (have <= 0) { setFlash('Kho đồ của em chưa có món này. Câu thêm ở bước 1 hoặc mua ở Cửa hàng nhé!'); return; }
     const res = await enqueue(() => doAct({ type: 'booster', item_id: item.id, booster: code }));
     if (!res) return;
     // Mốc Neo đặt sẵn mốc vào câu trả lời nháp; phương án em đang chọn bị gạch thì máy chủ bỏ chọn – lấy nháp mới của câu từ máy chủ
@@ -1405,7 +1502,8 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
 
   const best = attempts.length ? Math.max(...attempts.map((a) => a.percent)) : null;
   const active = quiz?.active ?? null;
-  const hints = Object.values(detail.data?.quan_lenh?.bag ?? {}).reduce((a, b) => a + (b ?? 0), 0);
+  // số món trợ giúp trong Kho đồ (cả đồ câu được ở bước 1)
+  const hints = boosters.data ? boosters.data.hints_50_50 + boosters.data.items.reduce((a, x) => a + x.qty, 0) : 0;
   const outOfHearts = Boolean(hearts?.enabled && hearts.current <= 0 && !active);
   const items = run?.items ?? [];
   const answeredN = items.filter((x) => answeredDraft(drafts[x.id])).length;
@@ -1454,7 +1552,7 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
         ) : null}
         <Txt size={15} testID="quiz-grading">Cách tính điểm: <Txt f="bold" size={15}>Lấy điểm cao nhất</Txt></Txt>
         <Txt size={14.5} color={c.muc2} style={{ lineHeight: 21 }}>
-          {total} câu · {mins} phút mỗi lượt (đồng hồ chạy khi em bấm làm bài) · qua bài khi đúng từ {pass}/{total} câu{hints ? ` · túi gợi ý: ${hints} gợi ý câu được ở bước 1` : ''}
+          {total} câu · {mins} phút mỗi lượt (đồng hồ chạy khi em bấm làm bài) · qua bài khi đúng từ {pass}/{total} câu{hints ? ` · Kho đồ có ${hints} món trợ giúp` : ''}
         </Txt>
       </View>
       {attempts.length ? (
@@ -1514,11 +1612,11 @@ export const QuizScreen: React.FC<StageProps> = ({ session, nav, stageId, campai
             <Chip text={`Đã trả lời ${answeredN}/${items.length}`} icon={Target} bg={c.mocNhat} fg={c.mocChu} />
           </View>
           <Flash text={flash} />
-          <Txt size={13.5} color={c.muc2} style={{ lineHeight: 20 }} testID="quiz-aid-tip">Trợ giúp ở mỗi câu xếp từ nhẹ tới mạnh: 1 gợi mở → 2 nghe lại → 3 loại trừ → 4 đặt sẵn một mốc. Em tự nghĩ trước rồi mới dùng.</Txt>
+          <Txt size={13.5} color={c.muc2} style={{ lineHeight: 20 }} testID="quiz-aid-tip">Trợ giúp ở mỗi câu xếp từ nhẹ tới mạnh: 1 gợi mở → 2 nghe lại → 3 loại trừ → 4 đặt sẵn một mốc. Hàng "Hỏi ý kiến" cho em nghe quân sĩ, Nhà thông thái, Rồng Con – ý kiến có thể sai. Em tự nghĩ trước rồi mới dùng.</Txt>
           {items.map((x, i) => (
             <QuestionBlock key={x.id} no={i + 1} item={x} draft={drafts[x.id] ?? null} disabled={busy || x.done} narrow={narrow} session={session}
               onDraft={(d) => saveDraft(x.id, d)}
-              aid={x.done ? null : <StudyAidBar item={x} boosters={boosters.data} bag={run.bag} disabled={busy} stageCode={detail.data?.code ?? null} onUse={(code) => { void useAid(x, code); }} onActivateXp={() => { void activateXp(); }} />} />
+              aid={x.done ? null : <StudyAidBar item={x} boosters={boosters.data} disabled={busy} stageCode={detail.data?.code ?? null} onUse={(code) => { void useAid(x, code); }} onActivateXp={() => { void activateXp(); }} />} />
           ))}
           <View style={{ alignItems: 'flex-end' }}>
             <Btn title="Kết thúc bài làm…" iconRight={ChevronRight} tone="son" onPress={() => setPage('summary')} testID="quiz-to-summary" />

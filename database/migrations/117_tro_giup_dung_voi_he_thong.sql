@@ -241,3 +241,90 @@ SET question = 'Gửi thông báo và hẹn ngày giờ gửi thế nào?',
 WHERE audience = 'school_admin'
   AND question = 'Gửi thông báo cho cả trường, một khối hoặc một số lớp?'
   AND updated_by IS NULL;
+
+-- ============================================================ Phần 8 (01/01/2027): đồ câu cá vào Kho đồ, ba quyền hỏi ý kiến
+-- Người dùng: "5) Trang học sinh á thêm hỗ trợ để hỗ trợ cho quiz đi tham khảo nguồn ai là triệu phú, rồi tự tìm kiếm trên mạng đi 6) Toàn bộ nào
+-- hỗ trợ quiz á thì cho rồng con câu cá với những đồ vật ngẫu nhiên 7) Khi rồng con câu lên rồi thì những đồ dùng đó vẫn có trong kho đồ nha là số bao
+-- nhiêu á tất là bữa giờ câu cá là trúng 3 đồ vật rồi nó vẫn chưa lưu á. Hiển thị trong kho đồ có thể lần sau sài được nè".
+-- Ba quyền hỏi ý kiến (Hỏi Ý Kiến Quân Sĩ, Hỏi Nhà Thông Thái, Hỏi Rồng Con Đồng Hành) nằm trong mã nguồn (STUDY_BOOSTERS) và lưu số lượng ở
+-- appearance.saga_boosters.qty như các món hỗ trợ khác, nên không đổi cấu trúc. Từ nay đồ câu được ở bước 1 vào thẳng Kho đồ; phần này:
+--   1) chuyển túi gợi ý riêng của từng chặng (appearance.saga_fish[chặng].bag, trước chỉ dùng trong chặng đó) vào Kho đồ: Gợi ý 50/50 vào hk_inventory
+--      của món Gợi ý 50/50 trong Cửa hàng, món hỗ trợ khác cộng vào appearance.saga_boosters.qty (tối đa 99 mỗi món), rồi bỏ các món đã chuyển khỏi túi
+--      (lượt câu `casts`, thời điểm `at` và khóa lạ trong túi giữ nguyên). Chạy lại: túi đã không còn các món đó nên không cộng lần hai;
+--   2) sửa chữ câu Hướng dẫn "Trợ giúp khi làm quiz tổng dùng thế nào?" (phần 3) cho khớp trang: ba quyền hỏi ý kiến, đồ câu được nằm trong Kho đồ.
+-- Không xóa dòng nào.
+
+-- 1a) Gợi ý 50/50 trong túi → Kho đồ (hk_inventory), cộng dồn các chặng
+INSERT INTO public.hk_inventory (user_id, item_id, qty)
+SELECT b.user_id, h.id, LEAST(99, b.n)
+FROM (
+  SELECT p.user_id, sum(floor((e.value #>> '{}')::numeric))::int AS n
+  FROM public.hk_players p
+  CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(p.appearance -> 'saga_fish') = 'object' THEN p.appearance -> 'saga_fish' ELSE '{}'::jsonb END) AS s(k, v)
+  CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(s.v -> 'bag') = 'object' THEN s.v -> 'bag' ELSE '{}'::jsonb END) AS e(key, value)
+  WHERE e.key = 'goi-y-50-50'
+    AND jsonb_typeof(e.value) = 'number'
+    AND (e.value #>> '{}')::numeric >= 1
+  GROUP BY p.user_id
+) b
+CROSS JOIN (
+  SELECT id FROM public.hk_shop_items WHERE code = 'goi-y-50-50' AND kind = 'hint' ORDER BY school_id NULLS FIRST, id LIMIT 1
+) h
+ON CONFLICT (user_id, item_id) DO UPDATE SET qty = LEAST(99, public.hk_inventory.qty + EXCLUDED.qty);
+
+-- 1b) món hỗ trợ khác trong túi → appearance.saga_boosters.qty, cộng dồn các chặng và số đang có (tối đa 99)
+UPDATE public.hk_players p
+SET appearance = jsonb_set(
+      p.appearance,
+      '{saga_boosters}',
+      (CASE WHEN jsonb_typeof(p.appearance -> 'saga_boosters') = 'object' THEN p.appearance -> 'saga_boosters' ELSE '{}'::jsonb END)
+        || jsonb_build_object('qty', (CASE WHEN jsonb_typeof(p.appearance #> '{saga_boosters,qty}') = 'object' THEN p.appearance #> '{saga_boosters,qty}' ELSE '{}'::jsonb END) || a.add),
+      true),
+    updated_at = now()
+FROM (
+  SELECT m.user_id,
+         jsonb_object_agg(m.code, LEAST(99, m.n + COALESCE(CASE WHEN (h.appearance #>> ARRAY['saga_boosters', 'qty', m.code]) ~ '^[0-9]+(\.[0-9]+)?$'
+                                                             THEN floor((h.appearance #>> ARRAY['saga_boosters', 'qty', m.code])::numeric)::int END, 0))) AS add
+  FROM (
+    SELECT p2.user_id, e.key AS code, sum(floor((e.value #>> '{}')::numeric))::int AS n
+    FROM public.hk_players p2
+    CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(p2.appearance -> 'saga_fish') = 'object' THEN p2.appearance -> 'saga_fish' ELSE '{}'::jsonb END) AS s(k, v)
+    CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(s.v -> 'bag') = 'object' THEN s.v -> 'bag' ELSE '{}'::jsonb END) AS e(key, value)
+    WHERE e.key IN ('cuon-su-goi-mo', 'nghe-lai-rong-con', 'ngoc-boi-loai-tru', 'moc-neo-su-lieu', 'dong-bang-gio', 'nhan-doi-kn',
+                    'hoi-y-kien-quan-si', 'hoi-rong-con', 'hoi-nha-thong-thai')
+      AND jsonb_typeof(e.value) = 'number'
+      AND (e.value #>> '{}')::numeric >= 1
+    GROUP BY p2.user_id, e.key
+  ) m
+  JOIN public.hk_players h ON h.user_id = m.user_id
+  GROUP BY m.user_id
+) a
+WHERE a.user_id = p.user_id;
+
+-- 1c) bỏ các món đã chuyển khỏi túi của mọi chặng (Gợi ý 50/50 chỉ bỏ khi Cửa hàng có món này, tức là đã chuyển ở 1a)
+UPDATE public.hk_players p
+SET appearance = jsonb_set(p.appearance, '{saga_fish}', f.fish),
+    updated_at = now()
+FROM (
+  SELECT h.user_id,
+         jsonb_object_agg(s.k, CASE WHEN jsonb_typeof(s.v -> 'bag') = 'object' THEN jsonb_set(s.v, '{bag}', (s.v -> 'bag') - m.codes) ELSE s.v END) AS fish
+  FROM public.hk_players h
+  CROSS JOIN (
+    SELECT ARRAY['cuon-su-goi-mo', 'nghe-lai-rong-con', 'ngoc-boi-loai-tru', 'moc-neo-su-lieu', 'dong-bang-gio', 'nhan-doi-kn',
+                 'hoi-y-kien-quan-si', 'hoi-rong-con', 'hoi-nha-thong-thai']
+           || CASE WHEN EXISTS (SELECT 1 FROM public.hk_shop_items WHERE code = 'goi-y-50-50' AND kind = 'hint') THEN ARRAY['goi-y-50-50'] ELSE ARRAY[]::text[] END AS codes
+  ) m
+  CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(h.appearance -> 'saga_fish') = 'object' THEN h.appearance -> 'saga_fish' ELSE '{}'::jsonb END) AS s(k, v)
+  GROUP BY h.user_id, m.codes
+  HAVING bool_or(jsonb_typeof(s.v -> 'bag') = 'object' AND (s.v -> 'bag') ?| m.codes)
+) f
+WHERE f.user_id = p.user_id;
+
+-- 2) câu Hướng dẫn thang trợ giúp của học sinh nói đúng trang mới (câu quản trị đã tự sửa giữ nguyên)
+UPDATE public.hk_faq
+SET answer = 'Dưới đề mỗi câu có hàng "Trợ giúp". Em tự nghĩ trước, cần thì dùng từ nhẹ tới mạnh: "Cuộn Sử Gợi Mở" mở mục tiêu bài học và bối cảnh (không lộ đáp án) → "Nghe Lại Rồng Con" mở lại đúng đoạn kể chuyện có kiến thức của câu → "Ngọc Bội Loại Trừ" gạch 1 phương án sai, "Gợi ý 50/50" chỉ để lại 2 phương án → "Mốc Neo Sử Liệu" đặt sẵn 1 mốc đúng ở câu Xếp trình tự hoặc Ghép cặp. Nhóm "Hỏi ý kiến" (câu Trắc nghiệm, Chiến thuật, Chọn địa điểm): "Hỏi Ý Kiến Quân Sĩ" cho xem 100 quân sĩ bình chọn, "Hỏi Nhà Thông Thái" cho hai ý kiến của Sử quan và Thầy đồ, "Hỏi Rồng Con Đồng Hành" nhắc một câu trong câu chuyện và nói phương án Rồng Con nghiêng về; ý kiến có thể sai, em tự quyết. "Đồng Hồ Cát Ngưng Đọng" cộng 1 phút cho bài. Món nào cũng lấy trong "Kho đồ": món Rồng Con câu được ở bước 1 vào thẳng Kho đồ, dùng được ở mọi chặng và lần sau; mua thêm ở "Cửa hàng" → "Hỗ trợ". Trợ giúp không làm giảm điểm của câu.',
+    updated_at = now()
+WHERE audience = 'student'
+  AND question = 'Trợ giúp khi làm quiz tổng dùng thế nào?'
+  AND updated_by IS NULL
+  AND answer IS DISTINCT FROM 'Dưới đề mỗi câu có hàng "Trợ giúp". Em tự nghĩ trước, cần thì dùng từ nhẹ tới mạnh: "Cuộn Sử Gợi Mở" mở mục tiêu bài học và bối cảnh (không lộ đáp án) → "Nghe Lại Rồng Con" mở lại đúng đoạn kể chuyện có kiến thức của câu → "Ngọc Bội Loại Trừ" gạch 1 phương án sai, "Gợi ý 50/50" chỉ để lại 2 phương án → "Mốc Neo Sử Liệu" đặt sẵn 1 mốc đúng ở câu Xếp trình tự hoặc Ghép cặp. Nhóm "Hỏi ý kiến" (câu Trắc nghiệm, Chiến thuật, Chọn địa điểm): "Hỏi Ý Kiến Quân Sĩ" cho xem 100 quân sĩ bình chọn, "Hỏi Nhà Thông Thái" cho hai ý kiến của Sử quan và Thầy đồ, "Hỏi Rồng Con Đồng Hành" nhắc một câu trong câu chuyện và nói phương án Rồng Con nghiêng về; ý kiến có thể sai, em tự quyết. "Đồng Hồ Cát Ngưng Đọng" cộng 1 phút cho bài. Món nào cũng lấy trong "Kho đồ": món Rồng Con câu được ở bước 1 vào thẳng Kho đồ, dùng được ở mọi chặng và lần sau; mua thêm ở "Cửa hàng" → "Hỗ trợ". Trợ giúp không làm giảm điểm của câu.';

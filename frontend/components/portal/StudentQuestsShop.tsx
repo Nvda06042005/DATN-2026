@@ -703,6 +703,8 @@ const ShopCore: React.FC<{ session: Session; nav: SagaNav; inventory?: boolean }
     );
   };
 
+  // 01/01/2027: đồ Rồng Con câu được vào thẳng Kho đồ nên số em đang có có thể vượt mức Cửa hàng bán (`max_qty`) – chỉ hiện số đang có;
+  // ba quyền hỏi ý kiến (ask) mang nhãn "Hỏi ý kiến" thay cho bậc của thang gợi ý
   const renderStudyBoosterCard = (b: StudyBoosterItem, cell?: number) => {
     const art = SHOP_ITEM_ART[b.code];
     const full = b.qty >= b.max_qty;
@@ -726,14 +728,15 @@ const ShopCore: React.FC<{ session: Session; nav: SagaNav; inventory?: boolean }
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
               <Txt f="heavy" size={15} color={S.ink} numberOfLines={2}>{b.name}</Txt>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                {b.tier ? <Chip text={`Bậc ${b.tier}`} bg="#fde7ea" fg="#9f1239" /> : null}
+                {b.tier ? <Chip text={`Bậc ${b.tier}`} bg="#fde7ea" fg="#9f1239" /> : b.ask ? <Chip text="Hỏi ý kiến" bg="#ede9fe" fg="#5b21b6" /> : null}
                 <Chip text={b.badge} bg={`${b.color}1a`} fg={b.color} />
-                {b.qty > 0 ? <Chip text={`Đang có ${b.qty}/${b.max_qty}`} bg="#e0f2fe" fg="#075985" /> : null}
+                {b.qty > 0 ? <Chip text={`Đang có ${b.qty}`} bg="#e0f2fe" fg="#075985" /> : null}
               </View>
             </View>
           </View>
           <Txt size={13} color={S.muted} style={{ lineHeight: 18 }}>{b.description}</Txt>
           <Txt size={11.5} color={S.muted}>Dùng tại: {b.where}</Txt>
+          {full ? <Txt size={11.5} color={S.muted} testID={`shop-booster-full-${b.code}`}>Cửa hàng bán thêm khi em còn dưới {b.max_qty} món.</Txt> : null}
         </View>
 
         <View style={{ minHeight: 43, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8, paddingTop: 4 }}>
@@ -754,7 +757,7 @@ const ShopCore: React.FC<{ session: Session; nav: SagaNav; inventory?: boolean }
               />
             ) : null}
             <GameButton
-              title={full ? `Đã đủ ${b.max_qty}` : short ? `Thiếu ${num(b.price - gold)}` : 'Mua'}
+              title={full ? 'Đã đủ' : short ? `Thiếu ${num(b.price - gold)}` : 'Mua'}
               icon={full ? Check : Coins}
               tone={full || short ? 'paper' : 'gold'}
               size="sm"
@@ -1074,7 +1077,7 @@ const ShopCore: React.FC<{ session: Session; nav: SagaNav; inventory?: boolean }
             <Chip text={confirmBooster.badge} bg={`${confirmBooster.color}1a`} fg={confirmBooster.color} />
             <Txt size={14} color={S.ink} center style={{ lineHeight: 21 }}>{confirmBooster.description}</Txt>
             <Txt size={12.5} color={S.muted} center>
-              Dùng tại: {confirmBooster.where} · Đang giữ {confirmBooster.qty}/{confirmBooster.max_qty}
+              Dùng tại: {confirmBooster.where} · Đang có {confirmBooster.qty}
             </Txt>
             <Txt size={14} color={S.muted}>
               Sau khi mua còn lại: <Txt f="heavy" size={14} color="#6b4a07">{num(Math.max(0, gold - confirmBooster.price))} vàng</Txt>.

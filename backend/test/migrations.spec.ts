@@ -1358,11 +1358,12 @@ describe('file migration', () => {
       { user_id: 91190, delta: 80, reason: 'shop', ref_key: 'refund:luot-thu-lai' },
       { user_id: 91191, delta: 200, reason: 'shop', ref_key: 'refund:luot-thu-lai' },
     ]);
-    expect(after.map((r) => r.appearance.saga_boosters.qty)).toEqual([{ 'cuon-su-goi-mo': 1 }, {}, { 'dong-bang-gio': 2 }]);
+    // (phần 8 chạy sau: túi của chặng 7 – Ngọc Bội vừa đổi từ Khiên, Đồng Hồ Cát – và chặng 8 – Cuộn Sử – vào Kho đồ)
+    expect(after.map((r) => r.appearance.saga_boosters.qty)).toEqual([{ 'cuon-su-goi-mo': 2, 'ngoc-boi-loai-tru': 1, 'dong-bang-gio': 1 }, {}, { 'dong-bang-gio': 2 }]);
     expect(after[0].appearance.saga_boosters.xp_until).toBe('2026-12-31T00:00:00.000Z');
-    // 2) Khiên câu được ở chặng 7 thành Ngọc Bội Loại Trừ (vẫn đủ 3 lượt câu), chặng 8 không đổi
-    expect(after[0].appearance.saga_fish['7']).toEqual({ casts: ['goi-y-50-50', 'ngoc-boi-loai-tru', 'dong-bang-gio'], bag: { 'ngoc-boi-loai-tru': 1, 'dong-bang-gio': 1 }, at: '2026-12-30T00:00:00.000Z' });
-    expect(after[0].appearance.saga_fish['8']).toEqual(before[0].appearance.saga_fish['8']);
+    // 2) Khiên câu được ở chặng 7 thành Ngọc Bội Loại Trừ (vẫn đủ 3 lượt câu), lượt câu của chặng 8 không đổi; túi của hai chặng đã chuyển vào Kho đồ (phần 8)
+    expect(after[0].appearance.saga_fish['7']).toEqual({ casts: ['goi-y-50-50', 'ngoc-boi-loai-tru', 'dong-bang-gio'], bag: {}, at: '2026-12-30T00:00:00.000Z' });
+    expect(after[0].appearance.saga_fish['8']).toEqual({ ...before[0].appearance.saga_fish['8'], bag: {} });
     const { saga_boosters: _a, saga_fish: _b, ...restA } = after[0].appearance;
     const { saga_boosters: _c, saga_fish: _d, ...wasA } = before[0].appearance;
     expect(restA).toEqual(wasA);
@@ -1451,6 +1452,62 @@ describe('file migration', () => {
     expect(await faq('school_admin', schoolNotice)).toEqual([{ answer: 'Câu quản trị tự viết.', is_published: true }]);
     // chạy lại không đổi gì
     const snapshot = async () => [await cell(), await sql(url, 'SELECT id, question, answer, is_published FROM hk_faq ORDER BY id'), await sql(url, 'SELECT note FROM hk_permission_features ORDER BY key')];
+    const once = await snapshot();
+    await sql(url, text);
+    expect(await snapshot()).toEqual(once);
+  });
+
+  test('117 phần 8 (01/01/2027) – đồ câu cá vào Kho đồ: túi riêng của từng chặng chuyển vào Kho đồ (Gợi ý 50/50 vào hk_inventory, món khác cộng vào saga_boosters, tối đa 99), khóa lạ và lượt câu giữ nguyên, câu Hướng dẫn thang trợ giúp nói ba quyền hỏi ý kiến; chạy lại không cộng lần hai', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('117_'))!;
+    const text = readFileSync(join(dir, change), 'utf8');
+    expect(text).not.toMatch(/\b(DELETE|DROP|TRUNCATE)\b/i);
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 117)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    // 91200: túi hai chặng (50/50, Cuộn Sử đã có 98 → tối đa 99, Đồng Hồ Cát, một khóa lạ, một giá trị hỏng), đã có 2 Gợi ý 50/50 trong Kho đồ;
+    // 91201: chỉ có Gợi ý 50/50 trong túi, chưa có trong Kho đồ; 91202: chưa câu cá
+    await sql(url, `INSERT INTO app_users(id, username, full_name, role, password_hash, created_at) VALUES
+        (91200, 'cau.ca.a', 'Học sinh A', 'student', 'synthetic-hash', '2026-12-01'),
+        (91201, 'cau.ca.b', 'Học sinh B', 'student', 'synthetic-hash', '2026-12-01'),
+        (91202, 'cau.ca.c', 'Học sinh C', 'student', 'synthetic-hash', '2026-12-01');
+      INSERT INTO hk_players(user_id, gold, appearance) VALUES
+        (91200, 100, '{"outfit_id": 4, "saga_boosters": {"qty": {"cuon-su-goi-mo": 98, "hoi-rong-con": 1}, "xp_boost_until": null},
+          "saga_fish": {"3": {"casts": ["cuon-su-goi-mo", "goi-y-50-50", "dong-bang-gio"], "bag": {"cuon-su-goi-mo": 1, "goi-y-50-50": 1, "dong-bang-gio": 1}, "at": "2026-12-30T00:00:00.000Z"},
+                        "4": {"casts": ["cuon-su-goi-mo", "nghe-lai-rong-con"], "bag": {"cuon-su-goi-mo": 2, "la-la": 1, "nghe-lai-rong-con": "x"}, "at": "2026-12-31T00:00:00.000Z"},
+                        "5": {"casts": [], "at": ""}}}'),
+        (91201, 10, '{"saga_fish": {"1": {"casts": ["goi-y-50-50"], "bag": {"goi-y-50-50": 2}, "at": ""}, "2": {"casts": ["goi-y-50-50"], "bag": {"goi-y-50-50": 1}, "at": ""}}}'),
+        (91202, 50, '{"outfit_id": 2}');
+      INSERT INTO hk_inventory(user_id, item_id, qty)
+        SELECT 91200, id, 2 FROM hk_shop_items WHERE code = 'goi-y-50-50' AND kind = 'hint' ORDER BY school_id NULLS FIRST, id LIMIT 1`);
+    const players = () => sql<{ user_id: number; gold: number; appearance: any }>(url, 'SELECT user_id, gold, appearance FROM hk_players WHERE user_id BETWEEN 91200 AND 91202 ORDER BY user_id');
+    const hints = () => sql<{ user_id: number; qty: number }>(url, "SELECT i.user_id, sum(i.qty)::int AS qty FROM hk_inventory i JOIN hk_shop_items s ON s.id = i.item_id WHERE s.kind = 'hint' AND i.user_id BETWEEN 91200 AND 91202 GROUP BY i.user_id ORDER BY i.user_id");
+    const question = 'Trợ giúp khi làm quiz tổng dùng thế nào?';
+    const before = await players();
+    const rows = { players: await count('SELECT count(*) AS n FROM hk_players'), inventory: await count('SELECT count(*) AS n FROM hk_inventory'), faq: await count('SELECT count(*) AS n FROM hk_faq') };
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    const after = await players();
+    // 1) món hỗ trợ cộng vào Kho đồ (tối đa 99), túi bỏ các món đã chuyển; khóa lạ giữ nguyên; lượt câu, thời điểm và phần khác của appearance giữ nguyên
+    expect(after[0].appearance.saga_boosters).toEqual({ qty: { 'cuon-su-goi-mo': 99, 'hoi-rong-con': 1, 'dong-bang-gio': 1 }, xp_boost_until: null });
+    expect(after[0].appearance.saga_fish).toEqual({
+      3: { ...before[0].appearance.saga_fish['3'], bag: {} },
+      4: { ...before[0].appearance.saga_fish['4'], bag: { 'la-la': 1 } },
+      5: before[0].appearance.saga_fish['5'],
+    });
+    expect(after[0].appearance.outfit_id).toBe(4);
+    expect(after[1].appearance).toEqual({ saga_fish: { 1: { casts: ['goi-y-50-50'], bag: {}, at: '' }, 2: { casts: ['goi-y-50-50'], bag: {}, at: '' } } });
+    expect(after[2]).toEqual(before[2]);
+    expect(after.map((r) => r.gold)).toEqual(before.map((r) => r.gold));
+    // 2) Gợi ý 50/50 trong túi vào hk_inventory (cộng vào dòng sẵn có)
+    expect(await hints()).toEqual([{ user_id: 91200, qty: 3 }, { user_id: 91201, qty: 3 }]);
+    // 3) câu Hướng dẫn nói đúng trang mới
+    const [faq] = await sql<{ answer: string }>(url, "SELECT answer FROM hk_faq WHERE audience = 'student' AND question = $1", [question]);
+    for (const word of ['"Hỏi ý kiến"', '"Hỏi Ý Kiến Quân Sĩ"', '"Hỏi Nhà Thông Thái"', '"Hỏi Rồng Con Đồng Hành"', '"Kho đồ"', '"Cửa hàng" → "Hỗ trợ"']) expect(faq.answer).toContain(word);
+    expect(faq.answer).not.toMatch(/túi gợi ý|không trừ Kho đồ/);
+    expect(await count('SELECT count(*) AS n FROM hk_players')).toBe(rows.players);
+    expect(await count('SELECT count(*) AS n FROM hk_inventory')).toBe(rows.inventory + 1);
+    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows.faq + 3); // ba câu của phần 3 và 4, phần 8 không thêm câu
+    // chạy lại: túi đã rỗng, không cộng lần hai, không đổi thời điểm sửa
+    const snapshot = async () => [await players(), await hints(), await sql(url, 'SELECT id, answer, updated_at FROM hk_faq ORDER BY id'), await sql(url, 'SELECT user_id, updated_at FROM hk_players ORDER BY user_id')];
     const once = await snapshot();
     await sql(url, text);
     expect(await snapshot()).toEqual(once);

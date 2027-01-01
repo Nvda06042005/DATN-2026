@@ -547,7 +547,8 @@ test('Bộ 183 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
 
   const requires = [...media.matchAll(/require\('@\/assets\/(student-pack\/[^']+)'\)/g)].map((m) => m[1]);
   // 01/01/2027: bỏ hình Khiên Cơ Hội Thứ Hai, thêm 3 hình của thang trợ giúp (Ngọc Bội Loại Trừ, Nghe Lại Rồng Con, Mốc Neo Sử Liệu)
-  assert.equal(requires.length, 185, `Cần đủ 185 tài nguyên hình ảnh, hiện có ${requires.length}`);
+  // và 3 hình của ba quyền hỏi ý kiến (Hỏi Ý Kiến Quân Sĩ, Hỏi Nhà Thông Thái, Hỏi Rồng Con)
+  assert.equal(requires.length, 188, `Cần đủ 188 tài nguyên hình ảnh, hiện có ${requires.length}`);
   assert.ok(!exists('assets', 'student-pack', 'shop', 'luot-thu-lai.png'), 'Đã xóa hình Khiên Cơ Hội Thứ Hai');
   assert.doesNotMatch(media, /'luot-thu-lai'/);
   for (const rel of requires) {
@@ -556,6 +557,7 @@ test('Bộ 183 tài nguyên hình ảnh Hào Khí Đông A (+60 ảnh mới từ
   assert.ok(!exists('assets', 'student-pack', 'show'), 'Đã xóa thư mục show của Chơi cùng nhau');
   for (const code of [
     'ngoc-boi-loai-tru', 'nghe-lai-rong-con', 'moc-neo-su-lieu', 'dong-bang-gio', 'nhan-doi-kn', 'cuon-su-goi-mo', 'bao-ve-chuoi-cau',
+    'hoi-y-kien-quan-si', 'hoi-nha-thong-thai', 'hoi-rong-con',
     'truong-thuong', 'dai-dao', 'song-chuy', 'hoa-tien', 'long-tuyen-kiem',
     'thong-thao-dia-danh', 'xau-chuoi-su-kien', 'tinh-thong-ba-cuoc-khang-chien',
     'su-gia-thang-long', 'bo-lao-dien-hong', 'hoa-tieu-van-don', 'tho-thuyen-bach-dang', 'nguoi-chep-su', 'dan-cong-tai-luong', 'nguoi-giu-trong',
@@ -851,11 +853,19 @@ test('vòng chặng (30/11/2026, tên bước đổi 04/12/2026, 09/12/2026; 12/
   assert.match(kit, /export function reveal\(testID: string, how: 'top' \| 'near' \| 'start' = 'near', still = false\): boolean \{/);
   assert.match(api, /export const fish = \(token: string, id: number, fresh = false\) => apiRequest<FishResult>\(`\/api\/saga\/stages\/\$\{id\}\/fish`/);
   // 12/12/2026 lần 3: bước 2 không còn trò học thẻ riêng – quiz tổng có câu điền của từng thẻ; một đồng hồ 15 phút (máy chủ giữ giờ), hết giờ báo máy chủ;
-  // túi gợi ý câu cá dùng ở từng câu
+  // 01/01/2027: đồ câu cá vào thẳng Kho đồ (không còn túi riêng của chặng) – thanh Trợ giúp chỉ đếm Kho đồ; ba quyền hỏi ý kiến có hộp riêng
   assert.match(app, /route\.v === 'luyen'\) \? <QuizScreen /);
   assert.ok(learn.includes('testID="quiz-clock"'));
   assert.match(learn, /void enqueue\(\(\) => doAct\(\{ type: 'timeout' \}\)\)/);
-  assert.match(learn, /<StudyAidBar item=\{x\} boosters=\{boosters\.data\} bag=\{run\.bag\} disabled=\{busy\} stageCode=\{detail\.data\?\.code \?\? null\}/);
+  assert.match(learn, /<StudyAidBar item=\{x\} boosters=\{boosters\.data\} disabled=\{busy\} stageCode=\{detail\.data\?\.code \?\? null\}/);
+  assert.doesNotMatch(learn, /fromBag|TÚI|run\.bag/);
+  for (const id of ['study-ask-row', 'study-poll-box', 'study-sages-box', 'study-buddy-box']) assert.ok(learn.includes(`testID="${id}"`), id);
+  // màn câu cá: món câu được hiện số em đang có trong Kho đồ; mỗi chặng câu một lượt mỗi ngày (nút câu lượt mới chỉ khi máy chủ cho)
+  assert.ok(order.includes('testID="fish-catch-qty"'));
+  assert.match(order, /const canAgain = againNow \?\? ql\?\.again \?\? false;/);
+  assert.match(order, /if \(runDone && !canAgain\) \{ setPhase\('bag'\); return; \}/);
+  assert.match(order, /\{canAgain \? \(\n\s+<GameButton title="Câu lượt mới"[^\n]+testID="order-again" \/>\n\s+\) : \(\n\s+<Txt size=\{13\} color=\{S\.muted\} center testID="order-again-note">Mỗi chặng câu được một lượt mỗi ngày\./);
+  assert.doesNotMatch(order, /Túi gợi ý|túi riêng của chặng,|Câu lại túi khác/);
   // 12/12/2026 (người dùng gửi ảnh bài kiểm tra Moodle): trang tổng quan (luật, các lượt đã làm, điểm cao nhất) → làm bài có bảng số câu → tóm tắt → nộp → xem lại;
   // đồng hồ chỉ chạy khi em bấm Bắt đầu; nộp bài hỏi lại trước; câu bỏ trống tính là sai
   for (const id of ['quiz-overview', 'quiz-rules', 'quiz-attempts', 'quiz-best', 'quiz-start', 'quiz-nav', 'quiz-attempt', 'quiz-summary', 'quiz-submit', 'quiz-submit-confirm', 'quiz-submit-ok', 'quiz-review', 'quiz-review-table', 'quiz-grade']) assert.ok(learn.includes(`testID="${id}"`), id);

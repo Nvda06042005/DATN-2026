@@ -120,6 +120,10 @@ export const SHOP_ITEM_ART: Record<string, ImageSourcePropType> = {
   'ngoc-boi-loai-tru': require('@/assets/student-pack/shop/ngoc-boi-loai-tru.png') as ImageSourcePropType,
   'nghe-lai-rong-con': require('@/assets/student-pack/shop/nghe-lai-rong-con.png') as ImageSourcePropType,
   'moc-neo-su-lieu': require('@/assets/student-pack/shop/moc-neo-su-lieu.png') as ImageSourcePropType,
+  // 01/01/2027: ba quyền hỏi ý kiến – ghép từ tranh sẵn có (trống lệnh + huy hiệu biểu đồ bình chọn, bút lông nghiên mực + huy hiệu hai lời nói, Rồng Con + huy hiệu dấu hỏi)
+  'hoi-y-kien-quan-si': require('@/assets/student-pack/shop/hoi-y-kien-quan-si.png') as ImageSourcePropType,
+  'hoi-nha-thong-thai': require('@/assets/student-pack/shop/hoi-nha-thong-thai.png') as ImageSourcePropType,
+  'hoi-rong-con': require('@/assets/student-pack/shop/hoi-rong-con.png') as ImageSourcePropType,
   'bao-ve-chuoi-cau': require('@/assets/student-pack/shop/bao-ve-chuoi-cau.png') as ImageSourcePropType,
   // 07/12/2026: bùa sen giữ chuỗi có dấu cộng – thêm lại một ngày em quên vào học
   'phuc-hoi-chuoi': require('@/assets/student-pack/shop/phuc-hoi-chuoi.png') as ImageSourcePropType,

@@ -96,6 +96,11 @@ export interface StudyReplay {
  */
 export type StudyAnchor = { id: string; pos: number } | { left: string; right: string };
 
+/** Một ý kiến của Hỏi Nhà Thông Thái (01/01/2027): phương án người đó chọn và mức chắc chắn (2 chắc chắn, 1 khá chắc, 0 chưa chắc) – có thể sai */
+export interface StudySage { who: string; choice: string; sure: 0 | 1 | 2 }
+/** Hỏi Rồng Con Đồng Hành: phương án Rồng Con nghiêng về (có thể sai), mức chắc chắn và một câu trong câu chuyện của chặng */
+export interface StudyBuddy { choice: string; sure: 0 | 1 | 2; clue: string | null }
+
 /** Trạng thái của một câu trong phiên luyện tập (lưu ở máy chủ) */
 export interface SlotState {
   item_id: number; kind: ItemKind; seed: number; done: boolean; score: number;
@@ -109,6 +114,12 @@ export interface SlotState {
   replay?: StudyReplay | null;
   /** Mốc Neo Sử Liệu đã đặt cho câu này */
   anchor?: StudyAnchor | null;
+  /** Hỏi Ý Kiến Quân Sĩ đã dùng cho câu này: số phiếu (trên 100) của từng phương án còn lại */
+  poll?: Record<string, number> | null;
+  /** Hỏi Nhà Thông Thái đã dùng cho câu này */
+  sages?: StudySage[] | null;
+  /** Hỏi Rồng Con Đồng Hành đã dùng cho câu này */
+  buddy?: StudyBuddy | null;
 }
 
 export function newSlot(item: ItemRow, seed: number): SlotState {
@@ -133,6 +144,9 @@ export function publicItem(item: ItemRow, slot: SlotState): Record<string, unkno
     ...(slot.cue ? { cue: slot.cue } : {}),
     ...(slot.replay ? { replay: slot.replay } : {}),
     ...(slot.anchor ? { anchor: slot.anchor } : {}),
+    ...(slot.poll ? { poll: slot.poll } : {}),
+    ...(slot.sages ? { sages: slot.sages } : {}),
+    ...(slot.buddy ? { buddy: slot.buddy } : {}),
   };
   const d = item.data as Record<string, any>;
   if (item.kind === 'quiz') return { ...base, options: seededShuffle((d as QuizData).options, slot.seed).map((o) => ({ id: o.id, text: o.text })) };

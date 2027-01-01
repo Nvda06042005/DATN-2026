@@ -1,8 +1,11 @@
 /**
  * Bước 1/4 · Nghe kể chuyện (30/11/2026, theo yêu cầu người dùng; tên cũ: Quân lệnh):
  *   Rồng Con chào ("Xin chào!") → kể "nguồn gốc" từng trang kèm tranh của website (máy chủ gửi câu chuyện của chặng) → học sinh bấm nhận nhiệm vụ
- *   → nối tiếp ngay trò câu cá: 3 lượt, lượt nào cũng dính, máy chủ chọn 3 gợi ý khác nhau (vật phẩm hỗ trợ học tập của Cửa hàng) vào túi riêng của chặng,
- *   dùng khi làm bài quiz tổng ở bước 2 → sang bước 2 Học thẻ kiến thức.
+ *   → nối tiếp ngay trò câu cá: 3 lượt, lượt nào cũng dính, máy chủ chọn ngẫu nhiên 3 món trợ giúp quiz khác nhau → sang bước 2 Học thẻ kiến thức.
+ *   01/01/2027 (người dùng: "Toàn bộ nào hỗ trợ quiz á thì cho rồng con câu cá với những đồ vật ngẫu nhiên", "những đồ dùng đó vẫn có trong kho đồ nha là số
+ *   bao nhiêu á"): câu được mọi món trợ giúp của Cửa hàng (Gợi ý 50/50, thang gợi ý, ba quyền hỏi ý kiến, Đồng Hồ Cát, Nhân Đôi Kinh Nghiệm); món câu được
+ *   vào thẳng Kho đồ (không còn túi riêng của chặng), dùng được ở mọi chặng và lần sau; sau mỗi lần câu hiện số em đang có.
+ *   Mỗi chặng câu một lượt (3 món) mỗi ngày – máy chủ chặn lượt mới trong ngày (`again`), để đồ miễn phí không câu được vô hạn.
  * Người kể chuyện là Rồng Con – linh vật Đông A, cùng nhân vật em điều khiển trên bản đồ (01/12/2026, người dùng gửi ảnh: "đổi thành con rồng";
  * trước đó là cậu bé Sửu Nhi). Phần câu cá chỉ là hiệu ứng: kết quả do máy chủ quyết định khi giật cần.
  * Cùng ngày (người dùng gửi video mẫu có robot hướng dẫn + 8 tranh câu chuyện: "làm thành video tương tự nhưng là con rồng, chi tiết, có thể skip"):
@@ -34,7 +37,7 @@ import { sentencesOf } from '@/lib/story-cast';
 import { Txt } from '@/components/ui';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { play } from '@/lib/saga-sound';
-import type { FishItem, FishResult, StageDetail, StoryAnswer, StoryCheck, StoryCheckResult, StoryPage } from '@/types/saga';
+import type { FishCode, FishItem, FishResult, StageDetail, StoryAnswer, StoryCheck, StoryCheckResult, StoryPage, StudyBoostersView } from '@/types/saga';
 
 type StageProps = { session: Session; nav: SagaNav; stageId: number; campaignNo: number };
 
@@ -130,8 +133,8 @@ const Pond: React.FC<{ width: number; cast: boolean; bite: boolean; still: boole
   );
 };
 
-/** Thẻ một gợi ý câu được (ảnh vật phẩm của Cửa hàng + công dụng) */
-const CatchCard: React.FC<{ item: FishItem; fresh?: boolean }> = ({ item, fresh = false }) => {
+/** Thẻ một món câu được (ảnh vật phẩm của Cửa hàng + công dụng); `qty` = số em đang có trong Kho đồ (01/01/2027) */
+const CatchCard: React.FC<{ item: FishItem; fresh?: boolean; qty?: number | null }> = ({ item, fresh = false, qty = null }) => {
   const pop = useRef(new Animated.Value(fresh ? 0 : 1)).current;
   const still = useReduceMotion();
   useEffect(() => {
@@ -147,6 +150,7 @@ const CatchCard: React.FC<{ item: FishItem; fresh?: boolean }> = ({ item, fresh 
           <Txt f="heavy" size={15.5} color={S.ink}>{item.name}</Txt>
           <Txt f="bold" size={12} color={item.color}>{item.badge}</Txt>
           <Txt size={13} color={S.muted} style={{ lineHeight: 18 }}>{item.description}</Txt>
+          {qty !== null ? <Txt f="bold" size={12.5} color={S.greenInk} testID="fish-catch-qty">Đã cất vào Kho đồ · đang có {qty}</Txt> : null}
         </View>
       </BlockCard>
     </Animated.View>
@@ -179,6 +183,9 @@ const PageText: React.FC<{ text: string; mark: [number, number] | null; sentence
   );
 };
 
+/** Số em đang có trong Kho đồ của từng món trợ giúp (Gợi ý 50/50 đếm trong Kho đồ của Cửa hàng, các món khác trong vật phẩm hỗ trợ học tập) */
+const khoOf = (v: StudyBoostersView): Partial<Record<FishCode, number>> => ({ 'goi-y-50-50': v.hints_50_50, ...Object.fromEntries(v.items.map((i) => [i.code, i.qty ?? 0])) });
+
 /** Bản đọc: mỗi câu diễn trên tranh khoảng bao lâu (theo số chữ, chừng 3 chữ mỗi giây) */
 const sentenceMs = (x: string): number => Math.min(9000, Math.max(2600, x.trim().split(/\s+/).length * 330));
 
@@ -200,6 +207,10 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
   const [bite, setBite] = useState(false);
   const [busy, setBusy] = useState(false);
   const [freshRun, setFreshRun] = useState(false);
+  /** số em đang có trong Kho đồ của từng món (01/01/2027: đồ câu được vào thẳng Kho đồ) */
+  const [kho, setKho] = useState<Partial<Record<FishCode, number>>>({});
+  /** máy chủ báo sau lượt câu thứ 3: hôm nay còn câu lượt mới ở chặng này được không (null = theo dữ liệu chặng) */
+  const [againNow, setAgainNow] = useState<boolean | null>(null);
   const [flash, setFlash] = useFlash();
   const [pondW, setPondW] = useState(0);
   /** câu hỏi em đã trả lời (máy chủ gửi kèm đáp án đúng và lời giải khi em chọn đúng; chọn sai thì chỉ có câu cần nghe / đọc lại) */
@@ -247,6 +258,15 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
   const casts = caught ?? ql?.casts ?? [];
   const total = ql?.total ?? 3;
   const runDone = casts.length >= total;
+  /** lượt đã đủ 3 món mà hôm nay chưa câu ở chặng này: được câu lượt mới (mỗi chặng một lượt mỗi ngày) */
+  const canAgain = againNow ?? ql?.again ?? false;
+  // màn "Đồ Rồng Con vừa câu được": lấy số em đang có trong Kho đồ của từng món
+  useEffect(() => {
+    if (phase !== 'bag') return undefined;
+    let live = true;
+    saga.boosters(session.token).then((v) => { if (live) setKho(khoOf(v)); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [phase, session.token]);
   /** chặng đã câu cá trước khi có câu hỏi trong video (trước 09/12/2026): không bắt xem lại */
   const legacy = Boolean(ql?.done) && !watched;
   /** Xếp diễn biến ở cuối video: chặng có từ 3 sự kiện; độ chính xác tốt nhất nếu em đã xếp xong */
@@ -352,8 +372,10 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
   const openRead = (): void => { restartAsk(); setPage(0); setAskAt(null); setWrongNow(false); setRereading(false); setReadEnd(false); setPhase('story'); play('tap'); };
 
   // ---------------------------------------------------------------- nhận nhiệm vụ, câu cá
-  // vào cảnh câu cá: lượt cũ đã câu đủ thì đây là lần nhận lệnh mới (câu túi mới, thay túi cũ); lượt đang dở thì câu tiếp
+  // vào cảnh câu cá: lượt đang dở thì câu tiếp; lượt cũ đã đủ 3 món thì câu lượt mới nếu hôm nay chưa câu ở chặng này,
+  // không thì mở màn đồ vừa câu (đồ đã câu vẫn nằm trong Kho đồ)
   const startFishing = (): void => {
+    if (runDone && !canAgain) { setPhase('bag'); return; }
     setFreshRun(runDone);
     if (runDone) setCaught([]);
     setLastCatch(null);
@@ -382,6 +404,8 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
       setFreshRun(false);
       setCaught(r.caught);
       setLastCatch(r.item);
+      setKho((k) => ({ ...k, [r.item.code]: r.qty }));
+      if (r.done && typeof r.again === 'boolean') setAgainNow(r.again);
       play('reward');
       if (r.done) { nav.refresh(); data.reload(); }
     } catch (e) {
@@ -398,12 +422,15 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
   }, phase === 'fish');
 
   const sayFish = useMemo(() => {
-    if (runDone) return `Câu đủ ${total} gợi ý rồi! Em dùng được khi làm quiz tổng nhé.`;
+    if (runDone) return `Câu đủ ${total} món rồi! Cả ${total} món đã vào Kho đồ, em dùng được khi làm quiz tổng ở mọi chặng, cả lần sau nhé.`;
     if (bite) return 'Phao giật rồi! Bấm “Giật cần” nhanh lên!';
     if (cast) return 'Suỵt… chờ cá cắn câu nhé…';
-    if (lastCatch) return `Dính “${lastCatch.name}”! Còn ${total - casts.length} lượt câu nữa.`;
-    return `Ra bờ sông câu gợi ý nào! Em có ${total} lượt, lượt nào cũng được một gợi ý.`;
-  }, [runDone, bite, cast, lastCatch, total, casts.length]);
+    if (lastCatch) {
+      const have = kho[lastCatch.code];
+      return `Dính “${lastCatch.name}”! Đã cất vào Kho đồ${have ? ` (đang có ${have})` : ''}. Còn ${total - casts.length} lượt câu nữa.`;
+    }
+    return `Ra bờ sông câu gợi ý nào! Em có ${total} lượt, lượt nào cũng được một món trợ giúp ngẫu nhiên, cất thẳng vào Kho đồ.`;
+  }, [runDone, bite, cast, lastCatch, total, casts.length, kho]);
 
   const allRight = checks.every((c) => answers[c.id]?.ok);
   const seen = watched || legacy;
@@ -618,10 +645,10 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
               </View>
               <RongConSays text={sayFish} size={84} />
               <Flash text={flash} />
-              {lastCatch ? <CatchCard key={`${lastCatch.code}${casts.length}`} item={lastCatch} fresh /> : null}
+              {lastCatch ? <CatchCard key={`${lastCatch.code}${casts.length}`} item={lastCatch} fresh qty={kho[lastCatch.code] ?? null} /> : null}
               <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
                 {runDone ? (
-                  <GameButton title="Xem túi gợi ý" icon={Check} tone="green" size="lg" onPress={() => setPhase('bag')} style={{ flexGrow: 1 }} testID="fish-bag" />
+                  <GameButton title="Xem đồ vừa câu" icon={Check} tone="green" size="lg" onPress={() => setPhase('bag')} style={{ flexGrow: 1 }} testID="fish-bag" />
                 ) : bite ? (
                   <GameButton title={busy ? 'Đang kéo…' : 'Giật cần!'} icon={Fish} tone="gold" size="lg" disabled={busy} onPress={() => { void pull(); }} style={{ flexGrow: 1 }} testID="fish-pull" />
                 ) : (
@@ -634,13 +661,17 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
 
           {phase === 'bag' ? (
             <BlockCard pad={16} style={{ gap: 12 }} testID="order-bag">
-              <Txt f="displayHeavy" size={20} color={S.ink} accessibilityRole="header">Túi gợi ý của em</Txt>
+              <Txt f="displayHeavy" size={20} color={S.ink} accessibilityRole="header">Đồ Rồng Con vừa câu được</Txt>
               <Txt size={14} color={S.muted} style={{ lineHeight: 20 }}>
-                Em dùng ba gợi ý này khi làm bài quiz tổng ở bước 2.
+                Các món này đã vào Kho đồ của em (xem ở Hồ sơ). Em dùng được khi làm bài quiz tổng ở bước 2 của mọi chặng, cả lần sau.
               </Txt>
-              {casts.map((it, i) => <CatchCard key={`${it.code}${i}`} item={it} />)}
+              {casts.map((it, i) => <CatchCard key={`${it.code}${i}`} item={it} qty={kho[it.code] ?? null} />)}
               <GameButton title="Sang bước 2: Học thẻ" icon={ChevronRight} size="lg" onPress={goLesson} style={{ alignSelf: 'stretch' }} testID="order-to-lesson" />
-              <GameButton title="Câu lại túi khác" icon={RotateCcw} tone="paper" size="sm" onPress={() => { setStamped(false); setPhase('order'); }} testID="order-again" />
+              {canAgain ? (
+                <GameButton title="Câu lượt mới" icon={RotateCcw} tone="paper" size="md" onPress={() => { setStamped(false); setPhase('order'); }} testID="order-again" />
+              ) : (
+                <Txt size={13} color={S.muted} center testID="order-again-note">Mỗi chặng câu được một lượt mỗi ngày. Ngày mai em quay lại câu tiếp nhé!</Txt>
+              )}
             </BlockCard>
           ) : null}
 

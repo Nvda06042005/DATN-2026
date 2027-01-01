@@ -25,7 +25,7 @@ import { dayKey } from '../game/clock';
 import { logEvent } from '../student/events';
 import { applyBachDang, bachDangResult, BdScenario, BdState, createBachDang, publicBachDang } from './bachdang';
 import { answerLine, CARD_KIND_LABEL, CardQuiz, cardQuizzes, checksView, councilStars, lessonView, StageContent, StoryCheck, storyView, TimelineEvent } from './content';
-import { gradeItem, ItemKind, ItemRow, KIND_LABEL, LocateData, newSlot, publicItem, QuizData, readSeconds, SequenceData, SlotState, solutionOf, StudyCue, StudyReplay, TacticData } from './practice';
+import { gradeItem, ItemKind, ItemRow, KIND_LABEL, LocateData, newSlot, publicItem, QuizData, readSeconds, SequenceData, SlotState, solutionOf, StudyCue, StudyReplay, StudySage, TacticData } from './practice';
 import { seededShuffle } from '../content/questions';
 import { applyTactics, createTactics, publicTactics, TacticsScenario, tacticsResult, TState } from './tactics';
 
@@ -83,8 +83,8 @@ interface StoryAnswer { c: string; ok: boolean; f: boolean; x: string[] }
  */
 interface StoryRelearn { timeline?: boolean; quiz?: boolean }
 interface StoryRun { a: Record<string, StoryAnswer>; done?: string; mode?: 'video' | 'read'; relearn?: StoryRelearn; r?: Record<string, { ok: boolean; x: string[] }>; qw?: string }
-/** Câu cá ở bước 1: lượt câu gần nhất và túi gợi ý dùng khi trả lời câu hỏi của chặng (hk_players.appearance.saga_fish) */
-interface FishRun { casts: FishCode[]; bag: Partial<Record<FishCode, number>>; at: string }
+/** Câu cá ở bước 1: lượt câu gần nhất của chặng (hk_players.appearance.saga_fish). Từ 01/01/2027 đồ câu được vào thẳng Kho đồ, không còn túi riêng của chặng */
+interface FishRun { casts: FishCode[]; at: string }
 /** Thách đấu: hai em làm cùng một bộ câu, mỗi em một phiên riêng */
 type DuelSlot = CouncilSlot & { stage_id: number };
 interface DuelState { v: 1; duel: number; slots: DuelSlot[] }
@@ -124,21 +124,24 @@ const DUEL_COLS = 'd.id, d.user_id, d.opponent_id, d.user_points, d.opponent_poi
 const DUEL_OPEN = `d.created_at > now() - interval '${DUEL_DAYS} days'`;
 const FISH_CASTS = 3;
 /**
- * Gợi ý câu được ở bước 1: các vật phẩm hỗ trợ học tập của Cửa hàng dùng được khi làm quiz tổng.
- * 01/01/2027 (người dùng: Khiên Cơ Hội Thứ Hai "không phải thì xóa đi"): bỏ Khiên – bài quiz tổng chấm khi nộp nên Khiên không dùng được ở đâu;
- * thêm Ngọc Bội Loại Trừ, Nghe Lại Rồng Con, Mốc Neo Sử Liệu. Migration 119 đổi Khiên đã câu được trong túi thành Ngọc Bội Loại Trừ.
+ * Đồ câu được ở bước 1. 01/01/2027 (người dùng: "Toàn bộ nào hỗ trợ quiz á thì cho rồng con câu cá với những đồ vật ngẫu nhiên" và "Khi rồng con
+ * câu lên rồi thì những đồ dùng đó vẫn có trong kho đồ nha là số bao nhiêu"): mọi món trợ giúp dùng được trong quiz tổng đều câu được, ngẫu nhiên
+ * theo độ hiếm (món càng đắt càng hiếm: trọng số = 900 / giá), ba lượt của một lần câu không trùng món; món câu được vào thẳng Kho đồ (Gợi ý 50/50
+ * vào hk_inventory như khi mua, món khác vào appearance.saga_boosters.qty), dùng ở mọi chặng, lần sau vẫn còn. Túi riêng của chặng (trước 01/01/2027)
+ * do migration 117 phần 8 chuyển vào Kho đồ. Khiên đã bỏ từ trước (119, nay là phần 3 của 117).
  */
-export const FISH_POOL = ['goi-y-50-50', 'cuon-su-goi-mo', 'dong-bang-gio', 'ngoc-boi-loai-tru', 'nghe-lai-rong-con', 'moc-neo-su-lieu'] as const;
+export const FISH_POOL = ['goi-y-50-50', 'cuon-su-goi-mo', 'nghe-lai-rong-con', 'ngoc-boi-loai-tru', 'moc-neo-su-lieu', 'dong-bang-gio', 'nhan-doi-kn',
+  'hoi-y-kien-quan-si', 'hoi-rong-con', 'hoi-nha-thong-thai'] as const;
 export type FishCode = (typeof FISH_POOL)[number];
-const FISH_INFO: Record<FishCode, { name: string; badge: string; description: string; color: string }> = {
-  'goi-y-50-50': { name: 'Gợi ý 50/50', badge: 'Chỉ còn 2 phương án', description: 'Gạch các phương án sai, chỉ để lại 2 phương án (1 đúng, 1 sai) ở câu Trắc nghiệm, Chiến thuật hoặc Chọn địa điểm.', color: '#7c3aed' },
-  'cuon-su-goi-mo': { name: 'Cuộn Sử Gợi Mở', badge: 'Gợi mở, không lộ đáp án', description: 'Mở mục tiêu bài học và đoạn bối cảnh từ thẻ kiến thức liên quan để em tự suy luận.', color: '#15803d' },
-  'dong-bang-gio': { name: 'Đồng Hồ Cát Ngưng Đọng', badge: '+1 phút', description: 'Cộng thêm 1 phút cho bài quiz tổng.', color: '#0284c7' },
-  'ngoc-boi-loai-tru': { name: 'Ngọc Bội Loại Trừ', badge: 'Gạch 1 phương án sai', description: 'Gạch 1 phương án sai ở câu Trắc nghiệm, Chiến thuật hoặc Chọn địa điểm.', color: '#0f766e' },
-  'nghe-lai-rong-con': { name: 'Nghe Lại Rồng Con', badge: 'Nghe lại đoạn kể chuyện', description: 'Mở lại đoạn câu chuyện có kiến thức của câu hỏi, kèm giọng Rồng Con, để em đọc lại rồi tự trả lời.', color: '#b45309' },
-  'moc-neo-su-lieu': { name: 'Mốc Neo Sử Liệu', badge: 'Đặt sẵn 1 mốc đúng', description: 'Câu Xếp trình tự: đặt sẵn đúng chỗ 1 sự kiện. Câu Ghép cặp: nối sẵn 1 cặp đúng.', color: '#9f1239' },
+/** Gợi ý 50/50 là món của Cửa hàng (hk_shop_items, 30 vàng); các món khác lấy tên, công dụng, giá trong STUDY_BOOSTERS */
+const FISH_5050 = { name: 'Gợi ý 50/50', badge: 'Chỉ còn 2 phương án', description: 'Gạch các phương án sai, chỉ để lại 2 phương án (1 đúng, 1 sai) ở câu Trắc nghiệm, Chiến thuật hoặc Chọn địa điểm.', color: '#7c3aed', price: 30 };
+const fishInfo = (code: FishCode): { code: FishCode; name: string; badge: string; description: string; color: string } => {
+  if (code === 'goi-y-50-50') return { code, name: FISH_5050.name, badge: FISH_5050.badge, description: FISH_5050.description, color: FISH_5050.color };
+  const def = STUDY_BOOSTERS.find((x) => x.code === code)!;
+  return { code, name: def.name, badge: def.badge, description: def.description, color: def.color };
 };
-const fishInfo = (code: FishCode) => ({ code, ...FISH_INFO[code] });
+/** Trọng số khi câu: món càng đắt càng hiếm (Cuộn Sử 15 vàng hay gặp gấp 4 lần Cổ Vũ Hào Khí 60 vàng) */
+const fishWeight = (code: FishCode): number => Math.round(900 / (code === 'goi-y-50-50' ? FISH_5050.price : STUDY_BOOSTERS.find((x) => x.code === code)!.price));
 /** Hòm báu trên bản đồ (17/11/2026, migration 072): giữa hai chặng liền nhau (mở khi xong chặng trước) và cuối mỗi phần (mở khi xong cả phần) */
 /**
  * Hòm báu bí ẩn (17/11/2026): mỗi hòm có độ hiếm chỉ lộ ra khi mở (Thường / Hiếm / Sử thi / Huyền thoại) và phần thưởng theo độ hiếm. Kết quả tung
@@ -304,8 +307,18 @@ const EXTRA_TITLES: LookDef[] = [
  * gợi ý khi đang làm và lời giải sau khi làm (Khan Academy); hiệu ứng kiểm tra – tự nhớ lại hơn đọc lại (Roediger & Karpicke 2006),
  * nên đọc lại nguồn (Nghe Lại Rồng Con) chỉ mở đúng một đoạn, không mở cả bài. Tên ứng dụng khác không gửi cho học sinh.
  * Khiên Cơ Hội Thứ Hai đã bỏ (quiz tổng chấm khi nộp nên Khiên không dùng được): migration 119 hoàn lại 40 vàng cho mỗi Khiên còn trong Kho đồ.
+ *
+ * 01/01/2027 (người dùng: "Trang học sinh á thêm hỗ trợ để hỗ trợ cho quiz đi tham khảo nguồn ai là triệu phú, rồi tự tìm kiếm trên mạng đi"): ba quyền
+ * "hỏi ý kiến" (`ask`) theo các quyền trợ giúp của chương trình truyền hình (CafeF: bốn quyền cũ 50:50, Gọi điện thoại cho người thân, Hỏi ý kiến khán
+ * giả trong trường quay, Hỏi tổ tư vấn tại chỗ; từ 5/5/2020 hai quyền sau thay bằng Hỏi ý kiến người đồng hành và Nhà thông thái – hai chuyên gia ở
+ * phòng riêng, 30 giây, không bảo đảm đúng):
+ *   Hỏi ý kiến khán giả → Hỏi Ý Kiến Quân Sĩ (100 quân sĩ bình chọn), Nhà thông thái → Hỏi Nhà Thông Thái (Sử quan và Thầy đồ, mỗi người một ý kiến),
+ *   Hỏi ý kiến người đồng hành → Hỏi Rồng Con Đồng Hành (nhắc một câu trong câu chuyện của chặng và nói phương án nghiêng về). 50:50 đã có (Gợi ý 50/50).
+ * Như chương trình, ý kiến có thể sai: đúng hay sai theo tỉ lệ trả lời đúng thật của câu đó ở các bạn khác (từ 10 lượt, chưa đủ thì 60%), nên câu
+ * càng khó ý kiến càng kém chắc; mức chắc chắn không lộ đúng sai. Không thêm "Đổi câu hỏi": mỗi chặng chỉ có vừa đủ câu cho bài quiz tổng.
  */
-export type StudyBoosterCode = 'cuon-su-goi-mo' | 'nghe-lai-rong-con' | 'ngoc-boi-loai-tru' | 'moc-neo-su-lieu' | 'dong-bang-gio' | 'nhan-doi-kn';
+export type StudyBoosterCode = 'cuon-su-goi-mo' | 'nghe-lai-rong-con' | 'ngoc-boi-loai-tru' | 'moc-neo-su-lieu' | 'dong-bang-gio' | 'nhan-doi-kn'
+  | 'hoi-y-kien-quan-si' | 'hoi-rong-con' | 'hoi-nha-thong-thai';
 interface StudyBoosterDef {
   code: StudyBoosterCode;
   name: string;
@@ -318,6 +331,8 @@ interface StudyBoosterDef {
   /** bậc trong thang trợ giúp (1 nhẹ nhất – 4 lộ nhiều nhất); null: giờ làm bài, động lực */
   tier: 1 | 2 | 3 | 4 | null;
   activatable?: boolean;
+  /** quyền "hỏi ý kiến" (01/01/2027): quân sĩ, Nhà thông thái, Rồng Con – ý kiến có thể sai, em tự quyết */
+  ask?: boolean;
 }
 export const STUDY_BOOSTERS: readonly StudyBoosterDef[] = [
   {
@@ -365,6 +380,42 @@ export const STUDY_BOOSTERS: readonly StudyBoosterDef[] = [
     tier: 4,
   },
   {
+    code: 'hoi-y-kien-quan-si',
+    name: 'Hỏi Ý Kiến Quân Sĩ',
+    badge: 'Bình chọn của 100 quân sĩ',
+    description: 'Một trăm quân sĩ bình chọn phương án họ cho là đúng, em xem tỉ lệ rồi tự quyết. Quân sĩ cũng có lúc chọn nhầm.',
+    where: 'Quiz tổng: Trắc nghiệm, Chiến thuật, Chọn địa điểm',
+    price: 30,
+    max_qty: 5,
+    color: '#b91c1c',
+    tier: null,
+    ask: true,
+  },
+  {
+    code: 'hoi-rong-con',
+    name: 'Hỏi Rồng Con Đồng Hành',
+    badge: 'Rồng Con bàn cùng em',
+    description: 'Rồng Con đứng cạnh em, nhắc lại một câu trong câu chuyện của chặng và nói phương án Rồng Con nghiêng về, kèm mức chắc chắn. Rồng Con cũng có thể nhầm, em tự quyết nhé.',
+    where: 'Quiz tổng: Trắc nghiệm, Chiến thuật, Chọn địa điểm',
+    price: 35,
+    max_qty: 5,
+    color: '#047857',
+    tier: null,
+    ask: true,
+  },
+  {
+    code: 'hoi-nha-thong-thai',
+    name: 'Hỏi Nhà Thông Thái',
+    badge: 'Hai ý kiến của người giỏi sử',
+    description: 'Hai nhà thông thái, một vị Sử quan và một Thầy đồ, mỗi người nói phương án mình chọn và mức chắc chắn. Hai người có thể không giống nhau, ý kiến không chắc luôn đúng.',
+    where: 'Quiz tổng: Trắc nghiệm, Chiến thuật, Chọn địa điểm',
+    price: 45,
+    max_qty: 5,
+    color: '#1d4ed8',
+    tier: null,
+    ask: true,
+  },
+  {
     code: 'dong-bang-gio',
     name: 'Đồng Hồ Cát Ngưng Đọng',
     badge: '+1 phút suy nghĩ',
@@ -389,6 +440,11 @@ export const STUDY_BOOSTERS: readonly StudyBoosterDef[] = [
   },
 ];
 const XP_BOOST_MS = 15 * 60_000;
+/** Kho đồ giữ tới 99 mỗi món (đồ câu được có thể vượt mức mua); Cửa hàng chỉ bán thêm khi em còn dưới `max_qty` */
+const BOOSTER_HOLD_MAX = 99;
+/** Quyền hỏi ý kiến: tỉ lệ đúng mặc định khi câu chưa có đủ lượt trả lời của các bạn khác */
+const ASK_BASE_RATE = 0.6;
+const ASK_MIN_ANSWERS = 10;
 /** Lời nhận xét kết quả chặng đã viết (khóa: học sinh, chặng, băm số liệu): mở lại trang không gọi AI lần nữa */
 const ANALYSIS_CACHE = new Map<string, { text: string; mode: 'llm' | 'rules'; followups: string[] }>();
 const notFound = (what: string): NotFoundException => new NotFoundException(`Không tìm thấy ${what}`);
@@ -403,6 +459,76 @@ function wrongOptions(item: ItemRow): string[] {
   if (item.kind === 'tactic') return (item.data as TacticData).options.filter((o) => o.score < 2).map((o) => o.id);
   if (item.kind === 'locate') { const d = item.data as LocateData; return d.spots.filter((x) => x.id !== d.correct).map((x) => x.id); }
   return [];
+}
+
+/** Mọi phương án của câu Trắc nghiệm / Chiến thuật / Chọn địa điểm (theo thứ tự trong kho, chưa xáo) */
+function optionIds(item: ItemRow): string[] {
+  if (item.kind === 'quiz') return (item.data as QuizData).options.map((o) => o.id);
+  if (item.kind === 'tactic') return (item.data as TacticData).options.map((o) => o.id);
+  if (item.kind === 'locate') return (item.data as LocateData).spots.map((x) => x.id);
+  return [];
+}
+const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
+/** Số ngẫu nhiên lặp lại được theo hạt giống của câu: cùng câu cùng lượt thì ý kiến giống nhau */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+/** Mức chắc chắn của một ý kiến (2 chắc chắn, 1 khá chắc, 0 chưa chắc): chọn đúng thường chắc hơn nhưng không luôn luôn, nên không đoán được đúng sai qua mức chắc */
+function sureOf(ok: boolean, rnd: () => number): 0 | 1 | 2 {
+  const x = rnd();
+  return ok ? (x < 0.5 ? 2 : x < 0.85 ? 1 : 0) : (x < 0.15 ? 2 : x < 0.5 ? 1 : 0);
+}
+/** Một ý kiến: chọn phương án đúng với xác suất `p`, sai thì chọn ngẫu nhiên một phương án sai còn lại */
+function askOpinion(opts: string[], wrong: Set<string>, p: number, rnd: () => number): { choice: string; sure: 0 | 1 | 2 } {
+  const rights = opts.filter((o) => !wrong.has(o));
+  const wrongs = opts.filter((o) => wrong.has(o));
+  const ok = !wrongs.length || (rights.length > 0 && rnd() < p);
+  const pool = ok ? rights : wrongs;
+  return { choice: pool[Math.floor(rnd() * pool.length)], sure: sureOf(ok, rnd) };
+}
+/** Hỏi Ý Kiến Quân Sĩ: 100 phiếu – phương án đúng được khoảng tỉ lệ đúng thật của câu (±8, trong 20–90), phần còn lại chia ngẫu nhiên cho các phương án kia */
+function askPoll(opts: string[], wrong: Set<string>, rate: number, seed: number): Record<string, number> {
+  const rnd = seeded(seed);
+  const right = opts.find((o) => !wrong.has(o)) ?? opts[0];
+  const others = opts.filter((o) => o !== right);
+  const rightVotes = others.length ? Math.round(clamp(rate + (rnd() - 0.5) * 0.16, 0.2, 0.9) * 100) : 100;
+  const weights = others.map(() => 0.3 + rnd());
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const rest = 100 - rightVotes;
+  const votes = weights.map((w) => Math.floor((rest * w) / sum));
+  for (let i = 0, left = rest - votes.reduce((a, b) => a + b, 0); left > 0; i = (i + 1) % votes.length, left -= 1) votes[i] += 1;
+  const out: Record<string, number> = {};
+  for (const o of opts) out[o] = o === right ? rightVotes : votes[others.indexOf(o)];
+  return out;
+}
+/** Hỏi Nhà Thông Thái: Sử quan và Thầy đồ, mỗi người một ý kiến (có thể khác nhau) – giỏi hơn quân sĩ nhưng không luôn đúng */
+function askSages(opts: string[], wrong: Set<string>, rate: number, seed: number): StudySage[] {
+  const rnd = seeded(seed);
+  const p = clamp(rate + 0.2, 0.55, 0.92);
+  return (['Sử quan', 'Thầy đồ'] as const).map((who) => ({ who, ...askOpinion(opts, wrong, p, rnd) }));
+}
+/** Các từ (chữ thường, từ 2 ký tự) của một đoạn chữ */
+const wordsOf = (t: string): string[] => t.toLowerCase().normalize('NFC').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2);
+/** Hỏi Rồng Con Đồng Hành: câu trong trang câu chuyện có nhiều từ trùng với đề và mọi phương án nhất (chọn theo câu hỏi, không theo đáp án) */
+function clueOf(text: string, item: ItemRow): string {
+  const d = item.data as Record<string, any>;
+  const parts = [item.prompt, d?.situation, ...(Array.isArray(d?.options) ? d.options.map((o: { text?: string }) => o?.text) : []),
+    ...(Array.isArray(d?.spots) ? d.spots.map((x: { label?: string }) => x?.label) : [])];
+  const ask = new Set(wordsOf(parts.filter((x): x is string => typeof x === 'string').join(' ')));
+  const sentences = text.replace(/\s+/g, ' ').trim().split(/(?<=[.!?…])\s+/).filter((x) => x.length > 0);
+  let best = sentences[0] ?? text, bestScore = -1;
+  for (const sen of sentences) {
+    const score = wordsOf(sen).filter((w) => ask.has(w)).length;
+    if (score > bestScore) { best = sen; bestScore = score; }
+  }
+  return best.length > 240 ? `${best.slice(0, 239)}…` : best;
 }
 
 /**
@@ -491,11 +617,19 @@ export class SagaService {
     for (const [k, v] of Object.entries(raw)) {
       if (!Number.isInteger(Number(k)) || !isObj(v)) continue;
       const casts = (Array.isArray(v.casts) ? v.casts : []).filter((c: unknown): c is FishCode => (FISH_POOL as readonly unknown[]).includes(c)).slice(0, FISH_CASTS);
-      const bag: Partial<Record<FishCode, number>> = {};
-      if (isObj(v.bag)) for (const code of FISH_POOL) { const n = Number(v.bag[code]); if (Number.isInteger(n) && n > 0) bag[code] = Math.min(n, FISH_CASTS); }
-      out[k] = { casts, bag, at: typeof v.at === 'string' ? v.at : '' };
+      out[k] = { casts, at: typeof v.at === 'string' ? v.at : '' };
     }
     return out;
+  }
+
+  /**
+   * 01/01/2027: đồ câu được vào thẳng Kho đồ, nên câu lại không giới hạn sẽ thành đồ miễn phí vô hạn – mỗi chặng câu một lượt (3 món) mỗi ngày (giờ Việt Nam).
+   * true = lượt gần nhất đã đủ 3 món và không câu trong hôm nay (lượt cũ không ghi giờ cũng được câu).
+   */
+  private fishAgain(run: FishRun | undefined): boolean {
+    if (!run || run.casts.length < FISH_CASTS) return false;
+    const at = Date.parse(run.at);
+    return !Number.isFinite(at) || dayKey(new Date(at)) !== dayKey(this.game.clock.now());
   }
 
   private async fishMap(q: Q, userId: number): Promise<Map<number, FishRun>> {
@@ -905,7 +1039,7 @@ export class SagaService {
     const qty: Record<string, number> = {};
     for (const def of STUDY_BOOSTERS) {
       const n = Math.trunc(Number(qRaw[def.code] ?? 0));
-      qty[def.code] = Number.isFinite(n) && n > 0 ? Math.min(def.max_qty, n) : 0;
+      qty[def.code] = Number.isFinite(n) && n > 0 ? Math.min(BOOSTER_HOLD_MAX, n) : 0;
     }
     const until = typeof obj.xp_boost_until === 'string' && !Number.isNaN(Date.parse(obj.xp_boost_until)) ? obj.xp_boost_until : null;
     return { qty, xp_boost_until: until };
@@ -952,7 +1086,7 @@ export class SagaService {
       const gold = Number(row?.gold ?? 0);
       const b = this.normalizeBoosters(row?.appearance?.saga_boosters);
       if ((b.qty[def.code] ?? 0) >= def.max_qty) {
-        throw new ConflictException(`Em chỉ giữ tối đa ${def.max_qty} “${def.name}” trong Kho đồ`);
+        throw new ConflictException(`Em đã có ${b.qty[def.code]} “${def.name}” trong Kho đồ. Cửa hàng chỉ bán thêm khi em còn dưới ${def.max_qty}.`);
       }
       if (gold < def.price) {
         throw new ConflictException(`Chưa đủ vàng: cần ${def.price}, em đang có ${gold}`);
@@ -1015,6 +1149,30 @@ export class SagaService {
     return Number(total?.n ?? 0);
   }
 
+  /** Cất một món trợ giúp vào Kho đồ (đồ câu được ở bước 1): Gợi ý 50/50 vào hk_inventory như khi mua, món khác vào saga_boosters; trả số em đang có */
+  private async grantAid(q: Q, user: UserRow, code: FishCode): Promise<number> {
+    if (code === 'goi-y-50-50') {
+      // chỉ đọc dòng vật phẩm chung (khóa dòng school_id NULL thì quyền theo trường lọc mất, xem consumeHint5050), cộng vào dòng Kho đồ của em
+      const [hint] = await q<{ id: number }>("SELECT id FROM hk_shop_items WHERE code = 'goi-y-50-50' AND kind = 'hint' ORDER BY school_id NULLS FIRST, id LIMIT 1");
+      if (!hint) throw new ConflictException('Cửa hàng chưa có Gợi ý 50/50');
+      await q('INSERT INTO hk_inventory (user_id, item_id, qty) VALUES ($1, $2, 1) ON CONFLICT (user_id, item_id) DO UPDATE SET qty = LEAST(hk_inventory.qty + 1, $3)', [user.id, hint.id, BOOSTER_HOLD_MAX]);
+      const [total] = await q<{ n: string }>("SELECT COALESCE(sum(i.qty), 0) AS n FROM hk_inventory i JOIN hk_shop_items s ON s.id = i.item_id WHERE i.user_id = $1 AND s.kind = 'hint'", [user.id]);
+      return Number(total?.n ?? 0);
+    }
+    const row = (await q<{ appearance: Record<string, unknown> }>('SELECT appearance FROM hk_players WHERE user_id = $1 FOR UPDATE', [user.id]))[0];
+    const b = this.normalizeBoosters(row?.appearance?.saga_boosters);
+    b.qty[code] = Math.min(BOOSTER_HOLD_MAX, (b.qty[code] ?? 0) + 1);
+    await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [user.id, JSON.stringify({ saga_boosters: b })]);
+    return b.qty[code];
+  }
+
+  /** Tỉ lệ trả lời đúng thật của câu ở các bạn khác (từ 10 lượt; chưa đủ hoặc câu điền chỗ trống sinh từ thẻ thì 60%) */
+  private async itemRate(q: Q, item: ItemRow, userId: number): Promise<number> {
+    if (item.id <= 0) return ASK_BASE_RATE;
+    const [r] = await q<{ n: number; ok: number }>('SELECT count(*)::int AS n, (count(*) FILTER (WHERE correct))::int AS ok FROM hk_saga_answers WHERE item_id = $1 AND user_id <> $2', [item.id, userId]);
+    return r && r.n >= ASK_MIN_ANSWERS ? r.ok / r.n : ASK_BASE_RATE;
+  }
+
   private async buildStudyCue(q: Q, item: ItemRow & { stage_id: number }): Promise<StudyCue> {
     const row = (await q<{ title: string; content: StageContent }>('SELECT title, content FROM hk_saga_stages WHERE id = $1', [item.stage_id]))[0];
     const objText = row?.content?.objectives?.find((o) => o.id === item.objective)?.text ?? null;
@@ -1029,12 +1187,9 @@ export class SagaService {
 
   private async applySessionBooster(q: Q, user: UserRow, slot: QuizSlot, item: ItemRow & { stage_id: number }, booster: string, addTime: () => Record<string, unknown>): Promise<Record<string, unknown>> {
     if (slot.done) throw new ConflictException('Câu này đã hoàn thành rồi');
-    // dùng gợi ý câu được ở bước 1 trước (miễn phí), hết túi mới trừ vật phẩm trong kho
-    const pay = async (code: 'goi-y-50-50' | StudyBoosterCode): Promise<{ left: number | null; from_bag: boolean; bag_left?: number }> => {
-      const bagLeft = await this.takeFromBag(q, user, item.stage_id, code);
-      if (bagLeft !== null) return { left: null, from_bag: true, bag_left: bagLeft };
-      return { left: code === 'goi-y-50-50' ? await this.consumeHint5050(q, user.id) : await this.consumeStudyBooster(q, user, code), from_bag: false };
-    };
+    // 01/01/2027: đồ câu được ở bước 1 đã nằm trong Kho đồ, nên món nào cũng trừ Kho đồ (`left`: số còn lại)
+    const pay = async (code: 'goi-y-50-50' | StudyBoosterCode): Promise<{ left: number }> =>
+      ({ left: code === 'goi-y-50-50' ? await this.consumeHint5050(q, user.id) : await this.consumeStudyBooster(q, user, code) });
     if (booster === 'goi-y-50-50' || booster === 'ngoc-boi-loai-tru') {
       // Ngọc Bội Loại Trừ gạch 1 phương án sai; Gợi ý 50/50 (01/01/2027) gạch cho tới khi chỉ còn 2 phương án: 1 đúng, 1 sai.
       // Câu còn đúng 2 phương án thì cả hai không dùng được (không bao giờ chỉ còn mỗi đáp án đúng). Phương án bị gạch chọn ngẫu nhiên theo câu, không theo thứ tự trong kho.
@@ -1084,6 +1239,31 @@ export class SagaService {
         slot.draft = anchorDraft(slot, slot.draft ?? null);
       }
       return { booster, item_id: item.id, anchor: slot.anchor, draft: slot.draft ?? null, ...paid };
+    }
+    if (booster === 'hoi-y-kien-quan-si' || booster === 'hoi-rong-con' || booster === 'hoi-nha-thong-thai') {
+      const def = STUDY_BOOSTERS.find((x) => x.code === booster)!;
+      if (!['quiz', 'tactic', 'locate'].includes(item.kind)) throw new BadRequestException(`${def.name} dùng cho câu Trắc nghiệm, Chiến thuật hoặc Chọn địa điểm`);
+      if (booster === 'hoi-y-kien-quan-si' && slot.poll) throw new ConflictException('Em đã hỏi ý kiến quân sĩ cho câu này rồi');
+      if (booster === 'hoi-nha-thong-thai' && slot.sages) throw new ConflictException('Em đã hỏi Nhà thông thái cho câu này rồi');
+      if (booster === 'hoi-rong-con' && slot.buddy) throw new ConflictException('Em đã hỏi Rồng Con cho câu này rồi');
+      // chỉ tính các phương án còn lại (đã gạch bằng 50/50 hay Ngọc Bội thì không ai chọn nữa)
+      const elim = new Set(slot.eliminated ?? []);
+      const opts = optionIds(item).filter((id) => !elim.has(id));
+      const wrong = new Set(wrongOptions(item));
+      const rate = await this.itemRate(q, item, user.id);
+      const paid = await pay(booster);
+      if (booster === 'hoi-y-kien-quan-si') {
+        slot.poll = askPoll(opts, wrong, rate, slot.seed + 211);
+        return { booster, item_id: item.id, poll: slot.poll, ...paid };
+      }
+      if (booster === 'hoi-nha-thong-thai') {
+        slot.sages = askSages(opts, wrong, rate, slot.seed + 307);
+        return { booster, item_id: item.id, sages: slot.sages, ...paid };
+      }
+      const replay = await this.buildStudyReplay(q, item);
+      const clue = replay ? clueOf(replay.text, item) : (await this.buildStudyCue(q, item)).hint_text;
+      slot.buddy = { ...askOpinion(opts, wrong, clamp(rate + 0.1, 0.5, 0.85), seeded(slot.seed + 401)), clue };
+      return { booster, item_id: item.id, buddy: slot.buddy, ...paid };
     }
     if (booster === 'dong-bang-gio') {
       const paid = await pay('dong-bang-gio');
@@ -1185,8 +1365,10 @@ export class SagaService {
       completed_at: p?.completed_at ?? null, unlocks_next: next ? { id: next.id, title: next.title } : null,
       // bước 1: câu chuyện nguồn gốc kèm câu hỏi xen giữa (không có đáp án) và sao "đã xem xong" + lượt câu cá
       quan_lenh: {
-        story: storyView(stage.content, stage), casts: (run?.casts ?? []).map(fishInfo), total: FISH_CASTS, done: brief.steps.order === 'done' && (run?.casts.length ?? 0) >= FISH_CASTS, bag: run?.bag ?? {},
+        story: storyView(stage.content, stage), casts: (run?.casts ?? []).map(fishInfo), total: FISH_CASTS, done: brief.steps.order === 'done' && (run?.casts.length ?? 0) >= FISH_CASTS, bag: {},
         checks: checksView({ ...stage.content, checks }), watch: this.watchView(checks, story),
+        // lượt đã đủ 3 món và hôm nay còn câu lượt mới ở chặng này được (mỗi chặng một lượt mỗi ngày)
+        again: this.fishAgain(run),
       },
     };
   }
@@ -1384,10 +1566,10 @@ export class SagaService {
   }
 
   /**
-   * Câu cá ở bước 1 (30/11/2026, người dùng: "câu 3 lần, lần nào cũng dính, 3 gợi ý khác nhau để giúp Hội đồng quân sự"):
-   * mỗi lần nhận lệnh được câu 3 lượt; máy chủ chọn ngẫu nhiên một gợi ý chưa có trong 4 vật phẩm hỗ trợ học tập của Cửa hàng.
-   * Gợi ý vào túi riêng của chặng, chỉ dùng khi trả lời câu hỏi của chặng đó (không vào kho, không bán). `fresh`: lần câu đầu của một lần
-   * nhận lệnh mới – lượt cũ đã câu đủ thì bắt đầu lượt mới (túi cũ được thay); lượt đang dở thì câu tiếp.
+   * Câu cá ở bước 1 (30/11/2026, người dùng: "câu 3 lần, lần nào cũng dính, 3 gợi ý khác nhau"): mỗi lần nhận lệnh được câu 3 lượt, lượt nào cũng
+   * dính một món trợ giúp khác nhau. 01/01/2027: món ngẫu nhiên theo độ hiếm trong mọi món trợ giúp của quiz (FISH_POOL) và vào thẳng Kho đồ.
+   * `fresh`: lần câu đầu của một lần nhận lệnh mới – lượt cũ đã câu đủ thì bắt đầu lượt mới; lượt đang dở thì câu tiếp.
+   * Mỗi chặng câu một lượt (3 món) mỗi ngày: lượt cũ đủ 3 món câu trong hôm nay thì chưa được câu lượt mới (`again` báo còn câu được không).
    */
   async fish(user: UserRow, stageId: number, fresh: boolean) {
     return this.db.tx(async (q) => {
@@ -1400,36 +1582,25 @@ export class SagaService {
       if (!run && !progress?.lesson_done_at && !progress?.completed_at && !this.storyIn(look, stage.id).done) {
         throw new ConflictException('Em xem hết video Rồng Con kể chuyện (hoặc đọc hết các trang) và trả lời các câu hỏi trước nhé.');
       }
-      if (!run || (fresh && run.casts.length >= FISH_CASTS)) run = { casts: [], bag: {}, at: '' };
+      if (fresh && run && run.casts.length >= FISH_CASTS && !this.fishAgain(run)) {
+        throw new ConflictException('Hôm nay em đã câu đủ 3 món ở chặng này rồi. Ngày mai em quay lại câu tiếp nhé!');
+      }
+      if (!run || (fresh && run.casts.length >= FISH_CASTS)) run = { casts: [], at: '' };
       if (run.casts.length >= FISH_CASTS) throw new ConflictException('Em đã câu đủ 3 lượt rồi. Sang bước Học thẻ kiến thức nhé!');
+      // món ngẫu nhiên theo độ hiếm, không trùng món đã câu trong lần này
       const left = FISH_POOL.filter((c) => !run!.casts.includes(c));
-      const code = left[randomInt(left.length)];
+      let roll = randomInt(left.reduce((n, c) => n + fishWeight(c), 0));
+      const code = left.find((c) => (roll -= fishWeight(c)) < 0) ?? left[left.length - 1];
       run.casts.push(code);
-      run.bag[code] = (run.bag[code] ?? 0) + 1;
       run.at = this.game.clock.now().toISOString();
       all[key] = run;
       await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [user.id, JSON.stringify({ saga_fish: all })]);
+      // 01/01/2027: món câu được vào thẳng Kho đồ – dùng ở mọi chặng, lần sau vẫn còn (`qty`: số em đang có sau khi câu)
+      const qty = await this.grantAid(q, user, code);
       const done = run.casts.length >= FISH_CASTS;
       if (done) await logEvent(null, user, 'saga_order', 'saga_stage', stage.id, null, { casts: run.casts }, null, q);
-      return { cast: run.casts.length, total: FISH_CASTS, item: fishInfo(code), caught: run.casts.map(fishInfo), bag: run.bag, done };
+      return { cast: run.casts.length, total: FISH_CASTS, item: fishInfo(code), caught: run.casts.map(fishInfo), qty, bag: {}, done, again: this.fishAgain(run) };
     });
-  }
-
-  /** Lấy một gợi ý trong túi câu cá của chặng (miễn phí); trả số còn lại, null nếu túi không có gợi ý này */
-  private async takeFromBag(q: Q, user: UserRow, stageId: number, code: string): Promise<number | null> {
-    if (!(FISH_POOL as readonly string[]).includes(code)) return null;
-    const row = (await q<{ appearance: Record<string, any> }>('SELECT appearance FROM hk_players WHERE user_id = $1 FOR UPDATE', [user.id]))[0];
-    const all = this.parseFish(row?.appearance?.saga_fish);
-    const run = all[String(stageId)];
-    const have = run?.bag[code as FishCode] ?? 0;
-    if (!run || have <= 0) return null;
-    run.bag[code as FishCode] = have - 1;
-    await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [user.id, JSON.stringify({ saga_fish: all })]);
-    return have - 1;
-  }
-
-  private async bagOf(q: Q, userId: number, stageId: number): Promise<Partial<Record<FishCode, number>>> {
-    return (await this.fishMap(q, userId)).get(stageId)?.bag ?? {};
   }
 
   /** Dòng tiến độ của học sinh ở một chặng, đã khóa để các thao tác trong cùng giao dịch không giẫm lên nhau */
@@ -1669,8 +1840,8 @@ export class SagaService {
     const index = st.slots.findIndex((s) => !s.done);
     const right = st.slots.filter((s) => s.done && s.score >= 1).length;
     const answered = st.slots.filter((s) => s.done).length;
-    const [bag, hearts, ...items] = await Promise.all([
-      this.bagOf(q, user.id, stage.id), this.game.peek(q, user).then((p) => this.game.heartsInfo(q, user, p)),
+    const [hearts, ...items] = await Promise.all([
+      this.game.peek(q, user).then((p) => this.game.heartsInfo(q, user, p)),
       ...st.slots.map(async (slot) => {
         const item = await this.slotItem(q, stage.id, slot);
         // câu đã chấm: em chọn gì, đáp án đúng và lời giải (giống lúc em vừa trả lời) để xem lại trong bài làm và sau khi nộp
@@ -1684,7 +1855,7 @@ export class SagaService {
     ]);
     return {
       ...head, mode: 'quiz', total: st.slots.length, pass: Math.min(QUIZ_PASS, st.slots.length), right, answered, wrong: answered - right, points: st.slots.reduce((n, s) => n + (s.points ?? 0), 0),
-      index: index < 0 ? st.slots.length : index, items, timer: row.status === 'active' ? this.quizTimer(st) : null, bag, hearts,
+      index: index < 0 ? st.slots.length : index, items, timer: row.status === 'active' ? this.quizTimer(st) : null, bag: {}, hearts,
       started_at: Number.isFinite(st.started_at) ? new Date(st.started_at).toISOString() : row.started_at,
     };
   }
@@ -1775,7 +1946,6 @@ export class SagaService {
     if (firstPass && (await this.game.awardXp(q, user, XP.practice * mult, 'practice', `hq:practice:${stage.id}`))) xp = XP.practice * mult;
     if (passed && accuracy === 100) await this.game.bumpQuests(q, user, 'perfect_quizzes', 1);
     // túi gợi ý câu cá dùng cho một lượt: qua bài thì bỏ phần còn thừa (nghe kể chuyện lại để câu túi mới)
-    if (passed) await this.clearBag(q, user, stage.id);
     // đây là lượt thứ mấy trong 3 lượt hiện tại (phiên này chưa ghi "xong" nên cộng 1); hết lượt thì phải học lại mới có thêm 3 lượt
     const player = await this.game.fresh(q, user);
     const look: Record<string, any> = isObj(player.appearance) ? player.appearance : {};
@@ -1872,15 +2042,6 @@ export class SagaService {
     const xp = first && (await this.game.awardXp(q, user, XP.timeline, 'practice', `hq:timeline:${stage.id}`)) ? XP.timeline : 0;
     await logEvent(null, user, 'timeline_finish', 'saga_stage', stage.id, null, { mistakes: st.mistakes, checks: st.checks, stars, accuracy }, null, q);
     return { outcome, finished: { mode: 'timeline', stars, accuracy, mistakes: st.mistakes, checks: st.checks, total: n, points, first, xp, best: Math.max(p.timeline_best, accuracy) } };
-  }
-
-  private async clearBag(q: Q, user: UserRow, stageId: number): Promise<void> {
-    const row = (await q<{ appearance: Record<string, any> }>('SELECT appearance FROM hk_players WHERE user_id = $1 FOR UPDATE', [user.id]))[0];
-    const all = this.parseFish(row?.appearance?.saga_fish);
-    const run = all[String(stageId)];
-    if (!run) return;
-    run.bag = {};
-    await q('UPDATE hk_players SET appearance = appearance || $2::jsonb, updated_at = now() WHERE user_id = $1', [user.id, JSON.stringify({ saga_fish: all })]);
   }
 
   // ------------------------------------------------------------------ trận đánh
