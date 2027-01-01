@@ -403,6 +403,8 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
   /** tranh sống (web): bức tranh trận của chặng, mốc các câu phụ đề của từng chương; máy yếu thì vẽ nhẹ hơn */
   const sceneId = useMemo(() => storySceneId(code, campaignNo), [code, campaignNo]);
   const cueAts = useMemo(() => chapters.map((c) => c.cues.map((q) => q.at)), [chapters]);
+  // chữ của từng câu phụ đề: người, thuyền trong tranh diễn đúng điều câu đang kể (lib/story-scene.ts planActs)
+  const cueLines = useMemo(() => chapters.map((c) => c.cues.map((q) => q.text)), [chapters]);
   const lite = useDecorGear('student') < 2;
 
   const [status, setStatus] = useState<Status>('poster');
@@ -723,7 +725,7 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
     const len = ch.ms;
     /** bức tranh trận của chặng như thước phim: cảnh mở đầu / kết, tranh cảnh, nền mờ sau nhân vật đứng */
     const living = (mode: SceneMode, focusOn: SceneFocus, battle: boolean, label: string): React.ReactNode => (
-      <SagaStoryScene sceneId={sceneId} shotKey={frozen ? `${code}-poster` : `${code}-${chap}`} mode={mode} focus={focusOn} cues={cueAts[chap]} body={ch.bodyAt} len={len}
+      <SagaStoryScene sceneId={sceneId} shotKey={frozen ? `${code}-poster` : `${code}-${chap}`} mode={mode} focus={focusOn} cues={cueAts[chap]} lines={cueLines[chap]} body={ch.bodyAt} len={len}
         clock={sceneClock} base={starts[chap]} playing={status === 'playing'} w={W} h={H} still={still || frozen} lite={lite} battle={battle} label={label} />
     );
     if (ch.kind === 'intro' || frozen) {

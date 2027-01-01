@@ -8,14 +8,21 @@
  * Sang trang mới thì cảnh cũ hòa tan vào cảnh mới. Nền sau nhân vật đứng (trang chân dung) là tranh mờ như máy quay lấy nét vào người.
  * Thời gian theo đồng hồ của video: tạm dừng thì cảnh đứng yên và không vẽ lại (đỡ tốn máy), tua thì cảnh nhảy theo.
  * Giảm chuyển động: không trôi, không hạt, nhân vật đứng yên – chỉ đổi góc theo câu.
+ * Người dùng (01/01/2027): "Video kể chuyện của rồng con á thoại sao thì hành động cũng vậy, không có thì bạn tự tạo mới cho nó khớp với thoại" –
+ * mỗi câu phụ đề thành hành động (lib/story-scene.ts planActs / storyFrame): giặc kéo tới theo đường giặc vào của tranh, giao chiến, tháo chạy,
+ * thuyền chìm, mắc cọc; quân ta tiến, lui, reo mừng; dân đi lánh khi giặc tới. Tranh thiếu người thì vẽ thêm bằng hình quân của bước Vào trận
+ * đánh (nhan-vat.webp) và người dân cắt từ tranh Phù Lỗ. Máy quay nhìn vào chỗ đang có hành động.
  * Tấm vẽ phụ giữ trong bộ nhớ thường (`willReadFrequently`) như khung trận: card đồ họa mất ngữ cảnh thì tấm trên card bị xóa trắng.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, View, type ImageSourcePropType } from 'react-native';
-import { BATTLE_ART, BATTLE_CAST_ART } from '@/components/portal/BattleMedia';
+import { BATTLE_ART, BATTLE_CAST_ART, BATTLE_SPRITES, BATTLE_STAKES, SPRITES } from '@/components/portal/BattleMedia';
 import type { CastActor } from '@/lib/battle-cast';
-import { BATTLE_H, BATTLE_SCENES, BATTLE_W } from '@/lib/battle-scenes';
-import { boatRiders, camAt, fitCam, planShots, poseAt, sceneActors, smokeSpots, viewSize, waterGlints, type Cam, type Glint, type Shot, type StorySceneProps } from '@/lib/story-scene';
+import { BACH_DANG_PATCH, BACH_DANG_STAKES, BATTLE_H, BATTLE_SCENES, BATTLE_W, type Shape } from '@/lib/battle-scenes';
+import {
+  boatRiders, camAt, depthScale, fitCam, planActs, planShots, poseAt, sceneActors, smokeSpots, storyFrame, storyStage, viewSize, VILLAGER_IDS, waterGlints,
+  type ActPlan, type Cam, type Glint, type Pose, type Puppet, type Shot, type StoryFrame, type StorySceneProps, type Villager,
+} from '@/lib/story-scene';
 import type { Spot } from '@/lib/battle-scenes';
 import { clipUri } from '@/lib/story-voice';
 
@@ -96,7 +103,34 @@ function tint(img: HTMLImageElement, tone?: 'dem' | 'chieu'): HTMLImageElement |
   return c;
 }
 
-interface Art { bg: HTMLImageElement; soft: HTMLCanvasElement | null; cast: HTMLImageElement | HTMLCanvasElement | null }
+interface Art {
+  bg: HTMLImageElement; soft: HTMLCanvasElement | null; cast: HTMLImageElement | HTMLCanvasElement | null;
+  /** Hình quân vẽ thêm (nhan-vat.webp, ngả theo màu trời của tranh), bãi cọc Bạch Đằng, người dân cắt từ tranh Phù Lỗ */
+  sprites: HTMLImageElement | HTMLCanvasElement | null; stakes: HTMLImageElement | null; folk: HTMLImageElement | HTMLCanvasElement | null;
+  /** Chỗ tranh che người đứng sau (cổng thành): cắt sẵn một lần */
+  covers: { base: number; cut: HTMLCanvasElement; x: number; y: number; w: number; h: number }[];
+}
+/** Người dân vẽ thêm: ô cắt trên tranh Phù Lỗ */
+const FOLK = sceneActors(2).filter((a) => (VILLAGER_IDS as readonly string[]).includes(a.id));
+/** Cỡ người dân vẽ thêm khi đứng gần (như người lính của bước Vào trận đánh) */
+const FOLK_SIZE = 88;
+const shape = (g: CanvasRenderingContext2D, p: Shape) => {
+  g.beginPath(); g.moveTo(p[0], p[1]);
+  for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+  g.closePath();
+};
+/** Lửa ba lớp như ở bước Vào trận đánh */
+const flame = (g: CanvasRenderingContext2D, x: number, y: number, h: number, t: number) => {
+  const lean = Math.sin(t * 9 + x) * 0.12 * h, high = 1 + Math.sin(t * 13 + y) * 0.1;
+  for (const [k, color] of [[1, '#e5481d'], [0.68, '#fb9f1e'], [0.38, '#fff2ad']] as const) {
+    g.beginPath();
+    g.moveTo(x, y);
+    g.bezierCurveTo(x - h * 0.46 * k, y - h * 0.08 * k, x - h * 0.24 * k, y - h * 0.55 * k, x + lean * k, y - h * k * high);
+    g.bezierCurveTo(x + h * 0.26 * k, y - h * 0.5 * k, x + h * 0.46 * k, y - h * 0.06 * k, x, y);
+    g.fillStyle = color; g.fill();
+    if (k === 1) { g.lineWidth = 1.6; g.strokeStyle = '#5c1c0c'; g.stroke(); }
+  }
+};
 /** Số liệu của tranh dùng khi vẽ: nhân vật, người trên thuyền, đốm nước, chỗ bốc khói */
 interface Stage { actors: CastActor[]; riders: Record<string, string>; glints: Glint[]; smoke: Spot[]; tone?: 'dem' | 'chieu' }
 
@@ -116,14 +150,38 @@ const StoryScene: React.FC<StorySceneProps> = (props) => {
     let off = false, frame = 0, art: Art | null = null;
     const stage: Stage = { actors: [], riders: {}, glints: [], smoke: [], tone: scene.tone };
     let shots: Shot[] = [], shotSig = '', glintN = 0;
+    let plan: ActPlan | null = null, planLines: readonly string[] | undefined;
+    let lastAct = '', lastExtra = -1;
     let prev: HTMLCanvasElement | null = null, fadeAt = 0;
     let key = '', lastMs = -1, lastW = 0, lastH = 0, odd = false, first = true;
     let vignette: HTMLCanvasElement | null = null, grainAt = 0, grainX = 0, grainY = 0;
 
-    Promise.all([loadImage(BATTLE_ART[scene.art]), BATTLE_CAST_ART[scene.art] ? loadImage(BATTLE_CAST_ART[scene.art] as ImageSourcePropType).catch(() => null) : Promise.resolve(null)])
-      .then(([bg, cast]) => {
+    const story = storyStage(sceneId);
+    const opt = (src: ImageSourcePropType | undefined | false): Promise<HTMLImageElement | null> => (src ? loadImage(src).catch(() => null) : Promise.resolve(null));
+    Promise.all([
+      loadImage(BATTLE_ART[scene.art]), opt(BATTLE_CAST_ART[scene.art]), opt(BATTLE_SPRITES), opt(scene.art === 'bach-dang' && BATTLE_STAKES),
+      opt(story.villagers.length > 0 && scene.art !== 'phu-lo' && BATTLE_CAST_ART['phu-lo']),
+    ])
+      .then(([bg, cast, sprites, stakes, folk]) => {
         if (off) return;
-        art = { bg, soft: blurred(bg), cast: cast ? tint(cast, scene.tone) : null };
+        const castArt = cast ? tint(cast, scene.tone) : null;
+        const covers = (scene.cover ?? []).flatMap((k) => {
+          const xs = k.shape.filter((_, i) => i % 2 === 0), ys = k.shape.filter((_, i) => i % 2 === 1);
+          const x0 = Math.floor(Math.min(...xs)), y0 = Math.floor(Math.min(...ys));
+          const cw = Math.ceil(Math.max(...xs)) - x0, chh = Math.ceil(Math.max(...ys)) - y0;
+          const kx = (bg.naturalWidth || BATTLE_W) / BATTLE_W, ky = (bg.naturalHeight || BATTLE_H) / BATTLE_H;
+          const s2 = sheet(cw * kx, chh * ky);
+          if (!s2) return [];
+          const [cut, q] = s2;
+          q.scale(kx, ky); q.translate(-x0, -y0);
+          shape(q, k.shape); q.clip();
+          q.drawImage(bg, 0, 0, BATTLE_W, BATTLE_H);
+          return [{ base: k.base, cut, x: x0, y: y0, w: cw, h: chh }];
+        });
+        art = {
+          bg, soft: blurred(bg), cast: castArt, sprites: sprites ? tint(sprites, scene.tone) : null, stakes,
+          folk: scene.art === 'phu-lo' ? castArt : folk ? tint(folk, scene.tone) : null, covers,
+        };
         stage.actors = sceneActors(sceneId).sort((a, b) => a.home[1] + a.cell[3] - (b.home[1] + b.cell[3]));
         stage.riders = boatRiders(stage.actors);
         stage.smoke = smokeSpots(sceneId, sceneId * 31);
@@ -154,6 +212,92 @@ const StoryScene: React.FC<StorySceneProps> = (props) => {
       return c;
     };
 
+    /** Quân, thuyền vẽ thêm: ô trên tấm nhan-vat.webp, chân ở `y` (thuyền: mạn thuyền), cỡ theo chỗ đứng gần xa */
+    const drawPuppet = (img: HTMLImageElement | HTMLCanvasElement, q: Puppet) => {
+      const sp = SPRITES[q.key];
+      const [sx, sy, sw, sh] = sp.at;
+      const k = (sp.size * q.scale) / (sp.boat ? sw : sh);
+      const w = sw * k, hh = sh * k, foot = sp.boat ? 0.84 : 0.98;
+      shadowOf(q.x, q.y, w * (sp.boat ? 0.42 : 0.3), Math.max(4, hh * (sp.boat ? 0.12 : 0.08)), !!sp.boat, q.alpha);
+      g.save();
+      g.translate(q.x, q.y - q.lift);
+      if (q.dir !== sp.face) g.scale(-1, 1);
+      if (q.rot) g.rotate(q.dir === sp.face ? q.rot : -q.rot);
+      g.globalAlpha = q.alpha;
+      g.drawImage(img, sx, sy, sw, sh, -w / 2, -hh * foot, w, hh);
+      if (q.flash > 0) {
+        // ánh binh khí lóe lên khi giao chiến
+        g.globalCompositeOperation = 'lighter'; g.globalAlpha = Math.min(0.8, q.flash * 4) * q.alpha * 0.5;
+        g.drawImage(img, sx, sy, sw, sh, -w / 2, -hh * foot, w, hh);
+        g.globalCompositeOperation = 'source-over';
+      }
+      g.restore();
+    };
+    /** Người dân vẽ thêm: hình cắt từ tranh Phù Lỗ, cỡ như người lính đứng cùng chỗ */
+    const drawFolk = (img: HTMLImageElement | HTMLCanvasElement, v: Villager) => {
+      const a = FOLK.find((x) => x.id === v.id) ?? FOLK[0];
+      if (!a) return;
+      const [cx, cy, cw, ch] = a.cell;
+      const k = (FOLK_SIZE * depthScale(sceneId, v.y)) / Math.max(1, ch);
+      const w = cw * k, hh = ch * k;
+      shadowOf(v.x, v.y, w * 0.42, Math.max(4, hh * 0.1), false, v.alpha);
+      g.save();
+      g.translate(v.x, v.y - v.lift);
+      if (v.dir !== a.face) g.scale(-1, 1);
+      if (v.rot) g.rotate(v.rot);
+      g.globalAlpha = v.alpha;
+      g.drawImage(img, cx, cy, cw, ch, -w / 2, -hh, w, hh);
+      g.restore();
+    };
+    const shadowOf = (x: number, y: number, rw: number, rh: number, boat: boolean, alpha: number) => {
+      const sh = blob(boat ? '16, 48, 52' : '40, 26, 10');
+      if (!sh) return;
+      g.globalAlpha = (boat ? 0.26 : 0.3) * alpha;
+      g.drawImage(sh, x - rw, y - rh * 0.7 - (boat ? 4 : 1), rw * 2, rh * 1.4);
+      g.globalAlpha = 1;
+    };
+    /** Tên bay, bụi, ánh binh khí, lửa, nước bắn, tia lửa lò rèn */
+    const drawEffects = (fr: StoryFrame, t: number) => {
+      const dust = blob('150, 128, 96'), glow = blob('255, 236, 190'), spark = blob('255, 170, 60');
+      if (dust) for (const d of fr.dust) { g.globalAlpha = d.a; g.drawImage(dust, d.x - d.r, d.y - d.r, d.r * 2, d.r * 2); }
+      g.globalAlpha = 1;
+      for (const f of fr.flames) flame(g, f.x, f.y, f.h, t);
+      g.strokeStyle = 'rgba(255, 255, 255, 0.8)'; g.lineWidth = 2.2;
+      for (const w of fr.splashes) { g.globalAlpha = w.a; g.beginPath(); g.ellipse(w.x, w.y, w.r, w.r * 0.28, 0, 0, Math.PI * 2); g.stroke(); }
+      g.globalAlpha = 1;
+      // tên: thân mảnh màu gỗ sẫm, đầu sáng
+      g.lineCap = 'round';
+      for (const a of fr.arrows) {
+        const dx = Math.cos(a.a), dy = Math.sin(a.a);
+        g.strokeStyle = 'rgba(48, 30, 14, 0.9)'; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(a.x - dx * 24, a.y - dy * 24); g.lineTo(a.x, a.y); g.stroke();
+        g.strokeStyle = 'rgba(255, 246, 220, 0.85)'; g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(a.x - dx * 6, a.y - dy * 6); g.lineTo(a.x, a.y); g.stroke();
+      }
+      if (glow || spark) {
+        g.globalCompositeOperation = 'lighter';
+        if (glow) for (const c of fr.clash) { g.globalAlpha = Math.max(0, c.a) * 0.55; g.drawImage(glow, c.x - 14, c.y - 14, 28, 28); }
+        if (spark) for (const [x, y] of fr.sparks) { g.globalAlpha = 0.9; g.drawImage(spark, x - 4, y - 4, 8, 8); }
+        g.globalCompositeOperation = 'source-over';
+      }
+      g.globalAlpha = 1;
+    };
+    /** Màn đêm, mưa, u buồn phủ lên khung hình (sau tranh, trước viền tối) */
+    const drawSky = (fr: StoryFrame, W: number, H: number, t: number, lite: boolean) => {
+      if (fr.night > 0.01) { g.fillStyle = `rgba(10, 16, 46, ${fr.night})`; g.fillRect(0, 0, W, H); }
+      if (fr.dim > 0.01) { g.fillStyle = `rgba(22, 16, 10, ${fr.dim})`; g.fillRect(0, 0, W, H); }
+      if (fr.rain > 0.01) {
+        g.strokeStyle = `rgba(214, 226, 240, ${0.32 * fr.rain})`; g.lineWidth = 1.1;
+        g.beginPath();
+        const n = lite ? 60 : 130;
+        for (let i = 0; i < n; i += 1) {
+          const x = ((i * 97.3 + t * 240) % (W + 80)) - 40, y = ((i * 57.1 + t * 900) % (H + 60)) - 30;
+          g.moveTo(x, y); g.lineTo(x - 7, y + 20);
+        }
+        g.stroke();
+      }
+    };
+
     const draw = (p: StorySceneProps, ms: number, now: number) => {
       if (!art) return;
       const dpr = resize(p);
@@ -161,6 +305,14 @@ const StoryScene: React.FC<StorySceneProps> = (props) => {
       const still = p.still;
       const T = (p.base + ms) / 1000;
       const sec = Math.max(0, ms - p.body) / 1000;
+      // hành động theo lời kể của câu đang đọc (trang cảnh; trang chân dung, mở đầu, kết không diễn)
+      const frame0: StoryFrame | null = plan && p.mode === 'scene' ? storyFrame(story, plan, ms, T, { still, lite: p.lite }) : null;
+      // câu đang diễn gì, bao nhiêu người / thuyền vẽ thêm (ghi lên canvas khi đổi, để kiểm tra)
+      const cur = frame0 && plan ? plan.acts.find((a) => a.at <= ms && ms < a.until) : undefined;
+      const actTag = cur ? `${cur.kind}/${cur.who}` : '';
+      const extra = frame0 ? frame0.puppets.length + frame0.villagers.length : 0;
+      if (actTag !== lastAct) { lastAct = actTag; canvas.setAttribute('data-act', actTag); }
+      if (extra !== lastExtra) { lastExtra = extra; canvas.setAttribute('data-extra', String(extra)); }
       // máy quay: giảm chuyển động thì đứng ở giữa góc máy hiện tại (chỉ đổi góc theo câu, không trôi, không lướt)
       let cam: Cam;
       if (still) {
@@ -197,11 +349,24 @@ const StoryScene: React.FC<StorySceneProps> = (props) => {
             g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
           }
         }
-        // người, ngựa, voi, thuyền: bóng mờ dưới chân (tranh nền đã xóa bóng vẽ sẵn) rồi hình cắt từ tranh
+        // hành động theo lời kể của câu đang đọc
+        const fr = frame0;
+        // bãi cọc Bạch Đằng lộ ra khi nước triều rút
+        if (fr && fr.stakes > 0.01 && art.stakes) {
+          for (const c of BACH_DANG_STAKES) { g.save(); shape(g, c.show); g.clip(); g.globalAlpha = fr.stakes; g.drawImage(art.stakes, BACH_DANG_PATCH[0], BACH_DANG_PATCH[1]); g.restore(); }
+          g.globalAlpha = 1;
+        }
+        // người, ngựa, voi, thuyền vẽ sẵn và vẽ thêm: xếp theo chỗ chân (người đứng sau vẽ trước), bóng mờ dưới chân rồi hình
+        const items: { y: number; go: () => void }[] = [];
         if (art.cast) {
-          const march = p.mode === 'scene' && p.focus === 'march';
-          const poses = new Map<string, ReturnType<typeof poseAt>>();
-          for (const a of stage.actors) poses.set(a.id, poseAt(a, sec, T, march, still));
+          const castImg = art.cast;
+          const march = p.mode === 'scene' && p.focus === 'march' && !fr?.acting;
+          const poses = new Map<string, Pose & { alpha: number }>();
+          for (const a of stage.actors) {
+            const b = poseAt(a, sec, T, march, still);
+            const n = fr?.nudges[a.id];
+            poses.set(a.id, n ? { x: b.x + n.dx, y: b.y + n.dy, rot: b.rot + n.rot, lift: b.lift + n.lift, dir: n.flip ? (b.dir === 1 ? -1 : 1) : b.dir, alpha: n.alpha } : { ...b, alpha: 1 });
+          }
           for (const a of stage.actors) {
             let pose = poses.get(a.id);
             if (!pose) continue;
@@ -210,25 +375,42 @@ const StoryScene: React.FC<StorySceneProps> = (props) => {
             if (on && bp) {
               // đứng trên thuyền: đi theo thuyền, dập dềnh cùng thuyền
               const fx = a.home[0] + a.cell[2] / 2, fy = a.home[1] + a.cell[3];
-              pose = { x: fx + (bp.x - (on.home[0] + on.cell[2] / 2)), y: fy, rot: bp.rot, lift: bp.lift, dir: a.face };
+              const ox0 = bp.x - (on.home[0] + on.cell[2] / 2), oy0 = bp.y - (on.home[1] + on.cell[3]);
+              pose = { x: fx + ox0, y: fy + oy0, rot: bp.rot, lift: bp.lift, dir: a.face, alpha: Math.min(pose.alpha, bp.alpha) };
             }
-            const [cx, cy, cw, ch] = a.cell;
-            const boat = a.gait === 'thuyen';
-            const sh = blob(boat ? '16, 48, 52' : '40, 26, 10');
-            if (sh) {
-              g.globalAlpha = boat ? 0.26 : 0.3;
-              const rw = cw * (boat ? 0.5 : a.gait === 'nguoi' ? 0.42 : 0.46), rh = Math.max(4, ch * (boat ? 0.14 : 0.1));
-              g.drawImage(sh, pose.x - rw, pose.y - rh * 0.7 - (boat ? 4 : 1), rw * 2, rh * 1.4);
-              g.globalAlpha = 1;
-            }
-            g.save();
-            g.translate(pose.x, pose.y - pose.lift);
-            if (pose.dir !== a.face) g.scale(-1, 1);
-            if (pose.rot) g.rotate(pose.rot);
-            g.drawImage(art.cast, cx, cy, cw, ch, -cw / 2, -ch, cw, ch);
-            g.restore();
+            const ps = pose;
+            if (ps.alpha <= 0.01) continue;
+            items.push({
+              y: ps.y,
+              go: () => {
+                const [cx, cy, cw, ch] = a.cell;
+                const boat = a.gait === 'thuyen';
+                shadowOf(ps.x, ps.y, cw * (boat ? 0.5 : a.gait === 'nguoi' ? 0.42 : 0.46), Math.max(4, ch * (boat ? 0.14 : 0.1)), boat, ps.alpha);
+                g.save();
+                g.translate(ps.x, ps.y - ps.lift);
+                if (ps.dir !== a.face) g.scale(-1, 1);
+                if (ps.rot) g.rotate(ps.rot);
+                g.globalAlpha = ps.alpha;
+                g.drawImage(castImg, cx, cy, cw, ch, -cw / 2, -ch, cw, ch);
+                g.restore();
+              },
+            });
           }
         }
+        const spritesImg = art.sprites;
+        if (fr && spritesImg) {
+          for (const q of fr.puppets) {
+            const sp = SPRITES[q.key];
+            if (!sp || q.alpha <= 0.01) continue;
+            items.push({ y: q.y, go: () => drawPuppet(spritesImg, q) });
+          }
+        }
+        const folkImg = art.folk;
+        if (fr && folkImg) for (const v of fr.villagers) if (v.alpha > 0.01) items.push({ y: v.y, go: () => drawFolk(folkImg, v) });
+        if (fr) for (const k of art.covers) items.push({ y: k.base, go: () => g.drawImage(k.cut, k.x, k.y, k.w, k.h) });
+        items.sort((a, b) => a.y - b.y);
+        for (const it of items) it.go();
+        if (fr) drawEffects(fr, T);
         // chim bay ngang trời (cảnh ban ngày): một đàn mỗi 26 giây
         if (!still && stage.tone !== 'dem') {
           const cycle = 26, t0 = T % cycle;
@@ -300,6 +482,7 @@ const StoryScene: React.FC<StorySceneProps> = (props) => {
           g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
         }
       }
+      if (frame0) drawSky(frame0, W, H, T, p.lite);
       // viền tối bốn góc, hạt phim
       const v = vig(W, H);
       if (v) g.drawImage(v, 0, 0, W, H);
@@ -329,10 +512,15 @@ const StoryScene: React.FC<StorySceneProps> = (props) => {
       if (!art || p.w < 2 || p.h < 2) return;
       // chương mới: tính lại các góc máy; cảnh đang hiện giữ lại để hòa tan
       const sig = `${p.shotKey}|${p.mode}|${p.focus}|${p.len}|${p.body}|${p.cues.join(',')}`;
-      if (sig !== shotSig) {
+      if (sig !== shotSig || p.lines !== planLines) {
         const changed = p.shotKey !== key;
-        shotSig = sig;
-        shots = planShots({ sceneId, mode: p.mode, focus: p.focus, cues: p.cues, body: p.body, len: p.len, seed: sceneId * 1009 + p.shotKey.length * 97 + [...p.shotKey].reduce((a, c) => a + c.charCodeAt(0), 0) });
+        shotSig = sig; planLines = p.lines;
+        // mỗi câu phụ đề thành hành động trong tranh; máy quay nhìn vào chỗ có hành động
+        plan = p.mode === 'scene' && p.lines?.length ? planActs({ sceneId, cues: p.cues, lines: p.lines, body: p.body, len: p.len }) : null;
+        shots = planShots({
+          sceneId, mode: p.mode, focus: p.focus, cues: p.cues, body: p.body, len: p.len, seed: sceneId * 1009 + p.shotKey.length * 97 + [...p.shotKey].reduce((a, c) => a + c.charCodeAt(0), 0),
+          acts: plan?.acts, stage: plan ? story : undefined,
+        });
         if (changed && !first && !p.still && canvas.width > 1) {
           const s = sheet(p.w, p.h);
           if (s) { s[1].drawImage(canvas, 0, 0, p.w, p.h); prev = s[0]; fadeAt = now; }

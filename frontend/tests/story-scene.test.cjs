@@ -180,3 +180,114 @@ test('khung video: tranh sống trên web, bỏ thẻ "TRANG n/N" phủ kín khu
   assert.match(native, /export const SagaStoryScene = React\.memo\(StoryScene\);/);
   assert.match(web, /export const SagaStoryScene = React\.memo\(StoryScene\);/);
 });
+
+// 01/01/2027: "Video kể chuyện của rồng con á thoại sao thì hành động cũng vậy, không có thì bạn tự tạo mới cho nó khớp với thoại. Áp dụng cho toàn bộ
+// 13 chặng" – mỗi câu phụ đề thành hành động (planActs), diễn theo thời gian trong tranh (storyFrame).
+const beat = (text) => S.storyBeats(text).list.map((b) => `${b.kind}/${b.who}`);
+/** một chương từ các câu: câu đầu là tên trang, mỗi câu kể 4 giây */
+function chapterOf(lines) {
+  const cues = lines.map((_, i) => (i === 0 ? 0 : 2500 + (i - 1) * 4000));
+  return { cues, lines, body: 2500, len: 2500 + (lines.length - 1) * 4000 + 1500 };
+}
+const GW = Math.ceil(BATTLE_W / 22);
+const cell = (st, x, y) => st.ground[Math.floor(y / 22) * GW + Math.floor(x / 22)];
+const inside = (x, y) => x >= 0 && y >= 0 && x < BATTLE_W && y < BATTLE_H;
+
+test('đọc câu kể ra hành động: ai làm, làm gì – câu phủ định, câu bị động, ý định không phải đang đánh, chuyện chưa xảy ra', () => {
+  assert.deepEqual(beat('Ngày 17 tháng 1 năm 1258, đại quân Mông Cổ kéo tới.'), ['march/foe']);
+  assert.deepEqual(beat('Quân giặc tan vỡ nhanh chóng.'), ['flee/foe']);
+  assert.deepEqual(beat('Quân Nguyên bị giết rất nhiều; Toa Đô tử trận.'), ['fight/ours'], 'bị giết: quân ta đánh');
+  assert.deepEqual(beat('Không bắt được vua Trần, Triệt Triệt Đô sợ tội phải uống thuốc độc tự tử.'), [], 'không bắt được: không có ai bị bắt');
+  assert.deepEqual(beat('Nhờ hậu phương được sắp xếp gọn gàng, nhà vua và các tướng yên tâm lo việc đánh giặc.'), [], 'lo việc đánh giặc: chưa phải giao chiến');
+  assert.deepEqual(beat('Khi ấy còn hơn hai năm nữa giặc mới tràn sang.'), [], 'chuyện chưa xảy ra: giặc chưa kéo vào');
+  assert.ok(beat('Mãi đến khi lực lượng chênh lệch quá lớn, đội hình của quân Trần mới bị phá vỡ, Trần Bình Trọng sa vào tay giặc.').includes('mourn/ours'));
+  assert.deepEqual(beat('Giữa lúc cả nước một lòng đánh giặc, vẫn có kẻ phản bội.'), []);
+  assert.deepEqual(beat('Khắp các nẻo đường, dân binh cũng đổ ra đánh giặc.'), ['fight/ours']);
+  const navy = S.storyBeats('Thủy quân Đại Việt bất ngờ đánh thẳng vào quân Mông Cổ ở Đông Bộ Đầu.');
+  assert.equal(navy.shipsBy.ours, true); assert.equal(navy.shipsBy.foe, false, 'giặc ở Đông Bộ Đầu đóng trên bờ');
+  const sunk = S.storyBeats('Thuyền giặc chiếc bị đánh chìm, chiếc bị bắt.');
+  assert.equal(sunk.shipsBy.foe, true); assert.ok(beat('Thuyền giặc chiếc bị đánh chìm, chiếc bị bắt.').includes('sink/foe'));
+  assert.equal(S.storyBeats('Đoàn thuyền lặng lẽ lướt trong đêm tối, mái chèo khua đều.').night, true);
+  assert.equal(S.storyBeats('Quân Nguyên lùng sục ngày đêm.').night, false, 'ngày đêm: không phải cảnh đêm');
+});
+
+test('kế hoạch diễn của chương: hành động nằm trong câu của nó, hành động thứ hai bắt đầu giữa câu, dân đi lánh, giặc trên bờ hay trên nước đúng bên', () => {
+  const ch = chapterOf(['Trận Đông Bộ Đầu', 'Thủy quân Đại Việt bất ngờ đánh thẳng vào quân Mông Cổ ở Đông Bộ Đầu.', 'Chẳng mấy chốc, chúng bỏ cả Thăng Long mà tháo chạy về phía bắc.']);
+  const plan = S.planActs({ sceneId: 3, ...ch });
+  assert.ok(plan.acts.length >= 2);
+  for (const a of plan.acts) {
+    const at = ch.cues[a.line], until = ch.cues[a.line + 1] ?? ch.len;
+    assert.ok(a.at >= at && a.until <= until && a.at < a.until, `hành động ${a.kind} nằm trong câu ${a.line}`);
+  }
+  const first = plan.acts.filter((a) => a.line === 1);
+  assert.equal(first.length, 2);
+  assert.ok(first[1].at > first[0].at + 1000 && first[0].until === first[1].at, 'hành động thứ hai bắt đầu khoảng giữa câu');
+  assert.ok(first.some((a) => a.who === 'ours' && a.water), 'thủy quân ta trên nước');
+  assert.ok(first.every((a) => !a.foeWater), 'giặc đóng trên bờ');
+  assert.deepEqual(plan.acts.filter((a) => a.line === 2).map((a) => `${a.kind}/${a.who}`), ['flee/foe']);
+  const leave = S.planActs({ sceneId: 2, ...chapterOf(['Rời khỏi kinh thành', 'Theo lệnh triều đình, dân chúng Thăng Long lần lượt rời kinh thành về các làng quê.']) });
+  assert.deepEqual(leave.acts.map((a) => `${a.kind}/${a.who}`), ['evacuate/people']);
+  assert.equal(S.planActs({ sceneId: 1, ...chapterOf(['Tên trang', 'Bà còn chu đáo lo cả gạo, muối, chăn màn.']) }).acts.length, 0, 'câu không có hành động: cảnh giữ như cũ');
+});
+
+test('diễn theo lời kể ở cả 11 tranh của 13 chặng: giặc kéo tới tiến về phía quân ta rồi tháo chạy lùi xa, người đi trên đất, thuyền đi trên nước', () => {
+  const lines = ['Tên trang', 'Giặc kéo quân tràn vào.', 'Hai bên giao chiến quyết liệt, quân ta bắn tên như mưa.', 'Quân giặc tan vỡ, tháo chạy.'];
+  for (const id of SCENE_IDS) {
+    const st = S.storyStage(id);
+    assert.ok(st.foe.land || st.foe.water, `tranh ${id}: có đường giặc vào`);
+    for (const wet of [false, true]) {
+      const text = wet ? ['Tên trang', 'Thuyền giặc kéo tới.', 'Hai bên giao chiến quyết liệt, quân ta bắn tên như mưa.', 'Thuyền giặc tan vỡ, tháo chạy.'] : lines;
+      const ch = chapterOf(text);
+      const plan = S.planActs({ sceneId: id, ...ch });
+      let arrows = 0;
+      const gap = (ms) => {
+        const fr = S.storyFrame(st, plan, ms, ms / 1000, { still: false, lite: false });
+        arrows += fr.arrows.length;
+        for (const q of fr.puppets) {
+          if (!inside(q.x, q.y)) continue;
+          const want = S.PUPPET_BOAT.has(q.key) ? 2 : 1;
+          assert.equal(cell(st, q.x, q.y), want, `tranh ${id}: ${q.key} ở (${Math.round(q.x)}, ${Math.round(q.y)}) đứng đúng chỗ`);
+        }
+        const foes = fr.puppets.filter((q) => q.side === 'foe' && q.alpha > 0.3);
+        return foes.length ? Math.min(...foes.map((q) => Math.hypot(q.x - st.ours[0], q.y - st.ours[1]))) : null;
+      };
+      const a = gap(3200), b = gap(6200);
+      if (a !== null && b !== null) assert.ok(b < a + 1, `tranh ${id}: giặc tiến về phía quân ta (${Math.round(a)} → ${Math.round(b)})`);
+      for (let ms = 6600; ms < 10400; ms += 400) gap(ms);
+      const c = gap(11000), d = gap(13800);
+      if (c !== null && d !== null) assert.ok(d > c, `tranh ${id}: giặc tháo chạy lùi xa (${Math.round(c)} → ${Math.round(d)})`);
+      assert.ok(arrows > 0, `tranh ${id}: câu "bắn tên như mưa" có tên bay`);
+    }
+  }
+});
+
+test('đánh nhau thì dân không đứng yên mà lo chạy; giảm chuyển động thì cảnh đứng yên; máy yếu ít người hơn', () => {
+  const id = SCENE_IDS.find((k) => S.storyStage(k).people.length > 0);
+  assert.ok(id, 'có tranh vẽ sẵn người dân');
+  const st = S.storyStage(id);
+  const plan = S.planActs({ sceneId: id, ...chapterOf(['Tên trang', 'Giặc kéo quân tràn vào làng.', 'Hai bên giao chiến quyết liệt.']) });
+  const early = S.storyFrame(st, plan, 2400, 2.4, { still: false, lite: false });
+  const late = S.storyFrame(st, plan, 9000, 9, { still: false, lite: false });
+  for (const pid of st.people) {
+    const n0 = early.nudges[pid], n1 = late.nudges[pid];
+    assert.ok(!n0 || Math.hypot(n0.dx, n0.dy) < 1, 'trước khi giặc tới dân đứng yên');
+    assert.ok(n1 && (Math.hypot(n1.dx, n1.dy) > 20 || n1.alpha < 0.5), `${pid}: giặc tới thì dân đi lánh`);
+  }
+  const fight = S.planActs({ sceneId: 1, ...chapterOf(['Tên trang', 'Giặc kéo quân tràn vào.', 'Hai bên giao chiến quyết liệt.']) });
+  const st1 = S.storyStage(1);
+  const s1 = S.storyFrame(st1, fight, 7000, 7, { still: true, lite: false });
+  const s2 = S.storyFrame(st1, fight, 7000, 42, { still: true, lite: false });
+  assert.deepEqual(s1, s2, 'giảm chuyển động: không nhún, không dao động theo thời gian');
+  const full = S.storyFrame(st1, fight, 7000, 7, { still: false, lite: false });
+  const lite = S.storyFrame(st1, fight, 7000, 7, { still: false, lite: true });
+  assert.ok(lite.puppets.length <= full.puppets.length && full.puppets.length > 0, 'máy yếu: ít người vẽ thêm hơn');
+});
+
+test('khung video đưa chữ từng câu cho tranh sống; tranh sống vẽ hành động, quân vẽ thêm, tên bay, lửa, cọc Bạch Đằng, đêm và mưa', () => {
+  const video = read('components', 'portal', 'SagaStoryVideo.tsx');
+  assert.match(video, /cueLines = useMemo\(\(\) => chapters\.map\(\(c\) => c\.cues\.map\(\(q\) => q\.text\)\)/);
+  assert.match(video, /lines=\{cueLines\[chap\]\}/);
+  const web = read('components', 'portal', 'SagaStoryScene.web.tsx');
+  for (const k of ['planActs({', 'storyFrame(story, plan, ms, T', 'BATTLE_SPRITES', 'BATTLE_STAKES', 'drawPuppet', 'drawFolk', 'drawEffects', 'drawSky', 'acts: plan?.acts']) assert.ok(web.includes(k), k);
+  assert.match(web, /march && !fr\?\.acting|p\.focus === 'march' && !fr\?\.acting/, 'có hành động theo lời kể thì toán quân không tự tiến theo chủ đề trang');
+});
