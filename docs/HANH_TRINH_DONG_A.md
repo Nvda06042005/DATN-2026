@@ -253,6 +253,8 @@ Người dùng gửi video mẫu trên YouTube (video hướng dẫn có nhân v
 - Âm thanh chỉ bắt đầu khi em bấm xem (không tự phát khi vào trang). Bật giảm chuyển động: tranh đứng yên, Rồng Con không bay / nhún, vẫn có giọng và phụ đề. Ứng dụng gốc (không có thẻ audio của trình duyệt) chạy phụ đề theo thời gian ước tính, không có giọng.
 - **Khi migration mới đổi chữ câu chuyện**: chạy lại `python scripts/build-story-voice.py <địa chỉ PostgreSQL đã chạy đủ migration>` (chỉ đọc lại đoạn đã đổi) rồi commit tệp MP3 + bảng tra. Đoạn có khóa chữ (FNV-1a) không khớp thì trang không phát giọng cũ mà chạy phụ đề theo thời gian ước tính; `backend/test/saga.spec.ts` so khóa của cả 13 chặng với dữ liệu sau migration và báo đỏ nếu chưa đọc lại.
 
+- **01/01/2027 – tranh sống** (người dùng: video "giống slide pptx trình chiếu", muốn "thật hơn" và "chuyển động"): trên web, cảnh mở đầu, tranh cảnh, nền sau nhân vật đứng và cảnh kết là bức tranh trận của chặng vẽ trên canvas (`SagaStoryScene.web.tsx`, `lib/story-scene.ts`) – máy quay đổi góc theo câu phụ đề, người / thuyền trong tranh cử động, nước lấp lánh, khói ở trang nói về trận, cảnh hòa tan khi sang trang. Bỏ thẻ "TRANG n/N" phủ kín khung và nhãn số trang; tên trang là dòng chữ nhỏ ở góc, mờ đi khi bắt đầu kể. Giảm chuyển động: máy quay đứng yên ở mỗi câu. Ứng dụng điện thoại giữ tranh lia chậm trên nền trời mây. Chi tiết ở `docs/TIEN_DO_HAO_KHI.md`.
+
 ## 16. Trang học sinh từ 04/12/2026
 
 Người dùng gửi 19 ảnh và yêu cầu chín việc. Ý chung: chữ ngắn, từ dễ hiểu với học sinh THCS, ít giải thích.

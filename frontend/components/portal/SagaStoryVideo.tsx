@@ -29,20 +29,30 @@
  * Khung video cùng thanh điều khiển vào toàn màn hình của trình duyệt, khung tự lớn vừa màn hình (16:9, thanh điều khiển ở dưới); trình duyệt không cho
  * một phần tử vào toàn màn hình (Safari trên iPhone chỉ cho thẻ video) thì khung phủ kín màn hình của trang. Đang trả lời câu hỏi / làm phần cuối vẫn có
  * nút thoát; bấm "Đọc từng trang", xem xong (có sao) hay rời trang thì tự thoát.
+ *
+ * 01/01/2027 (người dùng: "Video kể chuyện nhiều chỗ nó giống slide pptx trình chiếu quá giờ tôi muốn nó thật hơn đi và có thể chuyển động luôn cho
+ * nó thật"): trên web, cảnh mở đầu, tranh cảnh, nền sau nhân vật đứng và cảnh kết dùng chính bức tranh trận của chặng như một thước phim
+ * (SagaStoryScene.web.tsx, lib/story-scene.ts): máy quay đổi góc theo từng câu phụ đề và lướt êm, người / ngựa / voi / thuyền trong tranh cử động,
+ * nước lấp lánh, sương, chim bay, khói ở trang nói về trận, sang trang thì cảnh hòa tan. Bỏ thẻ tiêu đề "TRANG n/N" phủ kín khung giữa các trang
+ * (giống trang chiếu) và nhãn số trang ở góc: tên trang hiện thành dòng chữ nhỏ ở góc trên, trượt vào rồi mờ đi như tên cảnh trong phim tài liệu.
+ * Nhân vật đứng ở trang chân dung thở nhẹ. Trên ứng dụng điện thoại giữ cách vẽ cũ (tranh lia chậm trên nền trời mây).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Animated, Easing, Image, Platform, Pressable, View, type ImageSourcePropType, type ViewStyle } from 'react-native';
-import Svg, { Defs, Ellipse, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, Ellipse, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { BookOpen, Captions, CaptionsOff, Check, CircleHelp, Flag, Headphones, ListChecks, Maximize2, Minimize2, Pause, Play, RotateCcw, SkipBack, SkipForward, Star, Volume2, VolumeX, X } from 'lucide-react-native';
 import type { Session } from '@/components/auth';
 import { num, reveal, useKeys } from '@/components/portal/SagaKit';
 import { CastCameos, CastFigure, CastMap, NameTag, castArt, containBox, useCastLead } from '@/components/portal/SagaCast';
+import { useDecorGear } from '@/components/portal/CloudSky';
+import { SagaStoryScene } from '@/components/portal/SagaStoryScene';
 import { TimelineBoard, type TimelineLine } from '@/components/portal/SagaTimeline';
 import { GameButton, STUDENT as S } from '@/components/portal/StudentDesign';
 import { AVATAR_ART } from '@/components/portal/StudentPackMedia';
 import { Txt } from '@/components/ui';
 import { useReduceMotion } from '@/hooks/use-motion';
 import { buildChapters, clipUri, clock, cueAt, type Chapter } from '@/lib/story-voice';
+import { focusOf, storySceneId, type SceneFocus, type SceneMode } from '@/lib/story-scene';
 import type { IconType } from '@/types/game';
 import type { Completion, StageStory, StoryAnswer, StoryCheck, StoryPage, TimelineFinished } from '@/types/saga';
 
@@ -325,6 +335,25 @@ const Sky: React.FC<{ w: number; h: number; t: AV; len: number; ground?: boolean
   </View>
 );
 
+// ---------------------------------------------------------------- chữ trên tranh sống (web)
+/** chữ sáng trên tranh: màu giấy, bóng tối mềm để đọc rõ trên mọi chỗ của tranh */
+const ON_ART = '#fff8ec';
+const ON_ART_SOFT = '#f3e2c0';
+const ART_SHADOW = { textShadowColor: 'rgba(0,0,0,0.65)', textShadowRadius: 8, textShadowOffset: { width: 0, height: 2 } };
+/** phủ tối dần từ mép trái: tên chặng / lời kết nằm bên trái đọc rõ, tranh bên phải vẫn sáng */
+const Shade: React.FC<{ w: number; h: number }> = ({ w, h }) => (
+  <Svg width={w} height={h} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
+    <Defs>
+      <LinearGradient id="storyShade" x1="0" y1="0" x2="1" y2="0">
+        <Stop offset="0" stopColor="#140c05" stopOpacity={0.8} />
+        <Stop offset="0.45" stopColor="#140c05" stopOpacity={0.5} />
+        <Stop offset="0.78" stopColor="#140c05" stopOpacity={0} />
+      </LinearGradient>
+    </Defs>
+    <Rect x={0} y={0} width={w} height={h} fill="url(#storyShade)" />
+  </Svg>
+);
+
 /** Rồng Con: nhún nhẹ khi đang kể (`bob` chạy vòng khi video phát) */
 const Dragon: React.FC<{ art: ImageSourcePropType; size: number; bob: AV; still: boolean; label: string }> = ({ art, size, bob, still, label }) => (
   <Animated.Image source={art} accessibilityLabel={label} resizeMode="contain"
@@ -371,6 +400,10 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
   const starts = useMemo(() => { let s = 0; return chapters.map((c) => { const at = s; s += c.ms; return at; }); }, [chapters]);
   const total = useMemo(() => chapters.reduce((a, c) => a + c.ms, 0), [chapters]);
   const pages = story.pages.length;
+  /** tranh sống (web): bức tranh trận của chặng, mốc các câu phụ đề của từng chương; máy yếu thì vẽ nhẹ hơn */
+  const sceneId = useMemo(() => storySceneId(code, campaignNo), [code, campaignNo]);
+  const cueAts = useMemo(() => chapters.map((c) => c.cues.map((q) => q.at)), [chapters]);
+  const lite = useDecorGear('student') < 2;
 
   const [status, setStatus] = useState<Status>('poster');
   const [chap, setChap] = useState(0);
@@ -400,6 +433,8 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
   const t = useRef(new Animated.Value(0)).current;
   const bob = useRef(new Animated.Value(0)).current;
   const pos = useRef(0);
+  /** đồng hồ của tranh sống: ms tính từ đầu video (đầu chương + ms trong chương), ghi cùng lúc với `pos` */
+  const sceneClock = useRef(0);
   const cueRef = useRef(0);
   const mutedRef = useRef(muted);
   const rateRef = useRef<Rate>(rate);
@@ -441,9 +476,10 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
   const seek = useCallback((n: number, ms = 0): void => {
     const k = clamp(n, 0, chapters.length - 1);
     pos.current = ms; t.setValue(ms); setTick(ms);
+    sceneClock.current = starts[k] + ms;
     cueRef.current = cueAt(chapters[k], ms); setCue(cueRef.current);
     setChap(k); setNonce((x) => x + 1);
-  }, [chapters, t]);
+  }, [chapters, starts, t]);
 
   // máy chạy của video: lấy thời gian từ thẻ audio (khi có giọng) hoặc đồng hồ (không có giọng / ứng dụng gốc)
   useEffect(() => {
@@ -482,6 +518,8 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
         else { ms = pos.current; if (now - waitingSince > 8000) toClock(); } // mạng chậm quá lâu: chạy tiếp bằng đồng hồ
       } else ms = base.ms + (now - base.at) * rate;
       pos.current = ms;
+      // sang chương sau thì tranh sống vẫn thấy đồng hồ ở cuối chương cũ tới khi khung video đổi chương (không giật về đầu chương cũ)
+      sceneClock.current = starts[chap] + ms;
       t.setValue(ms);
       const ci = cueAt(ch, ms);
       if (ci !== cueRef.current) { cueRef.current = ci; setCue(ci); }
@@ -507,7 +545,7 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
     };
     raf = requestAnimationFrame(frame);
     return () => { alive = false; cancelAnimationFrame(raf); if (el) { el.onended = null; el.onerror = null; el.pause(); } };
-  }, [status, chap, nonce, chapters, ensureAudio, t, rate, gateAfter, reached]);
+  }, [status, chap, nonce, chapters, starts, ensureAudio, t, rate, gateAfter, reached]);
 
   useEffect(() => {
     mutedRef.current = muted;
@@ -677,24 +715,31 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
   const castOn = ch.kind === 'page' && status !== 'poster' && tick >= ch.bodyAt - 300;
 
   // ---------------------------------------------------------------- cảnh của chương đang chạy
+  /** web: tranh sống của chặng thay cho tranh đứng yên và nền trời mây; ứng dụng điện thoại giữ cách vẽ cũ */
+  const liveOn = Platform.OS === 'web';
   const scene = (): React.ReactNode => {
     if (!W) return null;
     const frozen = status === 'poster';
     const len = ch.ms;
+    /** bức tranh trận của chặng như thước phim: cảnh mở đầu / kết, tranh cảnh, nền mờ sau nhân vật đứng */
+    const living = (mode: SceneMode, focusOn: SceneFocus, battle: boolean, label: string): React.ReactNode => (
+      <SagaStoryScene sceneId={sceneId} shotKey={frozen ? `${code}-poster` : `${code}-${chap}`} mode={mode} focus={focusOn} cues={cueAts[chap]} body={ch.bodyAt} len={len}
+        clock={sceneClock} base={starts[chap]} playing={status === 'playing'} w={W} h={H} still={still || frozen} lite={lite} battle={battle} label={label} />
+    );
     if (ch.kind === 'intro' || frozen) {
       const d = Math.round(H * 0.56);
       const titleSize = clamp(Math.round(W * 0.062), 22, 52);
       const show = frozen ? 1 : between(t, 250, 800, 0, 1);
       return (
         <>
-          <Sky w={W} h={H} t={t} len={len} still={still || frozen} />
+          {liveOn ? <>{living('title', null, false, `Tranh trận của chặng ${stageTitle}`)}<Shade w={W} h={H} /></> : <Sky w={W} h={H} t={t} len={len} still={still || frozen} />}
           <Animated.View style={{ position: 'absolute', left: W * 0.06, top: H * 0.16, width: W * 0.58, gap: Math.round(H * 0.025), opacity: show,
             transform: frozen || still ? [] : [{ translateY: between(t, 250, 800, 14, 0) }] }}>
             <View style={{ alignSelf: 'flex-start', backgroundColor: S.red, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 4 }}>
               <Txt f="heavy" size={clamp(Math.round(W * 0.02), 10, 15)} color="#ffffff" style={{ letterSpacing: 1.2 }}>PHẦN {campaignNo} · CHẶNG {order}</Txt>
             </View>
-            <Txt f="displayHeavy" size={titleSize} color={S.deep} numberOfLines={3} style={{ textShadowColor: '#ffffff', textShadowRadius: 6, textShadowOffset: { width: 0, height: 2 } }} accessibilityRole="header">{stageTitle.toUpperCase()}</Txt>
-            <Txt f="bold" size={clamp(Math.round(W * 0.025), 12, 19)} color={S.ink}>{place.trim() === stageTitle.trim() ? dateLabel : `${place} · ${dateLabel}`}</Txt>
+            <Txt f="displayHeavy" size={titleSize} color={liveOn ? ON_ART : S.deep} numberOfLines={3} style={liveOn ? ART_SHADOW : { textShadowColor: '#ffffff', textShadowRadius: 6, textShadowOffset: { width: 0, height: 2 } }} accessibilityRole="header">{stageTitle.toUpperCase()}</Txt>
+            <Txt f="bold" size={clamp(Math.round(W * 0.025), 12, 19)} color={liveOn ? ON_ART_SOFT : S.ink} style={liveOn ? ART_SHADOW : undefined}>{place.trim() === stageTitle.trim() ? dateLabel : `${place} · ${dateLabel}`}</Txt>
           </Animated.View>
           <Animated.View style={{ position: 'absolute', left: W * 0.63, top: H * 0.13, transform: frozen ? [] : flyIn(t, 1300, W * 0.5, H, still) as never }}>
             <Dragon art={DRAGON.vui} size={d} bob={bob} still={still || frozen} label="Rồng Con bay vào chào em" />
@@ -706,12 +751,12 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
       const d = Math.round(H * 0.56);
       return (
         <>
-          <Sky w={W} h={H} t={t} len={len} still={still} />
+          {liveOn ? <>{living('outro', null, false, `Tranh trận của chặng ${stageTitle}`)}<Shade w={W} h={H} /></> : <Sky w={W} h={H} t={t} len={len} still={still} />}
           <Animated.View style={{ position: 'absolute', left: W * 0.07, top: H * 0.22, width: W * 0.56, gap: Math.round(H * 0.03), opacity: between(t, 150, 650, 0, 1) }}>
             <View style={{ alignSelf: 'flex-start', backgroundColor: S.red, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 6 }}>
               <Txt f="heavy" size={clamp(Math.round(W * 0.045), 18, 36)} color="#ffffff" style={{ letterSpacing: 2 }}>HẾT CHUYỆN</Txt>
             </View>
-            <Txt f="displayHeavy" size={clamp(Math.round(W * 0.036), 16, 30)} color={S.deep}>Giờ mình cùng nhận nhiệm vụ nhé!</Txt>
+            <Txt f="displayHeavy" size={clamp(Math.round(W * 0.036), 16, 30)} color={liveOn ? ON_ART : S.deep} style={liveOn ? ART_SHADOW : undefined}>Giờ mình cùng nhận nhiệm vụ nhé!</Txt>
           </Animated.View>
           <Animated.View style={{ position: 'absolute', left: W * 0.62, top: H * 0.14, transform: flyIn(t, 1000, W * 0.4, H, still) as never }}>
             <Dragon art={DRAGON.dangYeu} size={d} bob={bob} still={still} label="Rồng Con chào tạm biệt" />
@@ -719,7 +764,7 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
         </>
       );
     }
-    // chương trang: tranh của trang + thẻ tiêu đề phủ lên đầu chương
+    // chương trang: tranh của trang, tên trang ở góc trên lúc đầu chương
     const p = story.pages[ch.page];
     const art = artOf(p);
     const even = ch.page % 2 === 0;
@@ -727,25 +772,30 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
     const dragonArt = art.fit === 'map' ? DRAGON.hocGia : BATTLE_TITLE.test(p.title) ? DRAGON.raTran : DRAGON.vui;
     let pic: React.ReactNode;
     let dragonBox: { left: number; top: number; size: number };
+    /** chỗ của tên trang: góc trên trái; trang chân dung thì ở bên phải nhân vật (không che đầu nhân vật) */
+    let titleLeft = 12, titleMax = Math.max(180, Math.min(W * 0.6, 460));
     if (art.fit === 'scene') {
-      const zoom = 1.08;
-      let iw = W * zoom, ih = iw / art.aspect;
-      if (ih < H * zoom) { ih = H * zoom; iw = ih * art.aspect; }
-      const tall = ih > H * 1.3;
-      const x0 = tall ? -(iw - W) / 2 : -(iw - W) * (even ? 0.12 : 0.88), x1 = tall ? x0 : -(iw - W) * (even ? 0.88 : 0.12);
-      const y0 = tall ? -(ih - H) * (even ? 0.18 : 0.78) : -(ih - H) / 2, y1 = tall ? -(ih - H) * (even ? 0.78 : 0.18) : y0;
-      const mid = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
-      pic = (
-        <>
-          <Sky w={W} h={H} t={t} len={len} still />
-          <Animated.Image source={art.src} resizeMode="cover" accessibilityLabel={`Tranh minh họa: ${p.title}`}
-            style={{ position: 'absolute', left: 0, top: 0, width: iw, height: ih, transform: still ? [{ translateX: mid.x }, { translateY: mid.y }] : [
-              { translateX: between(t, body - 400, len, x0, x1) },
-              { translateY: between(t, body - 400, len, y0, y1) },
-              { scale: between(t, body - 400, len, 1, 1.05) },
-            ] }} />
-        </>
-      );
+      if (liveOn) pic = living('scene', focusOf(p.art), BATTLE_TITLE.test(p.title), `Tranh minh họa: ${p.title}`);
+      else {
+        const zoom = 1.08;
+        let iw = W * zoom, ih = iw / art.aspect;
+        if (ih < H * zoom) { ih = H * zoom; iw = ih * art.aspect; }
+        const tall = ih > H * 1.3;
+        const x0 = tall ? -(iw - W) / 2 : -(iw - W) * (even ? 0.12 : 0.88), x1 = tall ? x0 : -(iw - W) * (even ? 0.88 : 0.12);
+        const y0 = tall ? -(ih - H) * (even ? 0.18 : 0.78) : -(ih - H) / 2, y1 = tall ? -(ih - H) * (even ? 0.78 : 0.18) : y0;
+        const mid = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+        pic = (
+          <>
+            <Sky w={W} h={H} t={t} len={len} still />
+            <Animated.Image source={art.src} resizeMode="cover" accessibilityLabel={`Tranh minh họa: ${p.title}`}
+              style={{ position: 'absolute', left: 0, top: 0, width: iw, height: ih, transform: still ? [{ translateX: mid.x }, { translateY: mid.y }] : [
+                { translateX: between(t, body - 400, len, x0, x1) },
+                { translateY: between(t, body - 400, len, y0, y1) },
+                { scale: between(t, body - 400, len, 1, 1.05) },
+              ] }} />
+          </>
+        );
+      }
       const size = Math.round(H * 0.36);
       dragonBox = { left: Math.round(W * 0.015), top: H - size - Math.round(H * 0.02), size };
     } else if (art.fit === 'portrait') {
@@ -757,15 +807,38 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
       dragonBox = { left: W - size - Math.round(W * 0.015), top: Math.max(Math.round(H * 0.16), 54), size };
       const bandL = figLeft + cw + 8, bandW = Math.max(0, dragonBox.left - 8 - bandL);
       const badge = Math.round(Math.min(H * 0.17, bandW * 0.62));
+      titleLeft = bandL; titleMax = Math.max(140, W - bandL - 12);
+      // web: nhân vật thở nhẹ (phình ra từ chân, nhịp 4,2 giây theo đồng hồ của video – tạm dừng thì đứng yên)
+      const breath = liveOn && !still ? Animated.modulo(t, 4200).interpolate({ inputRange: [0, 2100, 4200], outputRange: [1, 1.014, 1] }) : null;
       pic = (
         <>
-          <Sky w={W} h={H} t={t} len={len} ground still={still} />
-          <Svg width={W} height={H} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
-            <Ellipse cx={figLeft + cw / 2} cy={H * 0.95} rx={cw * 0.42} ry={H * 0.035} fill="rgba(40,60,20,0.25)" />
-          </Svg>
-          <View style={{ position: 'absolute', left: figLeft, top: figTop, width: cw, height: ch2 }}>
+          {liveOn ? (
+            <>
+              {living('portrait', null, false, `Cảnh nền: ${p.title}`)}
+              {/* quầng sáng sau người như đèn chiếu, bóng dưới chân */}
+              <Svg width={W} height={H} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
+                <Defs>
+                  <RadialGradient id="storyHalo" cx="50%" cy="50%" rx="50%" ry="50%">
+                    <Stop offset="0" stopColor="#fff1cf" stopOpacity={0.5} />
+                    <Stop offset="0.6" stopColor="#ffd9a0" stopOpacity={0.16} />
+                    <Stop offset="1" stopColor="#ffd9a0" stopOpacity={0} />
+                  </RadialGradient>
+                </Defs>
+                <Ellipse cx={figLeft + cw / 2} cy={figTop + ch2 * 0.45} rx={cw * 0.95} ry={ch2 * 0.56} fill="url(#storyHalo)" />
+                <Ellipse cx={figLeft + cw / 2} cy={H * 0.95} rx={cw * 0.42} ry={H * 0.035} fill="rgba(10,6,2,0.42)" />
+              </Svg>
+            </>
+          ) : (
+            <>
+              <Sky w={W} h={H} t={t} len={len} ground still={still} />
+              <Svg width={W} height={H} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
+                <Ellipse cx={figLeft + cw / 2} cy={H * 0.95} rx={cw * 0.42} ry={H * 0.035} fill="rgba(40,60,20,0.25)" />
+              </Svg>
+            </>
+          )}
+          <Animated.View style={{ position: 'absolute', left: figLeft, top: figTop, width: cw, height: ch2, transform: breath ? [{ translateY: ch2 / 2 }, { scaleY: breath }, { translateY: -ch2 / 2 }] : [] }}>
             <CastFigure person={lead} fallback={art.src} w={cw} h={ch2} still={still} label={`Nhân vật: ${p.title}`} />
-          </View>
+          </Animated.View>
           {castOn && lead && castArt(lead) && W >= 560 ? (
             <View pointerEvents="none" style={{ position: 'absolute', left: figLeft, top: Math.max(6, figTop - 26), width: cw, alignItems: 'center' }}>
               <NameTag name={lead.name} side={lead.side} size={Math.round(H * 0.17)} maxW={cw} testID="cast-lead-name" />
@@ -783,13 +856,32 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
             <Image source={art.src} resizeMode="contain" accessibilityLabel={`Bản đồ: ${p.title}`} style={{ width: W, height: H }} />
             {castOn ? <CastMap text={cueNow} campaignNo={campaignNo} pageKey={`${code}-${ch.page}`} box={containBox(W, H, art.aspect)} still={still} /> : null}
           </Animated.View>
+          {/* web: mép giấy tối dần như tấm bản đồ cũ trải trên bàn */}
+          {liveOn ? (
+            <Svg width={W} height={H} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
+              <Defs>
+                <RadialGradient id="storyPaper" cx="50%" cy="50%" rx="62%" ry="62%">
+                  <Stop offset="0.62" stopColor="#4a2e12" stopOpacity={0} />
+                  <Stop offset="1" stopColor="#4a2e12" stopOpacity={0.42} />
+                </RadialGradient>
+              </Defs>
+              <Rect x={0} y={0} width={W} height={H} fill="url(#storyPaper)" />
+            </Svg>
+          ) : null}
         </>
       );
       const size = Math.round(H * 0.32);
       dragonBox = { left: W - size - Math.round(W * 0.012), top: H - size - Math.round(H * 0.02), size };
     }
-    const cardD = Math.round(H * 0.4);
-    const cardLeft = even ? W * 0.03 : W * 0.97 - cardD;
+    // tên trang: hiện từ đầu chương (lúc Rồng Con đọc tên trang), mờ đi khoảng một giây sau khi bắt đầu kể (trang chân dung: mờ đi ngay lúc bắt đầu kể,
+    // chỗ đó dành cho chân dung tròn của người được nhắc tới); đang nghe lại câu có đáp án thì ẩn
+    const titleGone = Math.max(451, art.fit === 'portrait' ? body : body + 700);
+    // đã xem xong: nhãn "Đã xem xong" ở góc trên phải (rộng khoảng 120 px) – tên trang thu hẹp cho khỏi chạm nhãn, không đủ chỗ thì xuống dưới nhãn
+    const roomBeside = W - 128 - titleLeft;
+    const titleTop = watched && roomBeside < 150 ? 44 : 12;
+    if (watched && roomBeside >= 150) titleMax = Math.min(titleMax, roomBeside);
+    // khung nhỏ (điện thoại): tên trang một dòng, chữ nhỏ hơn – tên đầy đủ có ở dưới khung video
+    const titleSize = W < 480 ? 14 : clamp(Math.round(W * 0.03), 15, 24);
     return (
       <>
         {pic}
@@ -797,22 +889,20 @@ export const StoryVideo: React.FC<Props> = ({ code, story, stageTitle, place, da
         <Animated.View pointerEvents="none" testID="story-dragon" style={{ position: 'absolute', left: dragonBox.left, top: dragonBox.top, opacity: still ? 1 : between(t, body - 200, body + 300, 0, 1) }}>
           <Dragon art={dragonArt} size={dragonBox.size} bob={bob} still={still} label="Rồng Con đang kể" />
         </Animated.View>
-        <View pointerEvents="none" style={{ position: 'absolute', left: 10, top: 10, backgroundColor: 'rgba(43,29,18,0.78)', borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 }}>
-          <Txt f="heavy" size={12} color="#ffe9c2">Trang {ch.page + 1}/{pages}</Txt>
-        </View>
-        {/* thẻ tiêu đề đầu chương: trời mây, khung giấy "Trang n/N" + tên trang, Rồng Con bay ngang rồi mờ dần vào tranh */}
-        <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, opacity: between(t, body - 260, body + 160, 1, 0) }}>
-          <Sky w={W} h={H} t={t} len={len} still={still} />
-          <Animated.View style={{ position: 'absolute', left: W * 0.2, top: H * 0.24, width: W * 0.6, alignItems: 'center', gap: Math.round(H * 0.025),
-            backgroundColor: '#fff8ec', borderRadius: 18, borderWidth: 3, borderColor: S.red, paddingVertical: Math.round(H * 0.06), paddingHorizontal: 16,
-            transform: still ? [] : [{ scale: between(t, 0, 320, 0.72, 1) }], opacity: still ? 1 : between(t, 0, 240, 0, 1) }}>
-            <Txt f="heavy" size={clamp(Math.round(W * 0.022), 11, 16)} color={S.red} style={{ letterSpacing: 2 }}>TRANG {ch.page + 1}/{pages}</Txt>
-            <Txt f="displayHeavy" size={clamp(Math.round(W * 0.042), 17, 36)} color={S.ink} center>{p.title}</Txt>
+        {/* tên trang như tên cảnh trong phim tài liệu (thay thẻ "TRANG n/N" phủ kín khung như trang chiếu) */}
+        {focus && focus.chap === chap ? null : (
+          <Animated.View pointerEvents="none" testID="story-lower-third" accessibilityLabel={`Trang ${ch.page + 1} trên ${pages}: ${p.title}`}
+            style={{ position: 'absolute', left: titleLeft, top: titleTop, maxWidth: titleMax, flexDirection: 'row', gap: 10, borderRadius: 12, paddingVertical: 8, paddingLeft: 10, paddingRight: 14,
+              backgroundColor: 'rgba(22,13,6,0.62)',
+              opacity: still ? between(t, titleGone, titleGone + 450, 1, 0) : t.interpolate({ inputRange: [0, 450, titleGone, titleGone + 450], outputRange: [0, 1, 1, 0], extrapolate: 'clamp' }),
+              transform: still ? [] : [{ translateX: between(t, 0, 450, -18, 0) }] }}>
+            <View style={{ width: 4, borderRadius: 2, backgroundColor: S.gold }} />
+            <View style={{ flexShrink: 1, gap: 2 }}>
+              <Txt f="heavy" size={clamp(Math.round(W * 0.017), 11, 13)} color="#ffd98a" style={{ letterSpacing: 1.5 }}>TRANG {ch.page + 1}/{pages}</Txt>
+              <Txt f="displayHeavy" size={titleSize} color="#ffffff" numberOfLines={W < 480 ? 1 : 2} style={{ lineHeight: Math.round(titleSize * 1.25) }}>{p.title}</Txt>
+            </View>
           </Animated.View>
-          <Animated.View style={{ position: 'absolute', left: cardLeft, top: H * 0.5, transform: flyIn(t, 1000, even ? -W * 0.4 : W * 0.4, H, still) as never }}>
-            <Dragon art={DRAGON.vui} size={cardD} bob={bob} still={still} label="Rồng Con bay qua" />
-          </Animated.View>
-        </Animated.View>
+        )}
       </>
     );
   };
