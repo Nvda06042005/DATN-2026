@@ -4,10 +4,13 @@
  * Chỉ ghi điều có thật trong ứng dụng (xem README.md, AGENTS.md và mã backend); khi thay đổi cách thu thập hay xử lý dữ liệu thì sửa lại đây
  * và cập nhật TERMS_UPDATED. Đây là văn bản mô tả của đề tài, không phải tư vấn pháp lý.
  * 02/01/2027: rà lại theo trang hiện nay (xác thực hai lớp, nhắc học, yêu cầu hỗ trợ, thư nhận xét, bạn cùng lớp thấy gì, phiên theo từng tab).
+ * 03/01/2027: so từng câu với mã. Bảng xếp hạng tuần của lớp chỉ có tên hiển thị và điểm (BoardService.leaderboard), ảnh đại diện và cấp độ
+ * hiện ở danh sách bạn của Thách đấu, phòng thi đấu dùng biểu tượng chọn ở phòng chờ (LIVE_AVATARS); bảng của trường chỉ hiện biệt danh.
+ * Quản trị trường chỉ xóa được tài khoản chưa phát sinh dữ liệu (DatabaseService.accountHasData).
  */
 import type { FaqGroup } from '@/constants/faq';
 
-export const TERMS_UPDATED = '02/01/2027';
+export const TERMS_UPDATED = '03/01/2027';
 
 export const TERMS_GROUPS: FaqGroup[] = [
   {
@@ -61,7 +64,7 @@ export const TERMS_GROUPS: FaqGroup[] = [
             id: 'khoa-xoa',
             q: 'Khi nào tài khoản bị khóa hoặc xóa?',
             a: [
-              'Nhập sai mật khẩu 5 lần liên tiếp thì tài khoản bị khóa tạm 15 phút; nhập sai mã xác thực hai lớp 5 lần thì phải chờ 15 phút mới nhập tiếp. Quản trị viên của trường có thể khóa tài khoản khi cần, và xóa tài khoản chưa có dữ liệu học; quản trị tổng xóa được mọi tài khoản.',
+              'Nhập sai mật khẩu 5 lần liên tiếp thì tài khoản bị khóa tạm 15 phút; nhập sai mã xác thực hai lớp 5 lần thì phải chờ 15 phút mới nhập tiếp. Quản trị viên của trường có thể khóa tài khoản khi cần, và chỉ xóa được tài khoản chưa phát sinh dữ liệu (chưa từng đăng nhập, chưa có dữ liệu học, giáo viên chưa được phân công lớp); quản trị tổng xóa được mọi tài khoản.',
               'Trên trang web chưa có chức năng khôi phục tài khoản đã xóa.',
             ],
           },
@@ -174,7 +177,8 @@ export const TERMS_GROUPS: FaqGroup[] = [
             a: [
               [
                 'Chính em: thấy dữ liệu học tập của mình.',
-                'Bạn cùng lớp: thấy tên, ảnh đại diện và điểm của em trên bảng xếp hạng tuần của lớp, trong Thách đấu và phòng thi đấu trực tiếp.',
+                'Bạn cùng lớp: thấy tên hiển thị của em (biệt danh, chưa đặt thì họ tên) và điểm trên bảng xếp hạng tuần của lớp; thấy thêm ảnh đại diện và cấp độ của em ở danh sách bạn của Thách đấu; trong phòng thi đấu trực tiếp thấy tên em dùng trong phòng, biểu tượng em chọn và điểm.',
+                'Học sinh cùng trường chưa vào lớp: thấy biệt danh của em (chưa đặt thì hiện là học sinh ẩn danh) và điểm trên bảng xếp hạng của trường.',
                 'Giáo viên: thấy tiến độ và mức nắm vững của học sinh trong lớp mình.',
                 'Quản trị viên trường: thấy dữ liệu của trường mình, kể cả mật khẩu tạm khi người dùng chưa đổi.',
                 'Quản trị tổng: thấy dữ liệu toàn hệ thống để vận hành và đọc yêu cầu hỗ trợ; không xem được mật khẩu người dùng tự đặt.',
@@ -229,7 +233,7 @@ export const TERMS_GROUPS: FaqGroup[] = [
           {
             id: 'sua-xoa',
             q: 'Em muốn sửa hoặc xóa thông tin thì làm sao?',
-            a: ['Học sinh tự đổi được ảnh đại diện, biệt danh và lời giới thiệu ở hồ sơ; giáo viên tự đổi được ảnh đại diện, số điện thoại và lời giới thiệu. Thông tin khác thì nhờ quản trị viên của trường: họ sửa được thông tin, cấp lại mật khẩu, khóa tài khoản, xóa tài khoản chưa có dữ liệu học và chuyển yêu cầu xóa khác tới quản trị tổng. Khi tài khoản bị xóa, tiến độ học và kết quả thi đấu của tài khoản đó cũng bị xóa.'],
+            a: ['Học sinh tự đổi được ảnh đại diện, biệt danh và lời giới thiệu ở hồ sơ; giáo viên tự đổi được ảnh đại diện, số điện thoại và lời giới thiệu. Thông tin khác thì nhờ quản trị viên của trường: họ sửa được thông tin, cấp lại mật khẩu, khóa tài khoản, xóa tài khoản chưa phát sinh dữ liệu và chuyển yêu cầu xóa khác tới quản trị tổng. Khi tài khoản bị xóa, tiến độ học và kết quả thi đấu của tài khoản đó cũng bị xóa.'],
           },
           {
             id: 'luu-tru',

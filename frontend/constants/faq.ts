@@ -4,6 +4,9 @@
  * Đoạn trả lời: chuỗi là một đoạn văn, mảng chuỗi là danh sách gạch đầu dòng.
  * 02/01/2027: rà lại theo trang học sinh, giáo viên và quản trị trường hiện nay (bốn bước của chặng, vật phẩm hỗ trợ quiz tổng, nhắc học,
  * xác thực hai lớp, Tin nhắn, Thư viện học liệu, thông báo hẹn giờ, phiên đăng nhập theo từng tab).
+ * 03/01/2027: so từng câu với mã. Nguồn chỉ hiện ở thẻ nhân vật (nút “Mở nguồn”), phần giải thích sau câu Thách đấu và câu trả lời của
+ * Trợ lý học tập – video kể chuyện và thẻ kiến thức không ghi nguồn; quản trị trường chỉ xóa được tài khoản chưa phát sinh dữ liệu
+ * (DatabaseService.accountHasData chặn cả tài khoản đã từng đăng nhập hoặc đang phụ trách lớp).
  */
 export type FaqParagraph = string | string[];
 
@@ -71,12 +74,12 @@ export const FAQ_GROUPS: FaqGroup[] = [
             id: 'nguon-lich-su',
             q: 'Nội dung lịch sử lấy từ đâu?',
             home: true,
-            a: ['Nội dung viết theo Đại Việt sử ký toàn thư và Wikipedia tiếng Việt (bài “Chiến tranh Nguyên Mông – Đại Việt” và ba bài chi tiết lần 1, 2, 3). Câu chuyện, thẻ kiến thức và thẻ nhân vật đều ghi nguồn ở cuối.'],
+            a: ['Nội dung viết theo Đại Việt sử ký toàn thư và Wikipedia tiếng Việt (bài “Chiến tranh Nguyên Mông – Đại Việt” và ba bài chi tiết lần 1, 2, 3). Thẻ nhân vật ghi nguồn ở cuối thẻ; phần giải thích sau mỗi câu Thách đấu và câu trả lời của Trợ lý học tập cũng ghi nguồn.'],
           },
           {
             id: 'chuyen-truyen-mieng',
             q: 'Làm sao biết đâu là chính sử, đâu là chuyện truyền miệng?',
-            a: ['Chuyện dân gian truyền miệng được kể bằng chữ “tương truyền” hoặc ghi là giai thoại, ví dụ chuyện chàng trai đan sọt Phạm Ngũ Lão. Phần còn lại theo sử sách, có nguồn để em mở ra đọc thêm.'],
+            a: ['Chuyện dân gian truyền miệng được kể bằng chữ “tương truyền” hoặc ghi là giai thoại, ví dụ chuyện chàng trai đan sọt Phạm Ngũ Lão. Phần còn lại theo sử sách; ở thẻ nhân vật, em bấm “Mở nguồn” để đọc thêm.'],
           },
           {
             id: 'so-quan',
@@ -314,7 +317,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
           {
             id: 'xoa-nham',
             q: 'Xóa nhầm tài khoản có khôi phục được không?',
-            a: ['Trên trang web chưa có nút khôi phục, nên hãy khóa tài khoản (gạt nút ở cột Trạng thái) thay vì xóa. Quản trị trường chỉ xóa được tài khoản chưa có dữ liệu học. Bản dữ liệu đã xóa được giữ riêng một năm để kiểm tra rồi tự xóa.'],
+            a: ['Trên trang web chưa có nút khôi phục, nên hãy khóa tài khoản (gạt nút ở cột Trạng thái) thay vì xóa. Quản trị trường chỉ xóa được tài khoản chưa phát sinh dữ liệu: chưa từng đăng nhập, chưa có dữ liệu học và, với giáo viên, chưa được phân công lớp; tài khoản khác thì trang ghi rõ lý do không xóa được. Bản dữ liệu đã xóa được giữ riêng một năm để kiểm tra rồi tự xóa.'],
           },
           {
             id: 'cap-lai-mat-khau',

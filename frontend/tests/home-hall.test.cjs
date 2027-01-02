@@ -250,7 +250,7 @@ test('Điều khoản và Câu hỏi thường gặp: bỏ ô thông báo cũ, k
   const text = read('constants', 'faq.ts') + read('constants', 'terms.ts');
   for (const old of ['giai đoạn sau', 'Điền Trang', 'Doanh Trại', 'Quốc Tử Giám', 'Ấn Tín', 'thùng rác', '45 ngày', '12 giờ', '60 giây', 'PBKDF2', 'không lưu mật khẩu gốc', 'quản trị tổng xem được mật khẩu', 'gồm cả mật khẩu']) assert.ok(!text.includes(old), `còn "${old}"`);
   for (const now of ['13 chặng', '30 ngày', 'khóa tạm 15 phút', 'mã hóa (AES-256-GCM)', 'không ai xem được']) assert.ok(text.includes(now), `thiếu "${now}"`);
-  assert.match(text, /export const TERMS_UPDATED = '02\/01\/2027';/);
+  assert.match(text, /export const TERMS_UPDATED = '03\/01\/2027';/);
 });
 
 // 02/01/2027 (người dùng: "xem kỹ trang quản trị trường, học sinh và giáo viên để viết đúng với các điều khoản sử dụng và câu hỏi thường gặp"):
@@ -265,6 +265,32 @@ test('Câu hỏi thường gặp và Điều khoản: đúng với trang học s
     assert.ok(faq.includes(now), `Câu hỏi thường gặp thiếu "${now}"`);
   for (const now of ['xác thực hai lớp', 'Yêu cầu hỗ trợ', 'Bạn cùng lớp', 'thư nhận xét', 'không hỏi lại', 'không gắn công cụ thống kê truy cập của bên thứ ba'])
     assert.ok(terms.includes(now), `Điều khoản thiếu "${now}"`);
+});
+
+// 03/01/2027 (người dùng: "tiếp tục" sau khi rà Trợ giúp): so từng câu của hai trang với mã, ba điều chưa đúng đã sửa; khóa cả chữ lẫn điều mã đang làm
+test('Câu hỏi thường gặp và Điều khoản: quyền xóa của quản trị trường, ai thấy gì ở bảng xếp hạng, nơi ghi nguồn đúng với mã', () => {
+  const faq = read('constants', 'faq.ts');
+  const terms = read('constants', 'terms.ts');
+  const text = faq + terms;
+  for (const gone of ['tài khoản chưa có dữ liệu học.', 'chưa có dữ liệu học;', 'chưa có dữ liệu học và chuyển', 'đều ghi nguồn ở cuối', 'có nguồn để em mở ra đọc thêm', 'thấy tên, ảnh đại diện và điểm của em trên bảng xếp hạng tuần'])
+    assert.ok(!text.includes(gone), `còn "${gone}"`);
+  // quản trị trường chỉ xóa tài khoản chưa phát sinh dữ liệu: máy chủ chặn cả tài khoản đã từng đăng nhập hoặc đang phụ trách lớp
+  assert.ok(faq.includes('chưa phát sinh dữ liệu: chưa từng đăng nhập') && terms.includes('chỉ xóa được tài khoản chưa phát sinh dữ liệu'));
+  const db = read('..', 'backend', 'src', 'database', 'database.service.ts');
+  for (const why of ["return 'đang được phân công phụ trách lớp'", "return 'đã có dữ liệu học tập'", "return 'đã từng đăng nhập'"]) assert.ok(db.includes(why), why);
+  assert.match(read('..', 'backend', 'src', 'admin', 'account.service.ts'), /if \(actor\.role === 'root_admin'\) return null;\s*return this\.db\.accountHasData\(target\.id, q\);/);
+  // nguồn: thẻ nhân vật có dòng nguồn (nút Mở nguồn), phần giải thích sau câu Thách đấu có nguồn; thẻ kiến thức và video không ghi nguồn
+  assert.ok(faq.includes('ở thẻ nhân vật, em bấm “Mở nguồn”') && faq.includes('phần giải thích sau mỗi câu Thách đấu'));
+  assert.match(code(read('components', 'portal', 'SagaExtras.tsx')), /\{card\.source \? <SourceLine /);
+  assert.match(code(read('components', 'portal', 'SagaKit.tsx')), /<Btn title="Mở nguồn"/);
+  assert.match(code(read('components', 'portal', 'SagaLearn.tsx')), /\{outcome\.source \? <SourceLine source=\{outcome\.source\} \/> : null\}/);
+  // bảng xếp hạng tuần của lớp: tên hiển thị và điểm, không có ảnh; bảng của trường chỉ hiện biệt danh; phòng thi đấu dùng biểu tượng có sẵn
+  assert.ok(terms.includes('học sinh ẩn danh') && terms.includes('biểu tượng em chọn'));
+  const shop = code(read('components', 'portal', 'StudentQuestsShop.tsx'));
+  const board = shop.slice(shop.indexOf('const WeekBoard'), shop.indexOf('export const QuestsScreen'));
+  assert.ok(board.includes('e.name') && !/avatar|FramedAvatar|<Image/.test(board), 'bảng xếp hạng tuần có ảnh đại diện: sửa lại Điều khoản');
+  assert.match(read('..', 'backend', 'src', 'game', 'board.service.ts'), /const ANON = 'Học sinh ẩn danh';/);
+  assert.match(read('..', 'backend', 'src', 'live', 'live.service.ts'), /export const LIVE_AVATARS = \['star', /);
 });
 
 // 09/12/2026 tối (người dùng: "sửa này trên điện thoại đi"): Safari trên iPhone không cho trang đổi âm lượng nên vòng giảm âm lượng cũ chờ mãi và nhạc
