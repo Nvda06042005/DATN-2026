@@ -384,10 +384,24 @@ const mailSent = async () => s.moduleRef.get((await import('../src/admin/mail.se
     const mailed = mail.sent.find((m) => m.to === 'mot@example.edu.vn' && m.subject.includes('Nhắc học'));
     expect(mailed?.text).toContain('Hôm nay em chưa học bài nào');
     expect((await sql<{ n: string }>(s.url, "SELECT count(*) AS n FROM app_email_outbox WHERE kind = 'notice' AND user_id = $1", [f.S1.id]))[0].n).toBe('1');
-    // giữ chuỗi mặc định lúc 19 giờ cho em chưa cài nhắc nhưng đang có chuỗi từ 2 ngày
-    await sql(s.url, 'INSERT INTO hk_players (user_id, streak_current) VALUES ($1, 4) ON CONFLICT (user_id) DO UPDATE SET streak_current = 4', [f.S3.id]);
+    // 03/01/2027: "hôm nay đã học" theo chuỗi ngày học (markStudy – xem câu chuyện, xếp diễn biến, trả lời câu hỏi…), không chỉ theo sự kiện cũ
+    await sql(s.url, "DELETE FROM app_notifications WHERE user_id = $1 AND kind = 'study_reminder'", [f.S1.id]);
+    await sql(s.url, 'INSERT INTO hk_players (user_id, study_streak, study_last_day) VALUES ($1, 1, $2::date) ON CONFLICT (user_id) DO UPDATE SET study_streak = 1, study_last_day = $2::date', [f.S1.id, date]);
+    expect((await notices.studyReminders(at(20))).notified).toBe(0);
+    // giữ chuỗi mặc định lúc 19 giờ cho em chưa cài nhắc nhưng đang có chuỗi ngày học từ 2 ngày (hôm qua có học, hôm nay chưa) – như Trợ giúp nói
+    const daysAgo = (n: number) => new Date(Date.parse(`${date}T12:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+    const s3 = (login: number, study: number, last: string | null) => sql(s.url,
+      `INSERT INTO hk_players (user_id, streak_current, study_streak, study_last_day) VALUES ($1, $2, $3, $4::date)
+       ON CONFLICT (user_id) DO UPDATE SET streak_current = $2, study_streak = $3, study_last_day = $4::date`, [f.S3.id, login, study, last]);
+    await s3(9, 0, null); // chỉ có chuỗi ngày đăng nhập, chưa có chuỗi ngày học
+    expect((await notices.studyReminders(at(19))).notified).toBe(0);
+    await s3(5, 5, daysAgo(3)); // em nghỉ đã 3 ngày: chuỗi ngày học đứt rồi, không nhắc "Chuỗi … đang chờ" mỗi tối nữa
+    expect((await notices.studyReminders(at(19))).notified).toBe(0);
+    await s3(4, 4, date); // hôm nay em đã học
+    expect((await notices.studyReminders(at(19))).notified).toBe(0);
+    await s3(0, 4, daysAgo(1)); // hôm qua có học, hôm nay chưa: nhắc giữ chuỗi, con số là chuỗi ngày học
     expect((await notices.studyReminders(at(19))).notified).toBe(1);
-    expect((await inbox(f.S3)).find((i: any) => i.kind === 'study_reminder').body).toContain('Chuỗi 4 ngày');
+    expect((await inbox(f.S3)).find((i: any) => i.kind === 'study_reminder').body).toContain('Chuỗi 4 ngày học liên tiếp');
     // mẫu nhắc học đã chỉnh được dùng
     await root('PUT', '/api/platform/templates/reminder', { subject: '[Đông A EDU] Đừng quên học', body: 'Này {{ten}}, vào học đi nào! {{chuoi}}' });
     await sql(s.url, "DELETE FROM app_notifications WHERE user_id = $1 AND kind = 'study_reminder'", [f.S3.id]);

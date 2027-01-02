@@ -250,15 +250,25 @@ export class NoticeService {
     return n;
   }
 
-  /** Nhắc học và giữ chuỗi: theo cài đặt của học sinh (HK.HS.015) hoặc mặc định 19 giờ cho em đang có chuỗi từ 2 ngày; chỉ nhắc khi hôm nay chưa học */
+  /**
+   * Nhắc học và giữ chuỗi: theo cài đặt của học sinh (HK.HS.015) hoặc mặc định 19 giờ cho em đang có chuỗi ngày học từ 2 ngày
+   * (hôm qua có học, hôm nay chưa); chỉ nhắc khi hôm nay chưa học.
+   * 03/01/2027: "đã học hôm nay" và con số "Chuỗi … ngày học liên tiếp" theo chuỗi ngày học (`study_streak`, `study_last_day` – GameService.markStudy),
+   * đúng như Trợ giúp và trang Câu hỏi thường gặp nói. Trước đây đọc chuỗi ngày đăng nhập (`streak_current`, chỉ đặt lại khi em mở trang)
+   * nên em nghỉ lâu vẫn được nhắc "Chuỗi … đang chờ" mỗi tối, còn em chỉ xem câu chuyện hay xếp diễn biến vẫn bị nhắc là chưa học.
+   * Sự kiện học cũ (`hk_events`) vẫn tính là đã học.
+   */
   async studyReminders(now = new Date()): Promise<{ notified: number; emailed: number }> {
     const tz = (await this.system.settings()).timezone;
     const { date, hour } = ymd(now, tz);
     const rows = await this.db.query<{ id: number; full_name: string; email: string | null; school_id: number | null; channel: string | null; streak: number | null }>(
-      `SELECT u.id, u.full_name, u.email, u.school_id, p.reminder_channel AS channel, pl.streak_current AS streak
+      `SELECT u.id, u.full_name, u.email, u.school_id, p.reminder_channel AS channel,
+              CASE WHEN pl.study_last_day = $3::date - 1 THEN pl.study_streak END AS streak
        FROM app_users u LEFT JOIN hk_user_prefs p ON p.user_id = u.id LEFT JOIN hk_players pl ON pl.user_id = u.id
        WHERE u.role = 'student' AND u.is_active = 1 AND u.deleted_at IS NULL
-         AND ((p.reminder_enabled AND p.reminder_hour = $1) OR (NOT COALESCE(p.reminder_enabled, false) AND COALESCE(pl.streak_current, 0) >= 2 AND $1 = 19))
+         AND ((p.reminder_enabled AND p.reminder_hour = $1)
+              OR (NOT COALESCE(p.reminder_enabled, false) AND pl.study_last_day = $3::date - 1 AND pl.study_streak >= 2 AND $1 = 19))
+         AND pl.study_last_day IS DISTINCT FROM $3::date
          AND NOT EXISTS (SELECT 1 FROM hk_events e WHERE e.user_id = u.id AND e.event IN ('lesson_complete', 'node_complete', 'attempt_finish', 'battle_finish', 'minigame_finish') AND (e.created_at AT TIME ZONE $2)::date = $3::date)
        ORDER BY u.id LIMIT 2000`, [hour, tz, date]);
     if (!rows.length) return { notified: 0, emailed: 0 };
