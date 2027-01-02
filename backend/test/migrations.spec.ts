@@ -1266,7 +1266,8 @@ describe('file migration', () => {
     // phần 5 (01/01/2027) đổi tiếp câu này theo cách mới: cửa sổ đổi mật khẩu tạm có nút "Hủy"
     expect(await faq('all', first)).toEqual([]);
     expect(await faq('all', 'Có phải đổi mật khẩu tạm ngay khi đăng nhập lần đầu không?')).toEqual([{ answer: expect.stringContaining('từ 6 ký tự, có chữ không dấu, số và ký tự đặc biệt'), is_published: true, edited: false }]);
-    expect(await faq('teacher', compose)).toEqual([{ answer: expect.stringContaining('tải file Word (.docx) lên'), is_published: true, edited: false }]);
+    // phần 9 (02/01/2027) viết lại câu này theo trang "Tạo đề" hiện nay (thẻ, nút đúng tên)
+    expect(await faq('teacher', compose)).toEqual([{ answer: expect.stringContaining('"Tải lên & Số hóa Word/PDF"'), is_published: true, edited: false }]);
     expect(await faq('teacher', live)).toEqual([
       { answer: expect.stringContaining('"Tạo phòng thi": chọn lớp và một bộ đề trong Thư viện học liệu'), is_published: true, edited: false },
       { answer: 'Câu quản trị tự viết.', is_published: true, edited: true },
@@ -1276,8 +1277,8 @@ describe('file migration', () => {
     // câu mẫu đang hiện cho giáo viên không còn nói tới thứ không có trên trang
     expect(await count(`SELECT count(*) AS n FROM hk_faq WHERE audience IN ('teacher', 'all') AND is_published AND updated_by IS NULL
       AND (answer ILIKE '%mã QR%' OR answer LIKE '%8 ký tự%' OR answer LIKE '%Hành trình học%' OR answer LIKE '%Gửi yêu cầu hỗ trợ%' OR answer ILIKE '%ngân hàng câu hỏi%' OR answer LIKE '%nhờ giáo viên%' OR answer LIKE '%vẫn được giữ%')`)).toBe(0);
-    // 117 gộp 118–120: thêm đúng ba câu Hướng dẫn (thang trợ giúp của học sinh – phần 3; tin nhắn của học sinh và giáo viên – phần 4)
-    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows + 3);
+    // 117 thêm đúng chín câu Hướng dẫn: thang trợ giúp của học sinh (phần 3), tin nhắn của học sinh và giáo viên (phần 4), sáu câu của phần 9
+    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows + 9);
     // chạy lại không đổi gì thêm (kể cả thời điểm sửa)
     const snapshot = () => sql(url, "SELECT id, question, answer, is_published, updated_at FROM hk_faq WHERE audience IN ('teacher', 'all') ORDER BY id");
     const before = await snapshot();
@@ -1373,7 +1374,7 @@ describe('file migration', () => {
     expect(await sql(url, "SELECT category, position, is_published, answer FROM hk_faq WHERE audience = 'student' AND question = 'Trợ giúp khi làm quiz tổng dùng thế nào?'")).toEqual([
       { category: 'Bắt đầu', position: 3, is_published: true, answer: expect.stringContaining('"Mốc Neo Sử Liệu"') },
     ]);
-    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows.faq + 3);
+    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows.faq + 9); // ba câu của phần 3 và 4, sáu câu của phần 9
     expect(await count('SELECT count(*) AS n FROM hk_shop_items')).toBe(rows.shop);
     expect(await count('SELECT count(*) AS n FROM hk_players')).toBe(rows.players);
     // chạy lại không hoàn vàng lần hai, không thêm câu Hướng dẫn
@@ -1381,7 +1382,7 @@ describe('file migration', () => {
     await sql(url, text);
     expect(await players()).toEqual(snapshot);
     expect(await count("SELECT count(*) AS n FROM hk_gold_ledger WHERE ref_key = 'refund:luot-thu-lai'")).toBe(2);
-    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows.faq + 3);
+    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows.faq + 9);
   });
 
   test('117 phần 4 (gộp từ 120) – tin nhắn của học sinh giống giáo viên: hai câu Hướng dẫn (học sinh nhắn thầy cô, giáo viên đọc và trả lời), không đổi dòng cũ, chạy lại không trùng', async () => {
@@ -1395,9 +1396,10 @@ describe('file migration', () => {
     renameSync(join(dir, `${change}.held`), join(dir, change));
     expect(await m.applyMigrations(url, dir)).toEqual([change]);
     const after = await faq();
-    // dòng cũ của học sinh (ngoài phần 1 sửa chữ câu chung / giáo viên) giữ nguyên
+    // dòng cũ của học sinh giữ mã, câu hỏi, nhóm, vị trí và trạng thái (phần 9 chỉ sửa chữ câu trả lời theo trang hiện nay)
     const oldIds = new Set(before.map((r) => r.id));
-    expect(after.filter((r) => oldIds.has(r.id) && r.audience === 'student')).toEqual(before.filter((r) => r.audience === 'student'));
+    const keep = ({ answer: _answer, ...rest }: (typeof before)[number]) => rest;
+    expect(after.filter((r) => oldIds.has(r.id) && r.audience === 'student').map(keep)).toEqual(before.filter((r) => r.audience === 'student').map(keep));
     const added = after.filter((r) => !oldIds.has(r.id) && /nhắn/i.test(r.question)); // hai câu của phần 4 ("Nhắn tin…", "…tin nhắn…")
     expect(added.map(({ id: _id, answer: _answer, ...rest }) => rest)).toEqual([
       { audience: 'student', category: 'Lớp học', question: 'Nhắn tin cho thầy cô thế nào?', position: 6, is_published: true },
@@ -1505,12 +1507,125 @@ describe('file migration', () => {
     expect(faq.answer).not.toMatch(/túi gợi ý|không trừ Kho đồ/);
     expect(await count('SELECT count(*) AS n FROM hk_players')).toBe(rows.players);
     expect(await count('SELECT count(*) AS n FROM hk_inventory')).toBe(rows.inventory + 1);
-    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows.faq + 3); // ba câu của phần 3 và 4, phần 8 không thêm câu
+    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows.faq + 9); // ba câu của phần 3 và 4, sáu câu của phần 9; phần 8 không thêm câu
     // chạy lại: túi đã rỗng, không cộng lần hai, không đổi thời điểm sửa
     const snapshot = async () => [await players(), await hints(), await sql(url, 'SELECT id, answer, updated_at FROM hk_faq ORDER BY id'), await sql(url, 'SELECT user_id, updated_at FROM hk_players ORDER BY user_id')];
     const once = await snapshot();
     await sql(url, text);
     expect(await snapshot()).toEqual(once);
+  });
+
+  test('117 phần 9 (02/01/2027) – Trợ giúp của từng trang nói đúng chữ trên trang: sửa câu của quản trị trường và học sinh (đổi tên câu nói tới thứ không có), nhóm "Thống kê" cho câu của giáo viên, ẩn câu Khảo sát, thêm sáu câu; câu quản trị đã sửa giữ nguyên, câu còn chữ cũ được sửa, chạy lại không đổi', async () => {
+    const change = readdirSync(dir).find((name) => name.startsWith('117_'))!;
+    const text = readFileSync(join(dir, change), 'utf8');
+    expect(text).not.toMatch(/\b(DELETE|DROP|TRUNCATE)\b/i);
+    for (const name of readdirSync(dir).filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) >= 117)) renameSync(join(dir, name), join(dir, `${name}.held`));
+    await m.applyMigrations(url, dir);
+    type Row = { category: string; position: number; answer: string; is_published: boolean; edited: boolean };
+    const faq = (audience: string, question: string) =>
+      sql<Row>(url, 'SELECT category, position, answer, is_published, updated_by IS NOT NULL AS edited FROM hk_faq WHERE audience = $1 AND question = $2 ORDER BY id', [audience, question]);
+    const survey = 'Tạo khảo sát trải nghiệm cho học sinh, giáo viên?';
+    const stats = 'Xem tiến độ lớp và học sinh cần hỗ trợ ở đâu?';
+    const report = 'Xem báo cáo của trường và xuất file?';
+    // quản trị trường: tên cũ → tên mới, nhóm, vị trí và chữ phải có trên trang
+    const renamed: [string, string, string, number, string[]][] = [
+      ['Thiết lập năm học và khối lớp như thế nào?', 'Sửa thông tin trường và thêm năm học ở đâu?', 'Trường và năm học', 1, ['"Sửa thông tin"', '"Thêm năm học"', 'khối 6, 7, 8, 9']],
+      ['Tạo tài khoản giáo viên, học sinh hàng loạt?', 'Thêm giáo viên, học sinh từng người hoặc từ Excel?', 'Tài khoản', 2, ['"Nhập từ Excel"', '"Tải file mẫu"', '"Tải danh sách tài khoản (CSV)"']],
+      ['Xếp lớp, chuyển lớp và mở lại lớp?', 'Tạo lớp, phân công giáo viên và xếp học sinh vào lớp?', 'Lớp học', 3, ['"Tạo lớp"', '"Lưu trữ"', '"Khôi phục"', '"Phân công lớp"', '"Duyệt thay đổi"']],
+      [report, 'Xem thống kê của trường và xuất báo cáo?', 'Thống kê', 5, ['"Thống kê trường"', '"Lớp và học sinh"', '"Sử dụng và Trợ lý học tập"', '"Xuất PDF"']],
+    ];
+    // sáu câu mới: người xem, nhóm, câu hỏi, vị trí và chữ phải có trên trang
+    const added: [string, string, string, number, string[]][] = [
+      ['all', 'Tài khoản', 'Đổi mật khẩu và bật xác thực hai lớp ở đâu?', 4, ['"Đăng nhập và bảo mật"', '"Đổi mật khẩu"', '"Tắt xác thực hai lớp"', '8 mã dự phòng']],
+      ['school_admin', 'Tài khoản', 'Xem mật khẩu tạm và cấp lại mật khẩu ở đâu?', 2, ['"Mật khẩu tài khoản"', '"Hiện mật khẩu"', '"Cấp lại và gửi email"']],
+      ['school_admin', 'Tài khoản', 'Khóa tài khoản hoặc tắt xác thực hai lớp giúp người dùng?', 2, ['"Lý do khóa"', '"Khóa tài khoản"', '"Mở khóa"', '"Tắt xác thực hai lớp"']],
+      ['student', 'Bắt đầu', 'Chọn và mua vũ khí, trang phục trước trận thế nào?', 3, ['"Chuẩn bị vào trận"', '"Mua và cầm"', '"Mua và mặc"', '"Vào trận"', '"Vũ khí và trang phục"', '"Đánh tiếp"']],
+      ['student', 'Trợ lý học tập', 'Lộ trình ôn tập ở Trợ lý học tập dùng thế nào?', 8, ['"Năng lực & Lộ trình ôn tập"', '"Làm bài kiểm tra đầu vào"', '"Luyện ngay"', '"Hỏi Tiểu Tướng"']],
+      ['teacher', 'Lớp học', 'Muốn đổi giáo viên phụ trách lớp thì làm sao?', 1, ['"Đề nghị đổi giáo viên"', '"Tôi cam kết bàn giao lớp"', '"Gửi đơn"', '"Rút đơn"']],
+    ];
+    // trước 117: câu cũ nói tới khối lớp, nút "Nhập Excel", mục "Báo cáo" xuất Excel, mục "Khảo sát" đã bỏ; câu của học sinh còn "học thẻ", giới hạn lượt hỏi
+    for (const [was, now] of renamed) {
+      expect(await faq('school_admin', was)).toEqual([expect.objectContaining({ is_published: true, edited: false })]);
+      expect(await faq('school_admin', now)).toEqual([]);
+    }
+    expect(await faq('school_admin', report)).toEqual([expect.objectContaining({ category: 'Báo cáo', answer: expect.stringContaining('xuất Excel') })]);
+    expect(await faq('school_admin', survey)).toEqual([expect.objectContaining({ is_published: true, edited: false })]);
+    expect(await faq('student', 'Hai chuỗi ngày tính thế nào?')).toEqual([expect.objectContaining({ answer: expect.stringContaining('học thẻ') })]);
+    expect(await faq('student', 'Trợ lý học tập có an toàn và chính xác không?')).toEqual([expect.objectContaining({ answer: expect.stringContaining('số lượt hỏi') })]);
+    const [statsBefore] = await faq('teacher', stats);
+    expect(statsBefore).toEqual(expect.objectContaining({ category: 'Báo cáo', is_published: true, edited: false }));
+    for (const [audience, , question] of added) expect(await faq(audience, question)).toEqual([]);
+    // hai câu do quản trị tự sửa (một câu mang tên cũ sẽ đổi): giữ nguyên
+    await sql(url, `INSERT INTO app_users(id,username,full_name,role,password_hash,is_active,created_at) VALUES (91179,'faq.editor1179','Quản trị sửa hướng dẫn','root_admin','fixture-hash',1,'2026-01-01');
+      INSERT INTO hk_faq(audience, category, question, answer, position, is_published, updated_by) VALUES
+        ('student', 'Thách đấu', 'Thách đấu với bạn thế nào?', 'Câu quản trị tự viết.', 90, true, 91179),
+        ('school_admin', 'Báo cáo', '${report}', 'Câu quản trị tự viết.', 91, true, 91179)`);
+    const rows = await count('SELECT count(*) AS n FROM hk_faq');
+    renameSync(join(dir, `${change}.held`), join(dir, change));
+    expect(await m.applyMigrations(url, dir)).toEqual([change]);
+    // 1) câu của quản trị trường mang tên mới, đúng nhóm và vị trí, nói đúng chữ trên trang; câu tên cũ chỉ còn bản quản trị tự viết
+    for (const [was, now, category, position, words] of renamed) {
+      expect(await faq('school_admin', was)).toEqual(was === report ? [{ category: 'Báo cáo', position: 91, answer: 'Câu quản trị tự viết.', is_published: true, edited: true }] : []);
+      const found = await faq('school_admin', now);
+      expect(found).toEqual([{ category, position, answer: expect.any(String), is_published: true, edited: false }]);
+      for (const word of words) expect(found[0].answer).toContain(word);
+    }
+    for (const [question, words] of [
+      ['Xem ai đã làm gì trong trường?', ['"Thao tác"', '"Đăng nhập"']],
+      ['Gửi yêu cầu hỗ trợ tới quản trị tổng?', ['"Gửi phản hồi"', '1,5 MB', 'ô "Trả lời thêm" rồi bấm "Gửi trả lời"']],
+    ] as [string, string[]][]) {
+      const [found] = await faq('school_admin', question);
+      for (const word of words) expect(found.answer).toContain(word);
+    }
+    // 2) câu Khảo sát ẩn (không xóa); câu thống kê của giáo viên sang nhóm "Thống kê", chữ giữ nguyên
+    expect(await faq('school_admin', survey)).toEqual([expect.objectContaining({ is_published: false, edited: false })]);
+    expect(await faq('teacher', stats)).toEqual([{ ...statsBefore, category: 'Thống kê' }]);
+    // 3) câu của học sinh: bốn bước đúng tên, chuỗi ngày, Trợ lý học tập không giới hạn lượt hỏi, Thách đấu; câu quản trị tự viết giữ nguyên
+    const [start] = await faq('student', 'Bắt đầu học từ đâu?');
+    for (const word of ['"Nghe kể chuyện"', '"Học thẻ kiến thức"', '"Vào trận đánh"', '"Xem kết quả"', '"Kho đồ"']) expect(start.answer).toContain(word);
+    const [streak] = await faq('student', 'Hai chuỗi ngày tính thế nào?');
+    for (const word of ['"Đóng băng chuỗi"', '"Phục hồi chuỗi"']) expect(streak.answer).toContain(word);
+    expect(streak.answer).not.toContain('học thẻ');
+    const [tutor] = await faq('student', 'Trợ lý học tập có an toàn và chính xác không?');
+    expect(tutor.answer).toContain('"Câu trả lời chưa chính xác?"');
+    expect(tutor.answer).not.toContain('số lượt hỏi');
+    const duel = await faq('student', 'Thách đấu với bạn thế nào?');
+    expect(duel).toEqual([
+      { category: 'Thách đấu', position: 9, answer: expect.stringContaining('"Nhận lời"'), is_published: true, edited: false },
+      { category: 'Thách đấu', position: 90, answer: 'Câu quản trị tự viết.', is_published: true, edited: true },
+    ]);
+    expect(duel[0].answer).toContain('"Đấu tiếp"');
+    // 4) sáu câu mới đúng người xem, nhóm, vị trí và chữ; ở nhóm "Bắt đầu", câu mua đồ đứng sau câu về tim và câu thang trợ giúp (cùng vị trí 3, thêm sau)
+    for (const [audience, category, question, position, words] of added) {
+      const found = await faq(audience, question);
+      expect(found).toEqual([{ category, position, answer: expect.any(String), is_published: true, edited: false }]);
+      for (const word of words) expect(found[0].answer).toContain(word);
+    }
+    const order = (await sql<{ question: string }>(url, "SELECT question FROM hk_faq WHERE is_published AND audience = 'student' ORDER BY position, id")).map((r) => r.question);
+    expect(order.indexOf('Trợ giúp khi làm quiz tổng dùng thế nào?')).toBe(order.indexOf('Trả lời sai thì sao? Tim là gì?') + 1);
+    expect(order.indexOf('Chọn và mua vũ khí, trang phục trước trận thế nào?')).toBe(order.indexOf('Trợ giúp khi làm quiz tổng dùng thế nào?') + 1);
+    expect(order.indexOf('Lộ trình ôn tập ở Trợ lý học tập dùng thế nào?')).toBe(order.indexOf('Trợ lý học tập có an toàn và chính xác không?') + 1);
+    // 5) không câu mẫu đang hiện nào còn nói tới nút, mục đã bỏ hay giới hạn không còn
+    expect(await count(`SELECT count(*) AS n FROM hk_faq WHERE is_published AND updated_by IS NULL
+      AND (answer LIKE '%"Gửi yêu cầu hỗ trợ"%' OR answer LIKE '%"Nhập Excel"%' OR answer LIKE '%Mục "Báo cáo"%' OR answer LIKE '%Mục "Khảo sát"%'
+        OR answer LIKE '%"Đặt mật khẩu mới"%' OR answer LIKE '%học thẻ,%' OR answer LIKE '%số lượt hỏi%' OR question LIKE '%khối lớp%')`)).toBe(0);
+    expect(await count('SELECT count(*) AS n FROM hk_faq')).toBe(rows + 9); // ba câu của phần 3 và 4, sáu câu của phần 9; không xóa dòng nào
+    // 6) CSDL đã chạy bản 117 trước (như Supabase): câu còn chữ cũ, tên cũ, nhóm cũ, câu Khảo sát còn hiện → chạy lại thì về đúng trạng thái cuối
+    const state = () => sql(url, 'SELECT id, audience, category, question, answer, position, is_published, updated_by FROM hk_faq ORDER BY id');
+    const final = await state();
+    await sql(url, `UPDATE hk_faq SET answer = 'Chữ cũ.' WHERE updated_by IS NULL AND ((audience = 'all' AND question = 'Có phải đổi mật khẩu tạm ngay khi đăng nhập lần đầu không?')
+        OR (audience = 'student' AND question IN ('Trợ giúp khi làm quiz tổng dùng thế nào?', 'Hai chuỗi ngày tính thế nào?')) OR (audience = 'teacher' AND question = 'Soạn câu hỏi và bộ đề ở đâu?'));
+      UPDATE hk_faq SET question = '${report}', category = 'Báo cáo', answer = 'Chữ cũ.' WHERE audience = 'school_admin' AND question = 'Xem thống kê của trường và xuất báo cáo?' AND updated_by IS NULL;
+      UPDATE hk_faq SET category = 'Báo cáo' WHERE audience = 'teacher' AND question = '${stats}';
+      UPDATE hk_faq SET is_published = true WHERE audience = 'school_admin' AND question = '${survey}'`);
+    expect(await state()).not.toEqual(final);
+    await sql(url, text);
+    expect(await state()).toEqual(final);
+    // chạy lại lần nữa không đổi gì (kể cả thời điểm sửa)
+    const full = () => sql(url, 'SELECT id, category, question, answer, position, is_published, updated_at FROM hk_faq ORDER BY id');
+    const once = await full();
+    await sql(url, text);
+    expect(await full()).toEqual(once);
   });
 
   test('117 là migration lặp lại: CSDL đã chạy 117 bản cũ và 118–120 (như Supabase ngày 01/01/2027) thì runner xóa lịch sử 118–120, chạy lại 117 một lần mà dữ liệu không đổi; sửa 117 thì chạy lại, file mang số đã gộp hay sửa migration khác vẫn bị từ chối', async () => {
