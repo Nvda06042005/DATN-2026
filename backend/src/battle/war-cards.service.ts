@@ -103,13 +103,13 @@ export class WarCardsService {
         if (c.level >= 100) throw new ConflictException('Thẻ đã đạt cấp tối đa');
         if (c.level >= p.level) throw new ConflictException(`Cấp thẻ không vượt cấp học tập của em (cấp ${p.level}); hãy học thêm để lên cấp`);
         const cost = levelCost(c.level);
-        if (p.binh_thu < cost) throw new ConflictException(`Cần ${cost} Binh thư, em đang có ${p.binh_thu}. Hoàn thành bài học và trận đánh để nhận thêm`);
+        if (p.binh_thu < cost) throw new ConflictException(`Cần ${cost} Binh thư. Đang có ${p.binh_thu}. Hoàn thành bài học và trận đánh để nhận thêm`);
         await this.game.addBinhThu(q, user, -cost, 'upgrade', `lv:${id}:${c.level + 1}`);
         await q('UPDATE hk_user_cards SET level = level + 1 WHERE user_id = $1 AND card_id = $2', [user.id, id]);
       } else {
         if (c.stars >= 5) throw new ConflictException('Thẻ đã đạt 5 sao');
         const cost = STAR_COST[c.stars - 1];
-        if (c.fragments < cost) throw new ConflictException(`Cần ${cost} mảnh thẻ, em đang có ${c.fragments}. Thẻ trùng, rương và trận đánh cho mảnh`);
+        if (c.fragments < cost) throw new ConflictException(`Cần ${cost} mảnh thẻ. Đang có ${c.fragments}. Thẻ trùng, rương và trận đánh cho mảnh`);
         await q('UPDATE hk_card_fragments SET qty = qty - $3 WHERE user_id = $1 AND card_id = $2', [user.id, id, cost]);
         await q('UPDATE hk_user_cards SET stars = stars + 1 WHERE user_id = $1 AND card_id = $2', [user.id, id]);
       }

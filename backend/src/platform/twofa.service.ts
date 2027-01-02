@@ -3,6 +3,8 @@
  * Hai cách: mã 6 chữ số gửi qua email (hiệu lực 5 phút, tối đa 5 lần thử) hoặc ứng dụng xác thực TOTP theo RFC 6238 (SHA-1, 30 giây, 6 chữ số, lệch ±1 bước).
  * Kèm 8 mã dự phòng dùng một lần (chỉ lưu băm). Bí mật TOTP lưu mã hóa AES-256-GCM, khóa dẫn xuất từ AUTH_SECRET_KEY nên chỉ bật TOTP khi biến này đã đặt
  * (không thì khóa đổi mỗi lần khởi động và mã bị mất). Khẩn cấp: đặt TWO_FACTOR_BYPASS=true trên máy chủ để tạm bỏ bước này, hoặc quản trị tổng cấp 1 đặt lại cho tài khoản khác.
+ * 02/01/2027 (người dùng gửi ảnh mục "Đăng nhập và bảo mật" của quản trị: "Làm cho giáo viên và học sinh giống tương tự ảnh 2"): giáo viên và học sinh cũng tự bật
+ * trong Hồ sơ cá nhân và nhập mã ở trang đăng nhập của trường; họ mất cả thiết bị lẫn mã dự phòng thì quản trị trường của trường (hoặc quản trị tổng) tắt giúp.
  */
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'crypto';
@@ -13,7 +15,9 @@ import { config } from '../config';
 import { DatabaseService, UserRow } from '../database/database.service';
 import { assertSystemAdmin } from './system.service';
 
-const ELIGIBLE = ['root_admin', 'school_admin'];
+/** mọi vai trò dùng được hai lớp (02/01/2027); thư mã và quy tắc đặt lại của tài khoản quản trị giữ như trước */
+const ELIGIBLE = ['root_admin', 'school_admin', 'teacher', 'student'];
+const ADMINS = ['root_admin', 'school_admin'];
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const EMAIL_TTL_MIN = 5;
 const sha = (s: string): string => createHash('sha256').update(s).digest('hex');
@@ -102,7 +106,7 @@ export class TwoFactorService {
 
   // ---------------------------------------------------------------------- bật hai lớp
   async setup(user: UserRow, methodRaw: unknown) {
-    if (!ELIGIBLE.includes(user.role)) throw new ForbiddenException('Chỉ tài khoản quản trị dùng xác thực hai lớp');
+    if (!ELIGIBLE.includes(user.role)) throw new ForbiddenException('Tài khoản này không dùng được xác thực hai lớp');
     if ((await this.row(user.id))?.enabled) throw new ConflictException('Xác thực hai lớp đã bật; hãy tắt trước khi đổi cách');
     const method = String(methodRaw);
     if (method === 'email') {
@@ -152,13 +156,24 @@ export class TwoFactorService {
     return { backup_codes: codes };
   }
 
-  /** Quản trị tổng cấp 1 đặt lại hai lớp cho tài khoản quản trị khác (khi họ mất thiết bị và mã dự phòng) */
+  /**
+   * Tắt giúp hai lớp cho người mất cả thiết bị lẫn mã dự phòng: tài khoản quản trị do quản trị tổng cấp 1 đặt lại (như trước);
+   * giáo viên, học sinh (02/01/2027) do quản trị tổng hoặc quản trị trường của chính trường đó tắt giúp. Người đó bật lại được trong Hồ sơ cá nhân.
+   */
   async reset(actor: UserRow, targetId: number) {
-    assertSystemAdmin(actor);
-    if (actor.id === targetId) throw new BadRequestException('Hãy tự tắt bằng mật khẩu và mã của bạn');
-    const target = await this.db.getById(targetId);
-    if (!target || !ELIGIBLE.includes(target.role)) throw new NotFoundException('Không tìm thấy tài khoản quản trị');
+    if (actor.role !== 'root_admin') {
+      // quản trị trường: chỉ giáo viên / học sinh của trường mình; tài khoản khác báo "không có quyền" như trước
+      const target = actor.role === 'school_admin' ? await this.db.getById(targetId) : null;
+      if (!target || target.deleted_at || !['teacher', 'student'].includes(target.role) || target.school_id !== actor.school_id) throw new ForbiddenException('Quản trị trường chỉ tắt giúp giáo viên, học sinh của trường mình');
+    } else {
+      if (actor.id === targetId) throw new BadRequestException('Hãy tự tắt bằng mật khẩu và mã của bạn');
+      const target = await this.db.getById(targetId);
+      if (!target || target.deleted_at || !ELIGIBLE.includes(target.role)) throw new NotFoundException('Không tìm thấy tài khoản');
+      if (ADMINS.includes(target.role)) assertSystemAdmin(actor);
+    }
     await this.db.query('DELETE FROM hk_two_factor WHERE user_id = $1', [targetId]);
+    await this.db.query('DELETE FROM hk_two_factor_codes WHERE user_id = $1', [targetId]);
+    this.live.delete(targetId);
     return { reset: true };
   }
 
@@ -186,7 +201,7 @@ export class TwoFactorService {
        ON CONFLICT (user_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, attempts = EXCLUDED.attempts, created_at = now()`,
       [user.id, sha(`${user.id}:${code}`), String(EMAIL_TTL_MIN), again ? last!.attempts : 0]);
     if (!again) this.live.set(user.id, { code, since: Date.now() });
-    const results = await Promise.allSettled(boxes.map((to) => this.mail.sendPasswordOtp(to, user.full_name, code, EMAIL_TTL_MIN, 'login')));
+    const results = await Promise.allSettled(boxes.map((to) => this.mail.sendPasswordOtp(to, user.full_name, code, EMAIL_TTL_MIN, ADMINS.includes(user.role) ? 'login' : 'login_member')));
     const sent = boxes.filter((_to, i) => results[i].status === 'fulfilled');
     if (!sent.length) {
       // chưa hộp thư nào nhận được: bỏ giãn cách 30 giây để bấm gửi lại được ngay

@@ -2179,3 +2179,11 @@ Người dùng: "Video kể chuyện nhiều chỗ nó giống slide pptx trình
 - Ứng dụng điện thoại (không phải web) giữ tranh lia chậm trên nền trời mây (tên trang cũng là dòng chữ nhỏ ở góc); `SagaStoryScene.tsx` chỉ hiện tranh đứng yên. Câu hỏi trong video, phần cuối, toàn màn hình, nghe lại câu có đáp án không đổi.
 - Không đổi máy chủ hay cơ sở dữ liệu (không có migration).
 - Kiểm tra: `npm test` 295/295 (tệp mới `tests/story-scene.test.cjs` 7 ca: tranh đúng chặng cho 13 chặng, góc máy đúng mốc câu và lướt liền, chủ đề nhìn đúng chỗ, khung nhìn trong tranh ở mọi tỉ lệ, cử động trong giới hạn và đứng yên khi giảm chuyển động, đốm nắng nằm trên nước, mã nguồn không còn thẻ "TRANG n/N"), kiểm tra kiểu, kiểm tra trình duyệt cũ. Trên Chrome (`wt9_tmp/v65/s249_video_tranh_song.cjs`) 1366×657, 1920×940, 390×844, 360×740 đều 33/33, giảm chuyển động 33/33: màn bìa là tranh trận vẽ được, cảnh chuyển động khi phát, tạm dừng thì đứng yên, tên trang nhỏ ở góc rồi mờ đi, không còn thẻ phủ kín khung, trang chân dung có nền mờ và tên không che người, trang bản đồ giữ bản đồ, toàn màn hình canvas lớn theo khung, không tràn ngang, không lỗi trình duyệt. `s249b_bia_13_chang.cjs`: màn bìa của cả 13 chặng là tranh trận của chặng (cảnh đêm Đông Bộ Đầu, Vạn Kiếp vẫn đọc rõ). Bài thử toàn màn hình và câu hỏi trong video cũ (`s244`) vẫn đạt 34/34 và 40/40.
+
+## Chọn là mặc, bảng đồ trong trận, xác thực hai lớp cho giáo viên và học sinh (02/01/2027)
+
+- Cửa hàng → Hỗ trợ bỏ ghi chú "Thang trợ giúp khi làm bài quiz tổng"; "Em đang có" / "đang có" thống nhất là "Đang có" (Cửa hàng, hỏi mua, câu cá, lời báo thiếu vàng của máy chủ).
+- Bảng Chuẩn bị vào trận (13 chặng) bỏ thẻ mô tả trang phục (ba chi tiết đánh số, lời tả); chọn là mặc / cầm ngay, món chưa có mua tại bảng rồi dùng luôn.
+- Nút trên thanh trận "Vũ khí và trang phục" mở bảng giống bảng chuẩn bị, món đang dùng có dấu tích, đổi ngay trong trận; vào lại trận vẫn thấy món đã chọn.
+- Giáo viên, học sinh có tab "Đăng nhập và bảo mật" với xác thực hai lớp như quản trị (ứng dụng xác thực hoặc mã qua email, mã dự phòng); quản trị trường tắt giúp giáo viên, học sinh của trường mình. Chi tiết: `docs/CAU_HINH_VAN_HANH.md`, `docs/HANH_TRINH_DONG_A.md` mục 28.
+- Không đổi cơ sở dữ liệu, không có migration (vẫn 001–117).

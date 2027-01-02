@@ -226,12 +226,14 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Thư chứa mã OTP (quên mật khẩu, đăng ký tự học, đăng nhập quản trị hai lớp): gửi thẳng, không qua hàng đợi vì có mã; mã 6 chữ số, hiệu lực vài phút, chỉ dùng được một lần */
-  async sendPasswordOtp(to: string, fullName: string, otp: string, minutes: number, purpose: 'reset' | 'signup' | 'login' = 'reset'): Promise<void> {
+  async sendPasswordOtp(to: string, fullName: string, otp: string, minutes: number, purpose: 'reset' | 'signup' | 'login' | 'login_member' = 'reset'): Promise<void> {
     if (!this.transport) throw new ServiceUnavailableException('Máy chủ chưa cấu hình gửi thư.');
     const text = {
       reset: { muc_dich: 'đặt lại mật khẩu', yeu_cau: 'đặt lại mật khẩu cho tài khoản của bạn', luu_y: 'Nếu không phải bạn yêu cầu, hãy bỏ qua thư này: mật khẩu hiện tại vẫn giữ nguyên.' },
       signup: { muc_dich: 'đăng ký tài khoản tự học', yeu_cau: 'đăng ký tài khoản tự học bằng địa chỉ email này', luu_y: 'Nếu không phải bạn yêu cầu, hãy bỏ qua thư này: sẽ không có tài khoản nào được tạo.' },
       login: { muc_dich: 'đăng nhập quản trị', yeu_cau: 'đăng nhập tài khoản quản trị của bạn', luu_y: 'Nếu không phải bạn đăng nhập, hãy đổi mật khẩu ngay và báo cho quản trị viên tổng.' },
+      // giáo viên, học sinh bật xác thực hai lớp (02/01/2027): thư không gọi là tài khoản quản trị
+      login_member: { muc_dich: 'đăng nhập', yeu_cau: 'đăng nhập tài khoản của bạn', luu_y: 'Nếu không phải bạn đăng nhập, hãy đổi mật khẩu ngay và báo cho quản trị trường.' },
     }[purpose];
     const tpl = (await this.overrides()).otp ?? DEFAULT_TEMPLATES.otp;
     const vars = { ten: fullName, ma: otp, phut: minutes, ...text };

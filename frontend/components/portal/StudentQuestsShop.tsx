@@ -56,7 +56,7 @@ const StatPill: React.FC<{ icon: typeof Coins; text: string; bg: string; edge: s
 );
 
 const GoldPill: React.FC<{ gold: number; testID?: string }> = ({ gold, testID }) => (
-  <StatPill icon={Coins} text={`${num(gold)} vàng`} label={`Em đang có ${num(gold)} vàng`} bg="#fff4d3" edge="#c78d2c" fg="#6b4a07" testID={testID} />
+  <StatPill icon={Coins} text={`${num(gold)} vàng`} label={`Đang có ${num(gold)} vàng`} bg="#fff4d3" edge="#c78d2c" fg="#6b4a07" testID={testID} />
 );
 
 /**
@@ -322,9 +322,9 @@ const ShopCore: React.FC<{ session: Session; nav: SagaNav; inventory?: boolean }
 
   /** Món hỗ trợ: em đang có gì, và vì sao lúc này chưa cần mua (`stop` hiện trên nút; máy chủ vẫn kiểm tra lại khi mua) */
   const supportState = (it: ShopItem): { line: string; stop: string | null } | null => {
-    if (it.kind === 'heart') return !hearts?.enabled ? { line: 'Lớp em không dùng tim.', stop: 'Đang tắt' } : { line: `Em đang có ${hearts.current}/${hearts.max} tim.`, stop: hearts.current >= hearts.max ? 'Tim đầy' : null };
-    if (it.kind === 'streak_freeze') return { line: `Em đang có ${freezes}/${freezeMax} cái.`, stop: freezes >= freezeMax ? `Đã đủ ${freezeMax}` : null };
-    if (it.kind === 'hint') return { line: `Em đang có ${it.qty ?? 0} cái.`, stop: null };
+    if (it.kind === 'heart') return !hearts?.enabled ? { line: 'Lớp em không dùng tim.', stop: 'Đang tắt' } : { line: `Đang có ${hearts.current}/${hearts.max} tim.`, stop: hearts.current >= hearts.max ? 'Tim đầy' : null };
+    if (it.kind === 'streak_freeze') return { line: `Đang có ${freezes}/${freezeMax} cái.`, stop: freezes >= freezeMax ? `Đã đủ ${freezeMax}` : null };
+    if (it.kind === 'hint') return { line: `Đang có ${it.qty ?? 0} cái.`, stop: null };
     if (it.kind !== 'streak_repair' || !repair) return null;
     const can = `Em quên ${repair.gap} ngày. Mua ${repair.gap} lần là nối lại chuỗi ${repair.lost} ngày`;
     return { line: `${repair.reason ?? can}. Tuần này còn ${repair.left}/${repair.max} lần.`, stop: !repair.reason ? null : repair.gap ? 'Chưa được' : 'Chưa cần' };
@@ -822,7 +822,7 @@ const ShopCore: React.FC<{ session: Session; nav: SagaNav; inventory?: boolean }
         <HallTitle eyebrow="CHỢ PHIÊN THĂNG LONG" ink="Cửa hàng" red="Đông A" />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 1, maxWidth: '100%' }} testID="shop-header-stats">
           <GoldPill gold={gold} testID="shop-gold-balance" />
-          {hearts?.enabled ? <StatPill icon={Heart} text={`Tim ${hearts.current}/${hearts.max}`} label={`Em đang có ${hearts.current} trên ${hearts.max} tim`} bg="#fde7ee" edge="#f0a9bf" fg={HEART} testID="shop-hearts" /> : null}
+          {hearts?.enabled ? <StatPill icon={Heart} text={`Tim ${hearts.current}/${hearts.max}`} label={`Đang có ${hearts.current} trên ${hearts.max} tim`} bg="#fde7ee" edge="#f0a9bf" fg={HEART} testID="shop-hearts" /> : null}
           <StatPill icon={Star} text={`Cấp ${level}`} bg="#fbe4df" edge="#e3a79e" fg="#8a1b12" />
           <StatPill icon={Snowflake} text={`Đóng băng: ${freezes}`} bg="#dceef5" edge="#9fc9dc" fg="#1c5d7a" />
           {xpBoostMin > 0 ? <StatPill icon={Sparkles} text={`x2 KN · ~${xpBoostMin}p`} bg="#fff4d3" edge="#c78d2c" fg="#6b4a07" /> : null}
@@ -929,14 +929,6 @@ const ShopCore: React.FC<{ session: Session; nav: SagaNav; inventory?: boolean }
             </Card>
           ) : (
             <View style={{ gap: 18 }}>
-              {tab === 'support' ? (
-                <BlockCard pad={14} style={{ gap: 6 }} testID="shop-aid-ladder">
-                  <Txt f="heavy" size={15.5} color={S.ink} accessibilityRole="header">Thang trợ giúp khi làm bài quiz tổng</Txt>
-                  <Txt size={13.5} color={S.muted} style={{ lineHeight: 20 }}>
-                    Bậc 1 Cuộn Sử Gợi Mở → Bậc 2 Nghe Lại Rồng Con → Bậc 3 Ngọc Bội Loại Trừ hoặc Gợi ý 50/50 → Bậc 4 Mốc Neo Sử Liệu. Bậc càng cao giúp càng nhiều nên giá càng cao. Em tự nghĩ trước, bí thì dùng bậc nhẹ trước. Trợ giúp không làm giảm điểm của câu.
-                  </Txt>
-                </BlockCard>
-              ) : null}
               <EvenGrid min={ITEM_MIN} testID="shop-items-grid">{(cell) => [
                 ...filteredItems.map((item) => renderShopItemCard(item, cell)),
                 ...((tab === 'support' || tab === 'all') ? studyBoosters.map((b) => renderStudyBoosterCard(b, cell)) : []),
@@ -997,7 +989,7 @@ const ShopCore: React.FC<{ session: Session; nav: SagaNav; inventory?: boolean }
           open
           onClose={() => (busy ? undefined : setConfirm(null))}
           title={`Mua ${confirm.name}?`}
-          subtitle={`Giá ${num(confirm.price)} vàng · Em đang có ${num(gold)} vàng`}
+          subtitle={`Giá ${num(confirm.price)} vàng · Đang có ${num(gold)} vàng`}
           footer={(
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <Btn title="Để sau" tone="giay" onPress={() => setConfirm(null)} disabled={busy} style={{ flex: 1 }} testID="shop-cancel" />
@@ -1024,7 +1016,7 @@ const ShopCore: React.FC<{ session: Session; nav: SagaNav; inventory?: boolean }
           open
           onClose={() => (busy ? undefined : setConfirmCosmetic(null))}
           title={`Đổi ${confirmCosmetic.slot.name}?`}
-          subtitle={`Giá ${num(confirmCosmetic.slot.price ?? 0)} vàng · Em đang có ${num(gold)} vàng`}
+          subtitle={`Giá ${num(confirmCosmetic.slot.price ?? 0)} vàng · Đang có ${num(gold)} vàng`}
           footer={(
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <Btn title="Để sau" tone="giay" onPress={() => setConfirmCosmetic(null)} disabled={busy} style={{ flex: 1 }} testID="cosmetic-cancel" />
@@ -1061,7 +1053,7 @@ const ShopCore: React.FC<{ session: Session; nav: SagaNav; inventory?: boolean }
           open
           onClose={() => (busy ? undefined : setConfirmBooster(null))}
           title={`Mua ${confirmBooster.name}?`}
-          subtitle={`Giá ${num(confirmBooster.price)} vàng · Em đang có ${num(gold)} vàng`}
+          subtitle={`Giá ${num(confirmBooster.price)} vàng · Đang có ${num(gold)} vàng`}
           footer={(
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <Btn title="Để sau" tone="giay" onPress={() => setConfirmBooster(null)} disabled={busy} style={{ flex: 1 }} testID="booster-cancel" />

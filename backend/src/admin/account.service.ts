@@ -313,6 +313,13 @@ export class AccountService {
   }
 
   async detail(actor: UserRow, id: number) {
+    // xác thực hai lớp đang bật (02/01/2027): vai trò cơ sở dữ liệu của quản trị trường không đọc được hk_two_factor nên đọc bằng kết nối chính,
+    // chạy song song; chỉ trả về khi phần kiểm tra quyền xem tài khoản ở dưới qua (lỗi ở đó làm cả hai bị bỏ)
+    const [detail, second] = await Promise.all([this.scopedDetail(actor, id), this.db.query<{ method: 'email' | 'totp' }>('SELECT method FROM hk_two_factor WHERE user_id = $1 AND enabled', [id])]);
+    return { ...detail, two_factor: second[0]?.method ?? null };
+  }
+
+  private async scopedDetail(actor: UserRow, id: number) {
     return this.schools.run(actor, async (q, scope) => {
       const user = await this.load(q, scope, id);
       if (scope !== null && !['teacher', 'student'].includes(user.role)) throw new NotFoundException('Không tìm thấy tài khoản');

@@ -991,7 +991,7 @@ export class SagaService {
       if (price <= 0) throw new ConflictException(`“${slot.name}” là vật phẩm miễn phí`);
       const row = (await q<{ gold: number; appearance: Record<string, unknown> }>('SELECT gold, appearance FROM hk_players WHERE user_id = $1 FOR UPDATE', [user.id]))[0];
       const gold = Number(row?.gold ?? 0);
-      if (gold < price) throw new ConflictException(`Chưa đủ vàng: cần ${price}, em đang có ${gold}`);
+      if (gold < price) throw new ConflictException(`Chưa đủ vàng: cần ${price} vàng. Đang có ${gold} vàng`);
       await this.game.addGold(q, user, -price, 'shop', `cosmetic:${kind}:${code}`);
       const appearance = isObj(row?.appearance) ? row.appearance : {};
       const prevOwned = Array.isArray(appearance.saga_owned_cosmetics) ? appearance.saga_owned_cosmetics.filter((x): x is string => typeof x === 'string') : [];
@@ -1089,7 +1089,7 @@ export class SagaService {
         throw new ConflictException(`Em đã có ${b.qty[def.code]} “${def.name}” trong Kho đồ. Cửa hàng chỉ bán thêm khi em còn dưới ${def.max_qty}.`);
       }
       if (gold < def.price) {
-        throw new ConflictException(`Chưa đủ vàng: cần ${def.price}, em đang có ${gold}`);
+        throw new ConflictException(`Chưa đủ vàng: cần ${def.price} vàng. Đang có ${gold} vàng`);
       }
       const n = Number((await q<{ n: string }>("SELECT count(*) AS n FROM hk_gold_ledger WHERE user_id = $1 AND reason = 'shop'", [user.id]))[0].n) + 1;
       await this.game.addGold(q, user, -def.price, 'shop', `booster:${def.code}:${n}`);

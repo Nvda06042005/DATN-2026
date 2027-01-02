@@ -70,6 +70,8 @@ export const twoFactorSetup = (token: string, method: 'email' | 'totp') => apiRe
 export const twoFactorEnable = (token: string, code: string) => apiRequest<{ enabled: boolean; backup_codes: string[] }>(`${base}/2fa/enable`, { token, body: { code } });
 export const twoFactorDisable = (token: string, password: string, code: string) => apiRequest<{ enabled: boolean }>(`${base}/2fa/disable`, { token, body: { password, code } });
 export const twoFactorBackup = (token: string, code: string) => apiRequest<{ backup_codes: string[] }>(`${base}/2fa/backup-codes`, { token, body: { code } });
+/** Quản trị tắt giúp hai lớp cho người mất cả thiết bị lẫn mã dự phòng (quản trị trường: giáo viên, học sinh của trường; 02/01/2027) */
+export const twoFactorReset = (token: string, userId: number) => apiRequest<{ reset: boolean }>(`${base}/2fa/users/${userId}`, { token, method: 'DELETE' });
 
 // ---------------------------------------------------------------------- nghiên cứu
 export const experimentGroups = (token: string) => apiRequest<ExperimentGroup[]>(`${base}/experiments/groups`, { token });

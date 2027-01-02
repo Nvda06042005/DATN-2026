@@ -176,6 +176,8 @@ export interface AccountDetail extends AuthUser {
   classes: Array<ClassRef & { is_active: boolean; relation: 'teacher' | 'student' }>;
   deletable: boolean;
   delete_blocker: string | null;
+  /** xác thực hai lớp đang bật (02/01/2027): cách nhận mã; chưa bật thì null */
+  two_factor?: 'email' | 'totp' | null;
 }
 
 /** Tài khoản vừa tạo / đặt lại mật khẩu: mật khẩu tạm chỉ trả về một lần */

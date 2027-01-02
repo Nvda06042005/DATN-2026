@@ -31,6 +31,11 @@ Kiểm thử khởi động Nest với database khởi tạo chậm xác nhận 
 
 Quản lý tổng và quản trị trường mở **Hồ sơ cá nhân** để xem/cập nhật thông tin và dùng phần **Đăng nhập và bảo mật**. Menu Bảo mật riêng được gỡ. Xác thực bằng ứng dụng/email, xác nhận mã trước khi bật, mật khẩu + mã khi tắt, mã dự phòng và kiểm tra vai trò đều giữ nguyên. Cập nhật email trong hồ sơ sẽ tải lại trạng thái để lựa chọn nhận mã qua email phản ánh email đã lưu.
 
-Không đưa phần 2FA của quản trị vào hồ sơ học sinh/giáo viên. `ProfileSheet` chỉ nhận nội dung bổ sung từ `AdminWorkspace`, không tự biết token hoặc cấp quyền.
+Cập nhật 02/01/2027: người dùng gửi ảnh tab này của quản trị tổng và yêu cầu "Làm cho giáo viên và học sinh giống tương tự ảnh 2", nên giáo viên và học sinh cũng có tab **Đăng nhập và bảo mật** với xác thực hai lớp (thay cho quy tắc cũ "không đưa 2FA vào hồ sơ học sinh/giáo viên"):
+
+- Giao diện: `AccountSecurity` chuyển từ `components/admin/PlatformOps.tsx` sang `components/profile.tsx`; `AdminWorkspace` luôn truyền nó vào `ProfileSheet` (quản trị tổng, quản trị trường, giáo viên); trang học sinh đặt nó ở Hồ sơ → Tài khoản và nút hồ sơ ở đầu trang, kèm nút Đổi mật khẩu. Lời khuyên theo vai trò: quản trị giữ câu cũ; giáo viên "quản trị trường có thể tắt giúp bạn"; học sinh xưng "em", "em báo thầy cô để quản trị trường tắt giúp".
+- Máy chủ: `/api/platform/2fa`, `2fa/setup`, `2fa/enable`, `2fa/disable`, `2fa/backup-codes` mở cho mọi vai trò (`TwoFactorService`, `ELIGIBLE`); đăng nhập bằng mật khẩu hay Google đều qua bước hai khi đã bật (trang đăng nhập của trường đã có sẵn bước nhập mã). Thư mã của giáo viên, học sinh dùng mẫu `login_member` (không gọi là tài khoản quản trị).
+- Người mất cả thiết bị lẫn mã dự phòng: quản trị trường mở Tài khoản của giáo viên / học sinh **trường mình** → "Tắt xác thực hai lớp" (`DELETE /api/platform/2fa/users/:id`); tài khoản quản trị vẫn chỉ quản trị tổng cấp 1 đặt lại, giáo viên không tắt giúp được ai. Tài khoản ghi "Đã bật xác thực hai lớp (ứng dụng xác thực / mã qua email)" (`two_factor` trong chi tiết tài khoản, đọc bằng kết nối chính vì vai trò cơ sở dữ liệu của quản trị trường không đọc bảng `hk_two_factor`).
+- `ProfileSheet` vẫn chỉ nhận nội dung bổ sung, không tự biết token hoặc cấp quyền. Không đổi cơ sở dữ liệu: `hk_two_factor`, `hk_two_factor_codes` (migration 032, có RLS) không giới hạn vai trò, nên không có migration.
 
 Thay đổi này không sửa cấu trúc hay dữ liệu tham chiếu PostgreSQL, nên không tạo migration mới; schema hiện tại vẫn là 41.

@@ -10,7 +10,7 @@ import { KeyRound, LogOut, Shirt, User } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
 import * as game from '@/api/gameApi';
 import type { Session } from '@/components/auth';
-import { ProfileSheet } from '@/components/profile';
+import { AccountSecurity, ProfileSheet } from '@/components/profile';
 import { SkyContext } from '@/components/portal/CloudSky';
 import { iconOf, ruleText } from '@/components/portal/GameKit';
 import { HALL_ART } from '@/components/portal/HallMedia';
@@ -177,7 +177,11 @@ export const StudentProfileScreen: React.FC<{ session: Session; nav: SagaNav; sc
       ) : null}
       {open === 'account' ? (
         <ProfileSheet onClose={() => setOpen(null)} load={loadProfile} save={saveProfile} upload={uploadAvatar} onSaved={(u) => { session.updateUser(u); nav.refresh(); }} avatar={face(56)}>
-          <Btn title="Đổi mật khẩu" icon={KeyRound} tone="giay" onPress={() => { setOpen(null); session.changePassword(); }} testID="account-password" />
+          {/* tab Đăng nhập và bảo mật như của quản trị (02/01/2027): xác thực hai lớp, rồi đổi mật khẩu */}
+          <View style={{ gap: 12 }}>
+            <AccountSecurity session={session} />
+            <Btn title="Đổi mật khẩu" icon={KeyRound} tone="giay" onPress={() => { setOpen(null); session.changePassword(); }} testID="account-password" />
+          </View>
         </ProfileSheet>
       ) : null}
       {badge ? (

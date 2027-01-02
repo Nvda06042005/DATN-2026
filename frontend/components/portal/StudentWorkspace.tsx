@@ -16,7 +16,7 @@ import * as authApi from '@/api/authApi';
 import { BrandLogo } from '@/components/art';
 import type { Session } from '@/components/auth';
 import type { NavLeaf } from '@/components/admin/AdminWorkspace';
-import { ProfileSheet } from '@/components/profile';
+import { AccountSecurity, ProfileSheet } from '@/components/profile';
 import { Avatar, Btn, Txt } from '@/components/ui';
 import { SKY_COURT as K } from '@/constants/theme';
 import { useSystemBrand } from '@/hooks/use-system-brand';
@@ -393,8 +393,12 @@ export function StudentWorkspace<T extends string>({
       ) : null}
       {sky ? <CloudGate user={session.user.id} level={sky.level} rise={sky.rise} ready={home !== null} /> : null}
       {profile ? <ProfileSheet onClose={() => setProfile(false)} load={loadProfile} save={saveProfile} upload={uploadAvatar} onSaved={session.updateUser} avatar={profileAvatar} extra={profileExtra}>
-        <Btn title="Đổi mật khẩu" icon={KeyRound} tone="giay" onPress={() => { setProfile(false); session.changePassword(); }} />
-        {phone ? <Btn title="Đăng xuất" icon={LogOut} tone="giay" onPress={() => { setProfile(false); session.logout(); }} /> : null}
+        {/* tab Đăng nhập và bảo mật như của quản trị (02/01/2027): xác thực hai lớp, rồi đổi mật khẩu */}
+        <View style={{ gap: 12 }}>
+          <AccountSecurity session={session} />
+          <Btn title="Đổi mật khẩu" icon={KeyRound} tone="giay" onPress={() => { setProfile(false); session.changePassword(); }} />
+          {phone ? <Btn title="Đăng xuất" icon={LogOut} tone="giay" onPress={() => { setProfile(false); session.logout(); }} /> : null}
+        </View>
       </ProfileSheet> : null}
     </View>
   );

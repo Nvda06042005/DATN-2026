@@ -618,7 +618,7 @@ const mailSent = async () => s.moduleRef.get((await import('../src/admin/mail.se
     expect(verifyTotp(unbase32('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'), '287082', 59_000)).toBe(true);
     expect(verifyTotp(unbase32('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'), '287083', 59_000)).toBe(false);
     const login = (username: string, password: string, portal: string) => call(s.base, 'POST', '/api/auth/login', { username, password, portal });
-    expect((await as(f.S1)('GET', '/api/platform/2fa')).status).toBe(403);
+    expect((await as(f.S1)('GET', '/api/platform/2fa')).body).toMatchObject({ eligible: true, enabled: false }); // 02/01/2027: học sinh cũng bật được
     expect((await root('GET', '/api/platform/2fa')).body).toMatchObject({ eligible: true, enabled: false, totp_available: true });
     // --- TOTP cho quản trị tổng
     const setup = (await root('POST', '/api/platform/2fa/setup', { method: 'totp' })).body;
@@ -722,14 +722,44 @@ const mailSent = async () => s.moduleRef.get((await import('../src/admin/mail.se
     const entered = await verify(code4, 'school_admin', r2.body.challenge);
     expect(entered.status).toBe(200);
     expect(entered.body).toMatchObject({ token: expect.any(String), user: { role: 'school_admin' } });
-    // đặt lại cho tài khoản khác: chỉ cấp 1
+    // đặt lại cho tài khoản quản trị khác: chỉ cấp 1
     expect((await l2('DELETE', `/api/platform/2fa/users/${f.A.id}`)).status).toBe(403);
     expect((await as(f.A)('DELETE', `/api/platform/2fa/users/${f.A.id}`)).status).toBe(403);
     expect((await root('DELETE', `/api/platform/2fa/users/${f.A.id}`)).body.reset).toBe(true);
     expect((await login(adminA, PW, 'school_admin')).body.token).toBeTruthy();
-    expect((await root('DELETE', `/api/platform/2fa/users/${f.S1.id}`)).status).toBe(404);
-    // không dùng hai lớp cho giáo viên / học sinh
-    expect((await as(f.T1)('POST', '/api/platform/2fa/setup', { method: 'totp' })).status).toBe(403);
+    // --- 02/01/2027 ("Làm cho giáo viên và học sinh giống tương tự ảnh 2"): giáo viên, học sinh tự bật trong Hồ sơ cá nhân, đăng nhập hai bước ở trang của trường
+    const nameOf = async (id: number) => (await sql<{ username: string }>(s.url, 'SELECT username FROM app_users WHERE id = $1', [id]))[0].username;
+    const stu = await nameOf(f.S1.id), tea = await nameOf(f.T1.id);
+    // học sinh: ứng dụng xác thực
+    const stuSecret = unbase32((await as(f.S1)('POST', '/api/platform/2fa/setup', { method: 'totp' })).body.secret);
+    expect((await as(f.S1)('POST', '/api/platform/2fa/enable', { code: totp(stuSecret, now()) })).body.backup_codes).toHaveLength(8);
+    const stuStep = await login(stu, PW, 'student');
+    expect(stuStep.body).toMatchObject({ two_factor: true, method: 'totp' });
+    expect(stuStep.body.token).toBeUndefined();
+    expect((await verify(totp(stuSecret, now()), 'teacher', stuStep.body.challenge)).status).toBe(401); // sai cổng
+    expect((await verify(totp(stuSecret, now()), 'student', stuStep.body.challenge)).body).toMatchObject({ token: expect.any(String), user: { role: 'student' } });
+    // giáo viên: mã qua email, thư không gọi là đăng nhập quản trị
+    const toT = () => sent.filter((m) => m.to === 'su1@example.edu.vn');
+    expect((await as(f.T1)('POST', '/api/platform/2fa/setup', { method: 'email' })).body.sent_to).toMatch(/^s\*\*\*1@example\.edu\.vn$/);
+    const teaCode = /Mã xác thực của bạn là: (\d{6})/.exec(toT()[toT().length - 1].text)![1];
+    expect(toT()[toT().length - 1].subject).toBe(`${teaCode} là mã xác thực đăng nhập – Đông A EDU`);
+    expect((await as(f.T1)('POST', '/api/platform/2fa/enable', { code: teaCode })).body.backup_codes).toHaveLength(8);
+    const teaStep = await login(tea, PW, 'teacher');
+    expect(teaStep.body).toMatchObject({ two_factor: true, method: 'email', sent_to: 's***1@example.edu.vn' });
+    const teaLogin = /Mã xác thực của bạn là: (\d{6})/.exec(toT()[toT().length - 1].text)![1];
+    expect((await verify(teaLogin, 'teacher', teaStep.body.challenge)).body).toMatchObject({ token: expect.any(String), user: { role: 'teacher' } });
+    // hồ sơ tài khoản cho quản trị biết đang bật cách nào
+    expect((await as(f.A)('GET', `/api/admin/users/${f.S1.id}`)).body.two_factor).toBe('totp');
+    expect((await root('GET', `/api/admin/users/${f.T1.id}`)).body.two_factor).toBe('email');
+    // tắt giúp khi mất thiết bị lẫn mã dự phòng: giáo viên không có quyền, quản trị trường khác không tắt được, quản trị trường của trường tắt được
+    expect((await as(f.T1)('DELETE', `/api/platform/2fa/users/${f.S1.id}`)).status).toBe(403);
+    expect((await as(f.B)('DELETE', `/api/platform/2fa/users/${f.S1.id}`)).status).toBe(403);
+    expect((await as(f.A)('DELETE', `/api/platform/2fa/users/${f.S1.id}`)).body.reset).toBe(true);
+    expect((await as(f.A)('GET', `/api/admin/users/${f.S1.id}`)).body.two_factor).toBeNull();
+    expect((await login(stu, PW, 'student')).body.token).toBeTruthy();
+    // quản trị tổng cấp 2 tắt giúp giáo viên được (chỉ tài khoản quản trị mới cần cấp 1)
+    expect((await l2('DELETE', `/api/platform/2fa/users/${f.T1.id}`)).body.reset).toBe(true);
+    expect((await login(tea, PW, 'teacher')).body.token).toBeTruthy();
   });
 
   // ------------------------------------------------------------------ HK.AD.072, HK.SYS.019

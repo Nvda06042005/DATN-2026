@@ -3,8 +3,7 @@ import { Platform, Pressable, ScrollView, View, useWindowDimensions, type ViewSt
 import { LinearGradient } from 'expo-linear-gradient';
 import { ChevronDown, ChevronRight, KeyRound, LogOut, Menu, User, X } from 'lucide-react-native';
 import * as authApi from '@/api/authApi';
-import { ProfileSheet } from '@/components/profile';
-import { AccountSecurity } from '@/components/admin/PlatformOps';
+import { AccountSecurity, ProfileSheet } from '@/components/profile';
 import { BrandLogo, PatternOverlay } from '@/components/art';
 import { BrandWordmark } from '@/components/brand-wordmark';
 import { ROLE_LABEL, type Session } from '@/components/auth';
@@ -133,7 +132,8 @@ export function AdminWorkspace<T extends string>({ session, nav, active, onSelec
           <Txt testID="admin-copyright" f="body" size={11} color={c.muc3} center style={{ paddingVertical: 8 }}>© 2026 · Bản quyền thuộc quản lý Đông A</Txt>
         </View>
         {profile && <ProfileSheet onClose={() => setProfile(false)} load={loadProfile} save={saveProfile} upload={uploadAvatar} onSaved={session.updateUser} avatar={profileAvatar} extra={profileExtra}>
-          {(role === 'root_admin' || role === 'school_admin') ? <AccountSecurity session={session} /> : null}
+          {/* 02/01/2027: giáo viên cũng có tab Đăng nhập và bảo mật (xác thực hai lớp) như quản trị */}
+          <AccountSecurity session={session} />
         </ProfileSheet>}
         {!wide && open && <View style={{ position: 'absolute', inset: 0, zIndex: 40 }}><Pressable accessibilityRole="button" accessibilityLabel={role === 'student' ? 'Đóng menu' : 'Đóng menu quản trị'} onPress={() => setOpen(false)} style={{ position: 'absolute', inset: 0, backgroundColor: c.scrim }} />{sidebar}</View>}
       </View>

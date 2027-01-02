@@ -161,13 +161,21 @@ const Thumb: React.FC<{ id: number; w: number }> = ({ id, w }) => {
   );
 };
 
-/** Bảng chuẩn bị vào trận: phần chọn cuộn được, nút Vào trận luôn nằm ở đáy bảng (không phải cuộn mới thấy) */
-const ReadySheet: React.FC<{ id: string; title: string; max: number; aside?: React.ReactNode; footer: React.ReactNode; children: React.ReactNode }> = ({ id, title, max, aside, footer, children }) => (
+/** Bảng chuẩn bị vào trận: phần chọn cuộn được, nút Vào trận luôn nằm ở đáy bảng (không phải cuộn mới thấy). Mở giữa trận (nút Vũ khí và trang phục) thì có nút Đóng */
+const ReadySheet: React.FC<{ id: string; title: string; max: number; aside?: React.ReactNode; onClose?: () => void; footer: React.ReactNode; children: React.ReactNode }> = ({ id, title, max, aside, onClose, footer, children }) => (
   <View testID={id} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(20, 12, 6, 0.55)', zIndex: 20, alignItems: 'center', justifyContent: 'center', padding: 12 }}>
     <View style={{ width: '100%', maxWidth: max, maxHeight: '100%', backgroundColor: PAPER, borderRadius: 20, borderWidth: 3, borderColor: LINE, overflow: 'hidden', ...LIFT }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 6 }}>
         <Txt f="heavy" size={21} color={RED}>{title}</Txt>
-        {aside}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {aside}
+          {onClose ? (
+            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Đóng" testID={`${id}-close`}
+              style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#efe2c6' }}>
+              <X size={20} color={INK} />
+            </Pressable>
+          ) : null}
+        </View>
       </View>
       <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 16, gap: 16 }}>{children}</ScrollView>
       <View style={{ paddingHorizontal: 18, paddingVertical: 12, borderTopWidth: 1, borderColor: '#e3d2ae', backgroundColor: '#f6edd8' }}>{footer}</View>
@@ -300,8 +308,6 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   // trang phục thời Trần (14/12/2026): chọn ngay ở bảng chuẩn bị, vị tướng trong trận mặc đúng bộ đó
   const [outfits, setOutfits] = useState<ShopItem[]>([]);
   const [outfitCode, setOutfitCode] = useState<string>(nav.home?.equipment?.outfit?.code ?? 'ao-dan-binh');
-  // bộ đang xem chi tiết (bấm cả bộ chưa có cũng xem được ba chi tiết để học)
-  const [lookCode, setLookCode] = useState<string | null>(null);
   const [gearLoad, setGearLoad] = useState<'loading' | 'ready' | 'error'>('loading');
   // vàng của em và món đang hỏi mua ngay ở bảng chuẩn bị (01/01/2027: không phải sang Cửa hàng)
   const [gold, setGold] = useState<number | null>(null);
@@ -353,7 +359,6 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   }, [nav, session.token, toast]);
 
   const pickOutfit = useCallback((o: ShopItem) => {
-    setLookCode(o.code);
     if (!o.owned) { if (o.locked) toast(`${o.name}: em đạt cấp ${o.min_level} thì mua được (${o.price} vàng)`); else setBuy(o); return; }
     setOutfitCode(o.code);
     setOutfits((list) => list.map((it) => ({ ...it, equipped: it.id === o.id })));
@@ -447,27 +452,6 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
     return () => window.removeEventListener('keydown', onKey);
   }, [open, say]);
 
-  const weaponList = (list: ShopItem[], id: string) => (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {list.map((w) => {
-        const on = weaponCode === w.code; const art = SHOP_ITEM_ART[w.code];
-        return (
-          <Pressable key={w.id} onPress={() => pickWeapon(w)} accessibilityRole="button" accessibilityState={{ selected: on }} testID={`${id}-${w.code}`}
-            style={({ pressed }) => ({
-              flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12,
-              borderWidth: 2, borderColor: on ? GREEN : '#d8c5a0', backgroundColor: on ? '#e6f7ec' : '#fffdf8', opacity: w.owned ? (pressed ? 0.85 : 1) : 0.55,
-            })}>
-            {art ? <Image source={art} style={{ width: 30, height: 30 }} resizeMode="contain" /> : <Swords size={20} color={RED} />}
-            <View>
-              <Txt f="bold" size={13.5} color={INK}>{w.name}</Txt>
-              <Txt size={12} color={w.owned ? SOFT : '#9a3412'}>{w.owned ? WEAPON_TRAIT[w.code] ?? '' : `${w.price} vàng · bấm để mua`}</Txt>
-            </View>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-
   const note = chapterById(page).handbook;
   const xp = (saved?.chapter_xp ?? 0) + (saved?.battle_xp ?? 0);
   const cardW = compact ? Math.floor((Math.min(width, 900) - 100) / 2) : 163;
@@ -484,11 +468,9 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
   const headH = wide ? 112 : compact ? 96 : 120;
   const weaponNow = weapons.find((w) => w.code === weaponCode);
   const outfitNow = outfits.find((o) => o.code === outfitCode);
-  const look = outfits.find((o) => o.code === (lookCode ?? outfitCode));
-  const lookInfo = tranCostume(look?.code);
   // số vàng của em ở đầu bảng chuẩn bị (01/01/2027, người dùng: "có thể mua ở đây luôn và hiện vàng cho người dùng biết luôn")
   const goldPill = (
-    <View testID="ready-gold" accessible accessibilityLabel={gold === null ? 'Đang tải số vàng' : `Em đang có ${fmt(gold)} vàng`}
+    <View testID="ready-gold" accessible accessibilityLabel={gold === null ? 'Đang tải số vàng' : `Đang có ${fmt(gold)} vàng`}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 34, borderRadius: 999, backgroundColor: '#fff3cf', borderWidth: 1, borderColor: '#e6c677' }}>
       <Coins size={17} color="#9a6a05" />
       <Txt f="heavy" size={14.5} color="#7a4d00">{gold === null ? '…' : `${fmt(gold)} vàng`}</Txt>
@@ -510,6 +492,43 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
     </View>
   );
   const gearNote = gearLoad === 'loading' ? 'Đang tải…' : gearLoad === 'error' ? 'Chưa tải được, em vẫn vào trận được' : undefined;
+
+  // vũ khí và trang phục đang chọn ở chân bảng; bảng Chuẩn bị vào trận và bảng mở từ nút trên thanh trận dùng chung (02/01/2027)
+  const loadout = (
+    <View testID="battle-loadout" style={{ flex: swipe ? undefined : 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4 }}>
+      {[weaponNow, outfitNow].map((it) => (it ? (
+        <View key={it.code} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {SHOP_ITEM_ART[it.code] ? <Image source={SHOP_ITEM_ART[it.code]} style={{ width: 28, height: 28 }} resizeMode="contain" /> : null}
+          <Txt f="bold" size={13.5} color={INK}>{it.name}</Txt>
+        </View>
+      ) : null))}
+    </View>
+  );
+  // hai mục chọn: bấm món đã có là cầm / mặc ngay (vị tướng trong trận cầm, mặc đúng món đó), món chưa có thì hỏi mua ngay tại bảng
+  const gearPicker = (
+    <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 20 : 16, alignItems: 'flex-start' }}>
+      <View style={{ width: gearW }}>
+        <Section title="Vũ khí" note={gearNote ?? (weaponNow ? `Đang cầm: ${weaponNow.name}${WEAPON_TRAIT[weaponNow.code] ? ` · ${WEAPON_TRAIT[weaponNow.code]}` : ''}` : undefined)} testID="battle-weapon-picker">
+          <GearRow swipe={swipe} testID="battle-weapon-list">
+            {weapons.map((w) => (
+              <GearCard key={w.id} item={w} on={weaponCode === w.code} w={weaponW} art={SHOP_ITEM_ART[w.code]}
+                sub={w.owned ? WEAPON_TRAIT[w.code] ?? 'Đã có' : w.locked ? `Cấp ${w.min_level} · ${w.price} vàng` : `${w.price} vàng`} onPress={() => pickWeapon(w)} testID={`battle-weapon-${w.code}`} />
+            ))}
+          </GearRow>
+        </Section>
+      </View>
+      <View style={{ width: gearW }}>
+        <Section title="Trang phục thời Trần" note={gearNote ?? (outfitNow ? `Đang mặc: ${outfitNow.name}` : undefined)} testID="battle-outfit-picker">
+          <GearRow swipe={swipe} testID="battle-outfit-list">
+            {outfits.map((o) => (
+              <GearCard key={o.id} item={o} on={outfitCode === o.code} w={outfitW} art={SHOP_ITEM_ART[o.code]}
+                sub={o.owned ? tranCostume(o.code)?.who ?? 'Đã có' : o.locked ? `Cấp ${o.min_level} · ${o.price} vàng` : `${o.price} vàng`} onPress={() => pickOutfit(o)} testID={`battle-outfit-${o.code}`} />
+            ))}
+          </GearRow>
+        </Section>
+      </View>
+    </View>
+  );
 
   return (
     <View testID="topdown-game-screen"
@@ -548,7 +567,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
           ) : <Txt f="bold" size={14.5} color="#fff6df" numberOfLines={1} accessibilityLabel={`Bước 3 trên 4, Vào trận đánh: ${chapter.shortTitle}`} testID="topdown-step">Bước 3/4 · {chapter.shortTitle}</Txt>}
         </View>
         <View pointerEvents="none" style={{ flex: 1 }} />
-        <BarBtn icon={Swords} label="Chọn vũ khí" onPress={openWeapon} testID="topdown-weapon-btn" />
+        <BarBtn icon={Swords} label="Vũ khí và trang phục" onPress={openWeapon} testID="topdown-weapon-btn" />
         <BarBtn icon={MapIcon} label="Chọn trận khác" onPress={openMap} testID="topdown-open-map" />
         {!compact ? <BarBtn icon={BookOpen} label="Sổ tay lịch sử" onPress={openBook} testID="topdown-open-book" /> : null}
         {!compact && Platform.OS === 'web' ? <BarBtn icon={full ? Minimize2 : Maximize2} label={full ? 'Thu nhỏ' : 'Toàn màn hình'} onPress={toggleFull} testID="topdown-fullscreen-btn" /> : null}
@@ -600,60 +619,12 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
         <ReadySheet id="topdown-tactic-modal" title="Chuẩn bị vào trận" max={readyMax} aside={goldPill}
           footer={(
             <View style={{ flexDirection: swipe ? 'column' : 'row', alignItems: swipe ? 'stretch' : 'center', gap: 10 }}>
-              <View testID="battle-loadout" style={{ flex: swipe ? undefined : 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4 }}>
-                {[weaponNow, outfitNow].map((it) => (it ? (
-                  <View key={it.code} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    {SHOP_ITEM_ART[it.code] ? <Image source={SHOP_ITEM_ART[it.code]} style={{ width: 28, height: 28 }} resizeMode="contain" /> : null}
-                    <Txt f="bold" size={13.5} color={INK}>{it.name}</Txt>
-                  </View>
-                ) : null))}
-              </View>
+              {loadout}
               <Btn title="Vào trận" icon={Swords} size="lg" full={swipe} onPress={launch} testID="tactic-launch-battle" />
             </View>
           )}>
           {tacticBanner}
-          <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 20 : 16, alignItems: 'flex-start' }}>
-            <View style={{ width: gearW }}>
-              <Section title="Vũ khí" note={gearNote ?? (weaponNow ? `Đang cầm: ${weaponNow.name}${WEAPON_TRAIT[weaponNow.code] ? ` · ${WEAPON_TRAIT[weaponNow.code]}` : ''}` : undefined)} testID="battle-weapon-picker">
-                <GearRow swipe={swipe} testID="battle-weapon-list">
-                  {weapons.map((w) => (
-                    <GearCard key={w.id} item={w} on={weaponCode === w.code} w={weaponW} art={SHOP_ITEM_ART[w.code]}
-                      sub={w.owned ? WEAPON_TRAIT[w.code] ?? 'Đã có' : w.locked ? `Cấp ${w.min_level} · ${w.price} vàng` : `${w.price} vàng`} onPress={() => pickWeapon(w)} testID={`battle-weapon-${w.code}`} />
-                  ))}
-                </GearRow>
-              </Section>
-            </View>
-            <View style={{ width: gearW }}>
-              <Section title="Trang phục thời Trần" note={gearNote ?? (outfitNow ? `Đang mặc: ${outfitNow.name}` : undefined)} testID="battle-outfit-picker">
-                <GearRow swipe={swipe} testID="battle-outfit-list">
-                  {outfits.map((o) => (
-                    <GearCard key={o.id} item={o} on={outfitCode === o.code} w={outfitW} art={SHOP_ITEM_ART[o.code]}
-                      sub={o.owned ? tranCostume(o.code)?.who ?? 'Đã có' : o.locked ? `Cấp ${o.min_level} · ${o.price} vàng` : `${o.price} vàng`} onPress={() => pickOutfit(o)} testID={`battle-outfit-${o.code}`} />
-                  ))}
-                </GearRow>
-                {look && lookInfo ? (
-                  // ba chi tiết đánh số để nhận ra bộ trang phục, như cách trưng bày trang phục thời Trần mà em đang học theo
-                  <View testID="battle-outfit-info" style={{ borderRadius: 14, borderWidth: 1, borderColor: '#dcc48f', backgroundColor: '#fbf3df', padding: 10, gap: 8 }}>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 }}>
-                      <Txt f="heavy" size={14.5} color={INK}>{look.name}</Txt>
-                      <Txt size={12.5} color={SOFT}>{lookInfo.basis}</Txt>
-                    </View>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                      {lookInfo.details.map((d, i) => (
-                        <View key={d} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 4, paddingRight: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: '#fffdf8', borderWidth: 1, borderColor: '#e3cf9f' }}>
-                          <View style={{ width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: RED }}>
-                            <Txt f="heavy" size={11} color="#fff6df">{i + 1}</Txt>
-                          </View>
-                          <Txt f="semibold" size={12.5} color={INK}>{d}</Txt>
-                        </View>
-                      ))}
-                    </View>
-                    {look.description ? <Txt size={13} color={SOFT} style={{ lineHeight: 19 }}>{look.description}</Txt> : null}
-                  </View>
-                ) : null}
-              </Section>
-            </View>
-          </View>
+          {gearPicker}
         </ReadySheet>
       ) : null}
 
@@ -704,10 +675,17 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
       ) : null}
 
       {open === 'weapon' ? (
-        <Panel id="topdown-weapon-modal" title="Chọn vũ khí" onClose={() => setOpen(null)}>
-          <View style={{ alignSelf: 'flex-start' }}>{goldPill}</View>
-          {weaponList(weapons, 'hud-weapon')}
-        </Panel>
+        // 02/01/2027 (người dùng: "khi chọn xong thì vô vẫn thấy nha là đã thấy mình đã chọn"): nút trên thanh trận mở đúng bảng như lúc chuẩn bị –
+        // vũ khí và trang phục đang chọn có dấu tích, đổi được ngay trong trận (vị tướng cầm / mặc món mới), món chưa có mua được tại đây
+        <ReadySheet id="topdown-weapon-modal" title="Vũ khí và trang phục" max={readyMax} aside={goldPill} onClose={() => setOpen(null)}
+          footer={(
+            <View style={{ flexDirection: swipe ? 'column' : 'row', alignItems: swipe ? 'stretch' : 'center', gap: 10 }}>
+              {loadout}
+              <Btn title="Đánh tiếp" icon={Swords} size="lg" full={swipe} onPress={() => setOpen(null)} testID="topdown-weapon-done" />
+            </View>
+          )}>
+          {gearPicker}
+        </ReadySheet>
       ) : null}
 
       {buy ? (
@@ -720,7 +698,7 @@ export const TopDownGameScreen: React.FC<TopDownGameScreenProps> = ({ session, n
             <View testID="ready-buy-price" style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center', gap: 6 }}>
               <Coins size={16} color="#9a6a05" />
               <Txt f="bold" size={15} color={INK}>{fmt(buy.price)} vàng</Txt>
-              <Txt size={14} color={SOFT}>· em đang có {gold === null ? '…' : fmt(gold)} vàng</Txt>
+              <Txt size={14} color={SOFT}>· Đang có {gold === null ? '…' : fmt(gold)} vàng</Txt>
             </View>
             {short > 0 ? (
               <Txt testID="ready-buy-short" size={14} color="#9a3412" center style={{ lineHeight: 20 }}>Em còn thiếu {fmt(short)} vàng. Học xong chặng mới, làm nhiệm vụ, mở hòm báu hay thắng Thách đấu để có thêm vàng.</Txt>

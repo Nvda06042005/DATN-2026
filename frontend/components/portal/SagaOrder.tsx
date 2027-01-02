@@ -150,7 +150,7 @@ const CatchCard: React.FC<{ item: FishItem; fresh?: boolean; qty?: number | null
           <Txt f="heavy" size={15.5} color={S.ink}>{item.name}</Txt>
           <Txt f="bold" size={12} color={item.color}>{item.badge}</Txt>
           <Txt size={13} color={S.muted} style={{ lineHeight: 18 }}>{item.description}</Txt>
-          {qty !== null ? <Txt f="bold" size={12.5} color={S.greenInk} testID="fish-catch-qty">Đã cất vào Kho đồ · đang có {qty}</Txt> : null}
+          {qty !== null ? <Txt f="bold" size={12.5} color={S.greenInk} testID="fish-catch-qty">Đã cất vào Kho đồ · Đang có {qty}</Txt> : null}
         </View>
       </BlockCard>
     </Animated.View>
@@ -427,7 +427,7 @@ export const QuanLenhScreen: React.FC<StageProps> = ({ session, nav, stageId, ca
     if (cast) return 'Suỵt… chờ cá cắn câu nhé…';
     if (lastCatch) {
       const have = kho[lastCatch.code];
-      return `Dính “${lastCatch.name}”! Đã cất vào Kho đồ${have ? ` (đang có ${have})` : ''}. Còn ${total - casts.length} lượt câu nữa.`;
+      return `Dính “${lastCatch.name}”! Đã cất vào Kho đồ${have ? ` · Đang có ${have}` : ''}. Còn ${total - casts.length} lượt câu nữa.`;
     }
     return `Ra bờ sông câu gợi ý nào! Em có ${total} lượt, lượt nào cũng được một món trợ giúp ngẫu nhiên, cất thẳng vào Kho đồ.`;
   }, [runDone, bite, cast, lastCatch, total, casts.length, kho]);

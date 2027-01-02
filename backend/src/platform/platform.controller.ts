@@ -66,10 +66,11 @@ export class PlatformController {
   }
 
   // ---------------------------------------------------------------------- xác thực hai lớp (HK.AD.002)
-  @Get('2fa') @Roles('school_admin', 'root_admin') twoFactorStatus(@CurrentUser() user: UserRow) { return this.twofa.status(user); }
-  @Post('2fa/setup') @Roles('school_admin', 'root_admin') @HttpCode(200) twoFactorSetup(@CurrentUser() user: UserRow, @Body() body: Json) { return this.twofa.setup(user, body.method); }
-  @Post('2fa/enable') @Roles('school_admin', 'root_admin') @HttpCode(200) twoFactorEnable(@CurrentUser() user: UserRow, @Body() body: Json) { return this.twofa.enable(user, String(body.code ?? '')); }
-  @Post('2fa/disable') @Roles('school_admin', 'root_admin') @HttpCode(200) twoFactorDisable(@CurrentUser() user: UserRow, @Body() body: Json) { return this.twofa.disable(user, String(body.password ?? ''), String(body.code ?? '')); }
-  @Post('2fa/backup-codes') @Roles('school_admin', 'root_admin') @HttpCode(200) twoFactorBackup(@CurrentUser() user: UserRow, @Body() body: Json) { return this.twofa.regenerateBackup(user, String(body.code ?? '')); }
-  @Delete('2fa/users/:id') @Roles('root_admin') twoFactorReset(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.twofa.reset(user, id); }
+  // 02/01/2027: mọi vai trò tự bật / tắt trong Hồ sơ cá nhân; quản trị trường tắt giúp giáo viên, học sinh của trường (quy tắc ở TwoFactorService.reset)
+  @Get('2fa') @Roles('student', 'teacher', 'school_admin', 'root_admin') twoFactorStatus(@CurrentUser() user: UserRow) { return this.twofa.status(user); }
+  @Post('2fa/setup') @Roles('student', 'teacher', 'school_admin', 'root_admin') @HttpCode(200) twoFactorSetup(@CurrentUser() user: UserRow, @Body() body: Json) { return this.twofa.setup(user, body.method); }
+  @Post('2fa/enable') @Roles('student', 'teacher', 'school_admin', 'root_admin') @HttpCode(200) twoFactorEnable(@CurrentUser() user: UserRow, @Body() body: Json) { return this.twofa.enable(user, String(body.code ?? '')); }
+  @Post('2fa/disable') @Roles('student', 'teacher', 'school_admin', 'root_admin') @HttpCode(200) twoFactorDisable(@CurrentUser() user: UserRow, @Body() body: Json) { return this.twofa.disable(user, String(body.password ?? ''), String(body.code ?? '')); }
+  @Post('2fa/backup-codes') @Roles('student', 'teacher', 'school_admin', 'root_admin') @HttpCode(200) twoFactorBackup(@CurrentUser() user: UserRow, @Body() body: Json) { return this.twofa.regenerateBackup(user, String(body.code ?? '')); }
+  @Delete('2fa/users/:id') @Roles('school_admin', 'root_admin') twoFactorReset(@CurrentUser() user: UserRow, @Param('id', ParseIntPipe) id: number) { return this.twofa.reset(user, id); }
 }

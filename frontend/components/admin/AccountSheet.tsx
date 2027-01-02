@@ -7,8 +7,9 @@
  */
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { Pencil, Trash2, UserCog } from 'lucide-react-native';
+import { Pencil, ShieldOff, Trash2, UserCog } from 'lucide-react-native';
 import * as api from '@/api/adminApi';
+import * as platformApi from '@/api/platformApi';
 import { ErrorNote, FormSheet, StatusChip, useAction, useLoad, type FieldDef } from '@/components/admin/kit';
 import { Btn, ConfirmSheet, Inset, Sheet, Spinner, Switch, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -37,7 +38,7 @@ const classGroups = (classes: AccountDetail['classes']) => {
   return [...groups.values()].sort((a, b) => b.year.localeCompare(a.year) || (a.grade ?? 0) - (b.grade ?? 0));
 };
 
-type Dialog = null | 'edit' | 'role' | 'delete';
+type Dialog = null | 'edit' | 'role' | 'delete' | 'two_factor';
 
 type LockTarget = { id: number; full_name: string; is_active: boolean; role: AuthRole };
 
@@ -94,6 +95,8 @@ export const AccountSheet: React.FC<{
   const locked = u ? !u.is_active : false;
   const protectedRoot = u?.role === 'root_admin' && session.user.admin_level !== 1;
   const canAct = !!u && !self && !protectedRoot;
+  // tắt giúp xác thực hai lớp (02/01/2027): giáo viên, học sinh do quản trị trường / quản trị tổng; tài khoản quản trị chỉ quản trị tổng cấp 1 (máy chủ kiểm tra lại)
+  const canResetTwoFactor = canAct && !!u?.two_factor && (u.role === 'teacher' || u.role === 'student' || (root && session.user.admin_level === 1));
 
   return (
     <>
@@ -122,6 +125,7 @@ export const AccountSheet: React.FC<{
               <AccountActiveSwitch session={session} account={u} onRequest={lock.request} label={locked ? 'Đã khóa' : 'Đang hoạt động'} />
               {u.must_change_password ? <StatusChip kind="warn" text="Chưa đổi mật khẩu tạm" /> : null}
               {u.self_registered ? <StatusChip kind="info" text="Tự đăng ký (tự học)" /> : null}
+              {u.two_factor ? <StatusChip kind="on" text={`Đã bật xác thực hai lớp (${u.two_factor === 'totp' ? 'ứng dụng xác thực' : 'mã qua email'})`} /> : null}
             </View>
             {locked ? <Inset style={{ backgroundColor: c.sonNhat }}><Txt size={14} color={c.sonChu}>Lý do khóa: {u.lock_reason || 'chưa ghi lý do'}</Txt></Inset> : null}
             {u.classes.length ? (
@@ -147,6 +151,7 @@ export const AccountSheet: React.FC<{
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 <Btn title="Sửa thông tin" icon={Pencil} tone="giay" size="sm" onPress={() => setDialog('edit')} testID="acc-edit" />
                 {root && session.user.admin_level === 1 ? <Btn title="Đổi vai trò" icon={UserCog} tone="giay" size="sm" onPress={() => setDialog('role')} testID="acc-role" /> : null}
+                {canResetTwoFactor ? <Btn title="Tắt xác thực hai lớp" icon={ShieldOff} tone="giay" size="sm" onPress={() => setDialog('two_factor')} testID="acc-2fa-reset" /> : null}
                 {canDelete ? <Btn title="Xóa" icon={Trash2} tone="giay" size="sm" disabled={!u.deletable} onPress={() => setDialog('delete')} testID="acc-delete" /> : null}
               </View>
             ) : null}
@@ -188,6 +193,10 @@ export const AccountSheet: React.FC<{
             changed();
           }} />
       ) : null}
+      <ConfirmSheet open={canResetTwoFactor && dialog === 'two_factor'} title="Tắt xác thực hai lớp"
+        message={`Tắt giúp xác thực hai lớp của ${u?.full_name}? Chỉ làm khi người này mất cả ${u?.two_factor === 'email' ? 'hộp thư nhận mã' : 'thiết bị có ứng dụng xác thực'} lẫn mã dự phòng. Từ lần sau ${u?.full_name} đăng nhập chỉ bằng mật khẩu và tự bật lại được trong Hồ sơ cá nhân.`}
+        confirmLabel="Tắt xác thực hai lớp" busy={busy} onCancel={() => setDialog(null)}
+        onConfirm={async () => { if (!u) return; const ok = await run(() => platformApi.twoFactorReset(token, u.id).then(() => true), 'Đã tắt xác thực hai lớp'); if (ok) { setDialog(null); changed(); } }} />
       <ConfirmSheet open={canDelete && dialog === 'delete'} title="Xóa tài khoản" message={root
         ? `Xóa tài khoản ${u?.full_name} (${u?.username}) và dữ liệu cá nhân liên quan khỏi hệ thống đang dùng? Mọi phiên đăng nhập của tài khoản sẽ mất hiệu lực. Trường, lớp, tài khoản khác và nhật ký được giữ lại. Bản dữ liệu đã xóa được lưu riêng một năm để kiểm tra rồi tự xóa; chưa có chức năng khôi phục trên giao diện.`
         : `Xóa tài khoản ${u?.full_name} khỏi danh sách? Chỉ xóa được tài khoản chưa phát sinh dữ liệu. Bản dữ liệu đã xóa được lưu riêng một năm để kiểm tra rồi tự xóa.`} confirmLabel="Xóa" busy={busy} onCancel={() => setDialog(null)}

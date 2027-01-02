@@ -682,10 +682,20 @@ test('14/12/2026: bảng "Chuẩn bị vào trận" – chọn vũ khí và tran
   assert.match(screen, /else setBuy\(o\); return; \}/);
   assert.match(screen, /disabled=\{short > 0 \|\| gold === null\}/);
   for (const id of ['ready-gold', 'ready-buy', 'ready-buy-price', 'ready-buy-short', 'ready-buy-confirm', 'ready-buy-cancel']) assert.ok(screen.includes(`testID="${id}"`), id);
-  // mọi vũ khí luôn hiện (món chưa có khóa kèm giá), cùng trang phục thời Trần và ba chi tiết đánh số của bộ đang xem
-  for (const id of ['battle-weapon-picker', 'battle-weapon-list', 'battle-outfit-picker', 'battle-outfit-list', 'battle-outfit-info', 'battle-loadout', 'tactic-banner']) {
+  // mọi vũ khí luôn hiện (món chưa có khóa kèm giá), cùng trang phục thời Trần; 02/01/2027 bỏ ô ghi chú ba chi tiết đánh số của bộ đang xem
+  for (const id of ['battle-weapon-picker', 'battle-weapon-list', 'battle-outfit-picker', 'battle-outfit-list', 'battle-loadout', 'tactic-banner']) {
     assert.ok(screen.includes(`testID="${id}"`), id);
   }
+  assert.ok(!screen.includes('battle-outfit-info'));
+  assert.doesNotMatch(screen, /lookCode|lookInfo|\.details\.map|\.basis\b/);
+  // 02/01/2027: nút trên thanh trận mở đúng bảng như lúc chuẩn bị (vũ khí và trang phục đang chọn có dấu tích), có nút Đóng và Đánh tiếp
+  assert.match(screen, /<ReadySheet id="topdown-weapon-modal" title="Vũ khí và trang phục" max=\{readyMax\} aside=\{goldPill\} onClose=\{\(\) => setOpen\(null\)\}/);
+  assert.equal(screen.split('{gearPicker}').length - 1, 2);
+  assert.equal(screen.split('{loadout}').length - 1, 2);
+  assert.match(screen, /testID="topdown-weapon-done"/);
+  assert.match(screen, /testID=\{`\$\{id\}-close`\}/);
+  assert.match(screen, /<BarBtn icon=\{Swords\} label="Vũ khí và trang phục" onPress=\{openWeapon\} testID="topdown-weapon-btn" \/>/);
+  assert.doesNotMatch(screen, /weaponList|hud-weapon/);
   assert.match(screen, /testID=\{`battle-weapon-\$\{w\.code\}`\}/);
   assert.match(screen, /testID=\{`battle-outfit-\$\{o\.code\}`\}/);
   assert.match(screen, /game\.setAppearance\(session\.token, \{ outfit_id: o\.id \}\)/);
@@ -705,7 +715,7 @@ test('14/12/2026: bảng "Chuẩn bị vào trận" – chọn vũ khí và tran
   for (const code of codes) {
     assert.ok(look.includes(`'${code}'`), `WEARABLE_OUTFIT_CODES thiếu ${code}`);
     assert.ok(media.includes(`'${code}': require('@/assets/student-pack/shop/`), `SHOP_ITEM_ART thiếu ${code}`);
-    const m = costumes.match(new RegExp(`'${code}': \\{ who: '[^']+', details: \\['[^']+', '[^']+', '[^']+'\\], basis: '[^']+', cell: (\\d+) \\}`));
+    const m = costumes.match(new RegExp(`'${code}': \\{ who: '[^']+', cell: (\\d+) \\}`));
     assert.ok(m, `TRAN_COSTUMES thiếu ${code}`);
     cells.add(m[1]);
     assert.ok(migration.includes(`'${code}'`), `migration 110 thiếu ${code}`);
@@ -1825,4 +1835,57 @@ test('01/01/2027: cả 13 chặng đủ bốn bước – năm chặng trước 
   const learn = read('components', 'portal', 'SagaLearn.tsx');
   assert.match(learn, /const noBattle = detail\.data\?\.steps\.battle === 'none';/);
   assert.match(learn, /title=\{completed \|\| noBattle \? 'Sang bước 4: Xem kết quả' : 'Sang bước 3: Vào trận đánh'\}/);
+});
+
+test('02/01/2027: bỏ ghi chú Thang trợ giúp ở Cửa hàng, "Đang có" thống nhất, trang phục chọn là mặc, giáo viên và học sinh có tab Đăng nhập và bảo mật như quản trị', () => {
+  // bỏ chú thích để chỉ xét chữ hiện ra
+  const code = (...p) => read(...p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const shop = code('components', 'portal', 'StudentQuestsShop.tsx');
+  const screen = code('components', 'portal', 'TopDownGameScreen.tsx');
+  const order = code('components', 'portal', 'SagaOrder.tsx');
+  // 1) không còn ô ghi chú thang trợ giúp ở tab Hỗ trợ của Cửa hàng
+  assert.ok(!shop.includes('shop-aid-ladder'));
+  assert.ok(!shop.includes('Thang trợ giúp khi làm bài quiz tổng'));
+  assert.ok(!shop.includes('bí thì dùng bậc nhẹ trước'));
+  // 2) "Em đang có" và "đang có" giữa câu đổi thành một cách ghi: "Đang có"
+  for (const [name, s] of [['Cửa hàng', shop], ['bảng Chuẩn bị vào trận', screen], ['câu cá', order]]) assert.doesNotMatch(s, /[Ee]m đang có|[·(] đang có/, name);
+  // lời báo của máy chủ khi thiếu vàng, Binh thư, mảnh thẻ cũng ghi "Đang có"
+  for (const f of [['saga', 'saga.service.ts'], ['battle', 'war-cards.service.ts']]) assert.doesNotMatch(code('..', 'backend', 'src', ...f), /[Ee]m đang có/, f[1]);
+  assert.match(code('..', 'backend', 'src', 'saga', 'saga.service.ts'), /Chưa đủ vàng: cần \$\{price\} vàng\. Đang có \$\{gold\} vàng/);
+  assert.match(shop, /line: `Đang có \$\{it\.qty \?\? 0\} cái\.`/);
+  assert.match(shop, /· Đang có \$\{num\(gold\)\} vàng`\}/);
+  assert.match(screen, /· Đang có \{gold === null \? '…' : fmt\(gold\)\} vàng/);
+  assert.match(order, /Đã cất vào Kho đồ · Đang có \{qty\}/);
+  // 3) bấm trang phục đã có là mặc ngay (máy chủ lưu), chưa có thì hỏi mua rồi mặc luôn; vị tướng trong trận mặc đúng bộ đó ở cả 13 chặng
+  assert.match(screen, /const pickOutfit = useCallback\(\(o: ShopItem\) => \{\n    if \(!o\.owned\)/);
+  assert.match(screen, /setOutfitCode\(o\.code\);/);
+  assert.match(screen, /title=\{buy\.kind === 'weapon' \? 'Mua và cầm' : 'Mua và mặc'\}/);
+  assert.match(read('components', 'portal', 'TopDownCanvas.web.tsx'), /heroCell\(live\.current\.outfitCode\)/);
+  assert.doesNotMatch(read('lib', 'tran-costumes.ts'), /details|basis/);
+  // 5) tab Đăng nhập và bảo mật (xác thực hai lớp) cho cả bốn vai trò, lời khuyên theo vai trò
+  const profile = read('components', 'profile.tsx');
+  assert.match(profile, /export const AccountSecurity: React\.FC<\{ session: Session \}>/);
+  assert.match(profile, /em báo thầy cô để quản trị trường tắt giúp/);
+  assert.match(profile, /quản trị trường có thể tắt giúp bạn/);
+  assert.match(profile, /Nên bật cho tài khoản quản trị\./);
+  assert.ok(!read('components', 'admin', 'PlatformOps.tsx').includes('export const AccountSecurity'));
+  const work = read('components', 'admin', 'AdminWorkspace.tsx');
+  assert.match(work, /import \{ AccountSecurity, ProfileSheet \} from '@\/components\/profile';/);
+  assert.match(work, /\n\s*<AccountSecurity session=\{session\} \/>\r?\n/);
+  assert.doesNotMatch(work, /role === 'root_admin' \|\| role === 'school_admin'\) \? <AccountSecurity/);
+  for (const f of ['StudentWorkspace.tsx', 'StudentProfile.tsx']) assert.match(read('components', 'portal', f), /<AccountSecurity session=\{session\} \/>/, f);
+  // trang đăng nhập của trường (học sinh, giáo viên, quản trị trường) đã có bước nhập mã
+  assert.match(read('components', 'school-login.tsx'), /if \('two_factor' in result\) \{/);
+  // quản trị tắt giúp khi mất cả thiết bị lẫn mã dự phòng
+  const sheet = read('components', 'admin', 'AccountSheet.tsx');
+  assert.match(sheet, /testID="acc-2fa-reset"/);
+  assert.match(sheet, /platformApi\.twoFactorReset\(token, u\.id\)/);
+  assert.match(read('api', 'platformApi.ts'), /export const twoFactorReset = \(token: string, userId: number\) => apiRequest<\{ reset: boolean \}>\(`\$\{base\}\/2fa\/users\/\$\{userId\}`, \{ token, method: 'DELETE' \}\);/);
+  // máy chủ: mọi vai trò dùng được; quản trị trường chỉ tắt giúp giáo viên, học sinh của trường
+  const twofa = fs.readFileSync(path.join(root, '..', 'backend', 'src', 'platform', 'twofa.service.ts'), 'utf8');
+  assert.match(twofa, /const ELIGIBLE = \['root_admin', 'school_admin', 'teacher', 'student'\];/);
+  assert.match(twofa, /target\.school_id !== actor\.school_id\) throw new ForbiddenException/);
+  const ctrl = fs.readFileSync(path.join(root, '..', 'backend', 'src', 'platform', 'platform.controller.ts'), 'utf8');
+  assert.match(ctrl, /@Post\('2fa\/setup'\) @Roles\('student', 'teacher', 'school_admin', 'root_admin'\)/);
+  assert.match(ctrl, /@Delete\('2fa\/users\/:id'\) @Roles\('school_admin', 'root_admin'\)/);
 });

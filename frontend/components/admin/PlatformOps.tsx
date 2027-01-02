@@ -1,10 +1,10 @@
 /**
  * Vận hành nền tảng (Sprint 11): hộp thư hỗ trợ của quản trị tổng (HK.AD.073–074), quản lý hướng dẫn và câu hỏi thường gặp (HK.AD.067), nhật ký đăng nhập – thao tác – lỗi
- * (HK.QT.051, HK.AD.027, HK.AD.075, HK.AD.076) và xác thực hai lớp cho tài khoản quản trị (HK.AD.002).
+ * (HK.QT.051, HK.AD.027, HK.AD.075, HK.AD.076). Xác thực hai lớp (HK.AD.002) chuyển sang components/profile.tsx ngày 02/01/2027 vì cả bốn vai trò cùng dùng.
  */
 import React, { useState } from 'react';
 import { Image, Linking, View } from 'react-native';
-import { ImagePlus, KeyRound, Pencil, PlayCircle, Plus, Send, ShieldCheck, Trash2, Video } from 'lucide-react-native';
+import { ImagePlus, Pencil, PlayCircle, Plus, Send, Trash2, Video } from 'lucide-react-native';
 import * as api from '@/api/platformApi';
 import { uploadMedia } from '@/api/learningApi';
 import { errorMessage, type PickedFile } from '@/api/client';
@@ -13,7 +13,7 @@ import { Cell, DataTable, ErrorNote, FilterBar, FilterBox, FormSheet, Page, Page
 import type { Session } from '@/components/auth';
 import { StatGrid, StatTile } from '@/components/charts';
 import { mediaUrl, TicketImage } from '@/components/portal/HelpCenter';
-import { Btn, Card, Chip, ConfirmSheet, Field, InfoNote, Segmented, Sheet, Spinner, Txt } from '@/components/ui';
+import { Btn, Chip, ConfirmSheet, Field, Segmented, Sheet, Spinner, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import type { AuditItem, FaqItem, LoginItem, Ticket, TicketStatus } from '@/types/platform';
 import { TICKET_CATEGORY_TEXT, TICKET_STATUS_TEXT } from '@/types/platform';
@@ -305,87 +305,6 @@ export const LogsPanel: React.FC<{ session: Session }> = ({ session }) => {
       <Segmented<LogPart> label="Loại nhật ký" value={part} onChange={setPart} options={[{ value: 'audit', label: 'Thao tác' }, { value: 'logins', label: 'Đăng nhập' }]} />
       {part === 'audit' ? <AuditTable session={session} /> : <LoginTable session={session} />}
     </Page>
-  );
-};
-
-// ---------------------------------------------------------------------- bảo mật: xác thực hai lớp
-export const AccountSecurity: React.FC<{ session: Session }> = ({ session }) => {
-  const { c } = useTheme();
-  const st = useLoad(() => api.twoFactor(session.token), [session.token, session.user.email], session.expired);
-  const { busy, run } = useAction(session.expired);
-  const [setup, setSetup] = useState<{ method: 'email' | 'totp'; secret?: string; qr?: string; sent_to?: string } | null>(null);
-  const [code, setCode] = useState('');
-  const [codes, setCodes] = useState<string[] | null>(null);
-  const [disable, setDisable] = useState(false);
-  const [password, setPassword] = useState('');
-  const d = st.data;
-  const start = async (method: 'email' | 'totp') => { const r = await run(() => api.twoFactorSetup(session.token, method)); if (r) { setSetup({ method, secret: r.secret, qr: r.qr, sent_to: r.sent_to }); setCode(''); } };
-  const enable = async () => { const r = await run(() => api.twoFactorEnable(session.token, code.trim()), 'Đã bật xác thực hai lớp'); if (r) { setCodes(r.backup_codes); setSetup(null); st.reload(); } };
-  const off = async () => { if (await run(() => api.twoFactorDisable(session.token, password, code.trim()), 'Đã tắt xác thực hai lớp')) { setDisable(false); setPassword(''); setCode(''); st.reload(); } };
-  return (
-    <View testID="profile-security" style={{ gap: 12 }}>
-      <Txt f="bold" size={18} accessibilityRole="header">Đăng nhập và bảo mật</Txt>
-      <ErrorNote message={st.error} />
-      {st.loading && !d ? <Spinner /> : null}
-      {d ? (
-        <Card pad={16} style={{ gap: 14 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <ShieldCheck size={22} color={d.enabled ? c.ngocChu : c.muc3} />
-            <Txt f="bold" size={17}>Xác thực hai lớp</Txt>
-            <StatusChip kind={d.enabled ? 'on' : 'muted'} text={d.enabled ? `Đang bật (${d.method === 'totp' ? 'ứng dụng xác thực' : 'mã qua email'})` : 'Chưa bật'} />
-          </View>
-          {d.enabled ? (
-            <>
-              <Txt size={14}>Còn <Txt f="bold" size={14}>{d.backup_codes_left}</Txt> mã dự phòng dùng một lần (dùng khi mất điện thoại hoặc không nhận được email).</Txt>
-              <View style={{ flexDirection: 'row' }}><Btn icon={KeyRound} title="Tắt xác thực hai lớp" tone="giay" onPress={() => { setDisable(true); setCode(''); }} testID="2fa-disable" /></View>
-            </>
-          ) : (
-            <>
-              <InfoNote><Txt size={14}>Nên bật cho tài khoản quản trị. Nếu mất cả thiết bị lẫn mã dự phòng, quản trị tổng cấp 1 khác có thể đặt lại giúp bạn.</Txt></InfoNote>
-              <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-                <Btn title="Dùng ứng dụng xác thực (khuyên dùng)" tone="son" disabled={!d.totp_available} loading={busy} onPress={() => start('totp')} testID="2fa-totp" />
-                <Btn title="Nhận mã qua email" tone="giay" disabled={!d.has_email} loading={busy} onPress={() => start('email')} testID="2fa-email" />
-              </View>
-              {!d.totp_available ? <Txt size={12} color={c.muc3}>Ứng dụng xác thực hiện chưa sẵn sàng. Bạn có thể chọn nhận mã qua email.</Txt> : null}
-              {!d.has_email ? <Txt size={12} color={c.muc3}>Tài khoản chưa có email trong hồ sơ nên chưa dùng được mã qua email.</Txt> : null}
-            </>
-          )}
-        </Card>
-      ) : null}
-      {setup ? (
-        <Sheet open onClose={() => setSetup(null)} title={setup.method === 'totp' ? 'Thiết lập ứng dụng xác thực' : 'Xác nhận mã gửi qua email'}
-          footer={<View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}><Btn title="Hủy" tone="giay" onPress={() => setSetup(null)} /><Btn title="Bật" tone="son" loading={busy} disabled={code.trim().length < 6} onPress={enable} testID="2fa-enable" /></View>}>
-          <View style={{ gap: 12 }}>
-            {setup.method === 'totp' ? (
-              <>
-                <Txt size={14}>1. Mở ứng dụng xác thực (Google Authenticator, Microsoft Authenticator, Authy…) và quét mã QR, hoặc nhập khóa bên dưới.</Txt>
-                {setup.qr ? <View style={{ alignItems: 'center' }}><Image source={{ uri: setup.qr }} accessibilityLabel="Mã QR để thêm tài khoản vào ứng dụng xác thực" style={{ width: 200, height: 200 }} /></View> : null}
-                <Txt f="bold" size={15} selectable style={{ letterSpacing: 2 }}>{setup.secret}</Txt>
-                <Txt size={14}>2. Nhập mã 6 chữ số ứng dụng đang hiển thị để xác nhận.</Txt>
-              </>
-            ) : <Txt size={14}>Mã 6 chữ số đã được gửi tới {setup.sent_to}. Nhập mã (hiệu lực 5 phút) để bật.</Txt>}
-            <Field label="Mã xác nhận" value={code} onChangeText={setCode} keyboardType="numeric" maxLength={8} autoCapitalize="none" nativeID="2fa-code" />
-          </View>
-        </Sheet>
-      ) : null}
-      {codes ? (
-        <Sheet open onClose={() => setCodes(null)} title="Lưu mã dự phòng" footer={<View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}><Btn title="Tôi đã lưu" tone="son" onPress={() => setCodes(null)} testID="2fa-codes-done" /></View>}>
-          <View style={{ gap: 12 }}>
-            <InfoNote><Txt size={14}>Mỗi mã dùng được một lần khi không có mã xác thực. Mã chỉ hiện lúc này, hãy chép và cất nơi an toàn.</Txt></InfoNote>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>{codes.map((x) => <Chip key={x} text={x} bg={c.the2} fg={c.muc} />)}</View>
-          </View>
-        </Sheet>
-      ) : null}
-      {disable ? (
-        <Sheet open onClose={() => setDisable(false)} title="Tắt xác thực hai lớp"
-          footer={<View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}><Btn title="Hủy" tone="giay" onPress={() => setDisable(false)} /><Btn title="Tắt" tone="son" loading={busy} disabled={!password || code.trim().length < 6} onPress={off} testID="2fa-disable-confirm" /></View>}>
-          <View style={{ gap: 12 }}>
-            <Field label="Mật khẩu hiện tại" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" nativeID="2fa-password" />
-            <Field label="Mã xác thực hoặc mã dự phòng" value={code} onChangeText={setCode} autoCapitalize="none" nativeID="2fa-off-code" />
-          </View>
-        </Sheet>
-      ) : null}
-    </View>
   );
 };
 
