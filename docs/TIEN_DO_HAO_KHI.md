@@ -2187,3 +2187,14 @@ Người dùng: "Video kể chuyện nhiều chỗ nó giống slide pptx trình
 - Nút trên thanh trận "Vũ khí và trang phục" mở bảng giống bảng chuẩn bị, món đang dùng có dấu tích, đổi ngay trong trận; vào lại trận vẫn thấy món đã chọn.
 - Giáo viên, học sinh có tab "Đăng nhập và bảo mật" với xác thực hai lớp như quản trị (ứng dụng xác thực hoặc mã qua email, mã dự phòng); quản trị trường tắt giúp giáo viên, học sinh của trường mình. Chi tiết: `docs/CAU_HINH_VAN_HANH.md`, `docs/HANH_TRINH_DONG_A.md` mục 28.
 - Không đổi cơ sở dữ liệu, không có migration (vẫn 001–117).
+
+## Câu hỏi thường gặp và Điều khoản sử dụng theo trang hiện nay (02/01/2027)
+
+Người dùng: "Hãy xem kỹ trang quản trị trường, học sinh và giáo viên để viết đúng với các điều khoản sử dụng và câu hỏi thường gặp" (trang chủ, `/cau-hoi-thuong-gap`, `/dieu-khoan-su-dung`).
+
+- Rà từng câu của `frontend/constants/faq.ts` và `frontend/constants/terms.ts` với mã của ba cổng; chỉ ghi điều có trên trang.
+- Bỏ điều sai hoặc đã cũ: giáo viên "nhờ AI soạn câu hỏi" (Thư viện học liệu không có nút này), "bài thi", "trò chuyện với danh tướng", bước "đọc thẻ rồi điền chỗ trống" trước quiz tổng, mật khẩu tạm "tự xóa ở lần đăng nhập đầu", chỉ quản trị trường xem được mật khẩu tạm, file nhập "không có macro", nút "Vào học".
+- Thêm điều có thật mà hai trang chưa nói: xác thực hai lớp (đường vào theo vai trò, mã dự phòng, quản trị trường tắt giúp), Hủy đổi mật khẩu tạm thì lần sau không hỏi lại, đăng nhập bằng mã học sinh và Google, vật phẩm hỗ trợ quiz tổng và câu cá vào Kho đồ, lượt quiz và tim, nhắc học mỗi ngày (nút Cài đặt cạnh chuông, 19 giờ cho em đang có chuỗi), Trợ lý học tập (hỏi đáp có nguồn, "Ngoài phạm vi", báo sai, kiểm tra đầu vào / kiểm tra lại chỉ lưu trên trình duyệt), Tin nhắn của giáo viên và học sinh, Thư viện học liệu (tạo đề, tải lên, trộn 101 – 104, Tổ chức thi), Thống kê lớp, thông báo có Hẹn giờ gửi, Thống kê trường và Nhật ký, Mật khẩu tài khoản (Cấp lại), phiên giữ riêng từng tab.
+- Điều khoản: ngày cập nhật 02/01/2027; thêm yêu cầu hỗ trợ kèm ảnh, cài đặt nhắc học và xác thực hai lớp vào thông tin thu thập; trình duyệt giữ gì, không quảng cáo, không công cụ thống kê truy cập của bên thứ ba; bạn cùng lớp thấy gì; giáo viên mời người chơi ra khỏi phòng thi đấu; thư nhận xét do hệ thống soạn sẵn, giáo viên sửa trước khi gửi.
+- Không đổi máy chủ hay cơ sở dữ liệu (không có migration, vẫn 001–117).
+- Kiểm tra: `npm test` 309/309 (ca mới trong `tests/home-hall.test.cjs`: chữ cũ không còn, chữ mới có ở đúng trang); Chrome ở 320, 390, 1366 và 1920 px mở hết 36 câu hỏi, từng mục trong 9 mục Điều khoản và khối câu hỏi ở trang chủ: không cuộn ngang, không chữ bị cắt.

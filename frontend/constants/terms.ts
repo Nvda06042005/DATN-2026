@@ -3,10 +3,11 @@
  * (nhóm → mục → các câu; chuỗi là một đoạn văn, mảng chuỗi là danh sách gạch đầu dòng).
  * Chỉ ghi điều có thật trong ứng dụng (xem README.md, AGENTS.md và mã backend); khi thay đổi cách thu thập hay xử lý dữ liệu thì sửa lại đây
  * và cập nhật TERMS_UPDATED. Đây là văn bản mô tả của đề tài, không phải tư vấn pháp lý.
+ * 02/01/2027: rà lại theo trang hiện nay (xác thực hai lớp, nhắc học, yêu cầu hỗ trợ, thư nhận xét, bạn cùng lớp thấy gì, phiên theo từng tab).
  */
 import type { FaqGroup } from '@/constants/faq';
 
-export const TERMS_UPDATED = '08/12/2026';
+export const TERMS_UPDATED = '02/01/2027';
 
 export const TERMS_GROUPS: FaqGroup[] = [
   {
@@ -45,20 +46,22 @@ export const TERMS_GROUPS: FaqGroup[] = [
             id: 'giu-mat-khau',
             q: 'Người dùng cần giữ mật khẩu như thế nào?',
             a: [
-              'Mật khẩu ban đầu được gửi qua email. Nên đặt mật khẩu riêng ngay ở lần đăng nhập đầu tiên; nếu bấm "Hủy" để bỏ qua thì đổi sau ở mục "Đổi mật khẩu". Người dùng cần:',
+              'Mật khẩu ban đầu được gửi qua email. Ở lần đăng nhập đầu, hệ thống mời người dùng đặt mật khẩu riêng; bấm “Hủy” thì bỏ qua và lần sau không hỏi lại, người dùng vẫn đổi được ở mục “Đổi mật khẩu”. Người dùng cần:',
               [
                 'giữ bí mật mật khẩu, không chia sẻ cho người khác;',
                 'không dùng tài khoản của người khác;',
                 'không dùng lại mật khẩu của email, mạng xã hội hay tài khoản khác;',
+                'cất kỹ các mã dự phòng nếu đã bật xác thực hai lớp;',
                 'đổi mật khẩu ngay, hoặc báo quản trị viên của trường, nếu nghi ngờ mật khẩu bị lộ.',
               ],
+              'Để an toàn hơn, người dùng có thể bật xác thực hai lớp ở mục “Đăng nhập và bảo mật” của hồ sơ.',
             ],
           },
           {
             id: 'khoa-xoa',
             q: 'Khi nào tài khoản bị khóa hoặc xóa?',
             a: [
-              'Nhập sai mật khẩu 5 lần liên tiếp thì tài khoản bị khóa tạm 15 phút. Quản trị viên của trường có thể khóa tài khoản khi cần, và xóa tài khoản chưa có dữ liệu học; quản trị tổng xóa được mọi tài khoản.',
+              'Nhập sai mật khẩu 5 lần liên tiếp thì tài khoản bị khóa tạm 15 phút; nhập sai mã xác thực hai lớp 5 lần thì phải chờ 15 phút mới nhập tiếp. Quản trị viên của trường có thể khóa tài khoản khi cần, và xóa tài khoản chưa có dữ liệu học; quản trị tổng xóa được mọi tài khoản.',
               'Trên trang web chưa có chức năng khôi phục tài khoản đã xóa.',
             ],
           },
@@ -76,14 +79,14 @@ export const TERMS_GROUPS: FaqGroup[] = [
               [
                 'cố tình truy cập trái phép, thăm dò lỗ hổng hoặc làm quá tải hệ thống;',
                 'dùng công cụ tự động hoặc khai thác lỗi để tăng điểm, vàng hay thứ hạng;',
-                'nhập nội dung xúc phạm hoặc thông tin cá nhân của người khác vào ô hỏi và các ô nhập khác.',
+                'nhập nội dung xúc phạm hoặc thông tin cá nhân của người khác vào ô hỏi, tin nhắn, yêu cầu hỗ trợ và các ô nhập khác.',
               ],
             ],
           },
           {
             id: 'vi-pham',
             q: 'Điều gì xảy ra nếu vi phạm?',
-            a: ['Quản trị viên của trường có thể khóa tài khoản vi phạm.'],
+            a: ['Quản trị viên của trường có thể khóa tài khoản vi phạm. Trong phòng thi đấu trực tiếp, giáo viên có thể mời một người chơi ra khỏi phòng; người đó không vào lại được phòng và điểm không được tính.'],
           },
         ],
       },
@@ -102,7 +105,10 @@ export const TERMS_GROUPS: FaqGroup[] = [
           {
             id: 'tin-cay-ai',
             q: 'Câu trả lời của Trợ lý học tập có đáng tin không?',
-            a: ['Trợ lý học tập trả lời dựa trên kho kiến thức của đề tài nhưng vẫn có thể thiếu hoặc sai. Câu trả lời chỉ để tham khảo, không thay thế sách giáo khoa và lời giảng của thầy cô; giáo viên nên đọc lại câu hỏi do AI soạn trước khi dùng trong lớp.'],
+            a: [
+              'Trợ lý học tập trả lời dựa trên kho kiến thức của đề tài nhưng vẫn có thể thiếu hoặc sai. Câu trả lời chỉ để tham khảo, không thay thế sách giáo khoa và lời giảng của thầy cô. Ý kiến tham khảo của các vật phẩm hỗ trợ trong bài quiz tổng cũng có thể sai.',
+              'Thư nhận xét gửi học sinh do hệ thống soạn sẵn từ số liệu học tập, giáo viên đọc lại và sửa trước khi gửi. Câu hỏi hệ thống tự đọc từ file Word, PDF, Excel mà giáo viên tải lên cũng cần giáo viên soát lại trước khi dùng.',
+            ],
           },
           {
             id: 'hinh-anh',
@@ -132,12 +138,15 @@ export const TERMS_GROUPS: FaqGroup[] = [
             a: [
               'Đông A lưu những thông tin sau để phục vụ việc học và quản lý lớp:',
               [
-                'Thông tin tài khoản do nhà trường cung cấp: họ tên, ngày sinh, giới tính, số điện thoại, email, mã học sinh hoặc giáo viên, trường, lớp, năm học và vai trò; thêm ảnh đại diện nếu người dùng tải lên.',
+                'Thông tin tài khoản do nhà trường cung cấp: họ tên, ngày sinh, giới tính, số điện thoại, email, mã học sinh hoặc giáo viên, trường, lớp, năm học và vai trò; thêm ảnh đại diện, biệt danh và lời giới thiệu nếu người dùng tự thêm.',
                 'Dữ liệu học tập: tiến độ các chặng, câu trả lời, điểm, vàng, vật phẩm và mức nắm vững từng phần kiến thức.',
-                'Dữ liệu lớp học: lớp tham gia, tin nhắn, bài thi và kết quả thi đấu.',
+                'Dữ liệu lớp học: lớp tham gia, tin nhắn, thông báo, thư nhận xét và kết quả thi đấu.',
                 'Nội dung trò chuyện với Trợ lý học tập.',
+                'Yêu cầu hỗ trợ và ảnh chụp màn hình người dùng gửi kèm.',
+                'Cài đặt của người dùng: nhắc học mỗi ngày và xác thực hai lớp.',
                 'Nhật ký đăng nhập (thời gian, địa chỉ IP, loại thiết bị) và nhật ký thao tác, để bảo vệ tài khoản.',
               ],
+              'Trình duyệt của người dùng giữ phiên đăng nhập, cài đặt âm thanh, video và kết quả các bài kiểm tra của Trợ lý học tập. Đông A không chạy quảng cáo và không gắn công cụ thống kê truy cập của bên thứ ba.',
             ],
           },
         ],
@@ -151,9 +160,11 @@ export const TERMS_GROUPS: FaqGroup[] = [
             q: 'Thông tin được dùng để làm gì?',
             a: [
               [
-                'Tạo và quản lý tài khoản, gửi thông tin đăng nhập và mã xác thực qua email.',
+                'Tạo và quản lý tài khoản, gửi thông tin đăng nhập, mã xác thực và lời nhắc học qua email.',
                 'Lưu tiến độ, chấm điểm, gợi ý ôn lại phần còn yếu.',
-                'Giúp giáo viên theo dõi tiến độ và mức nắm vững của lớp mình.',
+                'Giúp giáo viên theo dõi tiến độ, mức nắm vững của lớp mình và gửi thư nhận xét cho học sinh.',
+                'Giúp nhà trường gửi thông báo và xem thống kê của trường.',
+                'Trả lời yêu cầu hỗ trợ và bảo vệ tài khoản.',
               ],
             ],
           },
@@ -163,9 +174,10 @@ export const TERMS_GROUPS: FaqGroup[] = [
             a: [
               [
                 'Chính em: thấy dữ liệu học tập của mình.',
+                'Bạn cùng lớp: thấy tên, ảnh đại diện và điểm của em trên bảng xếp hạng tuần của lớp, trong Thách đấu và phòng thi đấu trực tiếp.',
                 'Giáo viên: thấy tiến độ và mức nắm vững của học sinh trong lớp mình.',
-                'Quản trị viên trường: thấy dữ liệu của trường mình.',
-                'Quản trị tổng: thấy dữ liệu toàn hệ thống để vận hành, trừ mật khẩu.',
+                'Quản trị viên trường: thấy dữ liệu của trường mình, kể cả mật khẩu tạm khi người dùng chưa đổi.',
+                'Quản trị tổng: thấy dữ liệu toàn hệ thống để vận hành và đọc yêu cầu hỗ trợ; không xem được mật khẩu người dùng tự đặt.',
               ],
               'Người dùng của một trường không thấy dữ liệu của trường khác.',
             ],
@@ -181,10 +193,11 @@ export const TERMS_GROUPS: FaqGroup[] = [
             q: 'Dữ liệu được bảo vệ như thế nào?',
             a: [
               [
-                'Mật khẩu chỉ lưu dạng băm một chiều (bcrypt), không ai xem được, kể cả quản trị. Riêng mật khẩu tạm nhà trường cấp được lưu mã hóa (AES-256-GCM) để quản trị trường đưa cho người dùng, và tự xóa khi người dùng đặt mật khẩu mới ở lần đăng nhập đầu.',
+                'Mật khẩu chỉ lưu dạng băm một chiều (bcrypt), không ai xem được, kể cả quản trị. Riêng mật khẩu tạm nhà trường cấp được lưu mã hóa (AES-256-GCM) để quản trị đưa cho người dùng, và tự xóa khi người dùng đặt mật khẩu mới.',
+                'Với xác thực hai lớp, khóa bí mật của ứng dụng xác thực được lưu mã hóa; mã dự phòng chỉ lưu dạng băm và mỗi mã dùng được một lần.',
                 'Dữ liệu được tách theo trường bằng phân quyền ngay ở tầng cơ sở dữ liệu (Row-Level Security).',
                 'Nội dung thư thông tin đăng nhập được mã hóa khi chờ gửi và xóa sau khi gửi.',
-                'Phiên đăng nhập kéo dài 30 ngày, và mất hiệu lực ngay khi đăng xuất, đổi mật khẩu hoặc tài khoản bị khóa, bị xóa.',
+                'Phiên đăng nhập kéo dài 30 ngày, mỗi tab giữ phiên riêng. Đăng xuất ở tab cuối cùng thì phiên hết hiệu lực; đổi mật khẩu, tài khoản bị khóa hoặc bị xóa thì mọi phiên hết hiệu lực ngay.',
               ],
             ],
           },
@@ -205,7 +218,7 @@ export const TERMS_GROUPS: FaqGroup[] = [
           {
             id: 'ha-tang',
             q: 'Đông A chạy trên những dịch vụ nào?',
-            a: ['Giao diện web chạy trên Vercel, máy chủ trên Render và cơ sở dữ liệu PostgreSQL trên Supabase. Thông tin đăng nhập và mã xác thực được gửi qua dịch vụ email của Google. Nút “Đăng nhập bằng Google” do Google cung cấp.'],
+            a: ['Giao diện web chạy trên Vercel, máy chủ và Trợ lý học tập trên Render, cơ sở dữ liệu PostgreSQL trên Supabase. Thông tin đăng nhập, mã xác thực, thư nhắc học và thư nhận xét được gửi qua dịch vụ email của Google. Nút “Đăng nhập bằng Google” do Google cung cấp.'],
           },
         ],
       },
@@ -216,7 +229,7 @@ export const TERMS_GROUPS: FaqGroup[] = [
           {
             id: 'sua-xoa',
             q: 'Em muốn sửa hoặc xóa thông tin thì làm sao?',
-            a: ['Hãy nhờ quản trị viên của trường: họ sửa được thông tin, đặt lại mật khẩu, khóa tài khoản và chuyển yêu cầu xóa tới quản trị tổng. Khi tài khoản bị xóa, tiến độ học và kết quả thi đấu của tài khoản đó cũng bị xóa.'],
+            a: ['Học sinh tự đổi được ảnh đại diện, biệt danh và lời giới thiệu ở hồ sơ; giáo viên tự đổi được ảnh đại diện, số điện thoại và lời giới thiệu. Thông tin khác thì nhờ quản trị viên của trường: họ sửa được thông tin, cấp lại mật khẩu, khóa tài khoản, xóa tài khoản chưa có dữ liệu học và chuyển yêu cầu xóa khác tới quản trị tổng. Khi tài khoản bị xóa, tiến độ học và kết quả thi đấu của tài khoản đó cũng bị xóa.'],
           },
           {
             id: 'luu-tru',

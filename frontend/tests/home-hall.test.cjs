@@ -250,7 +250,21 @@ test('Điều khoản và Câu hỏi thường gặp: bỏ ô thông báo cũ, k
   const text = read('constants', 'faq.ts') + read('constants', 'terms.ts');
   for (const old of ['giai đoạn sau', 'Điền Trang', 'Doanh Trại', 'Quốc Tử Giám', 'Ấn Tín', 'thùng rác', '45 ngày', '12 giờ', '60 giây', 'PBKDF2', 'không lưu mật khẩu gốc', 'quản trị tổng xem được mật khẩu', 'gồm cả mật khẩu']) assert.ok(!text.includes(old), `còn "${old}"`);
   for (const now of ['13 chặng', '30 ngày', 'khóa tạm 15 phút', 'mã hóa (AES-256-GCM)', 'không ai xem được']) assert.ok(text.includes(now), `thiếu "${now}"`);
-  assert.match(text, /export const TERMS_UPDATED = '08\/12\/2026';/);
+  assert.match(text, /export const TERMS_UPDATED = '02\/01\/2027';/);
+});
+
+// 02/01/2027 (người dùng: "xem kỹ trang quản trị trường, học sinh và giáo viên để viết đúng với các điều khoản sử dụng và câu hỏi thường gặp"):
+// hai trang chỉ tả điều có trên trang hiện nay; chức năng đã bỏ hoặc chưa từng có không được nhắc lại
+test('Câu hỏi thường gặp và Điều khoản: đúng với trang học sinh, giáo viên và quản trị trường hiện nay', () => {
+  const faq = read('constants', 'faq.ts');
+  const terms = read('constants', 'terms.ts');
+  const text = faq + terms;
+  for (const gone of ['bài thi', 'nhờ AI soạn', 'câu hỏi do AI soạn', 'trò chuyện với danh tướng', 'điền chỗ trống', 'ở lần đăng nhập đầu.', 'không có macro', 'File tự tạo', 'Có thể nhờ AI soạn đề'])
+    assert.ok(!text.includes(gone), `còn "${gone}"`);
+  for (const now of ['xác thực hai lớp', 'mã dự phòng', 'Hẹn giờ gửi', 'Thư viện học liệu', 'Tổ chức thi', 'Mật khẩu tài khoản', 'Nhắc em học mỗi ngày', 'Kho đồ', 'Ngọc Bội Loại Trừ', 'Mốc Neo Sử Liệu', 'kiểm tra đầu vào', 'mỗi tab giữ phiên riêng', 'lần sau không hỏi lại'])
+    assert.ok(faq.includes(now), `Câu hỏi thường gặp thiếu "${now}"`);
+  for (const now of ['xác thực hai lớp', 'Yêu cầu hỗ trợ', 'Bạn cùng lớp', 'thư nhận xét', 'không hỏi lại', 'không gắn công cụ thống kê truy cập của bên thứ ba'])
+    assert.ok(terms.includes(now), `Điều khoản thiếu "${now}"`);
 });
 
 // 09/12/2026 tối (người dùng: "sửa này trên điện thoại đi"): Safari trên iPhone không cho trang đổi âm lượng nên vòng giảm âm lượng cũ chờ mãi và nhạc
